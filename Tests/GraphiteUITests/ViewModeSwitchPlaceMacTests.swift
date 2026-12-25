@@ -8,8 +8,8 @@
  *              are read before and after each switch, in every direction.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 14/12/2026
+ * Version: 0.5
+ * Date: 25/12/2026
  */
 
 #if os(macOS)
@@ -123,6 +123,17 @@ final class ViewModeSwitchPlaceMacTests: XCTestCase {
         XCTAssertTrue(Self.lineRule.linesRead([:], readTop: readTop).isEmpty)
     }
 
+    func testAFrameShowsTheLineReadByAnyMarkerOfItsRow() {
+        let readTop: CGFloat = 52, line = readTop + 20
+        let shown: [String: CGFloat] = ["K148g": line, "K148z": line, "K149": line + 53]
+        func isShown(in frame: [String: CGFloat]) -> Bool { Self.lineRule.showsLinesRead(of: shown, readTop: readTop, in: frame) }
+        XCTAssertTrue(isShown(in: shown))
+        XCTAssertTrue(isShown(in: ["K148z": line + 1]), "The other marker of the row was missed")
+        XCTAssertFalse(isShown(in: [:]), "A blank page")
+        XCTAssertFalse(isShown(in: shown.mapValues { y in y - 34 }), "The page moved")
+        XCTAssertFalse(isShown(in: ["K149": line + 53]), "Only a line further down stayed")
+    }
+
     /// A code block's fences are markup, which Live Preview draws smaller than Source: never the text kept still.
     func testACodeFenceIsNotTextTheSwitchKeepsStill() {
         for fence in ["```swift", "```", "~~~", "> ```python", ">  ~~~"] { XCTAssertTrue(EditorSwitchSpans.isCodeFence(fence), fence) }
@@ -140,15 +151,18 @@ struct ViewModeSwitchMacWindow {
     let session: MarkdownSession
     nonisolated(unsafe) static var pictureNumber = 0
 
-    static func open(for testCase: XCTestCase) async throws -> ViewModeSwitchMacWindow {
+    /// - Parameter files: More of the vault's files, by path.
+    static func open(for testCase: XCTestCase, showing notePath: String = ViewModeSwitchDemoVault.notePath,
+                     addingFiles files: [String: Data] = [:]) async throws -> ViewModeSwitchMacWindow {
         let device = try IsolatedWorkspaceDevice.make(for: testCase)
         let vault = try TemporaryVault.make(prefix: "ViewModeSwitch", for: testCase)
         try ViewModeSwitchDemoVault.write(into: vault)
+        for (path, data) in files { try vault.writeFile(path, data: data) }
         let workspace = device.makeWorkspace()
         workspace.preferences.library.presentation = .list
         try await workspace.openFolderAsVault(vault.root)
         try await waitUntil("the vault's index is built", timeoutSeconds: 60) { workspace.hasCompletedIndexScan && !workspace.isIndexing }
-        await workspace.open(try VaultPath(ViewModeSwitchDemoVault.notePath), placement: .currentTab)
+        await workspace.open(try VaultPath(notePath), placement: .currentTab)
         let session = try XCTUnwrap(workspace.markdownSession)
         session.viewMode = .livePreview
         MacViewDrawing.drawLargeViewsWithoutTheMetalRenderer()
@@ -181,7 +195,7 @@ struct ViewModeSwitchMacWindow {
         return max(scrollView.contentInsets.top, frameInWindow.maxY - window.contentLayoutRect.maxY)
     }
 
-    private static func descendants(of view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
+    static func descendants(of view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
 
     var editor: MarkdownMacTextView? {
         window.contentView.flatMap { content in Self.descendants(of: content).lazy.compactMap { view in view as? MarkdownMacTextView }.first }
@@ -251,14 +265,23 @@ struct ViewModeSwitchMacWindow {
     }
 
     /// Each marker the pane draws, by the y of its middle in the content view's points from the top.
-    func markerPositions() throws -> [String: CGFloat] {
-        guard let content = window.contentView else { return [:] }
+    func markerPositions() throws -> [String: CGFloat] { try markerPositions(in: picture()) }
+
+    /// The window as it is drawn now.
+    func picture() throws -> NSBitmapImageRep {
+        let content = try XCTUnwrap(window.contentView)
         let bitmap = try XCTUnwrap(content.bitmapImageRepForCachingDisplay(in: content.bounds))
         content.cacheDisplay(in: content.bounds, to: bitmap)
         if let directory = ProcessInfo.processInfo.environment["GRAPHITE_SWITCH_PICTURES"] {
             ViewModeSwitchMacWindow.pictureNumber += 1
             try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent("shot-\(ViewModeSwitchMacWindow.pictureNumber).png"))
         }
+        return bitmap
+    }
+
+    /// The markers read in `bitmap`, a picture of the window.
+    func markerPositions(in bitmap: NSBitmapImageRep) throws -> [String: CGFloat] {
+        let content = try XCTUnwrap(window.contentView)
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = false

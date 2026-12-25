@@ -5,8 +5,8 @@
  * Description: Fixes in the Markdown pane: saving, suggestions and changes made in other apps.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 11/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -451,6 +451,8 @@ final class UiMarkdownPaneFixTests: XCTestCase {
         XCTAssertNil(session.takeEditingStart(), "Once")
         XCTAssertEqual(session.savedScrollLocation, nextHeading, "A new editor starts there too")
 
+        // The editor has come on screen: from here on the note leaves it, rather than going back to a reading view still shown.
+        session.viewArrival.end()
         // Live Preview and Source are both writing: no place is handed over.
         session.viewMode = .source
         XCTAssertNil(session.takeEditingStart())

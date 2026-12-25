@@ -45,3 +45,26 @@ Decisions:
 Issue: [#368](https://github.com/Graphite-Note/Graphite/issues/368)
 
 - [x] Switch between the three views on an iPad and an iPhone, in a long note with pictures, formulas and tables, scrolled to its middle and to its end, and see that the line read stays. Done 2026-12-18 in simulators, not on a real device (the owner decided the simulators are enough): iPhone 17 Pro and iPad Pro 13-inch (M5), iOS 27.2, own simulators, the made-up vault, the three views tapped in the note's toolbar in every order, at the middle (Part 05), around a table and a callout (Part 06) and at the end. The line at the top stayed on its row (positions read from the screenshots by text recognition: iPad Reading 2 pixels off at 2.17 pixels per point, Live Preview and Source equal). At the iPad's end, Source to Live Preview kept the code line still (2 pixels) and the paragraph under the code block stood 11 points higher, because Live Preview draws a code block with other spacing than Source; one run is kept (Decisions). Screenshots of each step were sent to the owner.
+
+## 3. No blink while the view changes
+
+Issue: [#556](https://github.com/Graphite-Note/Graphite/issues/556)
+
+Reported 2026-12-24 with a recording of the Mac app: the text stays in its place through a switch, but the page blinks. Read frame by frame, in a note with an embedded page of handwriting:
+
+- Reading to Live Preview: about 80 ms of another part of the note (the kept editor came on screen where it had been, and took the reading view's place one turn later), then the right part with an empty grey box for the page, which filled about 120 ms after that.
+- Live Preview to Reading: about 0.2 s of a blank page, while the reading view built its blocks and placed the text. The iPhone and the iPad cover that time with a picture of the editor (`EditorPictureDuringSwitch`); the Mac had nothing.
+
+- [x] The Mac: the view left stays on screen, live, until the other has its text in place and its pictures and PDFs drawn behind it, and the two change in one update (`NoteViewArrival`). Done 2026-12-24: `NoteViewArrivalTests` (5) and `ViewModeSwitchBlinkMacTests`, which looks at every picture of the window through a switch: the text read in its place, the picture there, the PDF's page drawn, a switch back at once. All of its first four tests fail with the wait turned off.
+- [x] The Mac: the editor keeps its text laid out, and in its place, while the pane around it changes width and its column does not (`MarkdownMacTextView.changeFrameSize`). Done 2026-12-24: `ReadableColumnLayoutMacTests` (2).
+- [x] The Mac: the editor stays as it is while it is being left (`followKeyboardFocus`, `hideMarkupLeftShown`), and a line restyled above the screen for the cursor does not move the text on it (`MarkdownEditorStyling.restyleRevealedMarkup`). Done 2026-12-24: found by filming the app, where the page still moved up by 34 points for 90 to 140 ms on the way from Live Preview to Reading. Two more tests in `ViewModeSwitchBlinkMacTests`, each failing without its half.
+- [x] The iPad and the iPhone from the reading view to Live Preview and Source. Done 2026-12-24: `ViewModeSwitchPlaceHostedTests` looks at every frame, in simulators.
+
+Seen 2026-12-24, in a Release copy of the Mac app with a made-up note (a picture, a table and an embedded PDF), filmed at 60 frames a second through ten switches between the three views: each changes the page in one frame, with no blank page, no empty box and no move before or after it.
+
+Decisions:
+
+- The view left stays itself, not a picture of it: a picture of a window's content misses what PDFKit and video draw in layers of their own.
+- The wait has limits, 0.4 s for pictures once the text is in place and 2 s for the text: past them the view chosen shows as far as it is, so a large PDF does not hold up the switch.
+- The sidebar can be 60 points narrower for one layout pass as the note's toolbar changes its buttons after a switch, with or without the view left kept on screen (found 2026-12-24 in the tests' pictures, which ask for a layout in the middle of the change; not seen in the recording). The pane is wider for that moment and its readable column as wide as before, yet TextKit laid the whole note out again, by estimates, and the editor kept on screen showed another passage. The editor's view and column now take their widths in one step.
+- The editor loses the keyboard as it is left, and hides the markup at the cursor when it does. Both are right, but not on a page still on screen: what the cursor shows stays until the editor is off screen, or until the note goes back to it without the keyboard.

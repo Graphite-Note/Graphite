@@ -6,8 +6,8 @@
  *              text the reading view or its own other mode showed where it was.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 10/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -73,6 +73,12 @@ extension NativeMarkdownEditor.Coordinator {
         clipView.scroll(to: destination)
         scrollView.reflectScrolledClipView(clipView)
         shownTextHold = .placed(snapshot, granularity, scrollOffset: clipView.bounds.minY, replacing: shownTextHold, now: switchClock.now)
+    }
+
+    /// Tells a switch of view that waits for the editor that its text is where it starts.
+    func tellNoteTextIsPlaced(in textView: NSTextView) {
+        guard textView.window != nil, textView.bounds.width > 0, pendingJump == nil else { return }
+        session.viewArrival.textIsPlaced(inReadingView: false)
     }
 
     /// Places the held text again after a block's new height moved it, unless the person has scrolled since.

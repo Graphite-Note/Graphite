@@ -6,8 +6,8 @@
  *              showing the text the reading view or its own other mode showed where it was.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 10/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 #if canImport(UIKit)
@@ -69,6 +69,12 @@ extension NativeMarkdownEditor.Coordinator {
         }
         textView.setNeedsLayout()
         shownTextHold = .placed(snapshot, granularity, scrollOffset: textView.contentOffset.y, replacing: shownTextHold, now: switchClock.now)
+    }
+
+    /// Tells a switch of view that waits for the editor that its text is where it starts.
+    func tellNoteTextIsPlaced(in textView: UITextView) {
+        guard textView.window != nil, textView.bounds.width > 0, pendingJump == nil else { return }
+        session.viewArrival.textIsPlaced(inReadingView: false)
     }
 
     /// How many times the text is placed before the view's height has followed its layout.

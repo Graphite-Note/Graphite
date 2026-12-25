@@ -5,7 +5,7 @@
  * Description: An Obsidian-style PDF embed for `![[lecture.pdf]]` in the reading view: a framed,
  *
  * Authors: Bahey Shalash
- * Version: 0.27
+ * Version: 0.28
  * Date: 24/12/2026
  */
 
@@ -153,6 +153,7 @@ struct EmbeddedPDFViewer: View {
         .background(.background.secondary)
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+        .tellsNoteWhileUndrawn(session == nil && loadingError == nil, orWhile: { [weak session] in session.map(\.hasUndrawnPages) ?? false })
         .onDisappear { scheduleRelease() }
         // Reading blocks keep their row when the note changes above them, so the place can name another PDF, or
         // another page of the same one.

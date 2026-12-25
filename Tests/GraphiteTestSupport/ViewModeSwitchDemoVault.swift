@@ -7,8 +7,8 @@
  *              with a token of its own (K100, K101, ...) that a test finds on screen.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 10/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import CoreGraphics
@@ -192,6 +192,16 @@ public struct ViewModeSwitchLineRule: Sendable {
             return [first]
         }
         return [first, lineBelow]
+    }
+
+    /// Whether a frame of a switch shows a line read at the top (`linesRead`) where it was, by any marker of its row: the
+    /// text recognition misses one now and then. A blank frame shows none, and another part of the note none there.
+    public func showsLinesRead(of shownMarkers: [String: CGFloat], readTop: CGFloat, in frame: [String: CGFloat]) -> Bool {
+        linesRead(shownMarkers, readTop: readTop).contains { line in
+            shownMarkers.contains { marker, y in
+                abs(y - line.y) <= allowedMovePoints && frame[marker].map { yInFrame in abs(yInFrame - y) <= allowedMovePoints } ?? false
+            }
+        }
     }
 
     /// Why `marker`, at `yBefore` before the switch, did not stay through it, nil when it stayed: shown where it was once

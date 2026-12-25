@@ -5,7 +5,7 @@
  * Description: The Mac's note editor: the NSViewRepresentable and its coordinator.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.19
+ * Version: 0.20
  * Date: 24/12/2026
  */
 
@@ -177,6 +177,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             coordinator.keepSelectionOutOfConcealedProperties(in: textView)
             if let shownBeforeRestyle, coordinator.pendingJump == nil { coordinator.pendingJump = .keepingShownText(shownBeforeRestyle, .lines) }
         }
+        coordinator.hideMarkupLeftShown(in: textView)
         coordinator.refreshBlockViews(in: textView)
         let hasAppliedInsertion = coordinator.applyPendingInsertions(to: textView)
         if !hasAppliedInsertion, !textView.hasMarkedText(), !session.text.isExactly(coordinator.lastSynchronizedText) {
@@ -195,6 +196,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         }
         coordinator.serveSessionRequests(in: textView)
         coordinator.performPendingJumpIfReady(in: textView)
+        coordinator.tellNoteTextIsPlaced(in: textView)
     }
 
     static func dismantleNSView(_ container: MarkdownEditorContainerView, coordinator: Coordinator) {
@@ -261,6 +263,8 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         var lastSynchronizedText = ""
         /// Pastes and drops whose content is still loading or saving.
         private var pendingInsertionRequests = PendingInsertionRequests()
+        /// Set while the note has lost the keyboard but still shows the markup at the cursor, see `followKeyboardFocus`.
+        private var hidesMarkupOnceLeft = false
         private var isPlacementScheduled = false
         /// The placement passes that follow one that could not place a rendered block, or moved one.
         private var placementRetries = RenderedBlockPlacementRetries()
@@ -369,6 +373,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             if let textView = scrollView.documentView as? NSTextView {
                 if textView.window?.firstResponder === textView { textView.window?.makeFirstResponder(nil) }
                 recordScrollLocation(of: textView)
+                hideMarkupLeftShown(in: textView)
             }
             session.recordEditorPlace = nil
             session.editorSwitchSnapshot = nil
@@ -484,6 +489,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                     self.performPendingJumpIfReady(in: measurableView)
                     self.returnToTopLineOnceSettled(in: measurableView)
                     self.startEditingIfRequested(in: measurableView)
+                    self.tellNoteTextIsPlaced(in: measurableView)
                 }
             }
             holdTopLineThroughWidthChanges(of: textView)
@@ -583,9 +589,19 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         /// Shows the markup at the cursor once the note has keyboard focus, and hides it, the
         /// blocks drawn again, once it has not.
         private func followKeyboardFocus(_ hasKeyboardFocus: Bool, in textView: NSTextView) {
-            guard styling.revealsMarkupAtSelection != hasKeyboardFocus else { return }
+            // Left for the reading view, which is not there yet, the editor is still the page on screen: a table whose
+            // source shows would be drawn again as a table, and move the text, for the last frames of it.
+            hidesMarkupOnceLeft = !hasKeyboardFocus && session.viewArrival.isEditorLeaving
+            guard !hidesMarkupOnceLeft, styling.revealsMarkupAtSelection != hasKeyboardFocus else { return }
             styling.revealsMarkupAtSelection = hasKeyboardFocus
-            styling.restyleRevealedMarkup(in: textView)
+            if styling.restyleRevealedMarkup(in: textView) { keepHeldShownText(in: textView) }
+        }
+
+        /// Hides the markup at the cursor that stayed as it was while the editor was being left (`followKeyboardFocus`): it is
+        /// off screen now, or the note went back to it without the keyboard.
+        func hideMarkupLeftShown(in textView: NSTextView) {
+            guard hidesMarkupOnceLeft, !session.viewArrival.isEditorLeaving else { return }
+            followKeyboardFocus(false, in: textView)
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {

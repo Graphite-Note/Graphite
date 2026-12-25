@@ -5,7 +5,7 @@
  * Description: An open note: its text, saving, conflicts, drafts of what cannot be saved, and queued insertions.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.40
+ * Version: 0.41
  * Date: 24/12/2026
  */
 
@@ -70,13 +70,14 @@ final class MarkdownSession {
             // after the reading view asked where to start (on the phone about half a second later, once the switch's
             // animation ended, and out of its window, where no line is at its top), so the reading view opened at a
             // stale place or at the note's top (the iPhone review of 2026-12-02).
-            if newValue == .reading, viewModeSwitch.mode != .reading { recordEditorPlace?() }
             let wasReading = viewModeSwitch.mode == .reading
+            let isReturn = wasReading != (newValue == .reading) && viewArrival.isReturn(to: newValue)
+            if newValue == .reading, !wasReading, !isReturn { recordEditorPlace?() }
             // The picture goes with the first change away from reading too, before the reading view has shown anything.
-            if newValue != .reading { editorPicture.drop() } else if !wasReading { editorPicture.take() }
-            let change = viewModeSwitch.switchMode(to: newValue, readingTopLocation: { readingPosition.topLocation() },
-                                                   shownText: { wasReading ? readingPosition.switchSnapshot() : editorSwitchSnapshot?() })
+            if newValue != .reading { editorPicture.drop() } else if !wasReading, !isReturn { editorPicture.take() }
+            let change = isReturn ? viewModeSwitch.returnToShownView(newValue) : leaveView(for: newValue)
             if case .leftReading(let topLocation) = change { savedScrollLocation = topLocation }
+            if isReturn { viewArrival.end() }
             if change != .unchanged {
                 if newValue == .source { mediaPlayers.pauseAll() }
                 // A note made while it opened in the reading view asked to start editing once shown. The person chose a
@@ -89,6 +90,28 @@ final class MarkdownSession {
         }
     }
     @ObservationIgnored private var viewModeSwitch = NoteViewModeSwitch()
+    /// The view left in a switch, on screen until the other has its text and pictures.
+    @ObservationIgnored private(set) lazy var viewArrival = NoteViewArrival(undrawnContent: blockViews.undrawnContent, clock: LiveApplicationClock())
+
+    /// Makes the switch to `newMode`. The view left stays on screen until the other has arrived, unless it shows nothing,
+    /// as in a note not on screen. An editor left on the iPhone and the iPad leaves its picture instead (`editorPicture`).
+    private func leaveView(for newMode: NoteViewMode) -> NoteViewModeChange {
+        let formerMode = viewModeSwitch.mode
+        var hasShownText = false
+        let change = viewModeSwitch.switchMode(to: newMode, readingTopLocation: { readingPosition.topLocation() }, shownText: {
+            let snapshot = formerMode == .reading ? readingPosition.switchSnapshot() : editorSwitchSnapshot?()
+            hasShownText = snapshot != nil
+            return snapshot
+        })
+        #if os(macOS)
+        let staysOnScreen = (formerMode == .reading) != (newMode == .reading)
+        #else
+        let staysOnScreen = formerMode == .reading
+        #endif
+        if hasShownText, staysOnScreen { viewArrival.keep(formerMode) }
+        return change
+    }
+
     /// The players of the note's videos and recordings, which Live Preview and the reading view share, so one that plays
     /// goes on, from where it was, as the note switches between them. Source mode shows no player and pauses them.
     @ObservationIgnored let mediaPlayers = ReadingMediaPlayers()

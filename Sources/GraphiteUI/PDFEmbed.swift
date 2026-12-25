@@ -6,7 +6,7 @@
  *              of that part of the page, which opens the PDF there.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 
@@ -48,6 +48,7 @@ struct PDFEmbed: View {
             if let area, !isPictureUnavailable {
                 regionPicture(of: area)
                     .preference(key: LivePreviewEmbedLoadingKey.self, value: picture == nil)
+                    .tellsNoteWhileUndrawn(picture == nil)
             } else if isPrinted {
                 PDFPageOnSlide(location: location, pageNumber: options.startPageNumber ?? 1, height: options.height.map { height in CGFloat(height) })
             } else {

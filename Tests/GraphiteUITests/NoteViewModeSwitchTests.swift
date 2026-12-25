@@ -5,8 +5,8 @@
  * Description: A note's switch of view mode: what it changed, and the places its views start at, each taken once.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -68,5 +68,23 @@ final class NoteViewModeSwitchTests: XCTestCase {
         _ = viewModeSwitch.switchMode(to: .reading) { nil }
         XCTAssertEqual(viewModeSwitch.switchMode(to: .livePreview) { nil }, .leftReading(topLocation: nil))
         XCTAssertEqual(viewModeSwitch.takeEditingStart(), .location(0))
+    }
+
+    /// Going back to a view that never left the screen leaves it where it is: no place taken for the other view is left
+    /// for it, nor for the next switch.
+    func testGoingBackToTheViewStillShownStartsItNowhereElse() {
+        let shown = NoteViewSwitchSnapshot(spans: [NoteViewSpan(location: 300, top: -4, bottom: 40)], visibleHeight: 700, isAtTop: false)
+        var viewModeSwitch = NoteViewModeSwitch()
+        _ = viewModeSwitch.switchMode(to: .reading, readingTopLocation: { nil }) { shown }
+        XCTAssertEqual(viewModeSwitch.returnToShownView(.livePreview), .returnedToShownView)
+        XCTAssertEqual(viewModeSwitch.mode, .livePreview)
+        XCTAssertNil(viewModeSwitch.takeReadingStart(editorTopLocation: 40))
+        XCTAssertNil(viewModeSwitch.takeEditingStart())
+        _ = viewModeSwitch.switchMode(to: .reading, readingTopLocation: { nil })
+        _ = viewModeSwitch.takeReadingStart(editorTopLocation: 40)
+        _ = viewModeSwitch.switchMode(to: .livePreview, readingTopLocation: { 900 }) { shown }
+        XCTAssertEqual(viewModeSwitch.returnToShownView(.reading), .returnedToShownView)
+        XCTAssertNil(viewModeSwitch.takeEditingStart())
+        XCTAssertFalse(viewModeSwitch.readingStartsAtShownText)
     }
 }

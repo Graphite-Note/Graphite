@@ -5,7 +5,7 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 1.10
+ * Version: 1.11
  * Date: 25/12/2026
  */
 
@@ -74,6 +74,8 @@ struct MarkdownPane: View {
     /// Headings a step smaller on a phone, and held back further at the accessibility text sizes while the text grows.
     private var headingGrowth: HeadingGrowth { HeadingGrowth.shown(isPhone: SettingsDevice.current == .phone, dynamicTypeSize: dynamicTypeSize) }
     private var isEditing: Bool { viewMode != .reading }
+    /// The mode of the note's editor, also while it is still shown in a switch to the reading view, unchanged until then.
+    private var editorMode: NoteViewMode? { session.viewArrival.editorMode(in: viewMode) }
 
     /// Live Preview or Source: the note's UIKit or AppKit text view and what floats over it.
     @ViewBuilder private var noteEditor: some View {
@@ -98,50 +100,71 @@ struct MarkdownPane: View {
         .id(ObjectIdentifier(session))
     }
 
+    /// The reading view or the editor, and both while the note switches between them: the view left stays on screen until
+    /// the other has arrived behind it (`NoteViewArrival`).
+    @ViewBuilder private var noteViews: some View {
+        let isReadingShown = session.viewArrival.showsReadingView(in: viewMode)
+        let hasReadingView = hasReadableVault && (viewMode == .reading || isReadingShown)
+        ZStack {
+            if hasReadingView { readingView.arrivingOutOfSight(isShown: isReadingShown) }
+            if !hasReadingView || editorMode != nil { noteEditor.arrivingOutOfSight(isShown: !hasReadingView || !isReadingShown) }
+        }
+    }
+
+    /// Whether there is a vault for the reading view to read the note's embeds from.
+    private var hasReadableVault: Bool { workspace.folderAccess != nil && workspace.index != nil }
+
+    private var readingFolding: ReadingFolding {
+        ReadingFolding(foldedKeys: session.foldedKeys) { [session] key in
+            if session.foldedKeys.contains(key) { session.foldedKeys.remove(key) } else { session.foldedKeys.insert(key) }
+        }
+    }
+
+    @ViewBuilder private var readingView: some View {
+        if let root = workspace.folderAccess?.root, let index = workspace.index {
+            MarkdownPreview(source: session.text, path: session.path, root: root, index: index, configuration: readingConfiguration,
+                            headingScrollRequest: $document.headingScrollRequest,
+                            handledScrollToken: $session.handledHeadingScrollToken,
+                            navigate: { target, isWiki in follow(target, isWiki: isWiki) },
+                            openPDF: openPDF, updateProperties: readingViewPropertyUpdate,
+                            baseContext: workspace.baseEmbedContext(for: session.path, inTab: tabID),
+                            folding: readingFolding, blocksCache: session.readingBlocksCache, savedPosition: session.readingPosition,
+                            takeStart: { [session] in session.takeReadingStart() },
+                            startsHidden: session.readingStartsAtShownText,
+                            didShowText: { [session] in
+                                session.editorPicture.drop()
+                                session.viewArrival.textIsPlaced(inReadingView: true)
+                            },
+                            toggleTask: { [session] note, location in await workspace.toggleReadingTask(at: location, in: note, shownBy: session) },
+                            selectionEditing: ReadingSelectionEditing(noteText: { [session] in session.text },
+                                                                      chosenHighlightColor: { [session] in session.readingHighlightColor },
+                                                                      format: { [session] command, range in session.format(command, at: range) }))
+            .environment(\.readingImageActions, readingImageActions)
+            .environment(\.embeddedFileChanges, workspace.embeddedFileChanges)
+            .environment(\.isReadingVault, !workspace.isIndexUsable)
+            .environment(\.readingNoteLinkOpening, noteLinkOpening(from: session.path))
+            .environment(\.readingMediaPlayers, session.mediaPlayers)
+            .environment(\.noteBlockViews, session.blockViews)
+            .environment(\.communityPluginCodeBlocks, workspace.communityPlugins.hostWhilePluginsAreOn)
+            .environment(\.communityPluginsTurnOnOffer, workspace.communityPlugins.turnOnOfferWhilePluginsAreOff)
+            .environment(\.readingTagSearch, tagSearch)
+            .environment(\.propertySuggestionLookup, preferences.isEnabled(.properties) ? workspace.propertySuggestionLookup(linkingFrom: session.path) : nil)
+            .modifier(QuickFontSizePinchModifier(adjustment: quickFontSizeAdjustment))
+            .environment(\.lassoNoteDestination, LassoNoteDestination.note(session, in: workspace))
+            .modifier(EditorPictureUntilTextIsShown(editorPicture: session.editorPicture))
+            // Photos, files and sidebar items dropped on the note are added at its end.
+            .onDrop(of: LibraryDropReader.acceptedTypes, isTargeted: nil) { [workspace, session] providers in
+                workspace.receiveDrop(providers, intoNote: session)
+            }
+            // The pane stays when the tab shows another note; its reading view does not.
+            .id(ObjectIdentifier(session))
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             banner
-            if viewMode == .reading, let root = workspace.folderAccess?.root, let index = workspace.index {
-                MarkdownPreview(source: session.text, path: session.path, root: root, index: index, configuration: readingConfiguration,
-                                headingScrollRequest: $document.headingScrollRequest,
-                                handledScrollToken: Binding(get: { session.handledHeadingScrollToken }, set: { token in session.handledHeadingScrollToken = token }),
-                                navigate: { target, isWiki in follow(target, isWiki: isWiki) },
-                                openPDF: openPDF,
-                                updateProperties: readingViewPropertyUpdate,
-                                baseContext: workspace.baseEmbedContext(for: session.path, inTab: tabID),
-                                folding: ReadingFolding(foldedKeys: session.foldedKeys) { [session] key in
-                                    if session.foldedKeys.contains(key) { session.foldedKeys.remove(key) } else { session.foldedKeys.insert(key) }
-                                },
-                                blocksCache: session.readingBlocksCache, savedPosition: session.readingPosition,
-                                takeStart: { [session] in session.takeReadingStart() },
-                                startsHidden: session.readingStartsAtShownText,
-                                didShowText: { [session] in session.editorPicture.drop() },
-                                toggleTask: { [session] note, location in await workspace.toggleReadingTask(at: location, in: note, shownBy: session) },
-                                selectionEditing: ReadingSelectionEditing(noteText: { [session] in session.text },
-                                                                          chosenHighlightColor: { [session] in session.readingHighlightColor },
-                                                                          format: { [session] command, range in session.format(command, at: range) }))
-                .environment(\.readingImageActions, readingImageActions)
-                .environment(\.embeddedFileChanges, workspace.embeddedFileChanges)
-                .environment(\.isReadingVault, !workspace.isIndexUsable)
-                .environment(\.readingNoteLinkOpening, noteLinkOpening(from: session.path))
-                .environment(\.readingMediaPlayers, session.mediaPlayers)
-                .environment(\.noteBlockViews, session.blockViews)
-                .environment(\.communityPluginCodeBlocks, workspace.communityPlugins.hostWhilePluginsAreOn)
-                .environment(\.communityPluginsTurnOnOffer, workspace.communityPlugins.turnOnOfferWhilePluginsAreOff)
-                .environment(\.readingTagSearch, tagSearch)
-                .environment(\.propertySuggestionLookup, preferences.isEnabled(.properties) ? workspace.propertySuggestionLookup(linkingFrom: session.path) : nil)
-                .modifier(QuickFontSizePinchModifier(adjustment: quickFontSizeAdjustment))
-                .environment(\.lassoNoteDestination, LassoNoteDestination.note(session, in: workspace))
-                .modifier(EditorPictureUntilTextIsShown(editorPicture: session.editorPicture))
-                // Photos, files and sidebar items dropped on the note are added at its end.
-                .onDrop(of: LibraryDropReader.acceptedTypes, isTargeted: nil) { [workspace, session] providers in
-                    workspace.receiveDrop(providers, intoNote: session)
-                }
-                // The pane stays when the tab shows another note; its reading view does not.
-                .id(ObjectIdentifier(session))
-            } else {
-                noteEditor
-            }
+            noteViews
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             // A note keeps its three-way view control in the window's bar: the row holds Undo and Redo while the note
@@ -286,7 +309,7 @@ struct MarkdownPane: View {
     }
 
     private var editorConfiguration: EditorConfiguration {
-        EditorConfiguration(mode: viewMode == .source ? .source : .livePreview, usesReadableLineLength: workspace.usesReadableLineLength,
+        EditorConfiguration(mode: editorMode == .source ? .source : .livePreview, usesReadableLineLength: workspace.usesReadableLineLength,
                             textSize: noteTextSize, typography: workspace.noteTypography, theme: workspace.noteTheme, usesSpellChecking: workspace.usesSpellChecking,
                             formatsCodeBlocks: preferences.formatsCodeBlocks, codeColorTheme: preferences.codeColorTheme, colorsEnabled: preferences.isEnabled(.colors), paletteHexByName: paletteHexByName,
                             editingBehavior: EditingBehavior(settings: workspace.vaultSettings), accentHex: workspace.accentHex,
@@ -327,7 +350,7 @@ struct MarkdownPane: View {
     /// The inline title renames the note in Live Preview and Source mode on the phone and the iPad, as Obsidian's apps
     /// do, so New Note names a note there (#409); the reading view and the Mac, whose title is a label, show it as text.
     private var inlineTitleRenaming: InlineTitleRenaming? {
-        guard SettingsDevice.current != .mac, isEditing, inlineTitle != nil else { return nil }
+        guard SettingsDevice.current != .mac, editorMode != nil, inlineTitle != nil else { return nil }
         return workspace.inlineTitleRenaming(of: session)
     }
 
@@ -335,7 +358,7 @@ struct MarkdownPane: View {
     /// 2026-12-14 (the Mac's), and the phone's Add Property under a new note's title and its Add Property sheet's Icon and
     /// Cover, in Live Preview and Source mode. Nil in the reading view, and while properties or icons are off.
     private var noteAdditions: NoteAdditionActions? {
-        guard isEditing, preferences.isEnabled(.properties), preferences.isEnabled(.pageLook) else { return nil }
+        guard editorMode != nil, preferences.isEnabled(.properties), preferences.isEnabled(.pageLook) else { return nil }
         var actions = NoteAdditionActions(
             addEmoji: { noteState.iconPickerRequest = NoteIconPickerRequest(currentIcon: NoteIconEditing.icon(in: session.text)) },
             addCover: { source in noteState.picturePurpose = .cover; noteState.coverSource = source },
@@ -574,7 +597,7 @@ struct MarkdownPane: View {
 
     /// What Live Preview's rendered blocks need; nil in Source mode.
     private var livePreviewEnvironment: LivePreviewEnvironment? {
-        guard viewMode == .livePreview, let root = workspace.folderAccess?.root else { return nil }
+        guard editorMode == .livePreview, let root = workspace.folderAccess?.root else { return nil }
         let notePath = session.path
         return LivePreviewEnvironment(
             calloutFoldNote: (workspace.calloutFolds, notePath.rawValue), drawsCalloutLayouts: preferences.isEnabled(.pageLook),
