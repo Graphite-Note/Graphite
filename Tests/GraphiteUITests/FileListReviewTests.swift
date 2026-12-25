@@ -3,11 +3,12 @@
  * -------------------------------
  * Layer: Tests
  * Description: The phone's file list after the review of 2026-12-02: the Undo bar's time, the one search field's names,
- *              the property values of the Properties list, the menus of its lists and the search field's clear button.
+ *              the property values of the Properties list, the menus of its lists, the search field's clear button and
+ *              the lists chosen while that field comes up.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.6
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -126,6 +127,55 @@ final class FileListReviewTests: XCTestCase {
         _ = tap.focusChanged(to: false, at: .seconds(20))
         XCTAssertFalse(tap.queryChanged(from: "bread", to: "", at: .seconds(30)))
         XCTAssertFalse(tap.focusChanged(to: true, at: .seconds(40)), "Tapping into the field long after it was emptied keeps the keyboard.")
+    }
+
+    // MARK: A list chosen while the search field comes up
+
+    /// The search as iPhone Duo's closed display has it: it begins, and 0.6 seconds later it leaves and returns by itself.
+    func testAListChosenWhileTheSearchFieldComesUpBesideTheButtonsWaitsForIt() async throws {
+        let clock = ManualClock(startingAt: .seconds(10))
+        let opening = PhoneSearchOpening()
+        opening.hasButtonsBesideList = true
+        var chosen: [String] = []
+        opening.searchingChanged(to: true, clock: clock)
+        clock.advance(by: .milliseconds(200))
+        opening.choose(clock: clock) { chosen.append("Tags") }
+        opening.choose(clock: clock) { chosen.append("Properties") }
+        clock.advance(by: .milliseconds(400))
+        opening.searchingChanged(to: false, clock: clock)
+        clock.advance(by: .milliseconds(1))
+        opening.searchingChanged(to: true, clock: clock)
+        XCTAssertEqual(chosen, [], "The field has a moment to itself.")
+        try await waitUntil("the choice waits for the field's rest alone") { clock.pendingSleepDurations == [PhoneSearchOpening.restAfterReturn] }
+        clock.advance(by: PhoneSearchOpening.restAfterReturn)
+        try await waitUntil("the last choice is made") { !chosen.isEmpty }
+        XCTAssertEqual(chosen, ["Properties"])
+
+        opening.choose(clock: clock) { chosen.append("Tags") }
+        XCTAssertEqual(chosen, ["Properties", "Tags"], "The field is up: nothing waits any more.")
+    }
+
+    func testAListChosenFromASearchThatNeverReturnsIsShownAllTheSame() async throws {
+        let clock = ManualClock(startingAt: .seconds(10))
+        let opening = PhoneSearchOpening()
+        opening.hasButtonsBesideList = true
+        var isChosen = false
+        opening.searchingChanged(to: true, clock: clock)
+        opening.choose(clock: clock) { isChosen = true }
+        try await clock.awaitPendingSleepers()
+        clock.advance(by: PhoneSearchOpening.longestOpening)
+        try await waitUntil("the choice is made") { isChosen }
+    }
+
+    func testAListChosenFromTheSearchOfAnIPhoneWithoutButtonsBesideTheListIsShownAtOnce() {
+        let clock = ManualClock(startingAt: .seconds(10))
+        let opening = PhoneSearchOpening()
+        var choiceCount = 0
+        opening.choose(clock: clock) { choiceCount += 1 }
+        opening.searchingChanged(to: true, clock: clock)
+        opening.choose(clock: clock) { choiceCount += 1 }
+        XCTAssertEqual(choiceCount, 2)
+        XCTAssertEqual(clock.pendingSleepCount, 0)
     }
 
     // MARK: Properties tab

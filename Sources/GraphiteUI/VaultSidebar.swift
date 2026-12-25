@@ -108,6 +108,8 @@ struct VaultSidebar: View {
     /// The vault's interface font, which the Mac's file tree draws names in.
     @Environment(\.noteTypography) private var typography
     @State private var overview = VaultOverviewModel()
+    /// Holds a list chosen from a phone's search until its field is up.
+    @State private var searchOpening = PhoneSearchOpening()
     /// The calendar panel's month and chosen day, kept while the sidebar lives.
     @State private var calendarPanel = CalendarPanelModel(today: CalendarDay(.now, in: .vaultDays))
     @Environment(LibraryModel.self) private var library: LibraryModel?
@@ -333,7 +335,7 @@ struct VaultSidebar: View {
                                                             isDocumentInFront: isDocumentColumnInFront),
                                    searchEnd: PhoneSearchEnd(panelRequest: workspace.sidePanels.lastRequest,
                                                              pluginView: workspace.sidePanels.pluginView?.viewType, backCount: searchBackCount),
-                                   endsSearches: isPhoneList, goBack: leavePhonePage,
+                                   endsSearches: isPhoneList, searchOpening: searchOpening, clock: workspace.clock, goBack: leavePhonePage,
                                    searchLeftPage: { workspace.showFileTreeUnderSearch() }, panelWasAskedFor: panelWasAskedFor)
     }
 
@@ -795,8 +797,7 @@ struct VaultSidebar: View {
                                     vaultSuggestions: vaultSearchSuggestions, vaultCompletion: SearchTermCompletion(query: workspace.searchQuery),
                                     usesPhoneLayout: isCompactWidth, isOperatorListOpen: isSearchOperatorListOpen, offeredPanels: offeredPanels,
                                     showPanel: { panel in
-                                        isSearchFocused = false
-                                        workspace.showSidebarPanel(panel)
+                                        searchOpening.choose(clock: workspace.clock) { isSearchFocused = false; workspace.showSidebarPanel(panel) }
                                     }, clearRecentSearches: { workspace.recentSearches = RecentSearches() })
     }
 }
