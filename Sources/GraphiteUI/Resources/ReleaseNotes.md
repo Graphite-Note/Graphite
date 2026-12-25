@@ -2,6 +2,18 @@
 
 ## 1.0.3
 
+### 2026-12-25 05:07
+
+- Fixed: Switching a note between Reading, Live Preview and Source no longer blinks. The page stays still and changes at once.
+- Fixed: With a vault in iCloud and Offload Watched Videos on, coming back to Graphite no longer makes iCloud look up every file of the vault.
+- Fixed [Mac]: A click on tape in a PDF shows or hides the words under it at once.
+- Fixed [Mac]: Older handwriting on a PDF page shown small no longer disappears when you add a stroke.
+- Fixed [Mac]: After you place a sticker or an image on a PDF, the arrow keys move it straight away.
+- Fixed [Mac]: VoiceOver reaches the title, properties, pictures and videos of a note in Live Preview, opens notes from the map's markers, and opens a YouTube card's video.
+- Fixed [Mac]: The words of a canvas card no longer jump when you edit the card.
+- Fixed [Mac]: The number of notes on the map no longer covers the Legal link.
+- Fixed [Mac]: While all tabs are shown, the open note's tools leave the toolbar.
+
 ### 2026-12-25 00:42
 
 - Changed [iPhone]: Graphite opens on a note: the one you choose in Settings › Opening Note, the last one you opened, or your vault's Home, Index or README note.
