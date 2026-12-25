@@ -361,7 +361,7 @@ Issue: [#570](https://github.com/Graphite-Note/Graphite/issues/570)
 Dragging the scroll bar of a base's table brings a whole screen of rows with each step, 17 on the iPhone and 26 on the iPad, and each row made for every cell what only some can use: the first column's pinning and keyboard stop, a view for the line beside it, and a menu with the entry the row's menu has.
 
 - [x] The pinning and the keyboard stop only on the first column's cells, the lines between the columns one drawing behind the row, and a menu of its own only on a cell that can be edited. A long press or a right click on another cell opens the row's menu, which says the same (Open), and lifts the row.
-  Done 2026-12-25: `BaseTableRow` and `BaseColumnLines`. The table looks as before: no pixel differs on the iPhone and the iPad simulators, at the leading edge and scrolled sideways under the pinned column, from left to right and from right to left. Tests: `BaseColumnLinesTests`, `BaseRowMenusMacTests` (also a file's name), `BaseNotesFromTheKeyboardMacTests`, `BasesViewsTests`. Not timed on the Mac.
+  Done 2026-12-25: `BaseTableRow` and `BaseColumnLines`. The table looks as before: no pixel differs on the iPhone and the iPad simulators, at the leading edge and scrolled sideways under the pinned column, from left to right and from right to left. Tests: `BaseColumnLinesTests`, `BaseRowMenusMacTests` (also a file's name), `BaseNotesFromTheKeyboardMacTests`, `BasesViewsTests`.
 
 The scroll bar dragged through a made-up base of 1,000 notes, 30 steps, three runs each way in turns against the code on `main`, six drags of each base a run (2026-12-25, load 5 to 63), the medians of the runs in milliseconds:
 
@@ -373,6 +373,30 @@ The scroll bar dragged through a made-up base of 1,000 notes, 30 steps, three ru
 | Columns of the notes' properties, 95th percentile of the frames | 83 to 116; now 67 to 100 | 100 to 124; now 83 |
 
 Each run was faster than the one it took turns with. The highest figures of both are from the first runs, at the highest load.
+
+On the Mac, timed by the work on the Mac in turns with the version before (2026-12-25, 24 openings each way, load 5 to 23, medians): opening a table took 838 million instructions before and 778.5 now, and as long as before, 82.0 and 82.5 ms. The later build also had a change to formulas, which this base has none of. Pictures of the table are identical at twice the size, and at once the size 30 pixels differ by at most 2 of 255. Dragging was not timed.
+
+## 13. Back to writing in a very long note: the editor keeps its laid-out text
+
+Issue: [#573](https://github.com/Graphite-Note/Graphite/issues/573)
+
+While the reading view shows, the editor's kept text view is out of the window, and its new container had a width of 0. The text view followed it, and at that width TextKit throws away the layout of the whole note, which it made again on the way back. In a note of thousands of paragraphs the places it then went by were estimates, and either view could open far from the text that was read ([HUNT-1192](Bug-hunt-todo.md)).
+
+- [x] The text view keeps its width while it is out of the window, the reading view is told what the screen shows and not what an estimate says, and a place far off is brought on screen before it is lined up.
+  Done 2026-12-25: `MarkdownEditorContainerView`, `EditorSwitchSpans` and `NativeMarkdownEditorViewSwitch`. Tests, on the iPad, iPhone and iPhone Duo simulators: `LongNoteSwitchHostedTests` (a passage dragged to, one scrolled to in Reading, the editor's width), which fails without the change on the iPad and the iPhone; `ViewModeSwitchPlaceHostedTests`. On the Mac `EditorSwitchSpansTests` and `ViewModeSwitchPlaceMacTests`.
+
+A made-up note of 1,500 sections, the longest frame of the switch to writing, three runs each way in turns against the code on `main`, the last with the change in its final form (2026-12-25, load 8 to 264), in milliseconds:
+
+| Back to writing | iPhone | iPad |
+| --- | --- | --- |
+| After a jump to a heading in the middle | 335 to 544; now 40 to 73 | 354 to 378; now 38 to 65 |
+| After a drag of the scroll bar | 376 to 631; now 37 to 61 | 489 to 503; now 65 to 81 |
+| After a drag, scrolled on in Reading | 275 to 467; now 257 to 309 | 303 to 320; now 310 to 415 |
+| After a scroll by finger from the start | 64 to 165; now 32 to 37 | 95 to 105; now 41 to 65 |
+
+Scrolled on in Reading, the text read is not laid out in the editor, and the way back costs about what it did: the editor lays the note out from its start again. The 415 is from a run at a load of 115. The switch to Reading takes about as long as before.
+
+A sweep of 24 passages on each of the iPad, the iPhone and iPhone Duo, dragged to and then scrolled on by 0 to 31 points, to Reading and back: `main` lost 16 of the 72, in Reading and in the editor after it, and the change none. Where the top edge cuts a line, the text can still settle up to a line higher or lower, 9 times on the way back and 4 times in Reading on the iPhone, as the views space their paragraphs differently.
 
 ## Measured without a gain, not kept
 

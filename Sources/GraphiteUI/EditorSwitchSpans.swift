@@ -6,8 +6,8 @@
  *              text still through a switch of view (NoteViewSwitchPlacement). Shared by the iPad's and the Mac's editor.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 25/12/2026
  */
 
 import CoreGraphics
@@ -74,16 +74,18 @@ struct EditorSwitchSpans {
     func shownSpans(_ granularity: Granularity) -> [NoteViewSpan] {
         let firstY = viewTop - textTop - visibleHeight
         let lastY = viewTop - textTop + 2 * visibleHeight
-        guard let contentManager = textLayoutManager.textContentManager,
-              let first = textLayoutManager.textLayoutFragment(for: CGPoint(x: 0, y: max(0, firstY)))?.rangeInElement.location
-                ?? Optional(contentManager.documentRange.location) else { return [] }
+        guard let contentManager = textLayoutManager.textContentManager else { return [] }
+        let first = firstShownParagraph(from: firstY)
+            ?? textLayoutManager.textLayoutFragment(for: CGPoint(x: 0, y: max(0, firstY)))?.rangeInElement.location
+            ?? contentManager.documentRange.location
         let screenEnd = textLayoutManager.textViewportLayoutController.viewportRange?.endLocation
-        var spans: [NoteViewSpan] = []
+        var spans: [NoteViewSpan] = [], previousBottom = -CGFloat.infinity
         textLayoutManager.enumerateTextLayoutFragments(from: first, options: []) { fragment in
             guard fragment.state == .layoutAvailable else {
                 return screenEnd.map { end in fragment.rangeInElement.location.compare(end) == .orderedAscending } ?? false
             }
-            guard fragment.layoutFragmentFrame.minY <= lastY else { return false }
+            guard fragment.layoutFragmentFrame.minY <= lastY, fragment.layoutFragmentFrame.minY >= previousBottom - 1 else { return false }
+            previousBottom = fragment.layoutFragmentFrame.maxY
             spans += self.spans(of: fragment, granularity, contentManager: contentManager)
             return true
         }
@@ -105,6 +107,50 @@ struct EditorSwitchSpans {
         // The view's height follows the layout only when the viewport is laid out. A scroll past its present height
         // would stop short.
         textLayoutManager.textViewportLayoutController.layoutViewport()
+    }
+
+    /// The first laid out paragraph at or below `firstY`, found upwards from the text drawn on screen. The paragraph TextKit
+    /// finds at a height can be another one: in a very long note dragged through, most of the text has estimated places, and
+    /// the lookup named text 40 or 250 sections away. Nil without a viewport, or while that is not where the view is scrolled.
+    private func firstShownParagraph(from firstY: CGFloat) -> (any NSTextLocation)? {
+        guard let shown = textLayoutManager.textViewportLayoutController.viewportRange, let top = textLayoutManager.textLayoutFragment(for: shown.location),
+              top.state == .layoutAvailable, top.layoutFragmentFrame.minY < viewTop - textTop + visibleHeight,
+              top.layoutFragmentFrame.maxY > firstY else { return nil }
+        var first = top.rangeInElement.location, firstTop = top.layoutFragmentFrame.minY
+        textLayoutManager.enumerateTextLayoutFragments(from: first, options: [.reverse]) { fragment in
+            let frame = fragment.layoutFragmentFrame
+            if fragment.rangeInElement.location.compare(first) == .orderedSame { return true }
+            guard fragment.state == .layoutAvailable, frame.maxY > firstY, abs(frame.maxY - firstTop) < 1 else { return false }
+            first = fragment.rangeInElement.location
+            firstTop = frame.minY
+            return true
+        }
+        return first
+    }
+
+    /// Whether the first paragraph drawn is at the top of what is drawn, `drawnTop` in the text view, by TextKit's present
+    /// places. Dragged through, a very long note had it a screen or more away, or 583 points, less than a screen. True without a
+    /// viewport.
+    func hasDrawnText(from drawnTop: CGFloat) -> Bool {
+        guard let shown = textLayoutManager.textViewportLayoutController.viewportRange,
+              let first = textLayoutManager.textLayoutFragment(for: shown.location)?.layoutFragmentFrame else { return true }
+        return first.minY + textTop <= drawnTop + 1 && first.maxY + textTop >= drawnTop - 1
+    }
+
+    /// Whether the editor still has some of the text on screen in `snapshot` laid out as it drew it last.
+    static func draws(textOf snapshot: NoteViewSwitchSnapshot, in textLayoutManager: NSTextLayoutManager) -> Bool {
+        snapshot.spans.contains { span in
+            span.bottom > 0 && span.top < snapshot.visibleHeight && isOnScreen(span.location, in: textLayoutManager) == true
+        }
+    }
+
+    /// Whether the paragraph at `location` is among the text TextKit laid out for the screen, which is what is drawn. Nil
+    /// before it has laid out any text for it.
+    static func isOnScreen(_ location: Int, in textLayoutManager: NSTextLayoutManager) -> Bool? {
+        guard let contentManager = textLayoutManager.textContentManager, let shown = textLayoutManager.textViewportLayoutController.viewportRange,
+              let textLocation = contentManager.location(contentManager.documentRange.location, offsetBy: location),
+              let paragraph = textLayoutManager.textLayoutFragment(for: textLocation) else { return nil }
+        return paragraph.state == .layoutAvailable && shown.intersects(paragraph.rangeInElement)
     }
 
     /// The spans of the paragraphs or lines from the one holding `locations.lowerBound` to the one holding its upper
