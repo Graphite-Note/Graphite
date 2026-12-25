@@ -168,6 +168,7 @@ Some of what got faster since 21 December 2026:
 | Jump to a heading far off in the reading view, longest stop, iPhone and iPad | 0.35 and 0.31 s | 0.10 and 0.12 s |
 | Opening a PDF on the Mac | 257 ms | 112 ms |
 | Searching 100,000 notes for a word none of them has | 21 ms | 4 ms |
+| Finding the videos to offload among 70,000 files, Mac | 3.5 s | 0.4 s |
 
 Notes with big tables, splits, canvases, formulas, bases, the graph, the quick switcher and the first reading of a vault got faster too. [Speed improvements](Docs/Speed-improvements.md) lists all of it with the figures, and what got slower.
 

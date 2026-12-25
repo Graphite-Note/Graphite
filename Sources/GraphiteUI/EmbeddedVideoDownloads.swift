@@ -7,8 +7,8 @@
  *              that offload the videos it makes due, and offloading every video of the vault at once.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -198,7 +198,7 @@ final class VideoDownloads {
     /// The vault's downloaded videos, found off the main thread; none outside a cloud.
     func downloadedVideos() async -> DownloadedVideos {
         guard vaultIsInCloud, let vaultRoot else { return .none }
-        return await Task.detached(priority: .userInitiated) { DownloadedVideos.find(in: vaultRoot) }.value
+        return await DownloadedVideos.findInBackground(in: vaultRoot)
     }
 
     /// The vault's downloaded videos that are kept downloaded, for Settings.
@@ -229,7 +229,8 @@ final class VideoDownloads {
     func offloadDueVideos() async -> Int {
         guard vaultIsInCloud, offloadDelay != .never, let records, let vaultRoot else { return 0 }
         let downloaded = await downloadedVideos()
-        guard self.vaultRoot == vaultRoot else { return 0 }
+        // A pass cancelled on the way knows only some of the videos, and would forget when the others were last used.
+        guard !Task.isCancelled, self.vaultRoot == vaultRoot else { return 0 }
         let pathsByLocation = downloaded.locations.compactMap { location in relativePath(of: location).map { path in (path, location) } }
         let decision = VideoOffloadPolicy.decide(downloaded: pathsByLocation.map(\.0), kept: records.keptPaths, open: openPaths,
                                                  lastUseDates: records.lastUseDates, delay: offloadDelay, now: clock())

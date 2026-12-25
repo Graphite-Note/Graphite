@@ -8,8 +8,8 @@
  *              AVFoundation cannot read is downloaded to play, not called unplayable.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 08/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -84,6 +84,36 @@ final class VideoDownloadsTests: XCTestCase {
         XCTAssertEqual(offloadedByHand, 0)
         XCTAssertEqual(DownloadedVideos.find(in: vault.root).locations, [], "A file outside a cloud is never taken for a download")
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault.root.appendingPathComponent("Clip.mp4").path))
+    }
+
+    /// The download state of every note and picture was asked of iCloud to find the videos, one file after another (#544).
+    func testFindingTheDownloadedVideosAsksTheCloudAboutTheVideosOnly() throws {
+        let vault = try TemporaryVault.make(files: ["Clip.mp4": "", "Lectures/Part 1.MOV": "", "Lectures/In iCloud.webm": "", ".trash/Old.mp4": "",
+                                                    "Note.md": "# Note", "Lectures/Slides.pdf": "", "Lectures/Picture.png": ""], for: self)
+        var askedNames: [String] = []
+        let downloaded = DownloadedVideos.find(in: vault.root) { location in
+            askedNames.append(location.lastPathComponent)
+            return location.lastPathComponent == "In iCloud.webm" ? nil : 100
+        }
+        XCTAssertEqual(askedNames.sorted(), ["Clip.mp4", "In iCloud.webm", "Part 1.MOV"])
+        XCTAssertEqual(downloaded.locations.map(\.lastPathComponent).sorted(), ["Clip.mp4", "Part 1.MOV"])
+        XCTAssertEqual(downloaded.byteCount, 200)
+    }
+
+    /// The pass ends when the app leaves the front; the walk went on to its end all the same.
+    func testAWalkForVideosEndsWithTheTaskThatAskedForIt() async throws {
+        let vault = try TemporaryVault.make(files: ["Clip 1.mp4": "", "Clip 2.mp4": "", "Clip 3.mp4": ""], for: self)
+        let root = vault.root
+        let askedCount = await Task.detached {
+            var askedCount = 0
+            _ = DownloadedVideos.find(in: root) { _ in
+                askedCount += 1
+                withUnsafeCurrentTask { task in task?.cancel() }
+                return 1
+            }
+            return askedCount
+        }.value
+        XCTAssertEqual(askedCount, 1)
     }
 
     func testAVideoInACloudThatCannotBeReadIsDownloadedToPlayRatherThanCalledUnplayable() {

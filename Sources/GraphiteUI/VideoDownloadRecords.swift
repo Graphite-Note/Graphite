@@ -7,8 +7,8 @@
  *              downloaded or played. Also the walk that finds a vault's videos on this device.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 08/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -82,21 +82,37 @@ struct DownloadedVideos: Equatable, Sendable {
     static let none = DownloadedVideos(locations: [], byteCount: 0)
 
     /// Walks the vault for videos whose contents are on this device, skipping hidden folders such as `.obsidian` and
-    /// `.trash`. A file outside a cloud has no download status and is never counted.
-    static func find(in root: URL) -> DownloadedVideos {
-        let keys: [URLResourceKey] = [.isRegularFileKey, .ubiquitousItemDownloadingStatusKey, .totalFileAllocatedSizeKey, .fileSizeKey]
-        guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys,
+    /// `.trash`. Stops early once the task running it is cancelled, and has then found only some of them.
+    ///
+    /// Only the videos are asked about: the cloud's own process answers for the download state, file by file. Asking for it
+    /// of everything the walk passes was the longest work of the Mac app in samples taken beside a sync (#544).
+    static func find(in root: URL, byteCountOnDevice: (URL) -> Int64? = DownloadedVideos.byteCountOnDevice(of:)) -> DownloadedVideos {
+        guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [],
                                                               options: [.skipsHiddenFiles, .skipsPackageDescendants]) else {
             return .none
         }
         var found = DownloadedVideos.none
         for case let location as URL in enumerator {
+            guard !Task.isCancelled else { break }
             guard DocumentKind.videoFileExtensions.contains(location.pathExtension.lowercased()),
-                  let values = try? location.resourceValues(forKeys: Set(keys)), values.isRegularFile == true, // Unreadable: skipped.
-                  let status = values.ubiquitousItemDownloadingStatus, status != .notDownloaded else { continue } // Outside a cloud: skipped.
+                  let byteCount = byteCountOnDevice(location) else { continue }
             found.locations.append(location)
-            found.byteCount += Int64(values.totalFileAllocatedSize ?? values.fileSize ?? 0)
+            found.byteCount += byteCount
         }
         return found
+    }
+
+    /// The same walk away from the main thread, as urgent as what asks for it: a pass nobody waits for stays in the
+    /// background, and ends when the app leaves the front.
+    @concurrent
+    static func findInBackground(in root: URL) async -> DownloadedVideos { find(in: root) }
+
+    /// The space a file in a cloud takes on this device; nil when its contents are not here, or no cloud keeps it: a file
+    /// outside a cloud has no download status.
+    static func byteCountOnDevice(of location: URL) -> Int64? {
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .ubiquitousItemDownloadingStatusKey, .totalFileAllocatedSizeKey, .fileSizeKey]
+        guard let values = try? location.resourceValues(forKeys: keys), values.isRegularFile == true, // Unreadable: not counted.
+              let status = values.ubiquitousItemDownloadingStatus, status != .notDownloaded else { return nil }
+        return Int64(values.totalFileAllocatedSize ?? values.fileSize ?? 0)
     }
 }
