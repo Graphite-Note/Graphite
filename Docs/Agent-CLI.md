@@ -134,6 +134,8 @@ The folder [`AgentSkills/graphite-vault`](../AgentSkills/graphite-vault) holds a
 
 Edits made by shell commands do not reach the hook.
 
+The skill tells the agent to run its `scripts/update-skill.sh` before the first use in a session. When it last looked 30 days ago or more, it gets the latest `graphite` with Homebrew and replaces the copied skill and hook if the package holds a newer version. A replaced file is kept beside the new one with `.old` at its end. `update-skill.sh --now` looks at once. Homebrew alone updates the command, not a copy of the skill.
+
 ## Codex and other agents
 
 Agents that read an `AGENTS.md` can be told in a few lines, in the vault's own:
