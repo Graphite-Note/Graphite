@@ -96,7 +96,7 @@ struct VaultSidebar: View {
     /// Whether a phone's bookmarks were asked for and no note was in front since: they are unfolded, and without any bookmark
     /// their heading shows all the same and says how to make one. The choice to keep them folded stays as it was.
     @State private var areBookmarksAskedFor = false
-    /// The width of a phone's list and of its bar, which the vault's name shares with the bar's buttons.
+    /// The width of the bar over a phone's list, which the vault's name shares with the bar's buttons (`FileListPhonePage.barWidth`).
     @State private var phoneBarWidth: CGFloat = 402
     /// Counts the phone's requests for the New picker from the list's ••• menu (`FileListNewItemPickerHost`).
     @State private var newItemPickerRequest = 0
@@ -184,7 +184,7 @@ struct VaultSidebar: View {
         // A list shown in place of a phone's files is a page of its own, titled as one.
         .navigationTitle(phonePage?.title ?? workspace.title)
         #if canImport(UIKit)
-        .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.width } action: { width in phoneBarWidth = width }
+        .onPhoneBarWidthChange { width in phoneBarWidth = width }
         // On a phone the list fills the screen: a large title would take a row of it, so the title is inline, and the vault's
         // name after Settings switches vaults, as the vault bar does beside a document; it is drawn as a button so that it
         // reads as one (`PhoneVaultTitleButton`).
