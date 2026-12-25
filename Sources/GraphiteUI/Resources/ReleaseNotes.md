@@ -7,6 +7,7 @@
 - Fixed: Files attached to a PDF page stay when you move, add, copy or delete pages. So do sounds, and replies to comments.
 - Fixed: See-through highlights and shapes from other apps stay see-through when you change a PDF's pages.
 - Fixed: Undoing the deletion of a picture, shape or text box in a PDF puts it back under another app's marks, where it was.
+- Fixed [iPhone]: On a closed iPhone Duo, the Back button over Tags, Properties and other lists keeps its name, and a long vault name has more room.
 
 ### 2026-12-25 09:35
 
