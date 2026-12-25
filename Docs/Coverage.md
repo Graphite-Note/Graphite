@@ -18,7 +18,7 @@ Last updated: 2026-12-25.
 Section 25 of [iPhone-UX-todo.md](iPhone-UX-todo.md) (issue #557). iPhone only: the iPad and the Mac keep their sidebar and their sizes.
 
 - **Landing.** The opening note, the note opened last, then the vault's Home, Index or README note, and the file list only without any of them: `OpeningNoteTests`. Seen in an iPhone 17 Pro simulator (iOS 27.2) with made-up vaults for each of the four but the Index note.
-- **The file list without tabs.** Bookmarks fold above the files, five then Show All; Calendar, Tags, Properties and plugins' views open from ••• as pages with a way back: `FileListPhoneNavigationTests`, `SearchSuggestionPlanTests`, `FileListPhoneAccessibilityHostedTests` (16, on an iPhone simulator). Seen in light and dark and at the largest text size.
+- **The file list without tabs.** Bookmarks fold above the files, five then Show All; Calendar, Tags, Properties and plugins' views open from ••• as pages with a way back: `FileListPhoneNavigationTests`, `SearchSuggestionPlanTests`, `FileListPhoneAccessibilityHostedTests` (16, on an iPhone and an iPhone Duo simulator). Seen in light and dark and at the largest text size.
 - **Sizes.** Property rows of 44 points; a title 1.5 and a first heading 1.4 times the text, in PDF export and slides as before: `PhoneNoteHeaderTests`, `EditingContinuityTests`.
 - Not seen: a physical iPhone. Open: the guide's clip "Tags and properties", which still shows the row of tabs.
 

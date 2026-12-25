@@ -6,8 +6,8 @@
  *              ••• menu, and the bar of a list opened over the files, which goes back one level at a time.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 24/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -28,6 +28,14 @@ struct FileListPhonePage: Equatable {
 
     /// The size of the bar's names, the system's for its titles at every text size.
     static let barNameSize: CGFloat = 17
+
+    /// The width of the bar over a list `listWidth` points wide between its safe area's insets. On iPhone Duo the system's
+    /// buttons stand in a column at one side, which narrows the list and not the bar above it: closed, the list is 382 points
+    /// wide and its bar 466, and beside a search field left open there the list was 294. Measured by the list, Back left its
+    /// name out (simulator, 2026-12-25). Insets on both sides, an iPhone's in landscape, are the bar's too.
+    static func barWidth(listWidth: CGFloat, leadingInset: CGFloat, trailingInset: CGFloat) -> CGFloat {
+        listWidth + abs(trailingInset - leadingInset)
+    }
 
     /// Whether the bar has room for the name of the list Back goes to beside the whole title; without it Back is the chevron
     /// alone, so that the title keeps its room. What is taken besides: the margins, the gaps, ••• and the chevron's capsule, as
@@ -174,6 +182,16 @@ struct FileListPhonePageFollowing: ViewModifier {
 }
 
 #if canImport(UIKit)
+extension View {
+    /// Tells the width of the bar over this list, now and at each change (`FileListPhonePage.barWidth`).
+    func onPhoneBarWidthChange(_ action: @escaping (CGFloat) -> Void) -> some View {
+        onGeometryChange(for: CGFloat.self) { geometry in
+            let insets = geometry.safeAreaInsets
+            return FileListPhonePage.barWidth(listWidth: geometry.size.width, leadingInset: insets.leading, trailingInset: insets.trailing)
+        } action: { width in action(width) }
+    }
+}
+
 /// The bar of a list shown in place of the files: the way back where Settings and the vault's name were. The list's title is the
 /// bar's own (`navigationTitle`), which the bar places between its buttons and shortens. An item of its own at the title's place
 /// did not show (iPhone 17 Pro simulator, 2026-12-24), in a bar whose own title `toolbar(removing:)` takes out.

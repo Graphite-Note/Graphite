@@ -6,8 +6,8 @@
  *              level back at a time, where a search leads back to, and the bookmarks above the files.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 24/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -150,6 +150,14 @@ final class FileListPhoneNavigationTests: XCTestCase {
         XCTAssertTrue(FileListPhonePage.hasRoomForBackName(barWidth: 320, titleWidth: 58, backNameWidth: 79))
         XCTAssertFalse(FileListPhonePage.hasRoomForBackName(barWidth: 320, titleWidth: 140, backNameWidth: 79), "The title comes first.")
         XCTAssertTrue(FileListPhonePage.hasRoomForBackName(barWidth: 440, titleWidth: 140, backNameWidth: 79))
+    }
+
+    func testTheBarIsAsWideOnIPhoneDuoWhateverStandsBesideTheList() {
+        XCTAssertEqual(FileListPhonePage.barWidth(listWidth: 402, leadingInset: 0, trailingInset: 0), 402)
+        XCTAssertEqual(FileListPhonePage.barWidth(listWidth: 318, leadingInset: 0, trailingInset: 84), 402, "Closed, the buttons in a column beside the list.")
+        XCTAssertEqual(FileListPhonePage.barWidth(listWidth: 230, leadingInset: 0, trailingInset: 172), 402, "The search field left open there.")
+        XCTAssertEqual(FileListPhonePage.barWidth(listWidth: 318, leadingInset: 84, trailingInset: 0), 402, "The column at the other side.")
+        XCTAssertEqual(FileListPhonePage.barWidth(listWidth: 756, leadingInset: 59, trailingInset: 59), 756, "An iPhone in landscape: the bar has the insets too.")
     }
 
     // MARK: Bookmarks

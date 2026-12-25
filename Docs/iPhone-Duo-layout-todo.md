@@ -227,3 +227,13 @@ Decisions:
   Done 2026-12-24: `GraphiteRootView.keepNoteInFrontOfFiles`, `SidebarMakesWayAtFold`. Hosted test: `PlaceKeptAcrossDisplaysHostedTests`. Seen in the iPhone Duo simulator (iOS 27.2).
 
 Not explained: once, in the iPhone Duo simulator on 2026-12-24, a heading's fold arrow stood 200 points above its heading after the device was opened with a PDF in front of the note. It did not happen again. `EditorWidthChangeHostedTests` holds the arrows beside their headings after a width taken outside a window.
+
+## 10. The search and the lists' bar on the closed display
+
+Issue: [#575](https://github.com/Graphite-Note/Graphite/issues/575)
+
+Found 2026-12-25 by `FileListPhoneAccessibilityHostedTests.testAListChosenInTheSearchEndsTheSearchAndHasItsBar`, which failed now and then on the iPhone Duo simulator (iOS 27.2) and never on the iPhone 17 Pro's: Back over Tags or Properties was a chevron alone.
+
+- [x] Back keeps the name of the list it goes to, and the vault's name has the bar's room. Whether a name fits was decided by the width of the list. On the closed display the system's buttons stand in a column beside the list, which narrows the list (382 points) and not the bar above it (466), and a search field left open there narrows it again, to 294. The bar's own width is measured now. The same mistake had been excused in the test of the bar's widths as a lack of room at 320 points; that exception is gone.
+  Done 2026-12-25: `FileListPhonePage.barWidth`, `onPhoneBarWidthChange`. Tests: `FileListPhoneNavigationTests.testTheBarIsAsWideOnIPhoneDuoWhateverStandsBesideTheList` holds the rule; hosted on iPhone Duo and iPhone 17 Pro simulators (iOS 27.2), `testAListChosenInTheSearchEndsTheSearchAndHasItsBar` passed 40 of 40 times on the Duo and 10 of 10 on the iPhone, and the whole class 3 times on the Duo and once on the iPhone. Before, the same test passed 19 of 20 times on the Duo, so 40 clean runs alone could be chance (one time in eight); that the width no longer comes from the list is what removes the fault. Pictures of each step in a window of the closed display's size show Back with its name. A first try, a Back button that is never narrower than its name, changed nothing (18 of 20) and was dropped.
+- [ ] The search field closes when Tags or Properties is chosen from it as soon as they appear. Chosen in that moment, the field stays half off the screen with the keyboard, without its ×, and the list beside it is 88 points narrower; later choices do not close it. With 1.5 seconds between the steps it closes, and on the iPhone 17 Pro it closes either way. How soon a tap has to come for this is not known yet.
