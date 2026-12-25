@@ -10,6 +10,7 @@
  */
 
 import XCTest
+import GraphiteCore
 @testable import GraphiteUI
 
 final class SharedCharactersTests: XCTestCase {

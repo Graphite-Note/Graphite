@@ -1,25 +1,25 @@
 /**
  * File: SharedCharacters.swift
  * ----------------------------
- * Layer: UI
+ * Layer: Core
  * Description: How many characters two texts share at their start and at their end, read in blocks.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 24/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import Foundation
 
-/// Two versions of a long note share nearly all of their characters, and the other panes and tabs that have the note open
-/// compare them with every letter typed. Asked for one character at a time, the texts answered as many calls as the
-/// note has characters; here they copy a block of them at a time.
-enum SharedCharacters {
+/// Two versions of a long note share nearly all of their characters. The other panes and tabs that have the note open compare
+/// them with every letter typed, and an edit worked out on a copy of the note is found by comparing the two. Asked for one
+/// character at a time, the texts answered as many calls as the note has characters; here they copy a block of them at a time.
+public enum SharedCharacters {
     /// The characters copied at once: a block of each text stays in the processor's fastest memory.
-    static let blockLength = 4_096
+    public static let blockLength = 4_096
 
     /// How many characters `text` and `otherText` start with alike, `limit` at most.
-    static func prefixLength(of text: NSString, and otherText: NSString, limit: Int) -> Int {
+    public static func prefixLength(of text: NSString, and otherText: NSString, limit: Int) -> Int {
         withBlocks(limit: limit) { block, otherBlock in
             var sharedLength = 0
             while sharedLength < limit {
@@ -36,7 +36,7 @@ enum SharedCharacters {
     }
 
     /// How many characters `text` and `otherText` end with alike, `limit` at most.
-    static func suffixLength(of text: NSString, and otherText: NSString, limit: Int) -> Int {
+    public static func suffixLength(of text: NSString, and otherText: NSString, limit: Int) -> Int {
         let length = text.length, otherLength = otherText.length
         return withBlocks(limit: limit) { block, otherBlock in
             var sharedLength = 0

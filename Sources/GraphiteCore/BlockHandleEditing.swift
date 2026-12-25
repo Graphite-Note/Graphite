@@ -7,8 +7,8 @@
  *              delete or turn one into another kind, as Markdown only.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -406,10 +406,8 @@ public enum BlockHandleEditing {
         guard text != result else { return nil }
         let (result, addedLength) = keepingOutOfProperties(result, madeFrom: text)
         let shortestLength = min(text.length, result.length)
-        var prefix = 0
-        while prefix < shortestLength, text.character(at: prefix) == result.character(at: prefix) { prefix += 1 }
-        var suffix = 0
-        while suffix < shortestLength - prefix, text.character(at: text.length - 1 - suffix) == result.character(at: result.length - 1 - suffix) { suffix += 1 }
+        var prefix = SharedCharacters.prefixLength(of: text, and: result, limit: shortestLength)
+        var suffix = SharedCharacters.suffixLength(of: text, and: result, limit: shortestLength - prefix)
         // Two emoji can share one half of their character: the edit holds both halves, as half a character is no text.
         if prefix > 0, UTF16.isLeadSurrogate(text.character(at: prefix - 1)) { prefix -= 1 }
         if suffix > 0, UTF16.isTrailSurrogate(text.character(at: text.length - suffix)) { suffix -= 1 }

@@ -6,8 +6,8 @@
  *              rendered for plugins.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.5
- * Date: 01/11/2026
+ * Version: 0.6
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -26,15 +26,10 @@ public enum CommunityPluginEditorChange {
         let changed = changedText as NSString
         guard !original.isEqual(to: changedText) else { return nil }
         let shorterLength = min(original.length, changed.length)
-        var prefixLength = 0
-        while prefixLength < shorterLength, original.character(at: prefixLength) == changed.character(at: prefixLength) { prefixLength += 1 }
+        var prefixLength = SharedCharacters.prefixLength(of: original, and: changed, limit: shorterLength)
         // Never split a surrogate pair: the edit would cut a character in half.
         if prefixLength > 0, UTF16.isLeadSurrogate(original.character(at: prefixLength - 1)) { prefixLength -= 1 }
-        var suffixLength = 0
-        while suffixLength < shorterLength - prefixLength,
-              original.character(at: original.length - 1 - suffixLength) == changed.character(at: changed.length - 1 - suffixLength) {
-            suffixLength += 1
-        }
+        var suffixLength = SharedCharacters.suffixLength(of: original, and: changed, limit: shorterLength - prefixLength)
         if suffixLength > 0, UTF16.isTrailSurrogate(original.character(at: original.length - suffixLength)) { suffixLength -= 1 }
         let replacedRange = NSRange(location: prefixLength, length: original.length - prefixLength - suffixLength)
         let replacement = changed.substring(with: NSRange(location: prefixLength, length: changed.length - prefixLength - suffixLength))
