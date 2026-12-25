@@ -158,8 +158,8 @@ struct PhoneSearchClearing: ViewModifier {
 /// Holds a list chosen from a phone's search until the search field has come up, where the system's buttons stand in a column
 /// beside the list: iPhone Duo's closed display. Chosen sooner, the field stayed half off the screen with the keyboard, the
 /// list beside it 88 points narrower, and nothing closed it later (18 rounds in the iPhone Duo simulator, iOS 27.2, 2026-12-25:
-/// left open in all chosen up to 0.45 seconds after the search was asked for, closed in all from 0.6 seconds on). The field is up
-/// once the search leaves and returns by itself, a millisecond apart, some 0.6 seconds after it began.
+/// left open in the 12 chosen up to 0.45 seconds after the field took the keyboard, closed in the 6 from 0.54 seconds on). The
+/// field is up once the search leaves and returns by itself, a millisecond apart, some 0.6 seconds after it began.
 @MainActor
 final class PhoneSearchOpening {
     /// A search that never returned counts as up after this: twice as long as the field took in the simulator.
