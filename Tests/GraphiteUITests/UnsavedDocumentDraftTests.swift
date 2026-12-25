@@ -324,10 +324,11 @@ final class UnsavedDocumentDraftTests: XCTestCase {
         XCTAssertNotNil(secondCanvas.addGroup())
         // At once, with no wait after the edits: neither canvas has saved its own by then.
         try writeAnotherVersion(ofCanvasIn: vault)
+        // On a slow Mac a canvas is saving itself by the time it looks: it then asks once that save has ended.
         await canvas.checkExternalChange()
-        XCTAssertTrue(canvas.hasExternalConflict)
+        try await waitUntil("the first window asks about the two versions") { canvas.hasExternalConflict }
         await secondCanvas.checkExternalChange()
-        XCTAssertTrue(secondCanvas.hasExternalConflict)
+        try await waitUntil("the second window asks about the two versions") { secondCanvas.hasExternalConflict }
         try await secondCanvas.reload()
 
         let isSafe = await window.keepUnsavedTextInDrafts()
