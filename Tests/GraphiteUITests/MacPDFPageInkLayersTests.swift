@@ -7,8 +7,8 @@
  *              ink; pictures stay bounded and go with their page.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 19/11/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 import XCTest
 import PDFKit
@@ -112,6 +112,36 @@ final class MacPDFPageInkLayersTests: XCTestCase {
         try await waitUntil("PDFKit draws every stroke in its own layer again") {
             self.sharpenedAnnotationLayers(in: pdfView).count == Self.strokes.count + 1
         }
+    }
+
+    /// Shown so small that a point of the page is one pixel, the strokes' layers already had the screen's resolution, so
+    /// nothing drew them again once PDFKit had the page: the first new stroke made the older ones disappear.
+    func testAnEditOfAPageShownSmallKeepsItsOlderStrokes() async throws {
+        let location = try await makeSavedPDF(rotation: 0)
+        let (window, pdfView, session) = try await show(location)
+        defer { window.close() }
+        let page = try XCTUnwrap(pdfView.document?.page(at: 0))
+        pdfView.scaleFactor = 1 / window.backingScaleFactor
+        _ = try await waitForPicture(of: page, in: pdfView)
+        XCTAssertEqual(try drawnStrokeCount(on: page, in: pdfView), 0, "The page's own layer draws them.")
+
+        let added = PortableInkStroke(name: "added", segments: [[CGPoint(x: 300, y: 300), CGPoint(x: 360, y: 340)]], width: 4,
+                                      red: 0, green: 0, blue: 0, alpha: 1, outline: nil)
+        try session.apply(.updateInk(PDFInkUpdate(pageIndex: 0, group: PDFInkGroups.defaultGroup, removal: .strokes([]), addedStrokes: [added], editableRecord: nil)))
+        try await waitUntil("every stroke is drawn in its own layer") { try self.drawnStrokeCount(on: page, in: pdfView) == Self.strokes.count + 1 }
+    }
+
+    /// The page's strokes whose own layer holds a drawing with ink in it, as the screen shows it.
+    private func drawnStrokeCount(on page: PDFPage, in pdfView: GraphiteMacPDFView) throws -> Int {
+        try pdfView.annotationLayerResolution.layers { annotation in annotation.page === page }.filter { layer in
+            let width = Int(layer.bounds.width.rounded(.up)), height = Int(layer.bounds.height.rounded(.up))
+            guard width > 0, height > 0 else { return false }
+            let context = try Self.whiteContext(width: width, height: height)
+            context.translateBy(x: -layer.bounds.minX, y: -layer.bounds.minY)
+            layer.render(in: context)
+            let bitmap = try Bitmap(context)
+            return stride(from: 0, to: bitmap.bytes.count, by: 4).contains { offset in bitmap.isInk(at: offset) }
+        }.count
     }
 
     func testTheThumbnailOfAPageDrawnByItsLayerShowsTheInk() async throws {

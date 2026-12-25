@@ -7,8 +7,8 @@
  *              step of the history, and the row's Add Image places a file's picture selected.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 #if os(macOS)
@@ -165,6 +165,19 @@ final class MacPDFPictureToolTests: XCTestCase {
         XCTAssertEqual(added.bounds.width, 60, accuracy: 1)
         XCTAssertEqual(added.bounds.midX, 200, accuracy: 1)
         XCTAssertEqual(added.bounds.midY, 300, accuracy: 1)
+    }
+
+    /// As the stickers' popover closed, AppKit gave the keyboard to the toolbar's search field, whose suggestions opened.
+    func testThePageHasTheKeyboardOnceAnImageOrAStickerIsPlaced() async throws {
+        let fixture = try await makeFixture()
+        let location = try TemporaryVault.make(prefix: "MacPDFPictureToolKeyboard", for: self).root.appendingPathComponent("Sticker.png")
+        try MacPDFPictureDropTests.pngData(width: 120, height: 120).write(to: location)
+        fixture.window.makeFirstResponder(nil)
+        fixture.session.undoManager.groupsByEvent = true
+        fixture.toolbar.addPicture(fromFileAt: location)
+        XCTAssertTrue(fixture.window.firstResponder === fixture.view)
+        try await waitUntil("the sticker is placed") { fixture.session.pictures(on: fixture.page).count == 2 }
+        XCTAssertTrue(fixture.window.firstResponder === fixture.view)
     }
 }
 #endif

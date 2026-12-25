@@ -8,8 +8,8 @@
  *              saves a picture as a sticker.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 25/12/2026
  */
 
 #if os(macOS)
@@ -79,8 +79,11 @@ final class MacPDFPictureTool: NSObject {
     // MARK: Adding
 
     /// Places an image chosen with the row's Add Image or Sticker… (`PDFSession.placePicture`).
+    /// The page takes the keyboard, so the arrow keys move the image: without it, AppKit gave the keyboard to the toolbar's
+    /// search field as the stickers' popover closed.
     func addPicture(fromFileAt location: URL) {
         guard let session else { return }
+        if let pdfView, pdfView.window?.firstResponder !== pdfView { pdfView.window?.makeFirstResponder(pdfView) }
         Task { [weak self] in
             await session.placePicture(fromFileAt: location)
             self?.surface?.needsDisplay = true

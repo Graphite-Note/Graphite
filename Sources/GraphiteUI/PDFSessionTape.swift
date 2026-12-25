@@ -6,8 +6,8 @@
  *              never changes the PDF, the colour kept for the next strip, and the More menu's items for a page's tape.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -45,7 +45,7 @@ extension PDFSession {
         for strip in changing { tapeCovering.setUncovered(isUncovered, strip) }
         // The views that draw the objects over the ink themselves, then those that leave them to PDFKit.
         tapeCoveringDidChange()
-        for viewer in shownViewers { viewer.view?.annotationsChanged(on: page) }
+        for viewer in shownViewers { viewer.view?.shownAnnotationLayers?.redraw(changing) }
     }
 
     /// Uncovers a strip that covers, or covers it again.
