@@ -6,7 +6,7 @@
  *              the text read, where it was, with the pictures and PDFs beside it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 25/12/2026
  */
 
@@ -52,21 +52,38 @@ final class ViewModeSwitchBlinkMacTests: XCTestCase {
         }
     }
 
-    /// PDFKit's pages are not in the pictures the window draws of itself, so the page views are asked.
     func testAPDFsPageIsDrawnOnceItsViewIsShown() async throws {
-        let paper = try XCTUnwrap(HighlightedLecturePDF.data())
+        try await checkSwitches(showing: try XCTUnwrap(HighlightedLecturePDF.data()))
+    }
+
+    /// A page of 10,000 curves, which PDFKit takes longer to draw than the switch waits (0.9 s, 2026-12-25).
+    func testAPDFSlowToDrawIsWaitedFor() async throws {
+        try await checkSwitches(showing: try Self.paperSlowToDraw(curveCount: 10_000))
+    }
+
+    /// Switches a note that embeds `paper` there and back, twice. Its page is drawn as each view comes on screen, or the
+    /// switch waited for it as long as it may (`NoteViewArrival.longestWaitForPictures`): the time PDFKit takes is the
+    /// Mac's, and for minutes on 2026-12-25 it took longer than that for any page.
+    private func checkSwitches(showing paper: Data) async throws {
         let note = "# Paper\n\nK100 Before the paper.\n\n![[Paper.pdf#height=300]]\n\nK101 After the paper.\n"
         let window = try await ViewModeSwitchMacWindow.open(for: self, showing: "Paper note.md",
                                                             addingFiles: ["Paper note.md": Data(note.utf8), "Paper.pdf": paper])
         let content = try XCTUnwrap(window.window.contentView)
-        func pageViews() -> [PDFView] { ViewModeSwitchMacWindow.descendants(of: content).compactMap { view in view as? PDFView } }
-        try await waitUntil("the paper is drawn in Live Preview") { pageViews().contains(where: Self.isDrawn) }
+        // PDFKit's pages are not in the pictures the window draws of itself, so the page views are asked.
+        func isPageDrawn() -> Bool {
+            ViewModeSwitchMacWindow.descendants(of: content).contains { view in (view as? PDFView).map(Self.isDrawn) ?? false }
+        }
+        try await waitUntil("the paper is drawn in Live Preview", timeoutSeconds: 60) { isPageDrawn() }
+        let clock = ContinuousClock()
         for mode in [NoteViewMode.reading, .livePreview, .reading, .livePreview] {
-            let from = window.session.viewMode
+            let from = window.session.viewMode, start = clock.now
             window.session.viewMode = mode
             XCTAssertNotNil(window.session.viewArrival.viewStillShown, "\(from) stays on screen")
-            try await waitUntil("\(from) → \(mode) is over") { window.session.viewArrival.viewStillShown == nil }
-            XCTAssertTrue(pageViews().contains(where: Self.isDrawn), "The page is drawn as \(mode) comes on screen")
+            try await waitUntil("\(from) → \(mode) is over", pollingIntervalSeconds: 0.002) { window.session.viewArrival.viewStillShown == nil }
+            let isDrawn = isPageDrawn(), waited = clock.now - start
+            XCTAssertTrue(isDrawn || waited >= NoteViewArrival.longestWaitForPictures,
+                          "The page is drawn as \(mode) comes on screen, or was waited for: \(waited)")
+            try await waitUntil("the paper is drawn in \(mode)", timeoutSeconds: 60) { isPageDrawn() }
             try await window.settle(quietSteps: 40)
         }
     }
@@ -177,6 +194,24 @@ final class ViewModeSwitchBlinkMacTests: XCTestCase {
             }
         }
         return count
+    }
+
+    /// A made-up page of curves across all of it.
+    private static func paperSlowToDraw(curveCount: Int) throws -> Data {
+        let data = NSMutableData()
+        var page = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let context = try XCTUnwrap(CGContext(consumer: try XCTUnwrap(CGDataConsumer(data: data)), mediaBox: &page, nil))
+        context.beginPDFPage(nil)
+        context.setStrokeColor(CGColor(red: 0.2, green: 0.2, blue: 0.4, alpha: 0.5))
+        func point(_ number: Int) -> CGPoint { CGPoint(x: CGFloat(number * 379 % 612), y: CGFloat(number * 523 % 792)) }
+        for curve in 0..<curveCount {
+            context.move(to: point(curve * 4))
+            context.addCurve(to: point(curve * 4 + 1), control1: point(curve * 4 + 2), control2: point(curve * 4 + 3))
+            context.strokePath()
+        }
+        context.endPDFPage()
+        context.closePDF()
+        return data as Data
     }
 
     private static func isDrawn(_ view: PDFView) -> Bool {
