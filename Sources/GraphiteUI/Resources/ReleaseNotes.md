@@ -5,6 +5,7 @@
 ### 2026-12-25 16:05
 
 - Changed: Galleries in notes show their covers much sooner when the photos are only in iCloud, without downloading the photos.
+- Fixed [iPad]: The toolbar's background and the line under it reach the right edge of the window.
 
 ### 2026-12-25 14:50
 
