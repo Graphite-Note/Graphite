@@ -821,7 +821,8 @@ Reported 2026-12-24 from the file list on an iPhone: the row of tabs mixes views
   Done 2026-12-24. Tests: `PhoneNoteHeaderTests` on macOS, `EditingContinuityTests.testEditorUsesTheVaultsFontsAndSizeAndKeepsTheCursorWhenTheyChange` on the devices. Seen before and after in an iPhone simulator, at the default and the largest text sizes.
 - [x] The Guide's pages, and its picture of the file list, say where the lists are now.
   Done 2026-12-24: eight pages, in the guides of all four devices, and two new pictures in Lesson 1. Checked with `scripts/build-device-guides.py --check` and `scripts/test-device-guides.py`.
-- [ ] The clip "Tags and properties" for the iPhone is recorded again. Its scene (`Guide/Videos/tags-and-properties.json`) opens Tags from the ••• menu.
+- [x] The clip "Tags and properties" for the iPhone is recorded again. Its scene (`Guide/Videos/tags-and-properties.json`) opens Tags from the ••• menu.
+  Done 2026-12-25: all 12 clips for the iPhone, since the file list, the titles or the properties show in each of them, recorded with `scripts/record-guide-videos.sh` from 5738db74 in an iPhone simulator (iOS 27.2), a picture for every second of each looked at, and published (GuideVideos da7d2936). The 73 files read back from Pages are the recorded ones, byte for byte. The addresses and sizes are the same, so the guides need no new pack.
 
 ## Later
 
