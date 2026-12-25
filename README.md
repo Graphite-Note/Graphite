@@ -146,7 +146,7 @@ On the Mac, Graphite is a Mac app through and through: SwiftUI and AppKit, real 
 
 | Measured on the Mac | Result |
 | --- | --- |
-| App size | 57.8 MB installed, 25.9 MB to download |
+| App size | 54.9 MB installed, 25.4 MB to download |
 | Launch to first window, vault and note open | 0.35 s |
 | Memory at rest, vault and note open | 80 MB (49 MB with no vault) |
 | Processor time at rest | Under 0.01 s over 30 s |
@@ -165,6 +165,7 @@ Some of what got faster since 21 December 2026:
 | Starting until the last note is there, iPhone and iPad | 1.6 and 2.1 s | 1.2 and 1.7 s |
 | Scrolling tables, links and code, work per frame, iPhone and iPad | 14 to 20 ms | 2 to 4 ms |
 | First letter in the filter of 30,000 files, iPhone and iPad | 1.5 and 1.8 s | 0.2 and 0.3 s |
+| Jump to a heading far off in the reading view, longest stop, iPhone and iPad | 0.35 and 0.31 s | 0.10 and 0.12 s |
 | Opening a PDF on the Mac | 257 ms | 112 ms |
 | Searching 100,000 notes for a word none of them has | 21 ms | 4 ms |
 

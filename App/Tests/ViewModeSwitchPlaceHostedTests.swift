@@ -7,8 +7,8 @@
  *              (ViewModeSwitchPlaceMacTests).
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 25/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -23,10 +23,8 @@ final class ViewModeSwitchPlaceHostedTests: XCTestCase {
     static let switchSequence: [NoteViewMode] = [.reading, .livePreview, .source, .reading, .source, .livePreview]
     /// How far a line may move: the views' baselines differ by a fraction of a point and are aligned to pixels, and half a
     /// pixel is read either way. The switches here move theirs by 1.2 points at most (2026-12-24).
-    static let allowedMovePoints: CGFloat = 2
-    /// How far below the pane's top a line's middle must be for the test to read it: a line cut by the top edge is read
-    /// from the half of its letters that shows.
-    static let cutLineMargin: CGFloat = 8
+    /// A line whose middle is within 8 points of the pane's top is cut by it: the view may keep it or the line below still.
+    static let lineRule = ViewModeSwitchLineRule(allowedMovePoints: 2, cutLineMargin: 8)
 
     func testAParagraphPartlyUnderTheTopStaysThrough() async throws {
         try await checkSwitches(scrolledTo: "K140", distanceIntoLine: 7)
@@ -52,7 +50,7 @@ final class ViewModeSwitchPlaceHostedTests: XCTestCase {
         for mode in [NoteViewMode.reading, .livePreview, .reading, .source] {
             let from = pane.session.viewMode
             let drawnOtherwise = ViewModeSwitchDemoVault.markersOutsideParagraphs.union(ViewModeSwitchDemoVault.markersInCode)
-            let before = try pane.markerPositions().filter { marker, y in y >= pane.readTop + Self.cutLineMargin && !drawnOtherwise.contains(marker) }
+            let before = try pane.markerPositions().filter { marker, y in y >= pane.readTop && !drawnOtherwise.contains(marker) }
             let start = clock.now
             pane.session.viewMode = mode
             var frames: [(time: Duration, picture: UIImage)] = []
@@ -62,7 +60,7 @@ final class ViewModeSwitchPlaceHostedTests: XCTestCase {
             } while clock.now - start < .milliseconds(700)
             for frame in frames {
                 let shown = try pane.markerPositions(in: frame.picture)
-                guard ViewModeSwitchDemoVault.showsTextRead(before, in: shown, allowedMove: Self.allowedMovePoints) else {
+                guard Self.lineRule.showsLinesRead(of: before, readTop: pane.readTop, in: shown) else {
                     XCTFail("The text read moved or went \(frame.time) after \(from) → \(mode), \(frames.count) frames: \(before) before, then \(shown)")
                     break
                 }
@@ -85,26 +83,24 @@ final class ViewModeSwitchPlaceHostedTests: XCTestCase {
             let before = try pane.markerPositions()
             let drawnOtherwise = ViewModeSwitchDemoVault.markersOutsideParagraphs
                 .union(from == .reading || mode == .reading ? ViewModeSwitchDemoVault.markersInCode : [])
-            guard let (marker, yBefore) = before.filter({ marker, y in y >= pane.readTop + Self.cutLineMargin && !drawnOtherwise.contains(marker) })
-                .min(by: { first, second in first.value < second.value }) else {
+            let shownMarkers = before.filter { marker, y in y >= pane.readTop && !drawnOtherwise.contains(marker) }
+            let linesRead = Self.lineRule.linesRead(shownMarkers, readTop: pane.readTop)
+            guard !linesRead.isEmpty else {
                 XCTFail("No line read at the top in \(from)", file: file, line: line)
                 return
             }
             pane.session.viewMode = mode
             // The first frames the switch draws, then the view settled: half a second without work on the main thread.
-            var samples: [(moment: String, y: CGFloat?)] = []
+            var samples: [(moment: String, positions: [String: CGFloat])] = []
             for (moment, quietSteps) in [("first frames", 3), ("settled", 100)] {
                 try await pane.settle(quietSteps: quietSteps)
-                samples.append((moment, try pane.markerPositions()[marker]))
+                samples.append((moment, try pane.markerPositions()))
             }
-            let report = samples.map { sample in "\(sample.moment): " + (sample.y.map { y in String(format: "%+.1f", y - yBefore) } ?? "not shown") }
-                .joined(separator: ", ")
-            let settled = try XCTUnwrap(samples.last?.y, "\(marker) is shown after \(from) → \(mode) (\(report))", file: file, line: line)
-            XCTAssertEqual(settled, yBefore, accuracy: Self.allowedMovePoints, "\(marker) stays through \(from) → \(mode) (\(report))", file: file, line: line)
-            for sample in samples.dropLast() {
-                guard let y = sample.y else { continue }
-                XCTAssertEqual(y, yBefore, accuracy: Self.allowedMovePoints, "\(marker) is not seen elsewhere first through \(from) → \(mode) (\(report))",
-                               file: file, line: line)
+            let failures = linesRead.compactMap { marker, yBefore in
+                Self.lineRule.moveFailure(of: marker, from: yBefore, in: samples, through: "\(from) → \(mode)")
+            }
+            if failures.count == linesRead.count {
+                XCTFail(failures.joined(separator: ", or "), file: file, line: line)
             }
         }
     }
@@ -210,33 +206,65 @@ struct ViewModeSwitchHostedWindow {
 
     /// The markers read in `picture`, a picture of the window.
     func markerPositions(in picture: UIImage) throws -> [String: CGFloat] {
-        let bounds = window.bounds
+        // The line read stands in the strip under the top edge, which is read again on its own at twice the size: in the
+        // whole window's picture a line of one short word, a paragraph's last, was missed 7 times of 128, and the line
+        // below it taken for the one read; in the enlarged strip never (drawn pages, iOS 27.2 simulator, 2026-12-25).
+        let stripRows = try Self.markerRows(in: Self.enlargedStrip(of: picture, from: readTop))
+            .map { row in (markers: row.markers, middle: row.middle + readTop) }
+            .filter { row in row.middle < readTop + Self.stripHeight - Self.lineCutByStripMargin }
+        let windowRows = try Self.markerRows(in: picture).filter { row in
+            row.middle >= readTop && !stripRows.contains { stripRow in abs(stripRow.middle - row.middle) < Self.sameRowPoints }
+        }
+        var positions: [String: CGFloat] = [:]
+        for row in windowRows + stripRows {
+            for marker in row.markers { positions[marker] = row.middle }
+        }
+        return positions
+    }
+
+    /// The strip under the pane's top read on its own: four lines of text.
+    private static let stripHeight: CGFloat = 100
+    /// A line whose middle is this near the strip's bottom can be cut by it, and is read from the whole picture.
+    private static let lineCutByStripMargin: CGFloat = 14
+    /// Two readings of one line place its middle nearer than this. The next line is a line's height away.
+    private static let sameRowPoints: CGFloat = 8
+
+    /// The strip of `picture` that begins `top` points down, drawn at twice its size in pixels.
+    private static func enlargedStrip(of picture: UIImage, from top: CGFloat) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = picture.scale * 2
+        let size = CGSize(width: picture.size.width, height: stripHeight)
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            context.cgContext.interpolationQuality = .high
+            picture.draw(at: CGPoint(x: 0, y: -top))
+        }
+    }
+
+    /// The markers text recognition reads in `picture`, line by line, with the y of the line's middle in the picture's points.
+    private static func markerRows(in picture: UIImage) throws -> [(markers: [String], middle: CGFloat)] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = false
         try VNImageRequestHandler(cgImage: try XCTUnwrap(picture.cgImage)).perform([request])
         let ink = try XCTUnwrap(PictureInk(picture))
-        var positions: [String: CGFloat] = [:]
-        for observation in request.results ?? [] {
-            guard let candidate = observation.topCandidates(1).first else { continue }
+        return (request.results ?? []).compactMap { observation in
+            guard let candidate = observation.topCandidates(1).first else { return nil }
             let text = candidate.string
             var middles: [CGFloat] = []
-            var tokens: [String] = []
+            var markers: [String] = []
             var searchStart = text.startIndex
             while let range = text.range(of: #"\bK\d{3}[a-z]?\b|Part \d+"#, options: .regularExpression, range: searchStart..<text.endIndex) {
                 searchStart = range.upperBound
                 let box = (try? candidate.boundingBox(for: range)?.boundingBox) ?? observation.boundingBox
-                middles.append(ink.middle(ofTokenIn: box) ?? (1 - box.midY) * bounds.height)
-                tokens.append(String(text[range]))
+                middles.append(ink.middle(ofTokenIn: box) ?? (1 - box.midY) * picture.size.height)
+                markers.append(String(text[range]))
             }
-            // The boxes of the tokens of one line differ by up to 2 points: each token takes the line's median.
+            // The boxes of the markers of one line differ by up to 2 points: each marker takes the line's median.
             let sorted = middles.sorted()
-            guard !sorted.isEmpty else { continue }
-            let lineMiddle = sorted.count % 2 == 1 ? sorted[sorted.count / 2] : (sorted[sorted.count / 2 - 1] + sorted[sorted.count / 2]) / 2
-            guard lineMiddle >= readTop else { continue }
-            for token in tokens { positions[token] = lineMiddle }
+            guard !sorted.isEmpty else { return nil }
+            let middle = sorted.count % 2 == 1 ? sorted[sorted.count / 2] : (sorted[sorted.count / 2 - 1] + sorted[sorted.count / 2]) / 2
+            return (markers, middle)
         }
-        return positions
     }
 
     nonisolated(unsafe) static var pictureNumber = 0

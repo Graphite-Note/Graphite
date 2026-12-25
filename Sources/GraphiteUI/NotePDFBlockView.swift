@@ -132,6 +132,8 @@ extension View {
         self
             .environment(\.colorScheme, .light)
             .environment(\.noteTheme, nil)
+            // A page keeps the headings' own sizes on every device, the phone's smaller ones included.
+            .environment(\.headingGrowth, .full)
             .environment(\.noteTypography, appearance.typography)
             .environment(\.codeColorTheme, appearance.codeColorTheme)
             .environment(\.accent, appearance.accent)

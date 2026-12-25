@@ -8,7 +8,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.2
- * Date: 24/12/2026
+ * Date: 25/12/2026
  */
 
 import CoreGraphics
@@ -137,17 +137,6 @@ public enum ViewModeSwitchDemoVault {
         return markers
     }
 
-    /// Whether a frame of a switch shows the text read where it was: one of the markers of the first lines, `before`, is
-    /// within `allowedMove` of its place in `frame`. The views space the lines below differently, and the text recognition
-    /// misreads one now and then, so one is asked for; a blank frame has none, and another part of the note none there.
-    public static func showsTextRead(_ before: [String: CGFloat], in frame: [String: CGFloat], allowedMove: CGFloat) -> Bool {
-        guard let firstLine = before.values.min() else { return false }
-        return before.contains { marker, y in y <= firstLine + firstLinesHeight && frame[marker].map { yInFrame in abs(yInFrame - y) <= allowedMove } ?? false }
-    }
-
-    /// About three lines of text.
-    private static let firstLinesHeight: CGFloat = 60
-
     public static let embeddedNoteText = "Sampling above twice the highest frequency keeps every component.\n\nAliasing folds the rest back.\n"
 
     /// Writes the note, the note it embeds and its picture.
@@ -172,5 +161,61 @@ public enum ViewModeSwitchDemoVault {
         CGImageDestinationAddImage(destination, image, nil)
         guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
         return data as Data
+    }
+}
+
+/// Which line a switch between the views must leave where it was, for the tests on the Mac and on the devices.
+public struct ViewModeSwitchLineRule: Sendable {
+    /// How far a line may move and still count as where it was.
+    public let allowedMovePoints: CGFloat
+    /// How far below the pane's top a line's middle is, at least, when the top edge does not cut it.
+    public let cutLineMargin: CGFloat
+
+    public init(allowedMovePoints: CGFloat, cutLineMargin: CGFloat) {
+        self.allowedMovePoints = allowedMovePoints
+        self.cutLineMargin = cutLineMargin
+    }
+
+    /// A marker of each line taken as the line read at the top, `readTop`, from the markers shown below it by
+    /// the y of their line's middle: the first line, and with it the line below when the top edge cuts the first by a few
+    /// points. The views take a line cut that much as read or not (NoteViewSwitchPlacement.isRead) and keep it or the
+    /// next line still, the other moving by the views' different spacing; a test, whose place for the cut line is read
+    /// off the letters that show, checks that one of the two stays. A line holds several markers on one row (K148g and
+    /// K148z): the line below is the first marker on another row, not the second marker.
+    public func linesRead(_ shownMarkers: [String: CGFloat], readTop: CGFloat) -> [(marker: String, y: CGFloat)] {
+        let markers: [(marker: String, y: CGFloat)] = shownMarkers.map { marker, y in (marker: marker, y: y) }
+        let sorted = markers.sorted { (first: (marker: String, y: CGFloat), second: (marker: String, y: CGFloat)) -> Bool in
+            first.y == second.y ? first.marker < second.marker : first.y < second.y
+        }
+        guard let first = sorted.first else { return [] }
+        guard first.y < readTop + cutLineMargin, let lineBelow = sorted.first(where: { marker in marker.y > first.y + allowedMovePoints }) else {
+            return [first]
+        }
+        return [first, lineBelow]
+    }
+
+    /// Whether a frame of a switch shows a line read at the top (`linesRead`) where it was, by any marker of its row: the
+    /// text recognition misses one now and then. A blank frame shows none, and another part of the note none there.
+    public func showsLinesRead(of shownMarkers: [String: CGFloat], readTop: CGFloat, in frame: [String: CGFloat]) -> Bool {
+        linesRead(shownMarkers, readTop: readTop).contains { line in
+            shownMarkers.contains { marker, y in
+                abs(y - line.y) <= allowedMovePoints && frame[marker].map { yInFrame in abs(yInFrame - y) <= allowedMovePoints } ?? false
+            }
+        }
+    }
+
+    /// Why `marker`, at `yBefore` before the switch, did not stay through it, nil when it stayed: shown where it was once
+    /// the view settled, and in a frame before that where it was or not at all.
+    public func moveFailure(of marker: String, from yBefore: CGFloat, in samples: [(moment: String, positions: [String: CGFloat])],
+                            through switchName: String) -> String? {
+        let report = samples.map { sample in
+            "\(sample.moment): " + (sample.positions[marker].map { y in String(format: "%+.1f", y - yBefore) } ?? "not shown")
+        }.joined(separator: ", ")
+        guard let settled = samples.last?.positions[marker] else { return "\(marker) is shown after \(switchName) (\(report))" }
+        guard abs(settled - yBefore) <= allowedMovePoints else { return "\(marker) stays through \(switchName) (\(report))" }
+        let seenElsewhere = samples.dropLast().contains { sample in
+            sample.positions[marker].map { y in abs(y - yBefore) > allowedMovePoints } ?? false
+        }
+        return seenElsewhere ? "\(marker) is not seen elsewhere first through \(switchName) (\(report))" : nil
     }
 }

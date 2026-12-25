@@ -217,7 +217,13 @@ final class WorkspaceModel {
     }
 
     /// The file of the focused tab. Kept in step with `layout`.
-    private(set) var selection: VaultPath?
+    private(set) var selection: VaultPath? { didSet { noteLandedOn = nil } }
+    /// The note in front while it is the one Graphite landed on by itself, with nothing left open (`landingNote`): until
+    /// another file, or none, is in front. No link or shortcut takes it for the current file.
+    @ObservationIgnored var noteLandedOn: VaultPath?
+    /// Whether a vault opened with nothing left open lands on a note, as on a phone, which would otherwise start on its file
+    /// list; the iPad and the Mac have the list beside an empty tab.
+    @ObservationIgnored var landsOnNote = SettingsDevice.current == .phone
     /// The file being loaded into a tab, whose row the phone's list marks from the tap on (`OpenNoteMark`,
     /// `openFromFileList(_:afterMarkIsDrawn:)`).
     var fileBeingOpened: VaultPath?
@@ -764,7 +770,9 @@ final class WorkspaceModel {
     private func layOutTabs(_ tabs: WindowTabsToRestore, reopening layoutOfVaultReopened: SavedTabLayout? = nil, isVaultAskedFor: Bool = true) {
         switch tabs {
         case .window where !isVaultAskedFor: restoreTabLayout(nil)
-        case .vaultsLast: restoreTabLayout(layoutOfVaultReopened)
+        // A vault reopened because its folder moved shows what the window showed, an empty tab included.
+        case .vaultsLast where layoutOfVaultReopened != nil: restoreTabLayout(layoutOfVaultReopened, isVaultReopened: true)
+        case .vaultsLast: restoreTabLayout(nil)
         case .window(let windowLayout): restoreTabLayout(windowLayout)
         case .none:
             documentsOnTheirWay.waitForFile(ofRestoredTab: nil)
@@ -1999,6 +2007,7 @@ final class WorkspaceModel {
         followMoveInConflictVersions(from: oldPath, to: newPath)
         changingTabsForFileManagement { layout.replacePrefix(oldPath, with: newPath) }
         recentFiles.replacePrefix(oldPath, with: newPath)
+        followMoveInOpeningNote(from: oldPath, to: newPath)
         followMoveInUsage(from: oldPath, to: newPath)
         // A PDF unlocked before the move opens at its new place without asking again.
         movePDFPasswords(from: oldPath, to: newPath)

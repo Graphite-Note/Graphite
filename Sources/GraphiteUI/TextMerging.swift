@@ -6,7 +6,7 @@
  *              rename wrote meanwhile. Where the cursor goes in a text written elsewhere.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 24/12/2026
  */
 
@@ -77,10 +77,7 @@ extension TextDifference {
     /// text, where from the change taken as one it went to the note's end, and the next key with it.
     static func selection(_ selection: NSRange, from oldText: NSString, to newText: NSString, changedAt change: ChangedPlace) -> NSRange {
         let isApart = NSMaxRange(selection) <= change.replacedRange.location || selection.location >= NSMaxRange(change.replacedRange)
-        // Both with one line break more: a last line that another one was added below, or taken from, is then the same line.
-        let lineBreak = [oldText, newText].contains { text in text.range(of: "\r\n").location != NSNotFound } ? "\r\n" : "\n"
-        let places = isApart ? [change]
-            : changedPlaces(from: oldText.appending(lineBreak) as NSString, to: newText.appending(lineBreak) as NSString, tellsGrownLines: true)
+        let places = isApart ? [change] : placesOfWholeLines(from: oldText, to: newText)
         // From the last place to the first, so each still has its range of the older text.
         let moved = places.reversed().reduce(selection) { movedSelection, place in
             let editedRange = NSRange(location: place.replacedRange.location, length: place.replacementRange.length)
@@ -89,6 +86,13 @@ extension TextDifference {
         }
         let start = min(moved.location, newText.length)
         return NSRange(location: start, length: min(NSMaxRange(moved), newText.length) - start)
+    }
+
+    /// The changed places, read with one line break more at the end of both texts: a last line that another one was added
+    /// below, or taken from, is then the same line.
+    private static func placesOfWholeLines(from oldText: NSString, to newText: NSString) -> [ChangedPlace] {
+        let lineBreak = [oldText, newText].contains { text in text.range(of: "\r\n").location != NSNotFound } ? "\r\n" : "\n"
+        return changedPlaces(from: oldText.appending(lineBreak) as NSString, to: newText.appending(lineBreak) as NSString, tellsGrownLines: true)
     }
 
     // MARK: Places

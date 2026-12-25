@@ -6,7 +6,7 @@
  *              window, by a synced copy or by another program.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 24/12/2026
  */
 
@@ -18,9 +18,11 @@ extension NoteFolding {
     /// a heading given another name opened. A section with the text it had is the same one; else its line's place tells.
     public static func foldedKeys(_ foldedKeys: Set<String>, following oldText: String, to newText: String, replacing replacedRange: NSRange,
                                   with insertedRange: NSRange) -> Set<String> {
-        let folded = foldedKeys.isEmpty ? [] : regions(in: oldText).filter { region in foldedKeys.contains(region.key) }
-        guard !folded.isEmpty else { return foldedKeys }
+        guard !foldedKeys.isEmpty else { return foldedKeys }
         let oldSource = oldText as NSString, newSource = newText as NSString
+        if keepsKeys(foldedKeys, across: replacedRange, replacementLength: insertedRange.length, before: oldSource, after: newSource) { return foldedKeys }
+        let folded = regions(in: oldText).filter { region in foldedKeys.contains(region.key) }
+        guard !folded.isEmpty else { return foldedKeys }
         let newRegions = regions(in: newText)
         func textOfWhole(_ region: FoldableRegion, in source: NSString) -> String {
             source.substring(with: NSUnionRange(region.headerRange, region.hiddenRange))

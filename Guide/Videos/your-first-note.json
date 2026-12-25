@@ -2,7 +2,7 @@
  "topic": "your-first-note",
  "title": "Your first note",
  "notes": ["1 Learn Graphite/Lesson 2 - Your first note.md"],
- "sources": ["Sources/GraphiteUI/SidebarToolbarButtons.swift", "Sources/GraphiteUI/NewItemPicker.swift", "Sources/GraphiteUI/FileListPhone.swift", "Sources/GraphiteUI/InlineTitleEditor.swift"],
+ "sources": ["Sources/GraphiteUI/SidebarToolbarButtons.swift", "Sources/GraphiteUI/NewItemPicker.swift", "Sources/GraphiteUI/FileListPhone.swift", "Sources/GraphiteUI/InlineTitleEditor.swift", "Sources/GraphiteUI/FileListPhoneNavigation.swift", "Sources/GraphiteUI/FileListPhoneBookmarks.swift"],
  "ipad": {
   "opens": "Start here.md",
   "steps": [

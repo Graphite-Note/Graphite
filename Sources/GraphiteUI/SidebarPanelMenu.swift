@@ -8,8 +8,8 @@
  *              the sort orders in place.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.3
- * Date: 04/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -24,7 +24,7 @@ struct SidebarPanelMenu<FileItems: View>: View {
     let showNewItemPicker: (() -> Void)?
     /// Shows today in the calendar panel.
     let showToday: () -> Void
-    /// The file list's commands (`FileExplorerMenuItems`).
+    /// The file list's commands (`FileExplorerMenuItems`), and on a phone New Bookmark Group.
     @ViewBuilder let fileItems: () -> FileItems
     @AppStorage(SidebarPanelSettingKey.tagSortOrder) private var tagSortOrder = VaultListSortOrder.frequencyDescending
     @AppStorage(SidebarPanelSettingKey.showsNestedTags) private var showsNestedTags = true
@@ -45,8 +45,7 @@ struct SidebarPanelMenu<FileItems: View>: View {
             .pickerStyle(.menu)
         case .bookmarks:
             Button("New Group…", systemImage: "rectangle.stack.badge.plus") {
-                overview.newBookmarkTitle = ""
-                overview.isCreatingBookmarkGroup = true
+                overview.askForNewBookmarkGroup()
             }
         case .files:
             if let showNewItemPicker { Button("New…", systemImage: "plus", action: showNewItemPicker) }
@@ -60,9 +59,9 @@ struct SidebarPanelMenu<FileItems: View>: View {
         }
     }
 
-    /// Whether the menu ends with New…, the vault's own item that the Files tab's menu starts with: on a phone, where the
-    /// list has no New button of its own, every tab's menu offers it, the tab's own items first. Daily Notes showed only Today
-    /// and Tags and Properties only a sort order, so what ••• offered changed from tab to tab (iPhone review, 2026-12-03).
+    /// Whether the menu ends with New…, the vault's own item that the files' menu starts with: on a phone, where the
+    /// list has no New button of its own, every list's menu offers it, the list's own items first. The calendar showed only Today
+    /// and Tags and Properties only a sort order, so what ••• offered changed from list to list (iPhone review, 2026-12-03).
     static func endsWithNewItemPicker(panel: SidebarPanel, hasNewItemPicker: Bool) -> Bool {
         hasNewItemPicker && panel != .files
     }

@@ -5,8 +5,8 @@
  * Description: Starting a recording in a new or an existing note, and stopping it, as the shortcuts ask.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -62,8 +62,9 @@ extension WorkspaceModel {
         let name = Self.givenText(request.name) ?? wantedNote.flatMap { note in note.split(separator: "/").last.map(String.init) }
         let safeName = name.map(EventNote.fileSafeTitle) ?? NewNoteNaming.untitledName
         // A name no file can have: the words are worth more than the name.
-        var note = await createNote(named: safeName)
-        if note == nil, safeName != NewNoteNaming.untitledName { note = await createNote(named: NewNoteNaming.untitledName) }
+        let directory = directoryForFilesAskedForFromOutside
+        var note = await createNote(named: safeName, in: directory)
+        if note == nil, safeName != NewNoteNaming.untitledName { note = await createNote(named: NewNoteNaming.untitledName, in: directory) }
         return (note, wantedNote)
     }
 

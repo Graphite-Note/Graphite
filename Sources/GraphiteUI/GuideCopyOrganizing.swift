@@ -5,8 +5,8 @@
  * Description: The Guide's words for organizing a vault: folders, links, search, the command palette and bookmarks.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.15
- * Date: 23/12/2026
+ * Version: 0.16
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -29,7 +29,8 @@ enum GuideOrganizingCopy {
             GuideStep("**folder:** finds folders by part of their name and lists them above the notes; with other words, " +
                       "it keeps the notes inside those folders. Choose a folder to see it in the file list."),
             GuideStep("Choose a result to open that note."),
-            GuideStep("**Bookmark This Search** keeps a search you use often in the **Bookmarks** panel of the sidebar."),
+            GuideStep("**Bookmark This Search** keeps a search you use often in the **Bookmarks** panel of the sidebar, " +
+                      "which on an iPhone is at the top of your files."),
             GuideStep("To find a file or folder by name, type part of it in **Filter** at the top of the Files panel (⌥⌘J): " +
                       "the list keeps what matches, with the folders above it open. Clear the field to see the whole list again.")
         ],

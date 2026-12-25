@@ -5,7 +5,7 @@
  * Description: Linked and unlinked mentions of a note, turning a mention into a link, and the notes a link can be made to.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.9
  * Date: 24/12/2026
  */
 
@@ -162,13 +162,14 @@ extension WorkspaceModel {
     /// The notes to offer for `query`: those of that name or alias, as the quick switcher finds them, then those that hold the
     /// words. Before anything is typed, the notes opened lately and then the vault's notes in path order. The index is asked for
     /// notes only, so other files never fill the list in their place.
-    func notesToLink(matching query: String, from notePath: VaultPath) async throws -> [VaultPath] {
+    /// - Parameter notePath: The note the link goes into, which is not offered; nil where a note is chosen for something else.
+    func notesToLink(matching query: String, from notePath: VaultPath?) async throws -> [VaultPath] {
         guard let index else { return [] }
         let words = query.trimmingCharacters(in: .whitespaces)
         func isNote(_ path: VaultPath) -> Bool { DocumentKind(path: path) == .markdown }
         var found: [VaultPath]
         if words.isEmpty {
-            found = existingRecentFiles(limit: RecentFiles.maximumCount, excluding: [notePath])
+            found = existingRecentFiles(limit: RecentFiles.maximumCount, excluding: notePath.map { path in [path] } ?? [])
             for fileExtension in ["md", "markdown"] { found += try await index.paths(withFileExtension: fileExtension, limit: Self.listedNoteCount) }
         } else {
             found = try await index.quickSwitcherMatches(for: words, onlyFileExtensions: ["md", "markdown"], alsoMatchesAliases: true).map(\.path)

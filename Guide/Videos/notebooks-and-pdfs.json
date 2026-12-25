@@ -2,7 +2,7 @@
  "topic": "notebooks-and-pdfs",
  "title": "Notebooks and PDFs",
  "notes": ["1 Learn Graphite/Lesson 7 - Notebooks and PDFs.md"],
- "sources": ["Sources/GraphiteUI/NewItemPicker.swift", "Sources/GraphiteUI/PDFPane.swift"],
+ "sources": ["Sources/GraphiteUI/NewItemPicker.swift", "Sources/GraphiteUI/PDFPane.swift", "Sources/GraphiteUI/FileListPhone.swift", "Sources/GraphiteUI/FileListPhoneNavigation.swift", "Sources/GraphiteUI/FileListPhoneBookmarks.swift"],
  "ipad": {
   "opens": "Start here.md",
   "steps": [

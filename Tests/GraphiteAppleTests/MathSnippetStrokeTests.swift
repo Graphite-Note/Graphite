@@ -5,8 +5,8 @@
  * Description: Strokes typed with LaTeX Suite's own snippets and the text they must give.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -56,6 +56,31 @@ final class MathSnippetStrokeTests: XCTestCase {
             Strokes("a¦", "dmin", "admin¦"),
             Strokes("¦", "sum sin @a x/ \"", "sum sin @a x/ \"¦")
         ])
+    }
+
+    /// HUNT-1912: an iPhone's keyboard writes `mk` at the start of a line as `Mk`.
+    func testATriggerWithTheKeyboardsCapitalExpandsWhereASentenceBegins() {
+        let snippets = #"[{trigger: "mk", replacement: "$$0$", options: "tA"}, {trigger: "dm", replacement: "$$\n$0\n$$", options: "tAw"}, "#
+            + #"{trigger: "td", replacement: "to do", options: "tA"}, {trigger: "Td", replacement: "Today", options: "tA"}, "#
+            + #"{trigger: "q", replacement: "quarter", options: "tA"}, {trigger: "sum", replacement: "\\sum", options: "mA"}]"#
+        let rows = [
+            Strokes("¦", "Mk", "$¦$"), Strokes("A line\n¦", "Mk", "A line\n$¦$"), Strokes("- ¦", "Mk", "- $¦$"), Strokes("1. ¦", "Mk", "1. $¦$"),
+            Strokes("Done. ¦", "Mk", "Done. $¦$"), Strokes("¦", "Dm", "$$\n¦\n$$"), Strokes("Let ¦", "mk", "Let $¦$"),
+            // One Undo gives the letters back as typed.
+            Strokes("¦", "Mk↶", "Mk¦"),
+            // A trigger written with the capital is meant as it is, and a letter alone is a word.
+            Strokes("¦", "Td", "Today¦"), Strokes("¦", "Q", "Q¦"),
+            // A capital of the person's own, inside a sentence, a name and a formula.
+            Strokes("Let ¦", "Mk", "Let Mk¦"), Strokes("v1.¦", "Mk", "v1.Mk¦"), Strokes("$$\n¦\n$$", "Sum", "$$\nSum¦\n$$"),
+            Strokes("```c\n¦\n```", "Mk", "```c\nMk¦\n```")
+        ]
+        for row in rows {
+            let typist = MathSnippetTypist(row.start, snippets: snippets)
+            typist.capitalizesSentences = true
+            XCTAssertEqual(typist.type(row.typed), row.result, "\(row.start) then \(row.typed)")
+            XCTAssertEqual(typist.problems, [])
+        }
+        XCTAssertEqual(MathSnippetTypist("¦", snippets: snippets).type("Mk"), "Mk¦", "A keyboard that writes no capitals by itself.")
     }
 
     func testCodeAndFrontmatterStayAsTyped() {

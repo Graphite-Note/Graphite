@@ -7,8 +7,8 @@
  *              They are read beside the store's actor (VaultStoreSettingsReading.swift) and saved on it.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -231,7 +231,7 @@ extension VaultStore {
     func configurationData(at relativePath: String) throws -> Data? {
         let path = try VaultPath(relativePath)
         guard try fileExists(path) else { return nil }
-        return try read(path, maximumBytes: Self.maximumConfigurationBytes).data
+        return try readInTurn(path, maximumBytes: Self.maximumConfigurationBytes).data
     }
 
     /// Rewrites an Obsidian settings file with `merge`, failing instead of overwriting
@@ -240,7 +240,7 @@ extension VaultStore {
         let path = try VaultPath(relativePath)
         let url = try path.url(in: root)
         try createDirectory(path.parent)
-        let existingSnapshot = try fileExists(path) ? try read(path, maximumBytes: Self.maximumConfigurationBytes) : nil
+        let existingSnapshot = try fileExists(path) ? try readInTurn(path, maximumBytes: Self.maximumConfigurationBytes) : nil
         let mergedConfiguration = try merge(existingSnapshot?.data)
         guard mergedConfiguration != existingSnapshot?.data else { return }
         try writer.write(mergedConfiguration, to: url, expecting: existingSnapshot.map { snapshot in .revision(snapshot.revision) } ?? .absent)

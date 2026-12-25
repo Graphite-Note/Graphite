@@ -6,8 +6,8 @@
  *              step, kept in `.obsidian/graphite-property-sets.json`.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -195,8 +195,8 @@ public struct PropertySetList: Equatable, Sendable {
 
 extension VaultStore {
     /// Graphite's property sets (`.obsidian/graphite-property-sets.json`); none when missing.
-    public func propertySets() throws -> PropertySetList {
-        try PropertySetList(configurationData: configurationData(at: PropertySetList.configurationPath))
+    public nonisolated func propertySets() async throws -> PropertySetList {
+        try await readSettingsFile(at: PropertySetList.configurationPath, as: PropertySetList.init(configurationData:))
     }
 
     /// Changes the property sets as they are in the file now, keeping what other devices and builds wrote.

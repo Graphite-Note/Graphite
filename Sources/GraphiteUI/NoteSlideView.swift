@@ -115,6 +115,8 @@ struct NoteSlideCanvas: View {
         }
         .frame(width: canvasSize.width, height: canvasSize.height)
         .clipped()
+        // A slide is a canvas of its own size, scaled to the screen: its headings are not the phone's smaller ones.
+        .environment(\.headingGrowth, .full)
     }
 
     private func blocksColumn(_ blocks: [RenderedBlock]) -> some View {

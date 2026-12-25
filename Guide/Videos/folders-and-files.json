@@ -2,7 +2,7 @@
  "topic": "folders-and-files",
  "title": "Folders and files",
  "notes": ["1 Learn Graphite/Lesson 4 - Folders and files.md"],
- "sources": ["Sources/GraphiteUI/VaultSidebar.swift", "Sources/GraphiteUI/NewItemPicker.swift", "Sources/GraphiteUI/FileListPhone.swift", "Sources/GraphiteUI/FileUndoBar.swift"],
+ "sources": ["Sources/GraphiteUI/VaultSidebar.swift", "Sources/GraphiteUI/NewItemPicker.swift", "Sources/GraphiteUI/FileListPhone.swift", "Sources/GraphiteUI/FileUndoBar.swift", "Sources/GraphiteUI/FileListPhoneNavigation.swift", "Sources/GraphiteUI/FileListPhoneBookmarks.swift"],
  "ipad": {
   "opens": "My first note.md",
   "notes": {"My first note.md": "# My first note\n\nShopping for Sunday: flour, eggs and blueberries\n"},

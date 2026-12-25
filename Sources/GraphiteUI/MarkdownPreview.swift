@@ -5,7 +5,7 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.151
+ * Version: 0.152
  * Date: 24/12/2026
  */
 
@@ -1058,6 +1058,14 @@ extension RenderedBlock {
     }
 }
 
+/// What a block of the reading view reported last before the lazy stack let it go (`ReadingPosition.takeBack`).
+private struct ReadingLetGoBlock {
+    let frame: CGRect
+    let roomAbove: CGFloat
+    let partFrames: [Int: [Int: ReadingPartFrame]]?
+    let partBaselines: [Int: [Int: CGFloat]]?
+}
+
 /// A lightweight viewport checkpoint owned by the open note, not by its rendered view. It
 /// also follows where the note's blocks are on screen, to tell which character of the note
 /// is at the top of the reading view.
@@ -1078,6 +1086,7 @@ final class ReadingPosition {
             partFrames = partFrames.filter { identifier, _ in identifiers.contains(identifier) }
             partBaselines = partBaselines.filter { identifier, _ in identifiers.contains(identifier) }
             blockBaselines = blockBaselines.filter { identifier, _ in identifiers.contains(identifier) }
+            letGoBlocks = [:]
         }
     }
     /// Where the visible part of the reading view begins in its own coordinates, below any
@@ -1159,16 +1168,23 @@ final class ReadingPosition {
     /// step; one the lazy stack let go without a word keeps an old frame and an old number.
     private var blockReportNumbers: [String: Int] = [:]
     private var lastReportNumber = 0
+    /// What the blocks the lazy stack let go last reported, until they report again (`takeBack`).
+    private var letGoBlocks: [String: ReadingLetGoBlock] = [:]
 
     func record(_ frame: CGRect, roomAbove: CGFloat = 0, ofBlock identifier: String) {
         blockFrames[identifier] = frame
         blockRoomAbove[identifier] = roomAbove
         lastReportNumber += 1
         blockReportNumbers[identifier] = lastReportNumber
+        letGoBlocks[identifier] = nil
     }
 
     func forget(_ identifier: String) {
         let hadBlocks = hasLaidOutBlocks
+        letGoBlocks[identifier] = blockFrames[identifier].map { frame in
+            ReadingLetGoBlock(frame: frame, roomAbove: blockRoomAbove[identifier] ?? 0, partFrames: partFrames[identifier],
+                              partBaselines: partBaselines[identifier])
+        }
         blockFrames[identifier] = nil
         blockRoomAbove[identifier] = nil
         partFrames[identifier] = nil
@@ -1179,6 +1195,17 @@ final class ReadingPosition {
 
     /// Tells the view that no block is on screen any more (`ReadingBelowTheText`).
     let blocksLoss = ReadingBlocksLoss()
+
+    /// A block let go is shown again. The stack can keep its view meanwhile, and a view back at the very place it had
+    /// reports nothing, as its frame did not change: after a jump to the next heading and back with Reduce Motion, the
+    /// heading at the top had no frame, and the note's place was the paragraph under it (HUNT-1191). What it reported
+    /// last holds until it reports.
+    func takeBack(_ identifier: String) {
+        guard let block = letGoBlocks[identifier] else { return }
+        record(block.frame, roomAbove: block.roomAbove, ofBlock: identifier)
+        partFrames[identifier] = partFrames[identifier] ?? block.partFrames
+        partBaselines[identifier] = partBaselines[identifier] ?? block.partBaselines
+    }
 
     /// The note's character at the top of the reading view: the first line of the block
     /// there, or for a run of Markdown the line as far down it as the view has scrolled.
@@ -1463,8 +1490,9 @@ struct MarkdownPreview: View {
     @State private var blockStackCount = 0
     /// Whether that stack makes the blocks out of sight too (`ReadingBelowTheText.mostBlocksMadeAtOnce`).
     @State private var makesEveryBlock = false
-    /// Held back on a phone at the accessibility text sizes (`HeadingGrowth`), as the headings are.
-    @Environment(\.headingGrowth) private var headingGrowth
+    /// The title's growth is the headings' (`HeadingGrowth`).
+    @Environment(\.headingGrowth) private var setHeadingGrowth
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var errorMessage: String?
     /// Whether the last build had embeds it could not find, which may appear once indexed.
     @State private var hasMissingEmbeds = false
@@ -1507,7 +1535,8 @@ struct MarkdownPreview: View {
                     ReadingPageHeader(pageLook: pageLook, notePath: path, textSize: configuration.textSize, topInset: Self.verticalPaddingPoints)
                     if let inlineTitle = configuration.inlineTitle {
                         Text(inlineTitle)
-                            .font(InlineTitleStyle.swiftUIFont(textSize: configuration.textSize, typography: typography, theme: theme, growth: headingGrowth))
+                            .font(InlineTitleStyle.swiftUIFont(textSize: configuration.textSize, typography: typography, theme: theme,
+                                                              growth: HeadingGrowth.shown(setFor: setHeadingGrowth, dynamicTypeSize: dynamicTypeSize)))
                             .foregroundStyle(theme?.inlineTitleColor.map { color in AnyShapeStyle(Color(color)) } ?? AnyShapeStyle(.primary))
                             .accessibilityAddTraits(.isHeader)
                             .padding(.bottom, 6)
@@ -2266,6 +2295,7 @@ private struct ReadingBlockPositionReporter: ViewModifier {
             .coordinateSpace(.named(ReadingPosition.blockCoordinateSpaceName))
             // A block the lazy stack lets go stops reporting, possibly from a frame still
             // across the top after a fast scroll; it is not on screen.
+            .onAppear { positions.takeBack(blockIdentifier) }
             .onDisappear { positions.forget(blockIdentifier) }
         } else {
             content
@@ -3162,7 +3192,7 @@ struct ObsidianHeadingStyle: StructuredText.HeadingStyle {
             configuration.label
         }
         .textCase(ornament?.isUppercase == true ? .uppercase : nil)
-        .modifier(HeadingGrowthScale(scale: HeadingTypography.fontScale(level: level, theme: theme)))
+        .modifier(HeadingGrowthScale(level: level, theme: theme))
         .modifier(OptionalFontFamily(family: family, textSize: textSize))
         .fontWeight(Self.swiftUIWeight(HeadingTypography.weight(level: level, theme: theme)))
         .italic(theme?.headingItalic[index] == true)
@@ -4206,11 +4236,14 @@ extension ObsidianMarkdownParser {
 
 /// A reading view heading's scale over the text, as the environment's `headingGrowth` lets it grow.
 struct HeadingGrowthScale: ViewModifier {
-    let scale: CGFloat
-    @Environment(\.headingGrowth) private var growth
+    let level: Int
+    let theme: NoteThemeStyle?
+    @Environment(\.headingGrowth) private var setGrowth
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func body(content: Content) -> some View {
-        content.textual.fontScale(growth.scale(scale))
+        let growth = HeadingGrowth.shown(setFor: setGrowth, dynamicTypeSize: dynamicTypeSize)
+        content.textual.fontScale(HeadingTypography.shownScale(level: level, theme: theme, growth: growth))
     }
 }
 

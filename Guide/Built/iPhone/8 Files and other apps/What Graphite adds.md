@@ -36,6 +36,6 @@ Notes are drawn by native code, not a browser engine: Mermaid diagrams, math, ta
 
 - The **Map** layout of Bases is built in (Obsidian needs a plugin).
 - **Export to PDF** prints a note with its formulas, drawings, diagrams and bases as the reading view shows them.
-- The **Calendar** panel shows days with notes and, once you allow it, Apple Calendar's events and Reminders.
+- **Calendar** shows the days with notes and, once you allow it, Apple Calendar's events and Reminders.
 
 Next: [[What differs]].

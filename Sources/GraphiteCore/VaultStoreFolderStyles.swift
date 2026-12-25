@@ -5,8 +5,8 @@
  * Description: Graphite's folder colors and symbols, read and written as bookmarks are.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -15,8 +15,8 @@ import CryptoKit
 /// Graphite's folder colors and symbols, read and written as bookmarks are.
 extension VaultStore {
     /// Graphite's folder colors and symbols (`.obsidian/graphite-folder-styles.json`); none when missing.
-    public func folderStyles() throws -> FolderStyleList {
-        try FolderStyleList(configurationData: configurationData(at: FolderStyleList.configurationPath))
+    public nonisolated func folderStyles() async throws -> FolderStyleList {
+        try await readSettingsFile(at: FolderStyleList.configurationPath, as: FolderStyleList.init(configurationData:))
     }
 
     /// Changes the folder styles, keeping what other builds wrote. A vault gets the file only

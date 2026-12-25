@@ -8,7 +8,7 @@ A note lives in one folder. But a recipe can be *vegetarian*, and *quick*, and *
 
 Type `#` and a word anywhere in a note: `#quick`. That's it.
 
-To see everything with a tag, open the **Tags** panel in your files, and tap one.
+To see everything with a tag, go to your files, tap **•••** at the top, then **Tags**, and tap one.
 
 ## Give it a fact
 
@@ -26,7 +26,7 @@ It is called a **base**. When you want one of your own, see [[Bases]].
 
 ## Your turn
 
-- [ ] Tag the [[Practice note]] with `#practice`, then find it in the **Tags** panel.
+- [ ] Tag the [[Practice note]] with `#practice`, then find it in **Tags**.
 - [ ] Open [[The Quiet Harbour]], change its rating, and look at the books again.
 
 **Next:** [[Lesson 11 - Your own vault]]

@@ -5,8 +5,8 @@
  * Description: Types strokes into a note's text through the math snippet engine, as an editor would, without an editor.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -38,6 +38,8 @@ final class MathSnippetTypist {
     private(set) var tabstops: MathSnippetTabstops?
     private(set) var problems: [MathSnippetProblem] = []
     let engine: MathSnippetEngine
+    /// Whether it types as on an iPhone, whose keyboard makes a sentence's first letter a capital.
+    var capitalizesSentences = false
     private var runner: MathSnippetFunctionRunner?
     private var undoSteps: [(text: String, selection: NSRange)] = []
 
@@ -101,7 +103,8 @@ final class MathSnippetTypist {
         case "↶": return undo()
         default: (key, plainText) = (MathSnippetKey(character: String(stroke)), String(stroke))
         }
-        let press = MathSnippetKeyPress(key: key, text: text as NSString, selection: selection, tabstops: tabstops, notePath: "Notes/Analysis.md")
+        let press = MathSnippetKeyPress(key: key, text: text as NSString, selection: selection, tabstops: tabstops, notePath: "Notes/Analysis.md",
+                                        capitalizesSentences: capitalizesSentences)
         switch engine.response(to: press, runFunction: { [runner] reference, input in runner?.run(reference, input) ?? .declined }) {
         case .select(let target):
             selection = target

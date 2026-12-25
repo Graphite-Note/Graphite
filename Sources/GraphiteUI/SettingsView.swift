@@ -5,7 +5,7 @@
  * Description: Settings laid out like Obsidian's: a list of options and one page per area or plugin.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.68
+ * Version: 0.69
  * Date: 24/12/2026
  */
 
@@ -86,7 +86,8 @@ struct SettingsView: View {
                 if isPhoneList {
                     PhoneFrequentSettingsSection(textSize: workspace.store == nil ? nil : workspace.noteBaseFontSize,
                                                  setTextSize: { size in workspace.setNoteBaseFontSize(size) },
-                                                 noteOpeningView: workspace.initialNoteViewBinding(changes: vaultSettingsChanges))
+                                                 noteOpeningView: workspace.initialNoteViewBinding(changes: vaultSettingsChanges),
+                                                 openingNote: workspace.openingNoteSetting)
                 }
                 Section {
                     Label("General", systemImage: "gearshape").tag(SettingsPage.general)

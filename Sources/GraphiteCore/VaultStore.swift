@@ -6,7 +6,7 @@
  *              files are in VaultStoreObsidianSettings.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.20
+ * Version: 0.22
  * Date: 24/12/2026
  */
 
@@ -147,6 +147,7 @@ public enum VaultFolderProblem: LocalizedError, Equatable {
 public actor VaultStore {
     public nonisolated let root: URL
     public nonisolated let writer: AtomicFileWriter
+    private nonisolated let readingThreads: VaultFileReadingThreads
     nonisolated let directoryListings = Mutex(0)
     /// What Graphite last read or saved of the settings files. Not the actor's, as they are read beside it
     /// (`readSettingsFile`). Read and written by `VaultStoreObsidianSettings.swift` and `VaultStoreSettingsReading.swift` alone.
@@ -155,16 +156,31 @@ public actor VaultStore {
     public init(root: URL, filePresenter: (any NSFilePresenter & Sendable)? = nil) {
         self.root = root
         writer = AtomicFileWriter(filePresenter: filePresenter)
+        readingThreads = .live
     }
 
     /// A store whose coordinated reads get a file's bytes through `readContents`, as a test's file
     /// provider gives them (`AtomicFileWriter.readContents`).
-    init(root: URL, readContents: @escaping @Sendable (URL) throws -> Data) {
+    /// - Parameter isOnlyInTheCloud: Which files that provider has not delivered.
+    init(root: URL, isOnlyInTheCloud: @escaping @Sendable (URL) -> Bool = VaultFileReadingThreads.live.isOnlyInTheCloud,
+         readContents: @escaping @Sendable (URL) throws -> Data) {
         self.root = root
         writer = AtomicFileWriter(filePresenter: nil, readContents: readContents)
+        readingThreads = VaultFileReadingThreads(isOnlyInTheCloud: isOnlyInTheCloud)
     }
 
-    public func read(_ path: VaultPath, maximumBytes: Int? = nil) throws -> FileSnapshot {
+    /// Reads a file beside the actor, on a thread of its own: a file iCloud keeps only in the cloud is read once it is
+    /// downloaded, which can take minutes or never end, and on the actor every other file of the vault waited behind it.
+    public nonisolated func read(_ path: VaultPath, maximumBytes: Int? = nil) async throws -> FileSnapshot {
+        let location = try path.url(in: root)
+        let writer = writer
+        // `readTogether` would hold the queue on which Foundation coordinates every file of the app, and no other file
+        // could be read or closed until the download ended.
+        return try await readingThreads.read(location) { location in try writer.read(location, maximumBytes: maximumBytes) }
+    }
+
+    /// The same, read in turn with the store's other work: for a step on the actor that goes on to write by it.
+    func readInTurn(_ path: VaultPath, maximumBytes: Int? = nil) throws -> FileSnapshot {
         try writer.read(path.url(in: root), maximumBytes: maximumBytes)
     }
 

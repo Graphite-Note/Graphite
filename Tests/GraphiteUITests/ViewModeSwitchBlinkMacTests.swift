@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.1
- * Date: 24/12/2026
+ * Date: 25/12/2026
  */
 
 #if os(macOS)
@@ -32,7 +32,7 @@ final class ViewModeSwitchBlinkMacTests: XCTestCase {
             let frames = try await frames(of: window, switchingTo: mode)
             for (frameNumber, frame) in frames.enumerated() {
                 let shown = try window.markerPositions(in: frame)
-                guard ViewModeSwitchDemoVault.showsTextRead(before, in: shown, allowedMove: ViewModeSwitchPlaceMacTests.allowedMovePoints) else {
+                guard ViewModeSwitchPlaceMacTests.lineRule.showsLinesRead(of: before, readTop: window.readTop, in: shown) else {
                     XCTFail("The text read moved or went in frame \(frameNumber) of \(frames.count), \(from) → \(mode): \(before) before, then \(shown)")
                     break
                 }
@@ -90,7 +90,7 @@ final class ViewModeSwitchBlinkMacTests: XCTestCase {
         window.session.viewMode = .reading
         try await window.settle(quietSteps: 100)
         let after = try window.markerPositions()
-        XCTAssertTrue(ViewModeSwitchDemoVault.showsTextRead(before, in: after, allowedMove: ViewModeSwitchPlaceMacTests.allowedMovePoints),
+        XCTAssertTrue(ViewModeSwitchPlaceMacTests.lineRule.showsLinesRead(of: before, readTop: window.readTop, in: after),
                       "The text read stays: \(before) before, then \(after)")
     }
 

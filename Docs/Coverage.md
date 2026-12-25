@@ -9,15 +9,24 @@ Last updated: 2026-12-25.
 [View-switch-place-todo.md](View-switch-place-todo.md) section 3 ([#556](https://github.com/Graphite-Note/Graphite/issues/556)).
 
 - **Built:** switching a note between the reading view, Live Preview and source mode changes the page once. The view left stays on screen, live, until the other has its text in place and its pictures and PDFs drawn behind it (`NoteViewArrival`), at the latest 0.4 s after the text is in place. The Mac does this in both directions, the iPad and the iPhone when the note leaves the reading view; on the way to it they keep showing the picture of the editor (`EditorPictureDuringSwitch`). On the Mac the text keeps its layout while the pane around its column changes width (`MarkdownMacTextView.changeFrameSize`), and an editor being left keeps the markup at the cursor as it is, which moved the page by up to 34 points (`followKeyboardFocus`, `MarkdownEditorStyling.restyleRevealedMarkup`).
-- **Automated:** `NoteViewArrivalTests`, `NoteViewModeSwitchTests`, `ReadableColumnLayoutMacTests`, and `ViewModeSwitchBlinkMacTests`, which looks at every picture of the window through a switch. On the iPad and the iPhone, `ViewModeSwitchPlaceHostedTests` looks at every frame (26 of 26 hosted tests of view switches, note motion, editor widths and formula snippets on each, iOS 27.2 simulators).
+- **Automated:** `NoteViewArrivalTests`, `NoteViewModeSwitchTests`, `ReadableColumnLayoutMacTests`, and `ViewModeSwitchBlinkMacTests`, which looks at every picture of the window through a switch. On the iPad, the iPhone and iPhone Duo, `ViewModeSwitchPlaceHostedTests` looks at every frame (44 of 44 hosted tests of view switches, the editor's place, note motion, editor widths and formula snippets on each, iOS 27.2 simulators, iPhone Duo in one pose).
 - **Seen:** a Release copy of the Mac app with a made-up note (a picture, a table, an embedded PDF), filmed at 60 frames a second through ten switches: each changes the page in one frame, with no blank page, no empty box and no move before or after.
 - **Not established:** a real iPhone or iPad, and a PDF or picture that takes longer than 0.4 s to draw, whose place is empty until it does.
 
+## The iPhone opens on a note: 2026-12-24
+
+Section 25 of [iPhone-UX-todo.md](iPhone-UX-todo.md) (issue #557). iPhone only: the iPad and the Mac keep their sidebar and their sizes.
+
+- **Landing.** The opening note, the note opened last, then the vault's Home, Index or README note, and the file list only without any of them: `OpeningNoteTests`. Seen in an iPhone 17 Pro simulator (iOS 27.2) with made-up vaults for each of the four but the Index note.
+- **The file list without tabs.** Bookmarks fold above the files, five then Show All; Calendar, Tags, Properties and plugins' views open from ••• as pages with a way back: `FileListPhoneNavigationTests`, `SearchSuggestionPlanTests`, `FileListPhoneAccessibilityHostedTests` (16, on an iPhone simulator). Seen in light and dark and at the largest text size.
+- **Sizes.** Property rows of 44 points; a title 1.5 and a first heading 1.4 times the text, in PDF export and slides as before: `PhoneNoteHeaderTests`, `EditingContinuityTests`.
+- Not seen: a physical iPhone. Open: the guide's clip "Tags and properties", which still shows the row of tabs.
+
 ## The README's speed figures: 2026-12-24
 
-The README's table for the Mac, all of main 5387b288, in Release, with made-up vaults. [Speed improvements](Speed-improvements.md) lists what got faster on every device.
+The README's table for the Mac, of main 5387b288 but for the app's size, in Release, with made-up vaults. [Speed improvements](Speed-improvements.md) lists what got faster on every device.
 
-- **App size:** 57.8 MB installed and 25.9 MB to download, as App Store Connect gives them for the Mac build 20261224.1611.
+- **App size:** 54.9 MB installed and 25.4 MB to download, as App Store Connect gives them for the Mac build 20261225.0021 of main 15e9bf76. The build before, 20261224.1850, had 58.1 and 26.0 MB.
 - **Launch to the first window** (load average 6.3 to 9.7): with a vault and a note open 353 ms (351 to 402, five starts), without a vault 380 ms (361 to 392, five starts). The app had been started before; the first start of a fresh copy takes about a second longer while macOS checks it, measured on an earlier build.
 - **Memory at rest** (load 7.1 to 8.8, three starts each): 79.6 MB (79.5 to 79.6) with the 28-file vault and a note open, 48.7 MB without a vault.
 - **Processor time over 30 s at rest** (the same starts): 0.006 to 0.008 s with a vault and a note, 0.007 to 0.008 s without.

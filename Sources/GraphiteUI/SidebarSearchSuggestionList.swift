@@ -2,12 +2,13 @@
  * File: SidebarSearchSuggestionList.swift
  * ---------------------------------------
  * Layer: UI
- * Description: The iPhone's lists around the sidebar's search: what the field suggests (recent searches, operators one tap
- *              away, the vault's tags and property names) and what the results say when nothing matched.
+ * Description: The iPhone's lists around the sidebar's search: what the field suggests (the lists of tags and properties,
+ *              recent searches, operators one tap away, the vault's tags and property names) and what the results say when
+ *              nothing matched.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 21/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -23,15 +24,25 @@ struct SidebarSearchSuggestionList: View {
     let usesPhoneLayout: Bool
     /// Whether the list of operators is open; the sidebar keeps it, as the suggestions are made again each time they show.
     let isOperatorListOpen: Bool
+    /// The lists an iPhone opens from here (Tags, Properties); none elsewhere.
+    let offeredPanels: [SidebarPanel]
+    let showPanel: (SidebarPanel) -> Void
     let clearRecentSearches: () -> Void
 
     private var plan: SearchSuggestionPlan {
-        SearchSuggestionPlan(query: query, recentSearches: recentSearches, usesPhoneLayout: usesPhoneLayout, isOperatorListOpen: isOperatorListOpen)
+        SearchSuggestionPlan(query: query, recentSearches: recentSearches, usesPhoneLayout: usesPhoneLayout, isOperatorListOpen: isOperatorListOpen,
+                             offeredPanels: offeredPanels)
     }
 
     var body: some View {
         vaultRows
         let currentPlan = plan
+        ForEach(currentPlan.panels) { panel in
+            Button(panel.title, systemImage: panel.systemImage) { showPanel(panel) }
+                // The label colour, as the row of the operators below.
+                .foregroundStyle(Color.primary)
+                .accessibilityHint("Lists the vault's \(panel.title.lowercased())")
+        }
         ForEach(currentPlan.recentSearches, id: \.self) { recentSearch in
             Label(recentSearch, systemImage: "clock.arrow.circlepath").searchCompletion(recentSearch)
         }

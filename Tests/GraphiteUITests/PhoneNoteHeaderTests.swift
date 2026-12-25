@@ -3,13 +3,17 @@
  * --------------------------------
  * Layer: Tests
  * Description: The top of a note on the phone: New Note made at once as "Untitled", the inline title that renames the
- *              note, the Properties rows calm until tapped, and the headings held back at the accessibility text sizes.
+ *              note, the Properties rows calm until tapped, the phone's smaller title and headings, held back further
+ *              at the accessibility text sizes, and the room around a property row.
  *
  * Authors: Bahey Shalash
  * Version: 0.5
  * Date: 24/12/2026
  */
 
+#if os(macOS)
+import AppKit
+#endif
 import XCTest
 import os
 import SwiftUI
@@ -159,7 +163,8 @@ final class PhoneNoteHeaderTests: XCTestCase {
     func testHeadingsAreHeldBackOnlyOnThePhoneAtTheAccessibilitySizes() {
         XCTAssertEqual(HeadingGrowth.shown(isPhone: true, dynamicTypeSize: .accessibility1), .restrained)
         XCTAssertEqual(HeadingGrowth.shown(isPhone: true, dynamicTypeSize: .accessibility5), .restrained)
-        XCTAssertEqual(HeadingGrowth.shown(isPhone: true, dynamicTypeSize: .xxxLarge), .full)
+        XCTAssertEqual(HeadingGrowth.shown(isPhone: true, dynamicTypeSize: .xxxLarge), .compact)
+        XCTAssertEqual(HeadingGrowth.shown(isPhone: false, dynamicTypeSize: .large), .full)
         XCTAssertEqual(HeadingGrowth.shown(isPhone: false, dynamicTypeSize: .accessibility5), .full, "The iPad and the Mac keep theirs.")
     }
 
@@ -178,6 +183,54 @@ final class PhoneNoteHeaderTests: XCTestCase {
         XCTAssertLessThanOrEqual(heading.pointSize, textSize * 1.4)
         XCTAssertEqual(title.pointSize, textSize * 1.4, accuracy: 0.01)
     }
+
+    func testThePhonesTitleIsOneAndAHalfTimesTheTextAndStaysAboveItsHeadings() {
+        let title = InlineTitleStyle.shownScale(theme: nil, growth: .compact)
+        let levels = (1...6).map { level in HeadingTypography.shownScale(level: level, theme: nil, growth: .compact) }
+        XCTAssertEqual(title, 1.5, accuracy: 0.001)
+        XCTAssertEqual(levels[0], 1.4, accuracy: 0.001)
+        XCTAssertEqual(levels, levels.sorted(by: >), "The levels still differ.")
+        XCTAssertGreaterThan(title, levels[0])
+        XCTAssertEqual(InlineTitleStyle.shownScale(theme: nil, growth: .full), 1.75, "The iPad, the Mac and a PDF keep theirs.")
+        XCTAssertEqual(HeadingTypography.shownScale(level: 1, theme: nil, growth: .full), 1.6)
+        for level in 1...6 {
+            XCTAssertLessThanOrEqual(HeadingTypography.shownScale(level: level, theme: nil, growth: .restrained), levels[level - 1],
+                                     "Nothing grows at the accessibility sizes.")
+        }
+        let titleFont = InlineTitleStyle.font(textSize: 20, typography: .standard, theme: nil, growth: .compact)
+        XCTAssertEqual(titleFont.pointSize, 30, accuracy: 0.01)
+    }
+
+    func testAThemesOwnTitleAndHeadingSizesAreKeptOnThePhone() {
+        var light = ThemeModeTokens()
+        light.inlineTitle.sizeScale = 2.2
+        light.headings[1].sizeScale = 1.9
+        let theme = NoteThemeStyle(tokens: VaultThemeTokens(fingerprint: "test", themeName: "Test", light: light, dark: ThemeModeTokens()))
+        XCTAssertEqual(InlineTitleStyle.shownScale(theme: theme, growth: .compact), 2.2, accuracy: 0.001)
+        XCTAssertEqual(HeadingTypography.shownScale(level: 2, theme: theme, growth: .compact), 1.9, accuracy: 0.001)
+        XCTAssertEqual(HeadingTypography.shownScale(level: 1, theme: theme, growth: .compact), 1.4, accuracy: 0.001, "A level the theme leaves is Graphite's.")
+    }
+
+    func testAPhonesPropertyRowAddsNoRoomAroundItsFortyFourPoints() {
+        XCTAssertEqual(PropertyRow.verticalPadding(isPhoneControlRow: true, stacksNameAboveValue: false), 0)
+        XCTAssertEqual(PropertyRow.verticalPadding(isPhoneControlRow: true, stacksNameAboveValue: true), 7, "A name above its value: the gap tells the rows apart.")
+        XCTAssertEqual(PropertyRow.verticalPadding(isPhoneControlRow: false, stacksNameAboveValue: false), 7, "The iPad, the Mac and Reading.")
+    }
+
+    #if os(macOS)
+    /// The row laid out as the phone's: its height is the name's 44 points, not those and padding around them.
+    func testAPhonesPropertyRowOfOneLineIsFortyFourPointsHigh() {
+        func height(usesPhoneEditing: Bool) -> CGFloat {
+            let controls = PropertyRowControls(entry: nil, pageLookActions: nil, rename: { _ in })
+            let row = PropertyRow(property: NoteProperty(key: "status", value: .text("Draft")), declaredType: nil, isEditable: true,
+                                  keyColumnWidth: 120, follow: nil, suggestions: nil, controls: controls, usesPhoneEditing: usesPhoneEditing,
+                                  commit: { _ in }, remove: {})
+            return NSHostingView(rootView: row.textFieldStyle(.plain).frame(width: 360)).fittingSize.height
+        }
+        XCTAssertEqual(height(usesPhoneEditing: true), 44, accuracy: 2)
+        XCTAssertLessThan(height(usesPhoneEditing: false), 44, "The Mac's rows keep their height.")
+    }
+    #endif
 
     func testThePhoneShowsTheNameOnceWhenTheNoteOpensWithAHeadingThatIsItsName() {
         func opens(_ text: String, withName name: String) -> Bool {

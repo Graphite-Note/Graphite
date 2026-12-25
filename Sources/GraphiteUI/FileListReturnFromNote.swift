@@ -2,34 +2,40 @@
  * File: FileListReturnFromNote.swift
  * ----------------------------------
  * Layer: UI
- * Description: Where a phone's file list is when it comes back from a note: scrolled to the open note, or at the
- *              vault's root after Home, its first row at the top or the library at the root folder.
+ * Description: Where a phone's file list is when it comes back from a note: scrolled to the open note, at the bookmarks when
+ *              those were asked for, or at the vault's root after Home, its first row at the top or the library at the root
+ *              folder.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import SwiftUI
 import GraphiteCore
 
 /// What the list's return from a note reads of the window: Home's request count (`WorkspaceModel.fileListHomeRequest`),
-/// the file open in front, and the list's first row.
+/// how often the bookmarks above the files were asked for (`WorkspaceModel.showSidebarPanel`), the file open in front, and the
+/// identity of the list's first row.
 struct FileListReturnState: Equatable {
     let homeRequest: Int
+    let bookmarksRequest: Int
     let selection: VaultPath?
-    let firstRow: VaultPath?
+    let firstRowIdentifier: String?
 }
 
 extension WorkspaceModel {
-    var fileListReturnState: FileListReturnState {
-        FileListReturnState(homeRequest: fileListHomeRequest, selection: selection, firstRow: fileTreeContents.shownRows.first?.entry.path)
+    /// - Parameter listsBookmarks: Whether the bookmarks' heading is the list's first row (`FileListPhoneBookmarks`).
+    func fileListReturnState(bookmarksRequest: Int, listsBookmarks: Bool) -> FileListReturnState {
+        let firstFileRowIdentifier = fileTreeContents.shownRows.first?.entry.path.rawValue
+        return FileListReturnState(homeRequest: fileListHomeRequest, bookmarksRequest: bookmarksRequest, selection: selection,
+                                   firstRowIdentifier: listsBookmarks ? SidebarPanel.bookmarksHeadingRowIdentifier : firstFileRowIdentifier)
     }
 }
 
 /// A phone's file list coming back from a note. Back to it by the system's ways (a search, a tag, Reveal), it shows the
 /// open note's row (`revealOpenNote`). After the phone's Home (`WorkspaceModel.showVaultRootForPhoneHome`, which also
-/// chose the Files tab and cleared the search and any plugin's view) it shows the vault's root instead: the library at
+/// chose the files and cleared the search and any plugin's view) it shows the vault's root instead: the library at
 /// the root folder at once, or the list's first row at the top once the note it left has closed, which happens when the
 /// stack's way back to the list has ended (`CompactFileListReveal`). Scrolled sooner, while the list was still behind
 /// the note, the list had no bars over it yet and its first rows came out under them (seen in the simulator,
@@ -47,6 +53,8 @@ struct FileListReturnFromNote: ViewModifier {
     let revealOpenNote: () -> Void
     /// The last Home request shown; a request made before the list existed is not shown again.
     @State private var shownHomeRequest: Int
+    /// The last request for the bookmarks shown.
+    @State private var shownBookmarksRequest: Int
 
     init(state: FileListReturnState, isListInFront: Bool, scrollProxy: ScrollViewProxy, libraryShown: LibraryModel?,
          fileToReveal: Binding<FileToReveal?>, revealOpenNote: @escaping () -> Void) {
@@ -57,6 +65,7 @@ struct FileListReturnFromNote: ViewModifier {
         _fileToReveal = fileToReveal
         self.revealOpenNote = revealOpenNote
         _shownHomeRequest = State(initialValue: state.homeRequest)
+        _shownBookmarksRequest = State(initialValue: state.bookmarksRequest)
     }
 
     /// Home was asked for and not shown yet. The request and the list coming to the front change in the same update,
@@ -73,7 +82,7 @@ struct FileListReturnFromNote: ViewModifier {
             }
             .onChange(of: isListInFront) { _, isInFront in
                 if isInFront {
-                    if !waitsToShowRoot { revealOpenNote() }
+                    if shownBookmarksRequest != state.bookmarksRequest { showBookmarks() } else if !waitsToShowRoot { revealOpenNote() }
                 } else {
                     // A note shown again before the one left closed: that Home is over.
                     shownHomeRequest = state.homeRequest
@@ -84,14 +93,22 @@ struct FileListReturnFromNote: ViewModifier {
                 shownHomeRequest = state.homeRequest
                 scrollToFirstRow()
             }
+            // The bookmarks are the list's first rows. Asked for from a note, they show as the list comes to the front.
+            .onChange(of: state.bookmarksRequest) { if isListInFront { showBookmarks() } }
+    }
+
+    private func showBookmarks() {
+        shownBookmarksRequest = state.bookmarksRequest
+        fileToReveal = nil
+        scrollToFirstRow()
     }
 
     /// Scrolls the list to its top, and again on the next turn of the main queue, once the list is laid out in front; a
     /// list already at its top does not move. The first row is asked for at the list's bottom edge, a place above the top
     /// the list cannot reach, so the list stops at its top, the first row under the bars over it.
     private func scrollToFirstRow() {
-        guard let firstRow = state.firstRow else { return }
-        let scroll = { [scrollProxy] in scrollProxy.scrollTo(firstRow.rawValue, anchor: .bottom) }
+        guard let firstRowIdentifier = state.firstRowIdentifier else { return }
+        let scroll = { [scrollProxy] in scrollProxy.scrollTo(firstRowIdentifier, anchor: .bottom) }
         scroll()
         DispatchQueue.main.async(execute: scroll)
     }

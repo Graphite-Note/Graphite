@@ -6,8 +6,8 @@
  *              note nor another settings file, and a save made during a reading is not undone by it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Synchronization
@@ -37,6 +37,58 @@ final class VaultStoreSettingsReadingTests: XCTestCase {
         slowDownload.end()
         let bookmarks = try await bookmarkReading.value
         XCTAssertEqual(bookmarks.items.count, 1)
+    }
+
+    /// A base of a vault in iCloud Drive loaded without end: a CSS snippet was only in iCloud, and its download never came.
+    func testNoFileStillAwaitedHoldsUpABase() async throws {
+        let awaitedReadings: [(fileName: String, read: @Sendable (VaultStore) async throws -> Void)] = [
+            ("cards.css", { store in _ = await store.snippetStyleSheet(named: "cards") }),
+            ("theme.css", { store in _ = await store.themeStyleSheet(named: "Minimal") }),
+            ("manifest.json", { store in _ = try await store.installedCommunityPlugins() }),
+            ("community-plugins.json", { store in _ = try await store.communityPluginList() }),
+            ("graphite-calendar.json", { store in _ = try await store.calendarSettings() }),
+            ("graphite-folder-styles.json", { store in _ = try await store.folderStyles() }),
+            ("Lecture.md", { store in _ = try await store.read(try VaultPath("Lecture.md")) }),
+        ]
+        for (fileName, read) in awaitedReadings {
+            let vault = try TemporaryVault.make(files: [
+                "Notes.base": "views: []", "Lecture.md": "A lecture.",
+                ".obsidian/snippets/cards.css": "a {}", ".obsidian/themes/Minimal/theme.css": "a {}",
+                ".obsidian/plugins/sample/manifest.json": #"{"id": "sample", "name": "Sample", "version": "1.0.0"}"#,
+                ".obsidian/community-plugins.json": "[]", ".obsidian/graphite-calendar.json": "{}", ".obsidian/graphite-folder-styles.json": "{}",
+            ], for: self).root
+            let slowDownload = SlowDownload(ofFileNamed: fileName)
+            let store = VaultStore(root: vault, readContents: slowDownload.contents)
+            let awaitedReading = Task { try await read(store) }
+            await slowDownload.hasBegun()
+
+            let base = try await store.read(try VaultPath("Notes.base"))
+            _ = try await store.save(Data("views: [ ]".utf8), at: try VaultPath("Notes.base"), expecting: .revision(base.revision))
+
+            XCTAssertFalse(slowDownload.hasEnded, "The base was read and saved while \(fileName) was still awaited.")
+            slowDownload.end()
+            _ = await awaitedReading.result // What the files say is tested with their settings.
+        }
+    }
+
+    /// Each file still awaited holds a thread, and the system gives a process about 90: a plugin that reads its notes asks for more.
+    func testHundredsOfFilesStillAwaitedHoldUpNoFileOnTheDevice() async throws {
+        let vault = try TemporaryVault.make(files: ["Note.md": "A note.", "In the cloud.md": "Another."], for: self).root
+        let downloads = StalledDownloads(ofFileNamed: "In the cloud.md", expectedReadings: 200)
+        let store = VaultStore(root: vault, isOnlyInTheCloud: downloads.isOnlyInTheCloud, readContents: downloads.contents)
+        let awaitedPath = try VaultPath("In the cloud.md")
+        let awaitedReadings = (0..<downloads.expectedReadings).map { _ in Task { try await store.read(awaitedPath) } }
+        await downloads.allAreAskedFor()
+
+        let note = try await store.read(try VaultPath("Note.md"))
+
+        XCTAssertFalse(downloads.haveEnded, "The note was read while the others were still awaited.")
+        XCTAssertEqual(String(decoding: note.data, as: UTF8.self), "A note.")
+        downloads.end()
+        for reading in awaitedReadings {
+            let snapshot = try await reading.value
+            XCTAssertEqual(String(decoding: snapshot.data, as: UTF8.self), "Another.", "Each is read once it has arrived.")
+        }
     }
 
     func testAReadingASaveOvertookIsMadeAgain() async throws {
@@ -73,6 +125,46 @@ final class VaultStoreSettingsReadingTests: XCTestCase {
         let saved = try await store.settings()
         XCTAssertEqual(saved.tabSize, 2)
         XCTAssertTrue(saved.usesStrictLineBreaks, "Only the changed key is written.")
+    }
+}
+
+/// A file provider that delivers one file, asked for many times at once, only when the test says so.
+private final class StalledDownloads: Sendable {
+    let expectedReadings: Int
+    private let fileName: String
+    private let askedCount = Mutex(0)
+    private let asked: (stream: AsyncStream<Void>, continuation: AsyncStream<Void>.Continuation) = AsyncStream.makeStream(of: Void.self)
+    private let ending = DispatchSemaphore(value: 0)
+    private let ended = Mutex(false)
+
+    init(ofFileNamed fileName: String, expectedReadings: Int) {
+        self.fileName = fileName
+        self.expectedReadings = expectedReadings
+    }
+
+    var haveEnded: Bool { ended.withLock { haveEnded in haveEnded } }
+
+    func allAreAskedFor() async { for await _ in asked.stream {} }
+
+    func end() { for _ in 0..<expectedReadings { ending.signal() } }
+
+    @Sendable func isOnlyInTheCloud(_ location: URL) -> Bool {
+        guard location.lastPathComponent == fileName else { return false }
+        let count = askedCount.withLock { count in
+            count += 1
+            return count
+        }
+        if count == expectedReadings { asked.continuation.finish() }
+        return true
+    }
+
+    /// Gives up after ten seconds, as `SlowDownload` does.
+    @Sendable func contents(of location: URL) throws -> Data {
+        if location.lastPathComponent == fileName {
+            _ = ending.wait(timeout: .now() + 10)
+            ended.withLock { haveEnded in haveEnded = true }
+        }
+        return try Data(contentsOf: location)
     }
 }
 

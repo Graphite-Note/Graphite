@@ -6,8 +6,8 @@
  *              picker.
  *
  * Authors: Bahey Shalash
- * Version: 0.15
- * Date: 04/11/2026
+ * Version: 0.16
+ * Date: 24/12/2026
  */
 
 #if os(iOS)
@@ -488,6 +488,8 @@ final class PencilWorkspaceTests: XCTestCase {
     /// at its right edge. Tests that set a window's frame never saw it.
     func testGraphitesSceneCanBeAnySizeAndIsLaidOutAtIt() async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        // An iPhone's window has the screen's size: the system gives its scene no smallest or largest one.
+        if UIDevice.current.userInterfaceIdiom == .phone, scene.sizeRestrictions == nil { return }
         let originalOrientations: UIInterfaceOrientationMask = scene.effectiveGeometry.interfaceOrientation.isPortrait ? .portrait : .landscape
         defer { scene.requestGeometryUpdate(.iOS(interfaceOrientations: originalOrientations)) }
         for orientations in [UIInterfaceOrientationMask.landscapeRight, .portrait] {
@@ -654,6 +656,7 @@ final class PencilWorkspaceTests: XCTestCase {
         try PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .blank)).write(to: location)
         defer { try? FileManager.default.removeItem(at: location) }
         let session = try await PDFSession.open(location)
+        session.isWriting = true // An iPhone opens a PDF for reading.
         let controller = UIHostingController(rootView: NavigationStack {
             PDFPane(session: session, resolveConflict: { _ in })
         })

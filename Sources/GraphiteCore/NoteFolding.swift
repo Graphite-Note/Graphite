@@ -5,7 +5,7 @@
  * Description: What folds in a note: heading sections and list items, and how their regions follow typing.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
+ * Version: 0.10
  * Date: 24/12/2026
  */
 
@@ -200,60 +200,16 @@ public enum NoteFolding {
     /// `regions` must describe `before`; `replacedRange` is in `before`.
     public static func regions(_ regions: [FoldableRegion], across editedRange: NSRange, replacementLength: Int,
                                before: NSString, after: NSString) -> [FoldableRegion]? {
-        guard NSMaxRange(editedRange) <= before.length, editedRange.location + replacementLength <= after.length else { return nil }
-        // The text storage can report more than the typing changed (a whole line restyled with
-        // the character typed); only the characters that differ count.
-        var replacedRange = editedRange, insertedLength = replacementLength
-        while replacedRange.length > 0, insertedLength > 0,
-              before.character(at: replacedRange.location) == after.character(at: replacedRange.location) {
-            replacedRange.location += 1; replacedRange.length -= 1; insertedLength -= 1
-        }
-        while replacedRange.length > 0, insertedLength > 0,
-              before.character(at: NSMaxRange(replacedRange) - 1) == after.character(at: replacedRange.location + insertedLength - 1) {
-            replacedRange.length -= 1; insertedLength -= 1
-        }
-        let replacementLength = insertedLength
-        let insertedRange = NSRange(location: replacedRange.location, length: replacementLength)
-        guard before.substring(with: replacedRange).rangeOfCharacter(from: .newlines) == nil,
-              after.substring(with: insertedRange).rangeOfCharacter(from: .newlines) == nil else { return nil }
-        func lineText(_ text: NSString, containing range: NSRange) -> String {
-            var start = 0, contentsEnd = 0
-            text.getLineStart(&start, end: nil, contentsEnd: &contentsEnd, for: range)
-            return text.substring(with: NSRange(location: start, length: contentsEnd - start))
-        }
-        let lineBefore = lineText(before, containing: replacedRange), lineAfter = lineText(after, containing: insertedRange)
-        guard let lineStructure = structure(of: lineBefore), lineStructure == structure(of: lineAfter),
-              indentWidth(of: lineBefore) == indentWidth(of: lineAfter) else { return nil }
-        // A list item can open a code fence on its own line (```` - ``` ````), and where its text starts says how far a fence
-        // below may be indented: either changes which lines after it are code (HUNT-912).
-        if lineStructure == .listItem {
-            guard MarkdownFenceSyntax.openingAfterListMarker(lineBefore) == nil, MarkdownFenceSyntax.openingAfterListMarker(lineAfter) == nil,
-                  ListItemContainers.LineStart(of: lineBefore).listItemContentColumn == ListItemContainers.LineStart(of: lineAfter).listItemContentColumn
-            else { return nil }
-        }
-        // A `$$` that opens or closes a formula changes which lines after it are text.
-        guard ![lineBefore, lineAfter].contains(where: { line in
-            ASCIIMarkerSearch.contains("$$", inLine: line) && (DisplayMathLines.closesOpenBlock(line) || DisplayMathLines.opensBlockAtLineStart(line))
-        }) else { return nil }
-        // A line that underlines the one above it (`===`), or is underlined by the one below,
-        // is part of a setext heading, so editing it can change a region or its key.
-        func nextLineText(_ text: NSString, after range: NSRange) -> String? {
-            var lineEnd = 0
-            text.getLineStart(nil, end: &lineEnd, contentsEnd: nil, for: range)
-            guard lineEnd < text.length else { return nil }
-            return lineText(text, containing: NSRange(location: lineEnd, length: 0))
-        }
-        guard MarkdownHeadingSyntax.setextUnderlineLevel(lineBefore) == nil, MarkdownHeadingSyntax.setextUnderlineLevel(lineAfter) == nil,
-              nextLineText(before, after: replacedRange).flatMap(MarkdownHeadingSyntax.setextUnderlineLevel) == nil,
-              nextLineText(after, after: insertedRange).flatMap(MarkdownHeadingSyntax.setextUnderlineLevel) == nil else { return nil }
-        let change = replacementLength - replacedRange.length
+        guard let edit = lineEdit(across: editedRange, replacementLength: replacementLength, before: before, after: after) else { return nil }
+        let replacedRange = edit.replacedRange
+        let change = edit.insertedLength - replacedRange.length
         let editStart = replacedRange.location, editEnd = NSMaxRange(replacedRange)
         // A line's start at the edit stays; a line's text end at the edit moves with the typing.
         func movedStart(_ location: Int) -> Int { location <= editStart ? location : location + change }
         func movedEnd(_ location: Int) -> Int { location >= editEnd ? location + change : location }
         let lineStart = before.lineRange(for: replacedRange).location
         var newKeyOfEditedLine: String?
-        if let keyBase = lineStructure.keyBase(ofLine: lineBefore), let newKeyBase = lineStructure.keyBase(ofLine: lineAfter), keyBase != newKeyBase {
+        if let (keyBase, newKeyBase) = edit.keyBases, keyBase != newKeyBase {
             // Keys count the lines of the same text, so one that shares either text moves others'.
             let othersShareAKey = regions.contains { region in
                 region.headerRange.location != lineStart && (hasKey(region.key, withBase: keyBase) || hasKey(region.key, withBase: newKeyBase))
@@ -261,7 +217,7 @@ public enum NoteFolding {
             guard !othersShareAKey else { return nil }
             if regions.contains(where: { region in region.headerRange.location == lineStart }) {
                 // A line above with the new text, which need not fold, would take this one's count.
-                let lineText = lineAfter.trimmingCharacters(in: .whitespaces)
+                let lineText = edit.lineAfter.trimmingCharacters(in: .whitespaces)
                 guard after.range(of: lineText, options: .literal, range: NSRange(location: 0, length: lineStart)).location == NSNotFound else { return nil }
                 newKeyOfEditedLine = newKeyBase + "|0"
             }
@@ -280,7 +236,7 @@ public enum NoteFolding {
 
     /// What a line is to folding, while an edit leaves it the same; nil for what has to be
     /// found again.
-    private enum LineStructure: Equatable {
+    enum LineStructure: Equatable {
         case plain, heading(level: Int), listItem
 
         /// The line's key without its count; nil for a line with no key.
@@ -294,14 +250,14 @@ public enum NoteFolding {
         }
     }
 
-    private static func structure(of line: String) -> LineStructure? {
+    static func structure(of line: String) -> LineStructure? {
         if isPlainText(line) { return .plain }
         if let level = headingLevel(ofLine: line) { return .heading(level: level) }
         return isListItem(line) ? .listItem : nil
     }
 
     /// Whether `key` is `base`, `|`, and a count.
-    private static func hasKey(_ key: String, withBase base: String) -> Bool {
+    static func hasKey(_ key: String, withBase base: String) -> Bool {
         key.hasPrefix(base + "|") && key.dropFirst(base.count + 1).allSatisfy(\.isNumber)
     }
 
@@ -397,7 +353,7 @@ public enum NoteFolding {
     }
 
     /// Leading whitespace, with a tab counted as four spaces.
-    private static func indentWidth(of line: String) -> Int {
+    static func indentWidth(of line: String) -> Int {
         var width = 0
         for character in line {
             if character == " " { width += 1 } else if character == "\t" { width += 4 } else { break }

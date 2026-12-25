@@ -2,7 +2,7 @@
  "topic": "finding-your-way-around",
  "title": "Finding your way around",
  "notes": ["1 Learn Graphite/Lesson 1 - Finding your way around.md"],
- "sources": ["Sources/GraphiteUI/VaultSidebar.swift", "Sources/GraphiteUI/SidebarToolbarButtons.swift", "Sources/GraphiteUI/FileListPhone.swift", "Sources/GraphiteUI/NoteLinksInspector.swift", "Sources/GraphiteUI/NoteLinksInspectorPhone.swift"],
+ "sources": ["Sources/GraphiteUI/VaultSidebar.swift", "Sources/GraphiteUI/SidebarToolbarButtons.swift", "Sources/GraphiteUI/FileListPhone.swift", "Sources/GraphiteUI/NoteLinksInspector.swift", "Sources/GraphiteUI/NoteLinksInspectorPhone.swift", "Sources/GraphiteUI/FileListPhoneNavigation.swift", "Sources/GraphiteUI/FileListPhoneBookmarks.swift"],
  "ipad": {
   "opens": "Start here.md",
   "steps": [

@@ -7,8 +7,8 @@
  *              trailing end, in line with the filter field's edges. The note's inspector draws its panels the same way.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import SwiftUI
@@ -25,10 +25,18 @@ enum SidebarNavigatorBarLayout {
     static let iconPointSize: CGFloat = 13
 }
 
+/// One panel or plugin view of the row.
+struct SidebarNavigatorTab<Choice: Hashable>: Identifiable {
+    let choice: Choice
+    let title: String
+    let systemImage: String
+    var id: Choice { choice }
+}
+
 /// One plain icon per panel or plugin view, as wide as each other, then ••• (`options`). A segmented control centred in
 /// its own row, with ••• floating beside it, lined up with neither the filter field nor the list (2026-12-12).
 struct SidebarNavigatorBar<Choice: Hashable, Options: View>: View {
-    let tabs: [FileListPhoneTab<Choice>]
+    let tabs: [SidebarNavigatorTab<Choice>]
     @Binding var selection: Choice
     /// What VoiceOver names the row: "Sidebar", or "Inspector" over the note's inspector.
     var accessibilityName = "Sidebar"
@@ -52,7 +60,7 @@ struct SidebarNavigatorBar<Choice: Hashable, Options: View>: View {
         .padding(.horizontal, SidebarNavigatorBarLayout.horizontalInset)
     }
 
-    private func button(for tab: FileListPhoneTab<Choice>) -> some View {
+    private func button(for tab: SidebarNavigatorTab<Choice>) -> some View {
         let isChosen = tab.choice == selection
         return Button {
             selection = tab.choice
@@ -74,7 +82,7 @@ struct SidebarNavigatorBar<Choice: Hashable, Options: View>: View {
 
 extension SidebarNavigatorBar where Options == EmptyView {
     /// A row of panels with no ••• at its end, as over the note's inspector.
-    init(tabs: [FileListPhoneTab<Choice>], selection: Binding<Choice>, accessibilityName: String) {
+    init(tabs: [SidebarNavigatorTab<Choice>], selection: Binding<Choice>, accessibilityName: String) {
         self.init(tabs: tabs, selection: selection, accessibilityName: accessibilityName) { EmptyView() }
     }
 }

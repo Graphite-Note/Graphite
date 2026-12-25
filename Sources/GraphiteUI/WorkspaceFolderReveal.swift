@@ -7,8 +7,8 @@
  *              for the Files panel's filter field.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -116,8 +116,15 @@ extension WorkspaceModel {
 
     /// A panel of this window's sidebar in front, in place of search results and a plugin's view.
     func showSidebarPanel(_ panel: SidebarPanel) {
-        sidePanels.sidebarPanel = panel
         searchQuery = ""
+        choosePanel(panel)
+    }
+
+    /// The files as what a phone's search ends on, for a search that no list of the sidebar was in front for (`PhoneSearchStart`).
+    func showFileTreeUnderSearch() { choosePanel(.files) }
+
+    private func choosePanel(_ panel: SidebarPanel) {
+        sidePanels.show(panel)
         if sidePanels.pluginView != nil { showPluginViewInSidebar(nil) }
     }
 }

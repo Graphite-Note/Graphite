@@ -8,7 +8,7 @@
  *              filtering of 30,000 files fits in a frame, and the list makes only the rows near the screen.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 24/12/2026
  */
 
@@ -164,6 +164,8 @@ final class FileTreeFilterHostedTests: SettingsHostedTestCase {
     /// a frame (16 ms). The names are read and put in order once, off the main thread, before the first letter. The main
     /// thread's own processor time is judged, the least of five rounds: on a Mac busy with builds the clock also counted the
     /// time the thread waited for a processor, and the limit was missed with nothing in the filter changed (2026-12-24).
+    /// A frame is what the app people use has, a Release build: 2 to 3 ms there. The same letters take a Debug build 12 to
+    /// 18 ms, its code not optimized, so it gets three frames, which still fail a filter that became several times slower.
     func testFilteringThirtyThousandFilesFitsInAFrame() async throws {
         try TimingBudgets.requireTheOwnersDevice()
         let entries = try (0..<30_000).map { fileIndex in
@@ -186,7 +188,8 @@ final class FileTreeFilterHostedTests: SettingsHostedTestCase {
         }
         let report = texts.map { text in String(format: "%@: %d rows in %.1f ms", text, rowCounts[text] ?? 0, leastMilliseconds[text] ?? 0) }
         print("FileTreeFilterHostedTests timing: " + report.joined(separator: "; "))
-        XCTAssertLessThan(leastMilliseconds.values.max() ?? .infinity, 16, report.joined(separator: "; "))
+        let limitMilliseconds: Double = _isDebugAssertConfiguration() ? 48 : 16
+        XCTAssertLessThan(leastMilliseconds.values.max() ?? .infinity, limitMilliseconds, report.joined(separator: "; "))
     }
 }
 #endif
