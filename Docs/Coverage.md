@@ -2,7 +2,16 @@
 
 What Graphite does today, how each part is verified, and what is still missing. `OBJECTIVE.md` describes the complete product; this file tracks progress toward it. Update it with every change that adds, removes, or re-verifies behavior.
 
-Last updated: 2026-12-24.
+Last updated: 2026-12-25.
+
+## No blink as a note changes its view: 2026-12-25
+
+[View-switch-place-todo.md](View-switch-place-todo.md) section 3 ([#556](https://github.com/Graphite-Note/Graphite/issues/556)).
+
+- **Built:** switching a note between the reading view, Live Preview and source mode changes the page once. The view left stays on screen, live, until the other has its text in place and its pictures and PDFs drawn behind it (`NoteViewArrival`), at the latest 0.4 s after the text is in place. The Mac does this in both directions, the iPad and the iPhone when the note leaves the reading view; on the way to it they keep showing the picture of the editor (`EditorPictureDuringSwitch`). On the Mac the text keeps its layout while the pane around its column changes width (`MarkdownMacTextView.changeFrameSize`), and an editor being left keeps the markup at the cursor as it is, which moved the page by up to 34 points (`followKeyboardFocus`, `MarkdownEditorStyling.restyleRevealedMarkup`).
+- **Automated:** `NoteViewArrivalTests`, `NoteViewModeSwitchTests`, `ReadableColumnLayoutMacTests`, and `ViewModeSwitchBlinkMacTests`, which looks at every picture of the window through a switch. On the iPad and the iPhone, `ViewModeSwitchPlaceHostedTests` looks at every frame (26 of 26 hosted tests of view switches, note motion, editor widths and formula snippets on each, iOS 27.2 simulators).
+- **Seen:** a Release copy of the Mac app with a made-up note (a picture, a table, an embedded PDF), filmed at 60 frames a second through ten switches: each changes the page in one frame, with no blank page, no empty box and no move before or after.
+- **Not established:** a real iPhone or iPad, and a PDF or picture that takes longer than 0.4 s to draw, whose place is empty until it does.
 
 ## The README's speed figures: 2026-12-24
 

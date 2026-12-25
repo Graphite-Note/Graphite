@@ -7,7 +7,7 @@
  *              (ViewModeSwitchPlaceMacTests).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 24/12/2026
  */
 #if os(iOS)
@@ -42,6 +42,32 @@ final class ViewModeSwitchPlaceHostedTests: XCTestCase {
 
     func testTheNoteScrolledToItsEndStaysThrough() async throws {
         try await checkSwitches(scrolledTo: nil, distanceIntoLine: 0)
+    }
+
+    /// No frame on the way is blank or shows another part of the note, which the page did on the Mac (2026-12-24).
+    func testTheTextReadIsInItsPlaceInEveryFrameOfASwitch() async throws {
+        let pane = try await ViewModeSwitchHostedWindow.open(for: self)
+        try await pane.scrollEditor(to: "K140", occurrence: 1, distanceIntoLine: -20)
+        let clock = ContinuousClock()
+        for mode in [NoteViewMode.reading, .livePreview, .reading, .source] {
+            let from = pane.session.viewMode
+            let drawnOtherwise = ViewModeSwitchDemoVault.markersOutsideParagraphs.union(ViewModeSwitchDemoVault.markersInCode)
+            let before = try pane.markerPositions().filter { marker, y in y >= pane.readTop + Self.cutLineMargin && !drawnOtherwise.contains(marker) }
+            let start = clock.now
+            pane.session.viewMode = mode
+            var frames: [(time: Duration, picture: UIImage)] = []
+            repeat {
+                try await pane.settle(quietSteps: 1)
+                frames.append((clock.now - start, try pane.picture(afterScreenUpdates: false)))
+            } while clock.now - start < .milliseconds(700)
+            for frame in frames {
+                let shown = try pane.markerPositions(in: frame.picture)
+                guard ViewModeSwitchDemoVault.showsTextRead(before, in: shown, allowedMove: Self.allowedMovePoints) else {
+                    XCTFail("The text read moved or went \(frame.time) after \(from) → \(mode), \(frames.count) frames: \(before) before, then \(shown)")
+                    break
+                }
+            }
+        }
     }
 
     /// Scrolls Live Preview so the line holding `text` (its `occurrence`-th) is `distanceIntoLine` points above the
@@ -160,14 +186,17 @@ struct ViewModeSwitchHostedWindow {
     }
 
     /// Each marker the pane draws, by the y of its line's middle in the window's points, below `readTop`.
-    func markerPositions() throws -> [String: CGFloat] {
+    func markerPositions() throws -> [String: CGFloat] { try markerPositions(in: picture(afterScreenUpdates: true)) }
+
+    /// The window: as it will be drawn next, or as it is on screen now.
+    func picture(afterScreenUpdates: Bool) throws -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 2
         let bounds = window.bounds
         let picture = UIGraphicsImageRenderer(bounds: bounds, format: format).image { context in
             UIColor.white.setFill()
             context.fill(bounds)
-            window.drawHierarchy(in: bounds, afterScreenUpdates: true)
+            window.drawHierarchy(in: bounds, afterScreenUpdates: afterScreenUpdates)
             // Nothing above the pane's top is read: the bars cover it.
             UIColor.white.setFill()
             context.fill(CGRect(x: 0, y: 0, width: bounds.width, height: readTop))
@@ -176,6 +205,12 @@ struct ViewModeSwitchHostedWindow {
             Self.pictureNumber += 1
             try picture.pngData()?.write(to: URL(fileURLWithPath: directory).appendingPathComponent("hosted-\(Self.pictureNumber).png"))
         }
+        return picture
+    }
+
+    /// The markers read in `picture`, a picture of the window.
+    func markerPositions(in picture: UIImage) throws -> [String: CGFloat] {
+        let bounds = window.bounds
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = false

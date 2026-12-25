@@ -6,8 +6,8 @@
  *              Graphite quits.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 25/12/2026
  */
 import XCTest
 import PDFKit
@@ -42,9 +42,11 @@ final class EmbeddedPDFAnnotationsSavedTests: XCTestCase {
     }
 
     private func holds(_ highlight: PDFMarkup, in path: String, of vault: URL) -> Bool {
-        PDFDocument(url: vault.appendingPathComponent(path))?.page(at: 0)?.annotations.contains { annotation in
-            annotation.persistentName == highlight.name
-        } == true
+        let document = PDFDocument(url: vault.appendingPathComponent(path))
+        // An annotation reads its values from its document's memory, which goes with the document: reading one after crashed.
+        return withExtendedLifetime(document) {
+            document?.page(at: 0)?.annotations.contains { annotation in annotation.persistentName == highlight.name } == true
+        }
     }
 
     private func pdfNames(inFolder folder: String, of vault: URL) throws -> [String] {

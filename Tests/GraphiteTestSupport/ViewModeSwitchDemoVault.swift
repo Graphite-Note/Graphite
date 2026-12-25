@@ -7,8 +7,8 @@
  *              with a token of its own (K100, K101, ...) that a test finds on screen.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 10/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import CoreGraphics
@@ -136,6 +136,17 @@ public enum ViewModeSwitchDemoVault {
         }
         return markers
     }
+
+    /// Whether a frame of a switch shows the text read where it was: one of the markers of the first lines, `before`, is
+    /// within `allowedMove` of its place in `frame`. The views space the lines below differently, and the text recognition
+    /// misreads one now and then, so one is asked for; a blank frame has none, and another part of the note none there.
+    public static func showsTextRead(_ before: [String: CGFloat], in frame: [String: CGFloat], allowedMove: CGFloat) -> Bool {
+        guard let firstLine = before.values.min() else { return false }
+        return before.contains { marker, y in y <= firstLine + firstLinesHeight && frame[marker].map { yInFrame in abs(yInFrame - y) <= allowedMove } ?? false }
+    }
+
+    /// About three lines of text.
+    private static let firstLinesHeight: CGFloat = 60
 
     public static let embeddedNoteText = "Sampling above twice the highest frequency keeps every component.\n\nAliasing folds the rest back.\n"
 

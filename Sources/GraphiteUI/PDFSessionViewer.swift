@@ -6,7 +6,7 @@
  *              show on both sides of a split, each side on a page of its own.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.9
  * Date: 24/12/2026
  */
 
@@ -125,6 +125,18 @@ extension PDFSession {
     var pdfView: PDFView? {
         get { viewerInUse.view }
         set { viewerInUse.view = newValue }
+    }
+    /// Whether the view in use has drawn none of its pages yet, an empty box on screen: PDFKit draws them in layers of
+    /// their own, about 50 ms after the view is first shown, and says nothing of it.
+    var hasUndrawnPages: Bool {
+        guard let pagesView = pdfView?.documentView else { return true }
+        #if os(macOS)
+        guard let pages = pagesView.layer else { return true }
+        #else
+        let pages = pagesView.layer
+        #endif
+        func hasPicture(_ layer: CALayer) -> Bool { layer.contents != nil || (layer.sublayers ?? []).contains(where: hasPicture) }
+        return !hasPicture(pages)
     }
     #if canImport(UIKit)
     /// The view whose Pencil canvases edit this PDF's pages now, which applies undone and

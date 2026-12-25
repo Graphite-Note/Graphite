@@ -5,7 +5,7 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.150
+ * Version: 0.151
  * Date: 24/12/2026
  */
 
@@ -4157,6 +4157,7 @@ private struct ReadingImageBlock: View {
             } else {
                 ReadingPicturePlaceholder(aspectRatio: ReadingPictureShapes.shared.aspectRatio(of: location), displaySize: shownDisplaySize,
                                           maximumHeight: maximumHeight)
+                    .tellsNoteWhileUndrawn(true)
             }
         }
         .task(id: "\(location.path)-\(version)-\(displayPixelWidth ?? 0)") {

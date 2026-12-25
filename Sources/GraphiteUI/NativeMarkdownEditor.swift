@@ -5,7 +5,7 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.106
+ * Version: 0.107
  * Date: 24/12/2026
  */
 
@@ -767,6 +767,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             selectIfRequested(in: textView)
             goToReadingPlaceIfSwitched(in: textView)
             showTopIfRequested(in: textView)
+            tellNoteTextIsPlaced(in: textView)
         }
 
         /// Puts the cursor in a note just created, as Obsidian does, once the editor is on screen.
@@ -2323,6 +2324,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// Makes the pending jump when the view is in a window and has a width; otherwise it
         /// waits for a layout pass that finds both.
         func performPendingJumpIfReady(in textView: UITextView) {
+            defer { tellNoteTextIsPlaced(in: textView) }
             guard let jump = pendingJump, textView.window != nil, textView.bounds.width > 0 else { return }
             pendingJump = nil
             switch jump {

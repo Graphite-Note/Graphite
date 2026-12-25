@@ -6,7 +6,7 @@
  *              lines of images.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.69
+ * Version: 0.70
  * Date: 24/12/2026
  */
 
@@ -203,7 +203,7 @@ private struct RenderedBlockHeightReport: ViewModifier {
 
     func body(content: Content) -> some View {
         content.backgroundPreferenceValue(LivePreviewEmbedLoadingKey.self) { isLoadingEmbed in
-            Color.clear.onGeometryChange(for: Measurement.self) { [source] geometry in
+            Color.clear.tellsNoteWhileUndrawn(isLoadingEmbed).onGeometryChange(for: Measurement.self) { [source] geometry in
                 Measurement(height: isLoadingEmbed ? nil : geometry.size.height, source: source)
             } action: { measurement in
                 if let height = measurement.height { reportHeight(height) }
@@ -270,6 +270,7 @@ struct LivePreviewWidgetView: View {
         .padding(.vertical, RenderedBlockTableRoom.aboveAndBelow(block) ?? RenderedBlockTableRoom.aroundOtherBlocks)
         .padding(.horizontal, RenderedBlockTableRoom.beside(block))
         .modifier(RenderedBlockHeightReport(source: block.markdown, reportHeight: reportHeight))
+        .environment(\.noteBlockViews, environment.blockViews)
         // As high as the host, however high the block has grown: with no least height the frame took the block's own, the
         // host centred it, and a block that grows with an animation (the properties opening) had its first line fly up from
         // the middle of its new height once the text had made room for it.
@@ -341,7 +342,6 @@ struct LivePreviewWidgetView: View {
                                 rename: environment.renameProperty, entry: environment.propertyEntry, pageLookActions: environment.noteAdditions,
                                 // On the phone and the iPad the note's text comes first; the panel opens from its heading.
                                 startsFolded: PropertiesPanel.startsFoldedWhileEditing(on: SettingsDevice.current))
-                .environment(\.noteBlockViews, environment.blockViews)
                 // On the iPhone and the iPad a long press on a property's name lifts it to move it (`PropertyRowReordering`)
                 // and a tap opens its menu, rather than the block's Edit Source, which the editor's Source mode keeps.
                 // On the Mac a right click on a property opens the property's menu (the row's own), not the block's.

@@ -5,7 +5,7 @@
  * Description: The Mac's note text view: paste and drop, focus, the readable column and link cards.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.14
+ * Version: 0.15
  * Date: 24/12/2026
  */
 
@@ -259,8 +259,7 @@ final class MarkdownMacTextView: NSTextView {
     override func setFrameSize(_ newSize: NSSize) {
         let previousWidth = frame.width
         if newSize.width != previousWidth { willChangeWidth?() }
-        reportingOwnScroll { super.setFrameSize(newSize) }
-        updateReadableInset()
+        changeFrameSize(to: newSize)
         // The view grows taller with its text; only a new width moves the column.
         if newSize.width != previousWidth {
             didMoveTextColumn?()
@@ -269,6 +268,20 @@ final class MarkdownMacTextView: NSTextView {
             needsLayout = true
         }
         if previousWidth <= 0, newSize.width > 0 { didBecomeMeasurable?(self) }
+    }
+
+    /// Gives the view its new size and the text column its new width in one step. In between, the column was wider or
+    /// narrower by the difference for a moment, and TextKit dropped its layout for that, although a readable column is as wide
+    /// in a wider pane: with the sidebar moving for a frame, the text on screen jumped to another passage.
+    private func changeFrameSize(to newSize: NSSize) {
+        let widthFollower = newSize.width == frame.width ? nil : textContainer.flatMap { container in container.widthTracksTextView ? container : nil }
+        widthFollower?.widthTracksTextView = false
+        reportingOwnScroll { super.setFrameSize(newSize) }
+        updateReadableInset()
+        guard let widthFollower else { return }
+        let columnWidth = max(newSize.width - 2 * textContainerInset.width, 0)
+        if abs(widthFollower.size.width - columnWidth) > 0.01 { widthFollower.size.width = columnWidth }
+        widthFollower.widthTracksTextView = true
     }
 
     private func reportingOwnScroll(during change: () -> Void) {

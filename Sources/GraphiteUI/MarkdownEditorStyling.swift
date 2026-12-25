@@ -5,7 +5,7 @@
  * Description: The styling of a note as it is edited, shared by the iPad's and the Mac's editors.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.21
+ * Version: 0.22
  * Date: 24/12/2026
  */
 
@@ -361,6 +361,9 @@ final class MarkdownEditorStyling {
         let linesChangingPictures = LivePreviewInlinePictures.linesChanging(from: inlinePictures(revealedBy: previousMarkup, in: textView),
                                                                             to: inlinePictures(revealedBy: newMarkup, in: textView), in: source)
         for line in linesChangingPictures { restyle(line, in: textView) }
+        // The cursor's line can be above the screen, as when the note loses the keyboard after a scroll: with the height
+        // estimated for it, a heading's was 34 points short, the text on screen moved up.
+        for restyledRange in restyledRanges { textView.layOutRestyledText(in: restyledRange) }
         guard !restyledBlockIndices.isEmpty || !restyledRanges.isEmpty || !linesChangingPictures.isEmpty else { return didRestyleFormulas }
         if textView.styledSelection != selection { textView.styledSelection = selection }
         textView.typingAttributes = styler.typingAttributes

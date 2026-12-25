@@ -6,8 +6,8 @@
  *              the command palette and the Edit menu offer.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/11/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import Observation
@@ -21,6 +21,9 @@ final class RenderedBlockViewsOfNote {
     /// a table cell's draft waits for typing to pause, and a save right after the last key
     /// (quitting, closing the tab, leaving the app) must not go without those characters.
     @ObservationIgnored var draftCommits: [ObjectIdentifier: () -> Void] = [:]
+
+    /// The note's pictures and PDFs not drawn yet, which a switch of its view waits for (`NoteViewArrival`).
+    @ObservationIgnored let undrawnContent = UndrawnNoteContent()
 
     /// Writes what is typed in a property's field, by the property's name. A field writes its text only as it is
     /// left, and closing the tab, showing another file in it or quitting with a key takes no field's keyboard first.

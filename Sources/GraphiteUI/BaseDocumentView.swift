@@ -5,7 +5,7 @@
  * Description: A base in its tab or inside a note: the toolbar, the banners and the selected view.
  *
  * Authors: Bahey Shalash
- * Version: 0.29
+ * Version: 0.30
  * Date: 24/12/2026
  */
 
@@ -486,6 +486,7 @@ struct BaseContainerView: View {
             ProgressView().controlSize(.large)
                 .appearsAfterDelay()
                 .preference(key: LivePreviewEmbedLoadingKey.self, value: true)
+                .tellsNoteWhileUndrawn(true)
         }
     }
 

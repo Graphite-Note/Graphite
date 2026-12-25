@@ -5,8 +5,8 @@
  * Description: A note's view mode and where its views start after a switch between reading and writing.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -26,6 +26,8 @@ enum NoteViewModeChange: Equatable {
     /// Between Live Preview and source mode.
     case changedWhileWriting
     case enteredReading
+    /// Back to the view still on screen, before the one switched to had come: it stays where it is.
+    case returnedToShownView
     /// From the reading view to writing, with the character at the reading view's top, where the editor starts; nil at
     /// the note's top.
     case leftReading(topLocation: Int?)
@@ -59,6 +61,15 @@ struct NoteViewModeSwitch {
         let topLocation = readingTopLocation()
         pendingEditingLocation = topLocation ?? 0
         return .leftReading(topLocation: topLocation)
+    }
+
+    /// Switches back to `newMode`, whose view never left the screen: the places taken for the view that did not come go.
+    mutating func returnToShownView(_ newMode: NoteViewMode) -> NoteViewModeChange {
+        mode = newMode
+        readingStartsWhereEditorWas = false
+        pendingEditingLocation = nil
+        shownText = nil
+        return .returnedToShownView
     }
 
     /// Sets whether the reading view about to be shown starts where the editor was, as when a note reopens at its place.
