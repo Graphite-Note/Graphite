@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-25 16:05
+
+- Changed: Galleries in notes show their covers much sooner when the photos are only in iCloud, without downloading the photos.
+
 ### 2026-12-25 14:50
 
 - Changed [iPad, iPhone]: Coming back to writing from Reading in a very long note is quicker.
