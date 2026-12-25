@@ -2,7 +2,7 @@
 
 Created: 2026-12-22.
 
-Status, 2026-12-24: the `graphite` command 0.1.0 is published and installs with Homebrew. The app is not published; its script, cask and documents are ready, and the next step is a new complete run of the script (section 3).
+Status, 2026-12-25: the `graphite` command 0.1.1 is published and installs with Homebrew. The app is not published; its script, cask and documents are ready, and the next step is a new complete run of the script (section 3).
 
 ## Request
 
@@ -80,7 +80,8 @@ Issue: [#517](https://github.com/Graphite-Note/Graphite/issues/517)
   Done 2026-12-24 in a separate Homebrew: installed with the public command, `brew test` and `brew audit --strict` pass, the installed program is notarized, and it was removed again.
 - [ ] `brew audit --online` and `brew livecheck` against the release. Without a token for GitHub's interface Homebrew asks the keychain for one, and both wait for an answer to its window. By hand, the download and the homepage answer without signing in, and the formula's pattern finds 0.1.0 in the list of releases.
 - [x] Graphite's README and `Agent-CLI.md` say how to install it. Done 2026-12-24.
-- [ ] A second version arrives with `brew upgrade graphite-cli`.
+- [x] A second version arrives with `brew upgrade graphite-cli`.
+  Done 2026-12-25: https://github.com/Graphite-Note/Graphite/releases/tag/graphite-cli-0.1.1, from main a0b14c49. In a separate Homebrew the published 0.1.0 became the published 0.1.1 through the skill's `update-skill.sh --now`, which runs that command, and the copied skill was replaced too. `brew test` and `brew audit --strict` pass.
 - [ ] Shell completions, if the tool can print them.
 
 ## Decisions
