@@ -6,8 +6,8 @@
  *              again only when a file's name, aliases or links changed.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -17,7 +17,8 @@ import Synchronization
 
 /// The names and links every base of a vault shares. A run that asks about enough links takes them from here: the bases
 /// of one note, which run at once, load them once between them, and a run after a save that changed no name and no link
-/// takes what is loaded.
+/// takes what is loaded. The links are loaded only for a run that asks which notes link to a file: they take longer than
+/// the names, and a base that only follows links, as a gallery finds its covers, has no use for them.
 ///
 /// Never stale: the revision is read in the same transaction as the names and links, and `VaultIndex` writes a new one in
 /// the transaction that changes them, so what is loaded answers for the index exactly while the two revisions are equal.
@@ -27,8 +28,9 @@ final class BaseSharedLinks: Sendable {
     static let keepingTime = Duration.seconds(10)
 
     private struct State {
-        var loaded: (revision: Int64, links: BaseLinkMemory.LoadedLinks)?
+        var loaded: (revision: Int64, names: GraphLinkResolver, links: BaseLinkMemory.LoadedLinks?)?
         var loadCount = 0
+        var linksLoadCount = 0
         var lettingGo: Task<Void, Never>?
     }
 
@@ -41,30 +43,56 @@ final class BaseSharedLinks: Sendable {
         self.keepingTime = keepingTime
     }
 
-    /// How often the names and links were loaded, which a test counts.
+    /// How often the names were loaded, with the links or without, which a test counts.
     var loadCount: Int { state.withLock { state in state.loadCount } }
+    /// How often the links were loaded, which a test counts.
+    var linksLoadCount: Int { state.withLock { state in state.linksLoadCount } }
     /// Whether the names and links are in memory, which a test asks.
     var isHoldingLinks: Bool { state.withLock { state in state.loaded != nil } }
+
+    /// The names as the index has them now.
+    /// - Parameter read: Reads the index in one transaction; nil when that failed, and so is the answer.
+    func names(reading read: ((Database) throws -> GraphLinkResolver) -> GraphLinkResolver?) -> GraphLinkResolver? {
+        state.withLock { state in
+            let names = read { database in try Self.loadNames(into: &state, from: database).names }
+            keepForAWhile(&state)
+            return names
+        }
+    }
 
     /// The names and links as the index has them now.
     /// - Parameter read: Reads the index in one transaction; nil when that failed, and so is the answer.
     func links(reading read: ((Database) throws -> BaseLinkMemory.LoadedLinks) -> BaseLinkMemory.LoadedLinks?) -> BaseLinkMemory.LoadedLinks? {
         state.withLock { state in
             let links = read { database in
-                let revision = try VaultIndex.namesAndLinksRevision(in: database)
-                if let loaded = state.loaded, loaded.revision == revision { return loaded.links }
-                state.loaded = nil // The older ones go before the newer ones load.
-                let links = try BaseLinkMemory.LoadedLinks(database: database)
-                state.loaded = (revision, links)
-                state.loadCount += 1
+                let (revision, names) = try Self.loadNames(into: &state, from: database)
+                if let loadedLinks = state.loaded?.links { return loadedLinks }
+                let links = try BaseLinkMemory.LoadedLinks(resolver: names, database: database)
+                state.loaded = (revision, names, links)
+                state.linksLoadCount += 1
                 return links
             }
-            state.lettingGo?.cancel()
-            state.lettingGo = Task(priority: .utility) { [weak self, keepingTime] in
-                do { try await Task.sleep(for: keepingTime) } catch { return } // Cancelled: asked for again meanwhile.
-                self?.letGo()
-            }
+            keepForAWhile(&state)
             return links
+        }
+    }
+
+    /// Leaves in `state` the names of this transaction's revision, with the links when those of that revision are loaded.
+    private static func loadNames(into state: inout State, from database: Database) throws -> (revision: Int64, names: GraphLinkResolver) {
+        let revision = try VaultIndex.namesAndLinksRevision(in: database)
+        if let loaded = state.loaded, loaded.revision == revision { return (revision, loaded.names) }
+        state.loaded = nil // The older ones go before the newer ones load.
+        let names = try GraphLinkResolver(database: database)
+        state.loaded = (revision, names, nil)
+        state.loadCount += 1
+        return (revision, names)
+    }
+
+    private func keepForAWhile(_ state: inout State) {
+        state.lettingGo?.cancel()
+        state.lettingGo = Task(priority: .utility) { [weak self, keepingTime] in
+            do { try await Task.sleep(for: keepingTime) } catch { return } // Cancelled: asked for again meanwhile.
+            self?.letGo()
         }
     }
 

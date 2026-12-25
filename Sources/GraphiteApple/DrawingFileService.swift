@@ -6,8 +6,8 @@
  *              and decodes images, drawings and SVG files for display (ImageFileService).
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 24/12/2026
+ * Version: 0.9
+ * Date: 25/12/2026
  */
 import Foundation
 import ImageIO
@@ -355,11 +355,17 @@ public actor DrawingFileService {
 
 public actor ImageFileService {
     private let cloudFileArrival: CloudFileArrival
+    private let cloudPictureThumbnail: CloudPictureThumbnail
 
-    public init() { cloudFileArrival = .live }
+    public init() { self.init(cloudFileArrival: .live) }
 
-    /// - Parameter cloudFileArrival: How a file only in the cloud is waited for, which a test stands in for.
-    init(cloudFileArrival: CloudFileArrival) { self.cloudFileArrival = cloudFileArrival }
+    /// - Parameters:
+    ///   - cloudFileArrival: How a file only in the cloud is waited for, which a test stands in for.
+    ///   - cloudPictureThumbnail: How such a file's thumbnail is found, which a test stands in for.
+    init(cloudFileArrival: CloudFileArrival, cloudPictureThumbnail: CloudPictureThumbnail = .live) {
+        self.cloudFileArrival = cloudFileArrival
+        self.cloudPictureThumbnail = cloudPictureThumbnail
+    }
 
     /// Downsampled display pixels as PNG data, rather than a potentially enormous source
     /// image. PDF and SVG drawings created by Graphite are rendered from their vector content.
@@ -373,6 +379,13 @@ public actor ImageFileService {
     /// time of showing a photo.
     public func displayImage(at location: URL, maximumPixelDimension: Int) async throws -> CGImage {
         try await displayImage(at: location, limit: PreviewPixelLimit(maximumPixelDimension: maximumPixelDimension))
+    }
+
+    /// `displayImage` for a picture shown small, such as a card's cover: a photo only in the cloud is shown from the
+    /// thumbnail its provider keeps, and is downloaded only where there is none.
+    public func thumbnailImage(at location: URL, maximumPixelDimension: Int) async throws -> CGImage {
+        if let thumbnail = await cloudPictureThumbnail.image(at: location, maximumPixelDimension: maximumPixelDimension) { return thumbnail }
+        return try await displayImage(at: location, maximumPixelDimension: maximumPixelDimension)
     }
 
     /// Decoded pixels no larger than the place the image is shown needs: an embed shown at

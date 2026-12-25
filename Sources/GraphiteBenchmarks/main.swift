@@ -4,12 +4,13 @@
  * Layer: Benchmarks
  * Description: Times a made-up vault of N notes: indexing, search, the graph read,
  *              a note's local graph against the whole-vault filter, and the graph layout; `bases`
- *              times a note of 14 embedded bases instead (BasesOfOneNoteBenchmark.swift), and `work [N]` what an open
+ *              times a note of 14 embedded bases instead (BasesOfOneNoteBenchmark.swift), `gallery` one gallery
+ *              of notes with covers (BaseGalleryBenchmark.swift), and `work [N]` what an open
  *              vault asks of its index (VaultWorkBenchmark.swift).
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.7
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -23,7 +24,7 @@ struct GraphiteBenchmarks {
     /// Results `VaultIndex.search` returns on its first page.
     static let searchPageSize = 50
     static let usage = "Usage: GraphiteBenchmarks [record count, a whole number from 1 to 1000000; default 10000]"
-        + " | bases | work [record count] | scan [record count]"
+        + " | bases | gallery | work [record count] | scan [record count]"
 
     /// A query timed against the synthetic notes, with the notes it must find, so a query
     /// that silently stops matching cannot report a fast time.
@@ -131,13 +132,15 @@ struct GraphiteBenchmarks {
         return min(resultCount, searchPageSize)
     }
 
-    /// Runs the benchmark of a vault's work or scans when the arguments name one.
+    /// Runs the benchmark of a vault's work, its scans or a gallery when the arguments name one.
     private static func timeWorkOrScans() async throws -> Bool {
         let argument = CommandLine.arguments.dropFirst().first
         if argument == VaultWorkBenchmark.argument {
             try await timeInATemporaryFolder { directory, count in try await VaultWorkBenchmark(directory: directory, noteCount: count).run() }
         } else if argument == VaultScanBenchmark.argument {
             try await timeInATemporaryFolder { directory, count in try await VaultScanBenchmark(directory: directory, noteCount: count).run() }
+        } else if argument == BaseGalleryBenchmark.argument {
+            try await BaseGalleryBenchmark.run()
         } else {
             return false
         }

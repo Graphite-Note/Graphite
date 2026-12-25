@@ -6,7 +6,7 @@
  *              a view's cells offer, and each view type's symbol.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.9
  * Date: 25/12/2026
  */
 
@@ -493,7 +493,7 @@ actor BaseThumbnailStore {
 
     private static func decodeWithImageService(at location: URL, maximumDimension: Int) async throws -> CGImage {
         guard location.isFileURL else { return try await downloadedThumbnail(at: location, maximumDimension: maximumDimension) }
-        return try await ImageFileService().displayImage(at: location, maximumPixelDimension: maximumDimension)
+        return try await ImageFileService().thumbnailImage(at: location, maximumPixelDimension: maximumDimension)
     }
 
     static func byteCount(of image: CGImage) -> Int { image.bytesPerRow * image.height }

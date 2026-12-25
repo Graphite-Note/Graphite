@@ -6,8 +6,8 @@
  *              finds them without the note being opened (Docs/Bases-speed-todo.md section 1).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 19/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -36,7 +36,7 @@ final class VaultCloudNotesTests: XCTestCase {
 
         let notes = try await index.notesInTheCloud()
         XCTAssertEqual(notes, [try VaultPath("Sushi.md")], "Only notes are asked for, never a PDF.")
-        index.requestDownloads(ofNotes: notes, root: vault)
+        index.requestDownloads(of: notes, root: vault)
         XCTAssertEqual(askedFor.withLock { names in names }, ["Sushi.md"])
         let beforeArrival = try await index.readNotesNowOnThisDevice(notes, root: vault)
         XCTAssertNil(beforeArrival, "Nothing is read while the note is still in the cloud.")
@@ -51,6 +51,25 @@ final class VaultCloudNotesTests: XCTestCase {
         XCTAssertEqual(restaurantsAfter, ["Pizza.md", "Sushi.md"])
         let notesStillInTheCloud = try await index.notesInTheCloud()
         XCTAssertEqual(notesStillInTheCloud, [])
+    }
+
+    func testBasesInTheCloudAreFoundWithoutTheOnesOnThisDevice() async throws {
+        let vault = try TemporaryVault.make(prefix: "CloudBasesVault", for: self).root
+        let base = Data("views:\n  - type: table\n    name: Table\n".utf8)
+        for name in ["Courses.base", "Recipes.base"] { try base.write(to: vault.appendingPathComponent(name)) }
+        try Data("%PDF-1.4\n".utf8).write(to: vault.appendingPathComponent("Menu.pdf"))
+        let isAway: @Sendable (URL) -> Bool = { location in ["Recipes.base", "Menu.pdf"].contains(location.lastPathComponent) }
+        let askedFor = Mutex<[String]>([])
+        let status = CloudFileStatus(isNotDownloaded: isAway, isDatalessPlaceholder: isAway,
+                                     requestDownload: { location in askedFor.withLock { names in names.append(location.lastPathComponent) } })
+        let index = try VaultIndex(databaseURL: vault.appendingPathExtension("cache").appendingPathComponent("index.sqlite"), cloudFileStatus: status)
+        _ = try await index.reconcile(root: vault)
+
+        let bases = try await index.basesInTheCloud(root: vault)
+        index.requestDownloads(of: bases, root: vault)
+
+        XCTAssertEqual(bases, [try VaultPath("Recipes.base")])
+        XCTAssertEqual(askedFor.withLock { names in names }, ["Recipes.base"])
     }
 
     /// A copy of the vault, such as the PostgreSQL Mirror, holds each of its notes, and `.markdown` is a note's extension too.

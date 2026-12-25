@@ -5,8 +5,8 @@
  * Description: What a scan and a lookup cost, counted in rows written, reads made and questions asked.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 14/12/2026
+ * Version: 0.5
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -309,8 +309,8 @@ final class VaultIndexWorkCountTests: XCTestCase {
         for (path, text) in ["A/Same.md": "", "B/Same.md": "", "A/Only.md": "", "Note.md": ""] { try write(text, to: path) }
         _ = try await index.reconcile(root: vault)
         let source = try VaultPath("A/Note.md")
-        let fromMemory = BaseIndexRecordProvider(databasePool: index.databasePool, lookupsBeforeLoadingLinks: 0)
-        let fromDatabase = BaseIndexRecordProvider(databasePool: index.databasePool, lookupsBeforeLoadingLinks: .max)
+        let fromMemory = BaseIndexRecordProvider(databasePool: index.databasePool, lookupsBeforeLoadingLinks: 0, lookupsBeforeLoadingNames: 0)
+        let fromDatabase = BaseIndexRecordProvider(databasePool: index.databasePool, lookupsBeforeLoadingLinks: .max, lookupsBeforeLoadingNames: .max)
         for target in ["Same", "Only", "A/Only", "Note", "Missing", "only.md", "#Heading"] {
             XCTAssertEqual(fromMemory.resolveLinkTarget(target, from: source, isWiki: true), fromDatabase.resolveLinkTarget(target, from: source, isWiki: true), target)
         }

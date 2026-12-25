@@ -2,12 +2,12 @@
  * File: BaseLinkMemory.swift
  * --------------------------
  * Layer: Index
- * Description: What one run of a base remembers of its lookups: the vault's names and links once it asked for enough
- *              of them, and the first error a lookup met.
+ * Description: What one run of a base remembers of its lookups: the vault's names, and its links, each once it asked
+ *              for enough of them, and the first error a lookup met.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -15,16 +15,17 @@ import GRDB
 import GraphiteCore
 import Synchronization
 
-/// The vault's names and links as one run of a base uses them: taken once, when the run asks for
-/// enough of them, and the same until its end. The evaluator may call from any thread.
+/// The vault's names and links as one run of a base uses them: each taken once, when the run asks for
+/// enough of them, and the same until its end. Counted apart: finding the file a link names takes the index a
+/// fraction of a millisecond, and the links of the whole vault answer nothing about it. The evaluator may call from any thread.
 final class BaseLinkMemory: Sendable {
     struct LoadedLinks: Sendable {
         let resolver: GraphLinkResolver
         /// The notes linking to each file, sorted, as `VaultIndex.backlinkSources` finds them.
         let backlinks: [String: [VaultPath]]
 
-        init(database: Database) throws {
-            let resolver = try GraphLinkResolver(database: database)
+        /// - Parameter resolver: The names of the same transaction.
+        init(resolver: GraphLinkResolver, database: Database) throws {
             self.resolver = resolver
             var sourcesByDestination: [String: [VaultPath]] = [:]
             var destinationsByLink: [GraphLinkResolver.FolderLink: [String]] = [:]
@@ -52,17 +53,21 @@ final class BaseLinkMemory: Sendable {
     }
 
     private struct State {
-        var lookupCount = 0
+        var nameLookupCount = 0
+        var backlinkLookupCount = 0
         var readCount = 0
-        var loadedLinks: LoadedLinks?
+        var names: GraphLinkResolver?
+        var backlinks: [String: [VaultPath]]?
         var hasFailedToLoad = false
     }
 
-    private let lookupsBeforeLoading: Int
+    private let lookupsBeforeLoadingNames: Int
+    private let lookupsBeforeLoadingLinks: Int
     private let state = Mutex(State())
 
-    init(lookupsBeforeLoading: Int) {
-        self.lookupsBeforeLoading = lookupsBeforeLoading
+    init(lookupsBeforeLoadingNames: Int, lookupsBeforeLoadingLinks: Int) {
+        self.lookupsBeforeLoadingNames = lookupsBeforeLoadingNames
+        self.lookupsBeforeLoadingLinks = lookupsBeforeLoadingLinks
     }
 
     var readCount: Int { state.withLock { state in state.readCount } }
@@ -71,18 +76,36 @@ final class BaseLinkMemory: Sendable {
         state.withLock { state in state.readCount += 1 }
     }
 
-    func loadedLinksAfterLookup(load: () -> LoadedLinks?) -> LoadedLinks? {
+    /// The vault's names, for one more link to resolve; nil while the index is asked for each.
+    func namesAfterLookup(load: () -> GraphLinkResolver?) -> GraphLinkResolver? {
         let shouldLoad = state.withLock { state -> Bool in
-            state.lookupCount += 1
-            return state.loadedLinks == nil && !state.hasFailedToLoad && state.lookupCount > lookupsBeforeLoading
+            state.nameLookupCount += 1
+            return state.names == nil && !state.hasFailedToLoad && state.nameLookupCount > lookupsBeforeLoadingNames
         }
-        guard shouldLoad else { return state.withLock { state in state.loadedLinks } }
+        guard shouldLoad else { return state.withLock { state in state.names } }
+        let names = load()
+        state.withLock { state in
+            state.names = names
+            state.hasFailedToLoad = names == nil
+        }
+        return names
+    }
+
+    /// The notes linking to each file, for one more file asked about; nil while the index is asked for each.
+    func backlinksAfterLookup(load: () -> LoadedLinks?) -> [String: [VaultPath]]? {
+        let shouldLoad = state.withLock { state -> Bool in
+            state.backlinkLookupCount += 1
+            return state.backlinks == nil && !state.hasFailedToLoad && state.backlinkLookupCount > lookupsBeforeLoadingLinks
+        }
+        guard shouldLoad else { return state.withLock { state in state.backlinks } }
         let loadedLinks = load()
         state.withLock { state in
-            state.loadedLinks = loadedLinks
+            state.backlinks = loadedLinks?.backlinks
+            // The links came with the names they were resolved by, which answer the run's other links from here on.
+            if state.names == nil { state.names = loadedLinks?.resolver }
             state.hasFailedToLoad = loadedLinks == nil
         }
-        return loadedLinks
+        return loadedLinks?.backlinks
     }
 }
 

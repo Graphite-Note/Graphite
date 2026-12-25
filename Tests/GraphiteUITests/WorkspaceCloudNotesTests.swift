@@ -6,8 +6,8 @@
  *              that bases hear of them without the note being opened.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -99,6 +99,17 @@ final class WorkspaceCloudNotesTests: XCTestCase {
         await vault.workspace.cloudNoteReading?.value
         let notesAfterAll = try await vault.notesWithAType()
         XCTAssertEqual(notesAfterAll, ["Pizza.md", "Ramen.md", "Sushi.md"], "Every note arrived, so the pass ended.")
+    }
+
+    /// A note that shows a base still in the cloud waited for its download, also when every note was there.
+    func testABaseInTheCloudIsAskedForWithNoNoteToRead() async throws {
+        let cloud = CloudFiles(["Places.base"])
+        let vault = try await openVault(files: ["Pizza.md": Self.restaurant, "Places.base": "views:\n  - type: table\n    name: Table\n"], cloud: cloud)
+
+        vault.workspace.startReadingNotesInTheCloud()
+        await vault.workspace.cloudNoteReading?.value
+
+        XCTAssertEqual(cloud.askedFor, ["Places.base"])
     }
 
     func testANoteAnotherDeviceMadeIsAskedForAndReadOnceItArrives() async throws {

@@ -5,8 +5,8 @@
  * Description: Answers bases' questions about files from the index.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 22/12/2026
+ * Version: 0.11
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -363,11 +363,15 @@ extension VaultIndex {
 /// One provider serves one run of a base. A base that asks about a few links reads them one by
 /// one. One that asks about more, as a `file.backlinks` column does per row, takes the vault's
 /// names and links from memory, loaded once for all the vault's bases (`BaseSharedLinks`), so later
-/// answers cost no read: one read per link would be thousands of reads for a large base. Records of files outside the rows are read together with
-/// their neighbours (`BaseRecordReadAhead`).
+/// answers cost no read: one read per link would be thousands of reads for a large base. A base that only follows
+/// links, as a gallery does to the picture of each card, is answered by the index for longer, and then loads the names
+/// alone. Records of files outside the rows are read together with their neighbours (`BaseRecordReadAhead`).
 public struct BaseIndexRecordProvider: BaseRecordProvider {
-    /// Lookups answered by reading the database, before the names and links are loaded.
+    /// Files whose backlinks are read from the database, before the names and links are loaded.
     public static let lookupsBeforeLoadingLinks = 8
+    /// Links resolved by reading the database, before the names are loaded: about as many as take as long as loading
+    /// the names of a large vault (`GraphiteBenchmarks gallery`).
+    public static let lookupsBeforeLoadingNames = 500
 
     let databasePool: any DatabaseReader
     /// `BaseRecordProvider` cannot throw, so a lookup whose database read fails answers
@@ -381,11 +385,12 @@ public struct BaseIndexRecordProvider: BaseRecordProvider {
     private let recordReadAhead: BaseRecordReadAhead?
 
     init(databasePool: any DatabaseReader, sharedLinks: BaseSharedLinks = BaseSharedLinks(), contents: BaseRecordContents = .everything,
-         lookupsBeforeLoadingLinks: Int = BaseIndexRecordProvider.lookupsBeforeLoadingLinks, readsRecordsAhead: Bool = true) {
+         lookupsBeforeLoadingLinks: Int = BaseIndexRecordProvider.lookupsBeforeLoadingLinks,
+         lookupsBeforeLoadingNames: Int = BaseIndexRecordProvider.lookupsBeforeLoadingNames, readsRecordsAhead: Bool = true) {
         self.databasePool = databasePool
         self.sharedLinks = sharedLinks
         self.contents = contents
-        linkMemory = BaseLinkMemory(lookupsBeforeLoading: lookupsBeforeLoadingLinks)
+        linkMemory = BaseLinkMemory(lookupsBeforeLoadingNames: lookupsBeforeLoadingNames, lookupsBeforeLoadingLinks: lookupsBeforeLoadingLinks)
         recordReadAhead = readsRecordsAhead ? BaseRecordReadAhead() : nil
     }
 
@@ -409,8 +414,8 @@ public struct BaseIndexRecordProvider: BaseRecordProvider {
     }
 
     public func resolveLinkTarget(_ target: String, from source: VaultPath, isWiki: Bool) -> VaultPath? {
-        if let loadedLinks = loadedLinksAfterThisLookup() {
-            let resolvedPaths = loadedLinks.resolver.resolve(target, from: source, isWiki: isWiki)
+        if let names = linkMemory.namesAfterLookup(load: { sharedLinks.names { load in read(load) } }) {
+            let resolvedPaths = names.resolve(target, from: source, isWiki: isWiki)
             // A stored path is a valid one; one that is not names nothing.
             return resolvedPaths.first.flatMap { path in try? VaultPath(path) } // Not valid: names nothing.
         }
@@ -420,16 +425,8 @@ public struct BaseIndexRecordProvider: BaseRecordProvider {
     }
 
     public func backlinks(to path: VaultPath) -> [VaultPath] {
-        if let loadedLinks = loadedLinksAfterThisLookup() { return loadedLinks.backlinks[path.rawValue] ?? [] }
+        if let backlinks = linkMemory.backlinksAfterLookup(load: { sharedLinks.links { load in read(load) } }) { return backlinks[path.rawValue] ?? [] }
         return read { database in try VaultIndex.backlinkSources(to: path, includesPropertyLinks: true, in: database) } ?? []
-    }
-
-    /// The vault's names and links once enough lookups asked for them; nil before, and when
-    /// loading them failed, whose error is kept like a lookup's.
-    private func loadedLinksAfterThisLookup() -> BaseLinkMemory.LoadedLinks? {
-        linkMemory.loadedLinksAfterLookup {
-            sharedLinks.links { load in read(load) }
-        }
     }
 
     /// Throws the first database error a lookup met, so a base shows the failure

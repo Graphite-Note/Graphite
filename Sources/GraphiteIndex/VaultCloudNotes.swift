@@ -3,11 +3,12 @@
  * ---------------------------
  * Layer: Index
  * Description: Notes the index found in the cloud: asking iCloud to download them, and reading each into the index once it
- *              is on this device, so bases, search and backlinks know a note without it being opened first.
+ *              is on this device, so bases, search and backlinks know a note without it being opened first; and the bases
+ *              in the cloud, asked for so that a note showing one does not wait for its download.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -17,6 +18,8 @@ import GraphiteCore
 extension VaultIndex {
     /// Most notes one pass asks iCloud for. A note's text is small; a pass after the next scan asks for the rest.
     public static let maximumCloudNotesPerPass = 5_000
+    /// Most bases one pass looks at. A vault has a few dozen.
+    public static let maximumCloudBasesPerPass = 500
 
     /// Markdown notes the index found in the cloud and could not read, at most `limit`, in path order. Only notes: a PDF,
     /// a picture or a canvas stays in the cloud until it is opened.
@@ -28,10 +31,23 @@ extension VaultIndex {
         }
     }
 
-    /// Asks the file provider to download these notes, without waiting for any of them.
-    public nonisolated func requestDownloads(ofNotes notes: [VaultPath], root: URL) {
-        for note in notes {
-            guard let location = try? note.url(in: root) else { continue } // Outside the vault: not the vault's note.
+    /// Bases that are only in the cloud, in path order. The index does not read a base's text, so it is the file itself
+    /// that tells; asking it downloads nothing.
+    public nonisolated func basesInTheCloud(root: URL) async throws -> [VaultPath] {
+        let paths = try await readOnAReader { database in
+            try String.fetchAll(database, sql: "SELECT path FROM files WHERE path LIKE '%.base' AND size <= ? ORDER BY path LIMIT ?",
+                                arguments: [BaseDefinition.maximumSourceBytes, Self.maximumCloudBasesPerPass])
+        }
+        return paths.compactMap { path in try? VaultPath(path) }.filter { base in // A stored path is valid; one that is not names no base.
+            guard let location = try? base.url(in: root) else { return false } // Outside the vault: not the vault's base.
+            return cloudFileStatus.isDatalessPlaceholder(location)
+        }
+    }
+
+    /// Asks the file provider to download these notes or bases, without waiting for any of them.
+    public nonisolated func requestDownloads(of files: [VaultPath], root: URL) {
+        for file in files {
+            guard let location = try? file.url(in: root) else { continue } // Outside the vault: not the vault's file.
             cloudFileStatus.requestDownload(location)
         }
     }

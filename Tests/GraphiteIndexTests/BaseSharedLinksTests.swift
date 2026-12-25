@@ -6,8 +6,8 @@
  *              rename, a move, a new note, a deletion or an emptied index, and let go once no base asks.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -143,6 +143,26 @@ final class BaseSharedLinksTests: XCTestCase {
         try await refresh(".obsidian/workspace.json")
         XCTAssertEqual(try backlinksFromMemory(to: "Target.md").count, 12)
         XCTAssertEqual(index.baseSharedLinks.loadCount, 1)
+    }
+
+    /// A gallery finds the picture of each card by its name: the ninth one loaded the links of the whole vault.
+    func testABaseThatOnlyFollowsLinksLoadsNoLinks() async throws {
+        let source = try VaultPath("Linking 0.md")
+        let provider = index.baseRecordProvider
+        for number in 0..<100 {
+            XCTAssertEqual(provider.resolveLinkTarget("Linking \(number % 12)", from: source, isWiki: true), try VaultPath("Linking \(number % 12).md"))
+        }
+        XCTAssertEqual(index.baseSharedLinks.loadCount, 0, "A hundred names are asked of the index.")
+
+        for _ in 0..<BaseIndexRecordProvider.lookupsBeforeLoadingNames { _ = provider.resolveLinkTarget("Target", from: source, isWiki: true) }
+        XCTAssertEqual(provider.resolveLinkTarget("Target", from: source, isWiki: true), try VaultPath("Target.md"))
+        XCTAssertEqual(index.baseSharedLinks.loadCount, 1, "Thousands are answered from memory.")
+        XCTAssertEqual(index.baseSharedLinks.linksLoadCount, 0, "By the names alone.")
+
+        XCTAssertEqual(try backlinksFromMemory(to: "Target.md").count, 12)
+        XCTAssertEqual(index.baseSharedLinks.loadCount, 1, "The links are resolved by the names loaded before.")
+        XCTAssertEqual(index.baseSharedLinks.linksLoadCount, 1)
+        try provider.throwIfLookupFailed()
     }
 
     func testTheyGoOnceNoBaseAsks() async throws {

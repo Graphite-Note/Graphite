@@ -87,6 +87,9 @@ Measured on the Mac. The iPhone and the iPad run the same code.
 | A folder of 32,000 notes sorted by name | 180 ms | 24 ms |
 | A note's 14 bases loaded for the first time ([Bases, section 2](Bases-speed-todo.md)) | 1,471 and 2,406 ms | 781 and 789 ms |
 | A base filtered by a part of the file's name, 32,000 notes | 622 and 642 ms | 8 ms |
+| A gallery of 100 cards inside a note, computed as the note is opened, 68,000 files ([Bases, section 4](Bases-speed-todo.md)) | 139 and 164 ms | 13 ms |
+| 40 covers of a gallery whose photos are only in iCloud, until all are here, measured outside the app | 28.7 s | 7.5 s |
+| The same, the first cover | 11.7 s | 1.6 s |
 | A letter in a list item with math or code, 112,000 characters, the scan of the note ([section 2](Vault-index-speed-todo.md)) | 5.8 ms | 0.02 ms |
 | Finding the letter just typed in a note of 186,000 characters open in a second place ([section 7](Vault-index-speed-todo.md)) | 2.4 ms, with accents 8.5 ms | 0.09 ms, with accents 0.2 ms |
 | The same for a list numbered anew, a block moved by its handle or a plugin's change | 1.6 to 7.8 ms | 0.03 to 0.2 ms |
@@ -147,3 +150,4 @@ Timed on a quiet Mac the same day (load 7 to 14, nine passages of each in turns)
 | Typing in a list item | 5.2 ms (4.3 to 5.9) | 5.0 ms (4.5 to 5.4) |
 | Typing in a callout | 4.9 ms (4.4 to 5.7) | 5.1 ms (4.2 to 5.7) |
 | Scrolling a long note | 12.1 ms (11.2 to 13.7) | 12.3 ms (11.3 to 13.7) |
+- A gallery that runs again at once, with nothing changed, takes 12 to 13 ms, before 9 to 11.

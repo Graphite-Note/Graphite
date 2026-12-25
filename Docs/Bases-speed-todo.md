@@ -45,3 +45,23 @@ Issue: [#469](https://github.com/Graphite-Note/Graphite/issues/469)
   Done 2026-12-22: of a file the filters left out, only its index row is kept (`BaseFilesLeftOut`, `LoadedBaseRecords.lettingGo(of:)`), and the next run passes over it while that row, the filters, the formulas, the property types, the day and a note named by `this` are unchanged. Filters that read other files or the time of day keep every record, since their answer can change without the file.
   Measured 2026-12-22 with `GraphiteBenchmarks bases` (Release, on the Mac, two runs of each build in turns, load average 14 to 20): the 14 bases of the made-up vault keep 10,274 records instead of 16,182, and 14.8 MB instead of 16.3 and 16.4 MB (2.5 MB results, 12.3 MB records); the highest while they load is 33.9 MB instead of 35.3 and 37.5 MB. All 14 are loaded in as long as before, within what two runs differ by.
 - [x] Measured after on the Mac and the iPad. Done 2026-12-24: the Mac's figures are under the item above, with those from before; the iPad's, in the simulator and without any from before, under the first item. The footprint goes back near a plain note's once the bases are left (66 and 67 MB).
+
+## 4. A base inside a note shows sooner
+
+Issue: [#576](https://github.com/Graphite-Note/Graphite/issues/576)
+
+Request (2026-12-25): "bases embedded in notes take waayyy to long to load".
+
+What was found: the base itself is computed in about 0.15 s, but a gallery's covers were pictures only in iCloud. Each was downloaded in full, eight at a time, to be shown a few hundred pixels wide. In the vault it was reported for, the first picture of 744 of 1,045 notes beside a base was only in iCloud.
+
+- [x] Covers only in the cloud are shown from the thumbnail their provider keeps, without downloading the photos.
+  Done 2026-12-25: `ImageFileService.thumbnailImage` and `CloudPictureThumbnail` (Apple) ask the system's thumbnail service, as the Finder does. A photo without a thumbnail, or with one under half the size asked for, is downloaded as before; so are SVG drawings and PDFs, whose thumbnails are not what Graphite draws. Printing still downloads the photo.
+  Measured 2026-12-25 on the Mac, with photos of about 0.5 MB in a real iCloud vault, outside the app, load average 11 to 77, one run each: 40 covers downloaded as before, the first after 11.7 s and all after 28.7 s; 40 others as thumbnails, 1.6 and 7.5 s, and asked for again 0.01 and 0.13 s. With 16 covers the two are close the first time: 4.9 s, and 3.4 and 6.0 s. The photos stayed in the cloud, and a thumbnail was as sharp as one made from its photo.
+  With every cover on the Mac nothing else is slow: a note with a gallery of 60 cards among 3,500 notes showed its covers 0.45 s after it was asked for, 0.24 and 0.26 s when opened again, and one with a table its rows after 0.1 to 0.2 s (debug build, one run, load average about 70).
+  Tests, with a stand-in for iCloud: `CloudPictureThumbnailTests`.
+- [x] A gallery loads the vault's names only after 500 covers looked up, and its links only for backlinks.
+  Done 2026-12-25: the ninth cover had every name and link of the vault loaded (`BaseLinkMemory`, `BaseSharedLinks`). Measured with `GraphiteBenchmarks gallery` (68,000 files, 100 cards, Release, on the Mac, load average 12 to 14, two runs of each build in turns, medians of nine): 139 and 164 ms before, 13 ms now, as a note is opened. Run again at once it takes 12 to 13 ms, before 9 to 11.
+  Tests: `BaseSharedLinksTests.testABaseThatOnlyFollowsLinksLoadsNoLinks`, `VaultIndexWorkCountTests`, `BaseRunAtVaultScaleWorkCountTests`.
+- [x] A `.base` file only in iCloud is asked for after each scan, before the notes, so that a note embedding it does not wait for it.
+  Done 2026-12-25: `VaultIndex.basesInTheCloud` (at most 500 a pass) and `WorkspaceCloudNotes`. Tests, with a stand-in for iCloud: `VaultCloudNotesTests.testBasesInTheCloudAreFoundWithoutTheOnesOnThisDevice`, `WorkspaceCloudNotesTests.testABaseInTheCloudIsAskedForWithNoNoteToRead`.
+- [ ] Checked in the app with a vault in iCloud, on the Mac and on an iPhone or iPad: a note with a gallery whose photos are only in iCloud. Also whether a photo with a transparent background keeps it, as every thumbnail looked at was of an opaque one.

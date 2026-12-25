@@ -6,8 +6,8 @@
  *              looked at and questions asked, over thousands of generated notes.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -71,7 +71,8 @@ final class BaseRunAtVaultScaleWorkCountTests: XCTestCase {
     }
 
     private func readsOneFileAtATime() -> BaseIndexRecordProvider {
-        BaseIndexRecordProvider(databasePool: index.databasePool, lookupsBeforeLoadingLinks: .max, readsRecordsAhead: false)
+        BaseIndexRecordProvider(databasePool: index.databasePool, lookupsBeforeLoadingLinks: .max, lookupsBeforeLoadingNames: .max,
+                                readsRecordsAhead: false)
     }
 
     func testABacklinksColumnOver5000RowsIsNineReadsAndAnswersAsOneReadPerRowDoes() async throws {
@@ -97,7 +98,7 @@ final class BaseRunAtVaultScaleWorkCountTests: XCTestCase {
         let provider = index.baseRecordProvider
         let result = try await run(formulas: formula, provider: provider)
 
-        XCTAssertEqual(provider.lookupReadCount, BaseIndexRecordProvider.lookupsBeforeLoadingLinks + 1)
+        XCTAssertEqual(provider.lookupReadCount, BaseIndexRecordProvider.lookupsBeforeLoadingNames + 1)
         XCTAssertEqual(answers(result), answers(expected))
     }
 
@@ -106,7 +107,7 @@ final class BaseRunAtVaultScaleWorkCountTests: XCTestCase {
         let provider = index.baseRecordProvider
         let result = try await run(formulas: formula, provider: provider)
 
-        XCTAssertEqual(provider.lookupReadCount, BaseIndexRecordProvider.lookupsBeforeLoadingLinks + 1, "Was 5,009: a record read per row for a name the path holds.")
+        XCTAssertEqual(provider.lookupReadCount, BaseIndexRecordProvider.lookupsBeforeLoadingNames + 1, "Was 5,009: a record read per row for a name the path holds.")
         XCTAssertEqual(provider.recordsReadAheadCount, 0)
         XCTAssertEqual(answers(result)["Book 7"], "Person 7")
     }
@@ -120,7 +121,7 @@ final class BaseRunAtVaultScaleWorkCountTests: XCTestCase {
         let provider = index.baseRecordProvider
         let result = try await run(formulas: formula, provider: provider)
 
-        XCTAssertLessThan(provider.lookupReadCount, 150, "Was 5,009 with the links in memory.")
+        XCTAssertLessThan(provider.lookupReadCount, BaseIndexRecordProvider.lookupsBeforeLoadingNames + 150, "Was 5,009 with the links in memory.")
         XCTAssertLessThan(provider.recordsReadAheadCount, 5_100, "Few records beyond those asked about.")
         XCTAssertEqual(answers(result), answers(expected))
         XCTAssertEqual(answers(result)["Book 7"], "7")
