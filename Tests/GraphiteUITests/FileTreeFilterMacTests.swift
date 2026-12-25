@@ -5,11 +5,12 @@
  * Description: The Files panel's filter on the Mac's outline: typing part of a folder's name shows that folder, the
  *              folders above matches expanded and the match marked, clearing brings the tree's expanded folders back
  *              with the folder chosen while filtering, the sidebar's search stays as it was, a folder search result
- *              reveals its folder, and the command that puts the cursor in the field.
+ *              reveals its folder, the command that puts the cursor in the field, and the rows after each letter,
+ *              whose folders stay open.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.6
+ * Date: 25/12/2026
  */
 
 #if os(macOS)
@@ -113,6 +114,11 @@ final class FileTreeFilterMacTests: XCTestCase {
         (0..<outlineView.numberOfRows).compactMap { row in
             (outlineView.item(atRow: row) as? FileTreeNode).map { node in String(repeating: "  ", count: outlineView.level(forRow: row)) + node.path.name }
         }
+    }
+
+    private func shownNodes(of outlineView: NSOutlineView) -> [String: FileTreeNode] {
+        let nodes = (0..<outlineView.numberOfRows).compactMap { row in outlineView.item(atRow: row) as? FileTreeNode }
+        return Dictionary(uniqueKeysWithValues: nodes.map { node in (node.path.rawValue, node) })
     }
 
     private func node(named path: String, in outlineView: NSOutlineView) throws -> FileTreeNode {
@@ -235,14 +241,7 @@ final class FileTreeFilterMacTests: XCTestCase {
     /// The outline makes rows only for what it shows, so a keystroke in a 30,000-file vault redraws in a moment even when
     /// a third of the files match and all 300 folders open (measured on the Mac's debug build).
     func testThirtyThousandFilesFilterInTheOutlineQuickly() throws {
-        let controller = FileTreeController(workspace: device.makeWorkspace())
-        let scrollView = controller.makeScrollView()
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = scrollView
-        window.showInvisibly()
-        windows.append(window)
-        let outlineView = try XCTUnwrap(controller.outlineView)
+        let (controller, outlineView) = try showTreeAlone()
         let entries = try (0..<30_000).map { fileIndex in
             VaultEntry(path: try VaultPath(String(format: "Course %03d/Lecture %05d.md", fileIndex % 300, fileIndex)), isDirectory: false, size: 1, modified: .now)
         }
@@ -260,6 +259,60 @@ final class FileTreeFilterMacTests: XCTestCase {
             XCTAssertLessThan(elapsed, .milliseconds(500), report.joined(separator: "; "))
         }
         print("FileTreeFilterMacTests outline: " + report.joined(separator: "; "))
+    }
+
+    /// The outline view knows an open folder by its node, so a letter that keeps a folder's row keeps the folder open and
+    /// places no row again; the rows are the filter's own after each letter, longer or shorter.
+    func testEachLetterShowsItsRowsAndKeepsTheFoldersOpen() throws {
+        let (controller, outlineView) = try showTreeAlone()
+        let nameIndex = FileTreeNameIndex(entries: try ["Course 1/Lab.md", "Course 1/Lecture 1.md", "Course 1/Lecture 12.md", "Course 2/Lecture 2.md",
+                                                        "Labs/Inner/Lecture 3.md", "Labs/Plan.md"].map { path in
+            VaultEntry(path: try VaultPath(path), isDirectory: false, size: 1, modified: .distantPast)
+        }, sortOrder: .alphabetical)
+        var nodesShown: [String: FileTreeNode] = [:]
+        for text in ["l", "le", "lecture", "lecture 1", "lecture 12", "lecture 1", "lec", "xq", "l", "lab", "course", "lecture"] {
+            let result = try XCTUnwrap(nameIndex.filter(text))
+            controller.showFilter(FilteredFileTree.Filter(isFiltering: true, result: result, expandedFolders: result.foldersAboveMatches))
+            outlineView.layoutSubtreeIfNeeded()
+            XCTAssertEqual(shownRows(of: outlineView), result.rows(expandedFolders: result.foldersAboveMatches).map { row in
+                String(repeating: "  ", count: row.depth) + row.entry.path.name
+            }, "The rows of \(text)")
+            if text == "le" { nodesShown = shownNodes(of: outlineView) }
+            if text == "lecture" && !nodesShown.isEmpty {
+                for (path, node) in shownNodes(of: outlineView) { XCTAssertIdentical(node, nodesShown[path], "\(path) keeps its node") }
+                nodesShown = [:]
+            }
+        }
+    }
+
+    /// A letter that leaves the rows as they are still marks more of their names, and a folder the person closed stays
+    /// closed and opens on what the new text matches.
+    func testALetterThatKeepsTheRowsMarksMoreOfTheirNames() throws {
+        let (controller, outlineView) = try showTreeAlone()
+        let paths = try ["Course 1/Lecture 1.md", "Course 1/Lesson.md", "Course 2/Lecture 2.md"].map(VaultPath.init)
+        let nameIndex = FileTreeNameIndex(entries: paths.map { path in VaultEntry(path: path, isDirectory: false, size: 1, modified: .distantPast) },
+                                          sortOrder: .alphabetical)
+        let closedFolder = try VaultPath("Course 1"), openFolder = try VaultPath("Course 2")
+        func show(_ text: String, expanded: Set<VaultPath>) throws {
+            controller.showFilter(FilteredFileTree.Filter(isFiltering: true, result: try XCTUnwrap(nameIndex.filter(text)), expandedFolders: expanded))
+            outlineView.layoutSubtreeIfNeeded()
+        }
+        func markedLength(ofRow row: Int) throws -> Int {
+            let title = try XCTUnwrap(outlineView.view(atColumn: 0, row: row, makeIfNecessary: true) as? FileTreeCellView).drawnTitle
+            var length = 0
+            title.enumerateAttribute(.backgroundColor, in: NSRange(location: 0, length: title.length)) { color, range, _ in length += color == nil ? 0 : range.length }
+            return length
+        }
+        try show("le", expanded: [closedFolder, openFolder])
+        XCTAssertEqual(shownRows(of: outlineView), ["Course 1", "  Lecture 1.md", "  Lesson.md", "Course 2", "  Lecture 2.md"])
+        try show("le", expanded: [openFolder])
+        XCTAssertEqual(shownRows(of: outlineView), ["Course 1", "Course 2", "  Lecture 2.md"], "The person closed Course 1.")
+        try show("lec", expanded: [openFolder])
+        try show("lect", expanded: [openFolder])
+        XCTAssertEqual(shownRows(of: outlineView), ["Course 1", "Course 2", "  Lecture 2.md"], "It stays closed at the next letters.")
+        XCTAssertEqual(try markedLength(ofRow: 2), 4, "The four letters typed are marked.")
+        try show("lect", expanded: [closedFolder, openFolder])
+        XCTAssertEqual(shownRows(of: outlineView), ["Course 1", "  Lecture 1.md", "Course 2", "  Lecture 2.md"], "Lesson no longer matches.")
     }
 
     /// A tree in a window, without a sidebar around it.

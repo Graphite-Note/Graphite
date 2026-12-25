@@ -11,8 +11,8 @@
   // changes, the model attempts to reconcile the current selection into the new layout so the
   // selection stays stable across updates.
   //
-  // Graphite patch: the layout collection arrives during a view update
-  // (`PlatformTextLayoutModelUpdater`, on iOS `TextLayoutReader`), which must not change observed state. Reconciling keeps
+  // Graphite patch: the layout collection arrives during a view update (`TextLayoutReader`),
+  // which must not change observed state. Reconciling keeps
   // the same text selected, so it updates the stored range without notifying observers; the
   // views that draw the selection read it again with their new layouts, and the platform view
   // is told through `selectionWillChange` and `selectionDidChange`.
@@ -56,8 +56,8 @@
     private var layoutCollection: any TextLayoutCollection
 
     /// Graphite patch 42: the frames of the text's scrollable regions and controls, in the text's
-    /// own coordinates, which the iPad's selection overlay leaves to them; read at the moment a
-    /// touch comes, so no view update waits for them.
+    /// own coordinates, which the selection overlay leaves to them; read at the moment a
+    /// touch or a click comes, so no view update waits for them.
     @ObservationIgnored
     var exclusionRects: [CGRect] = []
 
@@ -73,6 +73,9 @@
     @ObservationIgnored private var needsAnotherReading = false
     @ObservationIgnored private var isEndOfReadingAhead = false
     @ObservationIgnored private var readingsInARow = 0
+    @ObservationIgnored private var lastLayoutChange: ContinuousClock.Instant?
+    /// How long a text keeps its size and content before its layouts are read again.
+    private static let restBeforeReading = Duration.milliseconds(100)
     /// Layouts that never come out the same twice stop being read all the same.
     private static let mostReadingsInARow = 5
 
@@ -146,6 +149,23 @@
     @MainActor func readLayoutsAgain() {
       needsAnotherReading = true
       endReadingOnNextTurn()
+    }
+
+    /// Graphite patch 60: reads the layouts again once the text has rested, as after its size or content changed. While a
+    /// window or a split is resized, a text gets a new size in every frame, and nothing reads its layouts in between. A
+    /// text with a selection reads them at once, as the selection is drawn from them.
+    @MainActor func readLayoutsOnceAtRest() {
+      if hasSelection { return readLayoutsAgain() }
+      let isWaiting = lastLayoutChange != nil
+      lastLayoutChange = .now
+      guard !isWaiting else { return }
+      Task { @MainActor [weak self] in
+        while let lastChange = self?.lastLayoutChange, .now < lastChange + Self.restBeforeReading {
+          do { try await Task.sleep(until: lastChange + Self.restBeforeReading) } catch { break }
+        }
+        self?.lastLayoutChange = nil
+        self?.readLayoutsAgain()
+      }
     }
 
     @MainActor private func endReadingOnNextTurn() {

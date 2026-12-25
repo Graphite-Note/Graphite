@@ -2,7 +2,7 @@
 
 Created: 2026-12-22.
 
-Status: baseline measured 2026-12-22 on main 20deac15; the launch no longer waits for Photos and iCloud (section 1), a split keeps the side that was open (section 2), that side keeps its reading place (section 3), and the menus of the menu bar and of the toolbar are made later (sections 4 and 5). Each fix is a numbered section with its times before and after.
+Status: baseline measured 2026-12-22 on main 20deac15; the launch no longer waits for Photos and iCloud (section 1), a split keeps the side that was open (section 2), that side keeps its reading place (section 3), and the menus of the menu bar and of the toolbar are made later (sections 4 and 5), formulas need no graphics renderer (section 6), scrolling in Reading lays no text out again (section 7), and the Files filter keeps its rows from letter to letter (section 8). Each fix is a numbered section with its times before and after.
 
 ## Request
 
@@ -209,3 +209,65 @@ The slowest openings of the lecture and of the callouts (159 and 140 ms) were fr
 | A note with callouts | 91 ms (71 to 166) | 82.5 ms (71 to 193) | 810 to 809 |
 
 The first opening of a run is not among these. It took 128 to 246 ms before and 127 to 242 ms after for the lecture.
+
+## 7. Scrolling in Reading without laying the text out again
+
+Issue: [#560](https://github.com/Graphite-Note/Graphite/issues/560)
+
+- [x] A text in the reading view that only moves is no longer laid out for its selection. Done 2026-12-25: Textual patch 60, the Mac's half of patch 45. Tests: `ReadingSelectionMacTests` (a scrolled text is not read again; the selection follows a text whose content or width changes; a double click after a scroll marks the word under the pointer; Select All marks a text scrolled to later), and `ReadingSelectionOverlayHostedTests` for iOS. Checked with 1,158 package tests of the reading view, selection, tables, file tree, toolbar and windows, 21 hosted tests on the iPad simulator (selection, kept layouts, bases, several windows), the Mac and iOS builds, and the rule and size checks; not looked at by hand in the app, nor on a device.
+
+Two views read the layouts of each text in every frame it moved in, with nothing selected: the one that hands them to the selection, and the background that draws it. The selection now reads them when the text appears, once it has rested for a tenth of a second after its size or content changed, and when the pointer comes onto it.
+
+Measured with `testMacScrollingTheReadingView`, main 5738db74 without and with the change, three runs of each in turns (load average 9 to 60), medians with the range. The instructions are those of the whole process for one scroll through the note, the second time:
+
+| Scrolling down through | Longest frame, before | after | 95th percentile, before | after | Instructions, in millions |
+| --- | --- | --- | --- | --- | --- |
+| A long lecture | 30.8 ms (30 to 112) | 27.2 ms (26 to 30) | 23.7 ms | 20.4 ms | 16,135 to 4,838 |
+| Graphite's README | 277 ms (158 to 294) | 167 ms (151 to 175) | 23.7 ms | 12.7 ms | 18,870 to 7,219 |
+| A note of tables | 15.9 ms (14 to 19) | 10.2 ms (10 to 11) | 14.2 ms | 8.1 ms | 798 to 205 |
+
+The main thread's processor time fell from 1,650 to 811 ms in the lecture, from 2,388 to 782 ms in the README and from 133 to 42 ms in the tables. One of the three first scrolls through the lecture had a frame of 224 ms with the change; it was not seen again. The README's longest frame, 0.17 seconds, is where its big table comes in.
+
+Scrolling a note full of formulas (`testMacANoteFullOfFormulas`, same builds, load average 7 to 15) laid out every formula near the window in each frame:
+
+| The second scroll through it | Before | After |
+| --- | --- | --- |
+| A frame, median | 35.6 ms (35 to 44) | 6.1 ms (6 to 6) |
+| The longest frame | 65.5 ms (60 to 84) | 11.0 ms (10 to 12) |
+| Instructions, in millions | 171,459 | 1,969 |
+
+The first scroll down still has its longest frame where the formulas come in: 90.7 ms before, 96.6 after.
+
+Resizing the window over a note in Reading takes 6 % fewer instructions, and its frames as long as before (`testMacResizingTheWindow`: median 20.6 to 21.0 ms before, 19.6 to 22.2 ms after). The same over the note full of formulas, 65 ms a frame before and 64 after.
+
+## 8. The Files filter keeps its rows from letter to letter
+
+Issue: [#561](https://github.com/Graphite-Note/Graphite/issues/561)
+
+- [x] A letter that leaves the same files draws only their marked letters again, and an open folder stays open from one letter to the next. Done 2026-12-25: `MacFileTreeFiltering.swift`. Tests: `FileTreeFilterMacTests.testEachLetterShowsItsRowsAndKeepsTheFoldersOpen` and `testALetterThatKeepsTheRowsMarksMoreOfTheirNames`. Checked in the same runs as section 7, the Mac tests of the file tree among them; not looked at by hand in the app.
+
+Each letter gave the outline view new rows for every folder and file, so it opened each folder anew. Most letters after the first few leave the rows as they are.
+
+Measured with `testMacFilteringTheFileTree` over 30,000 files in 300 folders, the whole window, main 5738db74 without and with the change, three runs of each in turns (load average 12 to 29), medians with the range until the rows are shown:
+
+| Step | Before | After | Instructions, in millions |
+| --- | --- | --- | --- |
+| A letter that leaves the same rows | 62.5 ms (56 to 95) | 5 ms (5 to 6) | 1,320 to 153 |
+| A letter that leaves fewer | 35.5 ms (29 to 42) | 28.5 ms (27 to 32) | 711 to 666 |
+| A letter taken back | 63.5 ms (54 to 83) | 53 ms (49 to 62) | 1,285 to 1,207 |
+| A name that nothing has | 14.5 ms (10 to 22) | 10 ms (9 to 11) | 299 to 286 |
+| Clearing the field after it | 17 ms (12 to 21) | 13 ms (13 to 15) | 306 to 319 |
+| Clearing the field after a letter | 25.5 ms (20 to 31) | 20 ms (19 to 26) | 502 to 505 |
+| The first letter | 63 ms (51 to 73) | 60 ms (54 to 75) | 1,202 to 1,267 |
+
+The first letter and clearing the field gain nothing certain: their ranges lie over each other, and they take 4 to 5 % more instructions, clearing after a letter 1 %.
+
+## Known and not repaired
+
+- **A note can come late while macOS hands out no files.** Every file is read under file coordination, which one system process grants to all programs. On 2026-12-25 at 04:10 it granted nothing to any program for 26 seconds, `xcodebuild` among those waiting. Between 01:00 and 04:16 that night 6,324 of 370,786 grants took over 100 ms; nearly all were asked for by Graphite's own test runs. With other work on the Mac a grant took 34 to 38 ms, with little about 1 ms, and the read itself 0.05 ms. Meanwhile the window shows the wheel under the note's name (seen in a copy of the app with its files held from outside: empty at 0.45 s, the wheel at 0.7 s). Reading a file without the grant would end the wait, and was not built: the files are to be read under coordination (`OBJECTIVE.md`, "Safety and interoperability"). To be opened again when such a wait is seen on a Mac that runs none of these tests.
+
+## Measured and dropped
+
+- **The vault read before the first window is made** (as on the iPhone and iPad), 2026-12-25, main 5738db74, 12 starts of each kind in turns, load average about 8: the window came 168 ms later (353.5 ms on main) and the text 18 ms later (741 ms).
+- **The document's buttons shown before the vault is open**, same runs: the window 60 ms and the text 75 ms later. Both together: 156 ms later and 12 ms sooner. The vault opened only after the window is on the screen: 47 and 422 ms later.
+- **Fewer updates of a base's bar, and no picture of a tab that is not looked at**, 2026-12-25, three runs of each build in turns, load average 10 to 20: opening a base takes 0 to 4 % fewer instructions, and its times lie over each other.

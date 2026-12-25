@@ -1,9 +1,9 @@
-#if TEXTUAL_ENABLE_TEXT_SELECTION && canImport(UIKit)
+#if TEXTUAL_ENABLE_TEXT_SELECTION
   import SwiftUI
 
   // MARK: - Overview
   //
-  // Graphite patch 45: `TextLayoutReader` hands a text's layouts to its selection model when they
+  // Graphite patch 45 (on macOS too since patch 60): `TextLayoutReader` hands a text's layouts to its selection model when they
   // may have changed, and not while the text only moves.
   //
   // SwiftUI gives a text's layouts with an anchor for the place of each, so whoever reads them gets

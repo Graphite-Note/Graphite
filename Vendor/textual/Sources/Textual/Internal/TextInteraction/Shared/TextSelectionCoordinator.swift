@@ -19,7 +19,7 @@ import SwiftUI
   @Observable
   final class TextSelectionCoordinator {
     // Graphite patch: no view reads the registered models, and a model registers during a view
-    // update (`PlatformTextLayoutModelUpdater`, on iOS `TextLayoutReader`), which must not change observed state.
+    // update (of the selection's platform view), which must not change observed state.
     @ObservationIgnored
     private var models: [WeakBox<TextSelectionModel>] = []
     /// How many models there may be before those that are gone are taken out: a long document registers
