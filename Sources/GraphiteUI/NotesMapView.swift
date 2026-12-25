@@ -10,8 +10,8 @@
  *              found by name in its card, and the map centres on it.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.8
- * Date: 21/12/2026
+ * Version: 0.9
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -90,8 +90,8 @@ struct NotesMapView {
 
         func mapView(_ mapView: MKMapView, viewFor annotation: any MKAnnotation) -> MKAnnotationView? {
             if let group = annotation as? MKClusterAnnotation {
-                let groupView = mapView.dequeueReusableAnnotationView(withIdentifier: NotesMapView.groupReuseIdentifier) as? MKMarkerAnnotationView
-                    ?? MKMarkerAnnotationView(annotation: group, reuseIdentifier: NotesMapView.groupReuseIdentifier)
+                let groupView = mapView.dequeueReusableAnnotationView(withIdentifier: NotesMapView.groupReuseIdentifier) as? MapGroupMarkerView
+                    ?? MapGroupMarkerView(annotation: group, reuseIdentifier: NotesMapView.groupReuseIdentifier)
                 groupView.annotation = group
                 groupView.markerTintColor = platformColor(parent.accent)
                 groupView.glyphText = group.memberAnnotations.count.formatted()
@@ -400,9 +400,13 @@ final class PlacedNoteAnnotation: NSObject, MKAnnotation {
 /// MapKit's marker for a note, which also offers its note's actions in a context menu, as a file's row does.
 final class PlacedNoteMarkerView: MKMarkerAnnotationView {
     /// Nil offers no menu.
+    #if canImport(UIKit)
     var menuActions: PlacedNoteMenuActions? {
         didSet { describeActionsForAccessibility() }
     }
+    #else
+    var menuActions: PlacedNoteMenuActions?
+    #endif
 
     private var note: PlacedNoteAnnotation? { annotation as? PlacedNoteAnnotation }
 
@@ -485,7 +489,18 @@ final class PlacedNoteMarkerView: MKMarkerAnnotationView {
         }
     }
     #else
-    private func describeActionsForAccessibility() {}
+    // MapKit's marker has no action for VoiceOver on the Mac: its press chooses the note, and its actions are the menu's.
+    override func accessibilityRole() -> NSAccessibility.Role? { .button }
+    override func accessibilityPerformPress() -> Bool { chooseOnItsMap() }
+    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        menuEntries.dropFirst().map { entry in
+            NSAccessibilityCustomAction(name: entry.title) { [weak self] in
+                guard let self else { return false }
+                entry.run(self)
+                return true
+            }
+        }
+    }
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let entries = menuEntries

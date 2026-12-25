@@ -6,8 +6,8 @@
  *              its date.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 23/12/2026
+ * Version: 0.10
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -55,8 +55,6 @@ struct LibraryTile: View {
         // As the Finder's icons: a click highlights, and the pointer over one changes nothing.
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        // The one element made of the button has no action of its own: without this, VoiceOver's press on the Mac does nothing (HUNT-393).
-        .accessibilityAction { choose(Self.plainChoiceGesture) }
         .accessibilityLabel(LibraryTileWording.spokenLabel(of: entry, displayName: entries.displayName(entry.path), in: library, sortOrder: sortOrder))
         // The favorite state is spoken once, as the value; the star beside the date is decoration.
         .accessibilityValue(isBookmarked ? "Bookmarked" : "")

@@ -31,6 +31,22 @@ final class UiMapViewMacTests: XCTestCase {
         try await waitUntil { workspace.selection?.rawValue == "Paris.md" }
     }
 
+    /// MapKit's marker has no action of its own for VoiceOver on the Mac.
+    func testVoiceOversPressOnAMarkerOpensItsNoteAndItsActionsAreTheMenus() async throws {
+        let workspace = try await makeWorkspace()
+        let mapView = try await show(VaultMapScreen(workspace: workspace))
+        try await waitUntil { Self.notePaths(on: mapView).count == 3 }
+        let paris = try XCTUnwrap(mapView.annotations.first { annotation in (annotation as? PlacedNoteAnnotation)?.path.rawValue == "Paris.md" })
+        // MapKit makes no markers in a window that is not on screen: the map is asked for one, as MapKit asks it.
+        let marker = try XCTUnwrap(mapView.delegate?.mapView?(mapView, viewFor: paris) as? PlacedNoteMarkerView)
+        mapView.addSubview(marker)
+        let path = try XCTUnwrap(marker.annotation as? PlacedNoteAnnotation).path
+        XCTAssertEqual(marker.accessibilityRole(), .button)
+        XCTAssertEqual(marker.accessibilityCustomActions()?.map(\.name), ["Icon…", "Move Pin…", "Copy Coordinates", "Open in Maps"])
+        XCTAssertTrue(marker.accessibilityPerformPress())
+        try await waitUntil("the marker's note opens") { workspace.selection == path }
+    }
+
     func testTheLocalMapShowsTheOpenNoteAndTheNotesItLinksTo() async throws {
         let workspace = try await makeWorkspace()
         let store = try XCTUnwrap(workspace.store)
