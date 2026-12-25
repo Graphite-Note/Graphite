@@ -46,7 +46,8 @@ final class WelcomeTourPicturesHostedTests: XCTestCase {
     private func launchLibrary(includedCopies: AddOnIncludedCopies? = nil) throws -> AddOnLibrary {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [RefusingEveryRequestProtocol.self]
-        return AddOnLibrary(packs: [try pack], applicationFolders: .temporary(below: folders), session: URLSession(configuration: configuration),
+        let pack = try pack
+        return AddOnLibrary(packs: [pack], applicationFolders: .temporary(below: folders), session: URLSession(configuration: configuration),
                             includedCopies: includedCopies ?? .live(defaults: device.preferences))
     }
 

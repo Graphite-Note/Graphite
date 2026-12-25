@@ -5,8 +5,8 @@
  * Description: The add-on packs on this device, those that came with the app included, and their downloads.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 24/12/2026
+ * Version: 0.10
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -64,12 +64,17 @@ enum AddOnFailure: Equatable {
 /// `AddOnPackStore`, which is the truth on disk. One fetch of a pack runs at a time.
 @MainActor @Observable
 final class AddOnLibrary {
-    /// Every pack this build knows, in the order Settings lists them.
-    let packs: [AddOnPack]
-    private(set) var states: [AddOnPack.ID: AddOnPackState] = [:]
+    /// Every pack this build knows, in the order Settings lists them. Put together at the first use of the library, as the guides'
+    /// lists of files and the look for them on disk are part of no start (2026-12-25).
+    @ObservationIgnored private(set) lazy var packs = makePacks()
+    @ObservationIgnored private let makePacks: () -> [AddOnPack]
+    private var states: [AddOnPack.ID: AddOnPackState] = [:]
+    /// Whether `states` says what is on disk yet, which the first question about a pack has it do.
+    @ObservationIgnored private var hasSettledStates = false
     /// The files in so far of each pack downloading now.
     private(set) var downloadProgress: [AddOnPack.ID: AddOnDownloadProgress] = [:]
-    @ObservationIgnored private let store: AddOnPackStore?
+    @ObservationIgnored private lazy var store = try? AddOnPackStore.inApplicationSupport(applicationFolders.applicationSupportFolder)
+    @ObservationIgnored private let applicationFolders: ApplicationFolders
     /// Made for the first download: making it took 10 to 19 ms of every start (2026-12-24).
     @ObservationIgnored private lazy var session = makeSession()
     @ObservationIgnored private let makeSession: () -> URLSession
@@ -79,14 +84,15 @@ final class AddOnLibrary {
     @ObservationIgnored private var askedForDuringCheck: Set<AddOnPack.ID> = []
 
     /// A library over the packs in `applicationFolders` and those that came with the app, downloading with `session`.
-    /// It reads only what is on disk: whether a tag installed with the app is still there is looked at once a pack is
-    /// asked for or Settings lists it, so a launch that needs no pack asks the system nothing.
-    init(packs: [AddOnPack], applicationFolders: ApplicationFolders, session: @escaping @autoclosure () -> URLSession, includedCopies: AddOnIncludedCopies) {
-        self.packs = packs
-        self.store = try? AddOnPackStore.inApplicationSupport(applicationFolders.applicationSupportFolder)
+    /// It reads nothing until it is asked about a pack, and then only what is on disk: whether a tag installed with the app
+    /// is still there is looked at once a pack is asked for or Settings lists it, so a launch that needs no pack asks the
+    /// system nothing.
+    init(packs: @escaping @autoclosure () -> [AddOnPack], applicationFolders: ApplicationFolders, session: @escaping @autoclosure () -> URLSession,
+         includedCopies: AddOnIncludedCopies) {
+        self.makePacks = packs
+        self.applicationFolders = applicationFolders
         self.makeSession = session
         self.includedCopies = includedCopies
-        settleStates()
     }
 
     /// The packs the app ships definitions of, with a download session that keeps no cookies
@@ -97,7 +103,10 @@ final class AddOnLibrary {
                      includedCopies: .live(defaults: defaults))
     }
 
-    func state(of pack: AddOnPack) -> AddOnPackState { states[pack.id] ?? .notDownloaded }
+    func state(of pack: AddOnPack) -> AddOnPackState {
+        if !hasSettledStates { settleStates() }
+        return states[pack.id] ?? .notDownloaded
+    }
 
     func progress(of pack: AddOnPack) -> AddOnDownloadProgress? { downloadProgress[pack.id] }
 
@@ -161,6 +170,7 @@ final class AddOnLibrary {
     /// Removes the pack's files from the device; a feature that needs them fetches them again. A pack that came
     /// with the app as a tag is given back to the system, which takes its space when it needs it.
     func remove(_ pack: AddOnPack) {
+        if !hasSettledStates { settleStates() }
         fetches[pack.id]?.cancel()
         fetches[pack.id] = nil
         askedForDuringCheck.remove(pack.id)
@@ -174,6 +184,7 @@ final class AddOnLibrary {
     }
 
     private func settleStates() {
+        hasSettledStates = true
         for pack in packs where fetches[pack.id] == nil {
             if includedCopies.isInUse(pack) || store?.isInstalled(pack) == true {
                 states[pack.id] = .downloaded

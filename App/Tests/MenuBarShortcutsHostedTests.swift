@@ -7,8 +7,8 @@
  *              UIKit's items had on Graphite's item alone, the View and Go menus' items, and no shortcut twice (HUNT-444).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 19/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 #if os(iOS)
@@ -90,6 +90,20 @@ final class MenuBarShortcutsHostedTests: XCTestCase {
         let viewMenu = try XCTUnwrap(menuBar.children.compactMap { element in element as? UIMenu }.first { menu in menu.identifier == .view })
         assertShortcut(of: try keyCommand(titled: "Reading", in: viewMenu), input: "e", modifierFlags: .command)
         XCTAssertTrue(menuBar.children.contains { element in element.title == "Go" }, "The menu bar has no Go menu.")
+    }
+
+    /// The first build of a start has no item of Graphite's, as no window has anything for one to act on yet; a window's
+    /// actions bring every group.
+    func testEveryGroupIsInTheMenuBarOnceAWindowHasItsActions() async throws {
+        XCTAssertFalse(FirstWindowActions().haveCome(with: nil), "No window has had its actions, so the menus are built without items.")
+
+        try await waitUntil("the window's actions brought the items") {
+            Self.titles(in: try self.builtMenuBar().children).contains("Save")
+        }
+        let titles = Set(Self.titles(in: try builtMenuBar().children))
+        for title in ["New Note", "Save", "Export as PDF…", "Print…", "Settings…", "Search in All Files", "Reading", "Command Palette…", "Go"] {
+            XCTAssertTrue(titles.contains(title), "The menu bar has no \(title).")
+        }
     }
 
     /// UIKit refuses a group with a shortcut already in the menu bar, so no shortcut may appear twice; UIKit's items keep
