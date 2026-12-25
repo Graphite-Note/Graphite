@@ -6,8 +6,8 @@
  *              the vault's map, deleting at once or asking first by `FileDeletionPolicy`, and the link a file's menu copies.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 24/12/2026
+ * Version: 0.11
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -108,6 +108,7 @@ extension WorkspaceModel {
             do {
                 try await store.restore(path, fromTrash: trashedLocation)
                 refreshIndex(for: removedFiles)
+                await tellOpenTabsOfReturn(of: [path] + removedFiles)
                 await bringBackFolderStyles(inside: path)
                 await showInListings(path)
             } catch GraphiteError.conflict {
@@ -136,6 +137,14 @@ extension WorkspaceModel {
             await updateBookmarks { bookmarks in bookmarks.putBack(group, at: place) }
         }
         return []
+    }
+
+    /// Files are back from the trash: a tab that kept text typed while its file was being deleted saves it now. The folder's
+    /// watch does not always report a file that went and came back, and the tab then went on asking to save a copy.
+    private func tellOpenTabsOfReturn(of files: [VaultPath]) async {
+        let returnedFiles = Set(files)
+        for session in openNotesOfEveryWindow(among: returnedFiles) { await session.takeInWriteMadeByGraphite() }
+        await checkOpenDocumentsForExternalChanges(limitedTo: returnedFiles)
     }
 
     /// The link "Copy Link" puts on the pasteboard: the file as a note would link to it, in the vault's own link format,
