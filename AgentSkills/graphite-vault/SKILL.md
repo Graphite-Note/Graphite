@@ -1,6 +1,8 @@
 ---
 name: graphite-vault
 description: Check and change an Obsidian or Graphite vault with the `graphite` command. Use after editing notes, bases or canvases in a folder that holds `.obsidian`, to find broken links, headings, blocks, properties and files, and use it instead of `mv` or `cp` to rename or move notes, attach pictures, drawings or files, and change the pages of a PDF.
+metadata:
+  version: "0.1.1"
 ---
 
 # Working in a vault with `graphite`
@@ -16,6 +18,14 @@ A vault is a folder that holds `.obsidian`. Its files are ordinary: read and edi
 | Delete, duplicate, rotate, move or insert PDF pages | `graphite pdf <operation> <file.pdf>`, which keeps ink |
 
 `graphite help <command>` lists the options.
+
+## Staying up to date
+
+Before the first use in a session, run `scripts/update-skill.sh` in this skill's folder. It returns at once when it looked in the last 30 days. Otherwise it gets the latest `graphite` and the latest copy of this skill with Homebrew.
+
+- When it says that the skill changed, read this file again.
+- When it fails or is not allowed to run, say so in a line and go on with the installed version.
+- When a command or an option named here is missing, run it with `--now`.
 
 ## Checking
 

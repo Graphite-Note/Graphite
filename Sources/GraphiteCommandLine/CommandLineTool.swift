@@ -6,8 +6,8 @@
  *              from outside is passed in.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -22,7 +22,7 @@ struct CommandLineTool: Sendable {
     }
 
     /// Raised with every release of the command.
-    static let version = "0.1.0"
+    static let version = "0.1.1"
 
     static let usage = """
         graphite \(version): checks and changes an Obsidian or Graphite vault.
