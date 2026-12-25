@@ -6,8 +6,8 @@
  *              coordination, its notes' links scanned once and resolved in one index read, once per folder.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -29,13 +29,43 @@ extension VaultFileOperations {
         var nameCounts: [String: Int] = [:]
         /// The file each link resolved so far reaches before anything moves, nil when none does.
         var resolvedTargets: [LinkResolutionKey: VaultPath?] = [:]
+        /// The notes a move that is taken back rewrote, as they were before it; nil for any other move.
+        var textsBeforeMove: [VaultPath: NoteTextBeforeMove]?
         var updates: [LinkUpdate] = []
         var notesNotUpdated: [VaultPath: LinkUpdateFailure] = [:]
 
         func context(for source: VaultPath) -> LinkRewritingContext {
             LinkRewritingContext(source: source, newSource: moves[source] ?? source, moves: moves, renamedFiles: renamedFiles,
-                                 canonicalRootPath: canonicalRootPath, movedFileNames: movedFileNames, filesAfterMoves: filesAfterMoves)
+                                 canonicalRootPath: canonicalRootPath, movedFileNames: movedFileNames, filesAfterMoves: filesAfterMoves,
+                                 takesMoveBack: textsBeforeMove != nil)
         }
+    }
+
+    /// Whether `plan` changes links of `source`, or would if `contents`, which its open document could not save, were in its
+    /// file. A plan is made from the files: a link only typed would be left on the old name.
+    public func plan(_ plan: LinkUpdatePlan, changesLinksIn contents: Data, of source: VaultPath) async throws -> Bool {
+        if plan.notesNotUpdated[source] != nil || plan.updates.contains(where: { update in update.path == source }) { return true }
+        guard Self.holdsLinks(source), let text = String(data: contents, encoding: .utf8) else { return false }
+        let filesSharingNewNames = try await index.files(sharingNamesOf: Set(plan.moves.values), besides: Set(plan.moves.keys))
+        var planning = try await planning(forMoving: plan.moves, filesSharingNewNames: filesSharingNewNames)
+        let context = planning.context(for: source)
+        let rewrite = if DocumentKind(path: source) == .canvas {
+            try await canvasUpdate(of: contents, context: context, nameCounts: &planning.nameCounts)
+        } else {
+            try await rewritingLinks(in: text, links: try NoteLinkScanner.links(in: text), context: context, resolvedTargets: [:],
+                                     nameCounts: &planning.nameCounts)
+        }
+        if case .unchanged = rewrite { return false }
+        return true
+    }
+
+    /// Only a file whose own name changes alters how many files share a name: files carried along by a folder move keep theirs.
+    func planning(forMoving moves: [VaultPath: VaultPath], filesSharingNewNames: Set<VaultPath>) async throws -> MovePlanning {
+        let canonicalRootPath = try? store.root.resourceValues(forKeys: [.canonicalPathKey]).canonicalPath // Unknown: spellings are kept.
+        let filesNamed = Array(moves.keys) + filesSharingNewNames
+        let movedFileNames = MovedFileNames(moving: filesNamed, foldedAliases: try await index.foldedAliases(ofAnyOf: Set(filesNamed)))
+        return MovePlanning(moves: moves, renamedFiles: moves.filter { previousPath, newPath in previousPath.name != newPath.name },
+                            canonicalRootPath: canonicalRootPath, movedFileNames: movedFileNames, filesAfterMoves: VaultFilesAfterMoves(moves: moves))
     }
 
     /// What decides the file a link reaches: the linking note's folder, the link's text and kind.
@@ -83,18 +113,25 @@ extension VaultFileOperations {
             rewrite = try await rewritingLinks(in: text, links: links, context: context,
                                                resolvedTargets: planning.resolvedTargets, nameCounts: &planning.nameCounts)
         } else {
-            rewrite = try await canvasUpdate(of: snapshot, context: context, nameCounts: &planning.nameCounts)
+            rewrite = try await canvasUpdate(of: snapshot.data, context: context, nameCounts: &planning.nameCounts)
         }
         switch rewrite {
-        case .unchanged: break
+        case .unchanged:
+            guard let earlierText = try await textBeforeMove(of: source, snapshot: snapshot, planned: snapshot.data, planning: planning) else { return }
+            planning.updates.append(LinkUpdate(path: context.newSource, revision: snapshot.revision, updatedText: earlierText, changedLinkCount: 1,
+                                               textBefore: NoteTextBeforeMove(before: snapshot.data, after: Data(earlierText.utf8))))
         case .failed(let failure): planning.notesNotUpdated[context.newSource] = failure
         case .rewritten(let rewrittenText, let changedLinkCount):
             // Decoding drops a UTF-8 byte order mark; it is written back so the rest of the
             // file keeps its bytes (a Windows editor may rely on it). A canvas is rewritten from its bytes.
             let hasDroppedByteOrderMark = links != nil && snapshot.data.starts(with: Self.byteOrderMark) && !text.hasPrefix("\u{FEFF}")
-            let updatedText = (hasDroppedByteOrderMark ? "\u{FEFF}" : "") + rewrittenText
+            var updatedText = (hasDroppedByteOrderMark ? "\u{FEFF}" : "") + rewrittenText
+            if let earlierText = try await textBeforeMove(of: source, snapshot: snapshot, planned: Data(updatedText.utf8), planning: planning) {
+                updatedText = earlierText
+            }
             planning.updates.append(LinkUpdate(path: context.newSource, revision: snapshot.revision, updatedText: updatedText,
-                                               changedLinkCount: changedLinkCount))
+                                               changedLinkCount: changedLinkCount,
+                                               textBefore: NoteTextBeforeMove(before: snapshot.data, after: Data(updatedText.utf8))))
         }
     }
 

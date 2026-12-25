@@ -153,6 +153,12 @@ public enum PropertyRenaming {
         return MarkdownTextEdit(range: keyRange, replacement: replacement, selectionAfter: selectionAfter)
     }
 
+    /// Whether a note has the property, however its capitals are written. Properties that cannot be read have none.
+    public static func hasProperty(_ key: String, in noteText: String) -> Bool {
+        guard let yaml = BasePropertyEditing.frontmatterYAML(in: noteText), let properties = NoteProperties.parse(yaml) else { return false }
+        return properties.contains { property in property.key.caseInsensitiveCompare(key) == .orderedSame }
+    }
+
     /// A top-level mapping key written plainly or in quotes, up to the colon that ends it.
     private static let keyLinePattern = PropertyRenamingPattern.keyLinePattern.compiled()
 

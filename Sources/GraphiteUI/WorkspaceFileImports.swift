@@ -5,8 +5,8 @@
  * Description: Files brought into the vault from outside it, by a drop, the file picker or another app's Open in.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 13/11/2026
+ * Version: 0.6
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -33,6 +33,14 @@ extension WorkspaceModel {
     func importFiles(from chosenSources: [URL], into directory: VaultPath, stagedCopies: DroppedFileBatch? = nil,
                      importers: [FileTypeImporter] = DroppedFileImporters.registered,
                      zipArchives: ZipArchiveHandling = .unpacked) async -> [VaultPath] {
+        // Graphite quit in the middle of a drop of many files left the rest of them out without a word.
+        await filesBeingCopied.including {
+            await importFilesNow(from: chosenSources, into: directory, stagedCopies: stagedCopies, importers: importers, zipArchives: zipArchives)
+        }
+    }
+
+    private func importFilesNow(from chosenSources: [URL], into directory: VaultPath, stagedCopies: DroppedFileBatch?,
+                                importers: [FileTypeImporter], zipArchives: ZipArchiveHandling) async -> [VaultPath] {
         var copiesThisCallRemoves = stagedCopies ?? DroppedFileBatch(files: [])
         defer { copiesThisCallRemoves.discard() }
         guard let vault = importDestinationVault else { return [] }
@@ -66,6 +74,7 @@ extension WorkspaceModel {
         }
         if !failedNames.isEmpty {
             errorMessage = "Could not import " + failedNames.map { name in "“\(name)”" }.joined(separator: ", ") + "."
+                + (copied.failureReason.map { reason in " " + reason } ?? "")
         }
         // Paths of a vault that was left meanwhile name nothing here, or another file: the caller opens what it is given.
         return store === vault.store ? copied.importedPaths : []
@@ -98,22 +107,22 @@ extension WorkspaceModel {
 
     /// Copies each source into `directory` of `vault` under a free name, a text file as a note, without refreshing the
     /// index or the file list, which the caller does once for all its copies.
+    /// - Returns: With the names of those not copied, why the disk or the folder took nothing, when that is the reason.
     func copyIntoVault(_ sources: [URL], into directory: VaultPath,
-                       of vault: ImportDestinationVault) async -> (importedPaths: [VaultPath], failedNames: [String]) {
+                       of vault: ImportDestinationVault) async -> (importedPaths: [VaultPath], failedNames: [String], failureReason: String?) {
         let store = vault.store
         let root = vault.folderAccess.root
         var importedPaths: [VaultPath] = []
-        var failedNames: [String] = []
+        var failedNames: [String] = [], failureReason: String?
         for source in sources {
             let hasAccess = source.startAccessingSecurityScopedResource()
             defer { if hasAccess { source.stopAccessingSecurityScopedResource() } }
             do {
                 try await store.createDirectory(directory)
-                let kind = try source.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
-                let isFolder = kind.isDirectory == true
+                let isFolder = try source.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
                 // A folder's name has no extension: "Week 1.2" came in a second time as "Week 1 1.2". A document that is a
                 // folder on the disk has one.
-                let keepsWholeName = isFolder && kind.isPackage != true
+                let keepsWholeName = isFolder && !ClosedPackage.isAt(source)
                 let stem = keepsWholeName ? source.lastPathComponent : source.deletingPathExtension().lastPathComponent
                 let fileExtension = keepsWholeName ? "" : ImportedFileName.fileExtension(forSourceExtension: source.pathExtension)
                 let path = try await store.uniquePath(directory: directory, stem: stem, extension: fileExtension)
@@ -132,9 +141,10 @@ extension WorkspaceModel {
                 importedPaths.append(path)
             } catch {
                 failedNames.append(source.lastPathComponent)
+                failureReason = failureReason ?? WriteFailure.reason(of: error)
             }
         }
-        return (importedPaths, failedNames)
+        return (importedPaths, failedNames, failureReason)
     }
 }
 

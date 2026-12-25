@@ -64,6 +64,17 @@ final class CoreBasesDatesFixTests: XCTestCase {
         XCTAssertEqual(parse("2025-01-01 23:59:59").map(newYorkText), "2025-01-01 23:59")
     }
 
+    /// In Greenland the clocks go from 23:00 to midnight: a time in that hour is read as JavaScript reads it, an hour on.
+    func testATimeSkippedJustBeforeMidnightIsReadAndADayNoMonthHasIsNot() throws {
+        let nuuk = CoreBasesDatesFixTests.calendar("America/Nuuk")
+        let skipped = try XCTUnwrap(BaseDateParsing.date(from: "2026-03-28T23:30:00", calendar: nuuk))
+        XCTAssertEqual(skipped.date, BaseDateParsing.date(from: "2026-03-29T00:30:00", calendar: nuuk)?.date)
+        XCTAssertTrue(skipped.hasTime)
+        for unrealText in ["2026-02-30", "2026-02-30T23:30", "2025-02-29T23:30:00", "2026-04-31T00:00"] {
+            XCTAssertNil(BaseDateParsing.date(from: unrealText, calendar: nuuk), unrealText)
+        }
+    }
+
     func testDateOnlyTextWithAnOffsetIsNotADate() {
         XCTAssertNil(parse("2025-01-01Z"))
         XCTAssertNil(parse("2025-01-01+05:00"))

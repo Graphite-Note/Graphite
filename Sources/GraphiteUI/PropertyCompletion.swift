@@ -99,9 +99,11 @@ struct PropertySuggestions {
     }
 }
 
-/// The vault's property names as last read for suggestions, with the index version they were read at.
+/// The vault's property names as last read for suggestions, with the index version they were read at, and the version of the
+/// types given to them (`WorkspaceModel.propertyTypesVersion`), which the index does not hold.
 struct PropertySuggestionCache {
     let key: SuggestionCacheKey
+    let typesVersion: Int
     let summaries: [PropertySummary]
 }
 

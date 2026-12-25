@@ -7,8 +7,8 @@
  *              boxes drawn over it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -21,8 +21,8 @@ import GraphiteApple
 /// The synthetic notebooks of `Tests/SyntheticNotebooks` (built from the documented formats, nothing from a real
 /// notebook) imported on the iPad as the New menu's Import and every drop import them (`WorkspaceModel.importFiles`),
 /// then opened in the PDF pane as a person opens them: the imported ink is on the page's PencilKit canvas, to be
-/// erased, lassoed and written on like Graphite's own, and the typed text is Graphite's text boxes, drawn over the
-/// canvas. A picture of each page shown is attached to the result.
+/// erased, lassoed and written on like Graphite's own, and the typed text is Graphite's text boxes, drawn by PDFKit
+/// under the ink, or over the canvas where an ink stroke lies below them. A picture of each page shown is attached to the result.
 @MainActor
 final class NotebookImportHostedTests: XCTestCase {
     private var windows: [UIWindow] = []
@@ -52,13 +52,16 @@ final class NotebookImportHostedTests: XCTestCase {
         let textBoxes = try await shown(vault.location(of: "Synthetic text boxes.pdf"))
         let textBoxesStrokeCount = try await canvasStrokeCount(of: textBoxes.session, in: textBoxes.controller)
         XCTAssertEqual(textBoxesStrokeCount, 1, "The imported ink is the canvas's to edit.")
-        try await waitUntil("the page's text boxes are drawn over the canvas") { self.shownTextBoxCount(in: textBoxes.controller) == 4 }
+        try await waitUntil("the page's text boxes are shown") { self.shownTextBoxCount(of: textBoxes.session) == 4 }
+        XCTAssertEqual(textBoxCountOverInk(in: textBoxes.controller), 0, "Text that no ink touches lies under the ink, where writing added later belongs.")
         attachScreenshot(of: textBoxes.controller, named: "Imported Goodnotes text boxes")
 
         let typedNote = try await shown(vault.location(of: "Synthetic typed note.pdf"))
         let typedNoteStrokeCount = try await canvasStrokeCount(of: typedNote.session, in: typedNote.controller)
         XCTAssertEqual(typedNoteStrokeCount, 1)
-        try await waitUntil("the first page's flowing text is drawn") { self.shownTextBoxCount(in: typedNote.controller) >= 1 }
+        try await waitUntil("the first page's flowing text is drawn") {
+            self.shownTextBoxCount(of: typedNote.session) + self.textBoxCountOverInk(in: typedNote.controller) >= 1
+        }
         XCTAssertEqual(typedNote.session.document.pageCount, 2, "The typed text flows onto a page of its own.")
         attachScreenshot(of: typedNote.controller, named: "Imported Notability typed note")
     }
@@ -91,7 +94,12 @@ final class NotebookImportHostedTests: XCTestCase {
         return try XCTUnwrap(canvas).drawing.strokes.count
     }
 
-    private func shownTextBoxCount(in controller: UIViewController) -> Int {
+    /// The first page's text boxes that PDFKit draws; one drawn over the canvas is hidden from it.
+    private func shownTextBoxCount(of session: PDFSession) -> Int {
+        session.document.page(at: 0)?.annotations.count { annotation in PDFTextBox.hasRecord(annotation) && annotation.shouldDisplay } ?? 0
+    }
+
+    private func textBoxCountOverInk(in controller: UIViewController) -> Int {
         descendants(of: controller.view, matching: PDFPageObjectsOverInkView.self).reduce(0) { count, view in
             count + (view.layer.sublayers?.first?.sublayers?.count ?? 0)
         }

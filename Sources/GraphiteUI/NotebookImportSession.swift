@@ -5,8 +5,8 @@
  * Description: One import of Goodnotes and Notability notebooks into the open vault, from choosing them to closing its report.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/11/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -53,6 +53,9 @@ final class NotebookImportSession {
             self?.state = .finished(summary)
         }
     }
+
+    /// Returns once the import has ended, finished or cancelled.
+    func waitUntilEnded() async { await progressTask?.value }
 
     /// Stops the import at the next page. The notebooks written so far stay; the report says what was not imported.
     func cancelImport() {

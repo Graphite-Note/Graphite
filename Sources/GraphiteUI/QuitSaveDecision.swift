@@ -5,8 +5,8 @@
  * Description: Whether Graphite quits once saving the open documents has ended, and what it says and asks when it does not.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -41,6 +41,16 @@ enum QuitBlockingReason: Equatable {
     }
 }
 
+extension QuitBlockingReason {
+    /// What the alert says when quitting now would lose `losses`, one line each: a save that takes long is one of a note, or
+    /// the files of an import.
+    func presentedMessage(losing losses: [String]) -> String {
+        guard self == .saveTooSlow, !losses.isEmpty else { return presentedMessage }
+        return "Graphite did not quit because it has not finished. Quitting now would lose:\n" + QuitAnywayQuestion.list(of: losses)
+            + "\n\nTry quitting again in a moment."
+    }
+}
+
 /// Asked when Graphite could not quit twice in a row: whether to quit all the same, with what goes then.
 struct QuitAnywayQuestion: Equatable {
     let title = "Quit Graphite and lose what is not saved?"
@@ -55,9 +65,10 @@ struct QuitAnywayQuestion: Equatable {
         case .saveFailed(let errorDescription): "Saving failed again. " + errorDescription
         case .saveTooSlow: "Saving has not ended again. A disk, a server or iCloud Drive may not be answering."
         }
-        let list = losses.isEmpty ? ["What is still being saved."] : losses
-        message = cause + "\n\nQuitting now loses:\n" + list.map { loss in "• " + loss }.joined(separator: "\n")
+        message = cause + "\n\nQuitting now loses:\n" + Self.list(of: losses.isEmpty ? ["What is still being saved."] : losses)
     }
+
+    fileprivate static func list(of losses: [String]) -> String { losses.map { loss in "• " + loss }.joined(separator: "\n") }
 }
 
 /// Whether Graphite quits once saving the open documents has ended. It quits when nothing

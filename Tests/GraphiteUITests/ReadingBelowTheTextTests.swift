@@ -6,8 +6,8 @@
  *              a click in the scroll bar and a quick drag of it ended on an empty page below the last word.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 24/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 #if os(macOS)
@@ -82,8 +82,10 @@ final class ReadingBelowTheTextTests: XCTestCase {
             try await waitUntilTheLastWordsAreShown(in: scrollView, position, kind)
             // The stack knows how high the note is from then on: the page scrolls up the text that ends in it.
             let end = endOffset(of: scrollView)
-            scroll(scrollView, to: end - 300)
+            // SwiftUI sets the offset it asked for once more in the frame after it, over a scroll made in between: scrolled again then.
             try await waitUntil("the page went up by as much: \(kind)") {
+                if abs(scrollView.contentView.bounds.minY - end) < 2 { self.scroll(scrollView, to: end - 300) }
+                scrollView.window?.contentView?.layoutSubtreeIfNeeded()
                 guard let lastBlock = position.blockLocations.last?.blockIdentifier, let frame = position.frame(ofBlock: lastBlock) else { return false }
                 return abs(frame.maxY + MarkdownPreview.verticalPaddingPoints - 1_000) < 2 && abs(self.endOffset(of: scrollView) - end) < 2
             }

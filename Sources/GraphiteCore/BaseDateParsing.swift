@@ -56,8 +56,13 @@ public enum BaseDateParsing {
             parsingCalendar.timeZone = .gmt
             offsetSeconds = writtenOffsetSeconds
         }
-        guard let wallClockDate = parsingCalendar.date(from: components),
-              parsingCalendar.component(.day, from: wallClockDate) == day else { return nil }
+        guard let wallClockDate = parsingCalendar.date(from: components) else { return nil }
+        // Another day than the written one is a day no month has, such as February 30, or an hour the clocks skip just
+        // before midnight, as in Greenland: that one is read as the hour after, as JavaScript does.
+        if parsingCalendar.component(.day, from: wallClockDate) != day {
+            guard hasTime, let writtenDay = parsingCalendar.date(from: DateComponents(year: year, month: month, day: day)),
+                  parsingCalendar.component(.day, from: writtenDay) == day else { return nil }
+        }
         return BaseDate(date: wallClockDate.addingTimeInterval(-Double(offsetSeconds)), hasTime: hasTime)
     }
 

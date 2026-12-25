@@ -5,8 +5,8 @@
  * Description: The vault's SQLite index of files, text, links, tags and aliases, and how links resolve through it.
  *
  * Authors: Bahey Shalash
- * Version: 0.21
- * Date: 24/12/2026
+ * Version: 0.22
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -738,16 +738,18 @@ public actor VaultIndex {
         // Relative URLs: the enumerator may report `/private/var/…` for a root given as
         // `/var/…`, so cutting the root's path length off absolute paths is unreliable.
         guard let enumerator = FileManager.default.enumerator(at: enumeratedFolder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles,
-            .skipsPackageDescendants, .producesRelativePathURLs], errorHandler: { _, _ in isInventoryIncomplete = true; return true }) else {
+            .producesRelativePathURLs], errorHandler: { _, _ in isInventoryIncomplete = true; return true }) else {
             throw GraphiteError.unavailable("Cannot enumerate the vault.")
         }
         let folderPrefix = folder.map { folder in folder.rawValue + "/" } ?? ""
         var state = ScanState()
+        let isFolder = try? enumeratedFolder.resourceValues(forKeys: [.isDirectoryKey]).isDirectory // Unreadable or gone: not a file.
+        if let folder, isFolder == false { state.seenPaths.insert(folder.rawValue) } // A file again by now, it keeps its row.
         var progressReporter = try folder == nil ? scanProgressReporter(for: progress) : nil
         while let location = enumerator.nextObject() as? URL {
             try Task.checkCancellation()
             let relative = folderPrefix + location.relativePath
-            if addFile(at: location, relativePath: relative, reading: requestedKeys, to: &state) == .symbolicLink { enumerator.skipDescendants(); continue }
+            if addFile(at: location, relativePath: relative, reading: requestedKeys, to: &state) == .notEntered { enumerator.skipDescendants(); continue }
             if state.scannedFiles.count >= Self.unchangedCheckChunkSize {
                 try await checkScannedFiles(&state, generation: generation)
                 progressReporter?.examined(state.discoveredFiles)
@@ -765,7 +767,8 @@ public actor VaultIndex {
     }
 
     private enum EnumeratedItem {
-        case symbolicLink
+        /// A symbolic link or a package: what is in it is not the vault's.
+        case notEntered
         case other
     }
 
@@ -783,7 +786,7 @@ public actor VaultIndex {
             state.recordFailure(relativePath + ": " + error.localizedDescription)
             return .other
         }
-        if values.isSymbolicLink == true { return .symbolicLink }
+        if values.isSymbolicLink == true || (values.isDirectory == true && ClosedPackage.isAt(location)) { return .notEntered }
         guard values.isRegularFile == true else { return .other }
         let path: VaultPath
         do {
@@ -821,9 +824,10 @@ public actor VaultIndex {
     private func pruneFilesNotSeen(_ seenPaths: Set<String>, inside folder: VaultPath?) throws -> Int {
         let indexedPaths = try readThroughTheWriter { database in
             guard let folder else { return try String.fetchAll(database, sql: "SELECT path FROM files") }
-            // '0' follows '/' in code-unit order, so this range is exactly the paths inside the folder.
-            return try String.fetchAll(database, sql: "SELECT path FROM files WHERE path > ? AND path < ?", arguments: [folder.rawValue + "/",
-                folder.rawValue + "0"])
+            // '0' follows '/' in code-unit order, so this range is exactly the paths inside the folder. Its own path is that
+            // of a file which another app has put the folder in place of.
+            return try String.fetchAll(database, sql: "SELECT path FROM files WHERE (path > ? AND path < ?) OR path = ?", arguments: [folder.rawValue + "/",
+                folder.rawValue + "0", folder.rawValue])
         }
         // A file `refresh` wrote or removed during the scan is as `refresh` left it.
         let stalePaths = indexedPaths.filter { path in !seenPaths.contains(path) && pathsRefreshedDuringScan[path] == nil }
@@ -1253,13 +1257,10 @@ public actor VaultIndex {
     }
 
     /// Whether `folder` or one above it is a package, such as an app or an RTFD document, whose contents a scan skips.
-    /// Only a folder with an extension is asked about: the extension is what makes it a package.
     private static func isPackageOrInsideOne(_ folder: VaultPath, root: URL) -> Bool {
         var folder = folder
         while !folder.rawValue.isEmpty {
-            // `try?`: a folder that is gone meanwhile holds nothing to index, which the next report says.
-            let location = root.appendingPathComponent(folder.rawValue, isDirectory: true)
-            if !folder.fileExtension.isEmpty, (try? location.resourceValues(forKeys: [.isPackageKey]))?.isPackage == true { return true }
+            if ClosedPackage.isAt(root.appendingPathComponent(folder.rawValue, isDirectory: true)) { return true }
             folder = folder.parent
         }
         return false

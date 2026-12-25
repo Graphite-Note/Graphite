@@ -6,8 +6,8 @@
  *              vault's own folders, tags and values, typed, or picked on a calendar.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -123,6 +123,7 @@ struct BaseFilterConditionEditor: View {
             Section("Date") {
                 DatePicker("Date", selection: dateBinding, displayedComponents: .date)
                     .datePickerStyle(.graphical)
+                    .environment(\.calendar, .vaultDays)
             }
         case .folder:
             Section("Folder") {

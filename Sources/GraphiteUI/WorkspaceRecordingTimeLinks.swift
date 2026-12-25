@@ -45,7 +45,8 @@ extension WorkspaceModel {
             // Only the names that can be the recording's are looked up in the index.
             let writtenPath = WikiLinkResolver.pathPart(embed.target)
             let name = (embed.isWiki ? writtenPath : writtenPath.removingPercentEncoding ?? writtenPath).split(separator: "/").last
-            guard let name, name.localizedCaseInsensitiveCompare(recording.name) == .orderedSame else { continue }
+            // By the common capitals: in Turkish `interview.m4a` is not `Interview.m4a`, which the link still finds.
+            guard let name, name.caseInsensitiveCompare(recording.name) == .orderedSame else { continue }
             if await resolveLink(embed.target, from: source, isWiki: embed.isWiki) == recording { return session.mediaPlayers }
         }
         return nil

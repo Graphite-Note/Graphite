@@ -6,7 +6,7 @@
  *              clicks, and block handles.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 24/12/2026
  */
 
@@ -151,7 +151,7 @@ extension NativeMarkdownEditor.Coordinator {
             textView.setSelectedRange(edit.selectionAfter)
             textView.scrollRangeToVisible(edit.selectionAfter)
         }
-        guard edit.range.length > 0 || !edit.replacement.isEmpty else { return selectAfterEdit() }
+        guard edit.changesText(textStorage.mutableString) else { return selectAfterEdit() }
         // Refused in `shouldChangeTextIn` too; asked here so a refused edit leaves no empty step of Undo.
         if cutsIntoConcealedProperties(edit.range, in: textView) { return }
         MacEditorUndoSelection.recording(in: textView, undoManager: noteUndoManager, editedRange: edit.range) {

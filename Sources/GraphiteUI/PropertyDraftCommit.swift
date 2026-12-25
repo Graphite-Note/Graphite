@@ -61,7 +61,7 @@ enum PropertyDraftCommit {
     /// number (`0791234567`), or more of them than a number holds.
     static func value(ofTypedText text: String, propertyType: PropertyType?) -> PropertyValue {
         let digits = text.trimmingCharacters(in: .whitespaces).drop { character in character == "-" || character == "+" }.prefix(while: \.isNumber)
-        let isIdentifier = digits.count > 15 || (digits.count > 1 && digits.first == "0")
+        let isIdentifier = digits.count > 15 || (digits.count > 1 && digits.first?.wholeNumberValue == 0)
         return switch propertyType {
         case .number where !isIdentifier: PropertyValueKind.converted(.text(text), to: .number) ?? .text(text)
         case .checkbox: PropertyValueKind.converted(.text(text), to: .checkbox) ?? .text(text)

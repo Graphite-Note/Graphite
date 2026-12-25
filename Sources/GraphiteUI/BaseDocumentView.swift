@@ -5,7 +5,7 @@
  * Description: A base in its tab or inside a note: the toolbar, the banners and the selected view.
  *
  * Authors: Bahey Shalash
- * Version: 0.30
+ * Version: 0.32
  * Date: 24/12/2026
  */
 
@@ -263,6 +263,12 @@ struct BaseContainerView: View {
         isEmbedded && preferredViewName != nil && model.viewSelectionErrorMessage == nil
     }
 
+    private func connectModel() {
+        model.editHistory.takeBackNewest = { [weak model, controls] in controls.perform { await model?.undoNewestEdit() ?? false } }
+        model.startKeepingLoadedRecords()
+        model.saveOpenNote = noteServices?.saveOpenNote
+    }
+
     var body: some View {
         Group {
             switch presentation {
@@ -284,12 +290,12 @@ struct BaseContainerView: View {
             await model.followVaultChange(to: contentVersion, change: contentChange)
             modelCache?.modelDidLoad()
         }
+        .task(id: noteServices?.propertyTypesVersion) { await model.followPropertyTypes(to: noteServices?.propertyTypesVersion) }
+        // Edit › Undo and ⌘Z take back a change made in the base on screen, as its own Undo button does.
+        .modifier(StepsInWindowHistoryWhileShown(steps: model.editHistory.windowSteps))
         .task { await model.followDays() }
         .task { await model.followTimeZones() }
-        .onAppear {
-            model.startKeepingLoadedRecords()
-            model.saveOpenNote = noteServices?.saveOpenNote
-        }
+        .onAppear { connectModel() }
         .onDisappear { if modelCache != nil { model.releaseLoadedRecords() } }
         .onChange(of: preferredViewName) { _, viewName in
             guard let viewName else { return }

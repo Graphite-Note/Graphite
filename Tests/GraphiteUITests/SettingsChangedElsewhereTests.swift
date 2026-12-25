@@ -5,8 +5,8 @@
  * Description: The vault's settings as another device, Obsidian or another window changes them while Graphite is in front.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -31,6 +31,12 @@ final class SettingsChangedElsewhereTests: XCTestCase {
         try FileManager.default.createDirectory(at: location.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(text.utf8).write(to: location)
         return location
+    }
+
+    /// Two windows of one running app, which share its services and so its list of open windows.
+    private func twoWindows() throws -> (WorkspaceModel, WorkspaceModel) {
+        let services = try testBed.isolatedDevice().makeServices()
+        return (WorkspaceModel(processServices: services, clock: LiveApplicationClock()), WorkspaceModel(processServices: services, clock: LiveApplicationClock()))
     }
 
     func testSettingsChangedOnAnotherDeviceArriveWhileTheWindowStaysInFront() async throws {
@@ -71,8 +77,7 @@ final class SettingsChangedElsewhereTests: XCTestCase {
 
     func testASettingChangedInOneWindowReachesAnotherOnTheSameVault() async throws {
         let vault = try testBed.makeVault(files: ["Note.md": "text"])
-        let device = try testBed.isolatedDevice()
-        let firstWindow = device.makeWorkspace(), secondWindow = device.makeWorkspace()
+        let (firstWindow, secondWindow) = try twoWindows()
         try await firstWindow.openFolderAsVault(vault)
         try await secondWindow.openFolderAsVault(vault)
         await secondWindow.reloadVaultSettings()
@@ -82,6 +87,77 @@ final class SettingsChangedElsewhereTests: XCTestCase {
         await firstWindow.updateVaultSettings(settings)
 
         try await waitUntil("the other window follows") { secondWindow.vaultSettings.usesStrictLineBreaks }
+    }
+
+    /// HUNT-1970: macOS leaves out the report of a file now and then (6 of 48 times, measured on a busy Mac on 2026-12-25), and
+    /// nothing else told the other window. Its monitor is stopped here, so no report comes.
+    func testAChangeOfSettingsReachesAnotherWindowWithoutAReportOfTheSystem() async throws {
+        let vault = try testBed.makeVault(files: ["Note.md": "text"])
+        let (firstWindow, secondWindow) = try twoWindows()
+        try await firstWindow.openFolderAsVault(vault)
+        try await secondWindow.openFolderAsVault(vault)
+        await secondWindow.reloadVaultSettings()
+        secondWindow.monitor?.stop()
+
+        var settings = firstWindow.vaultSettings
+        settings.usesStrictLineBreaks = true
+        await firstWindow.updateVaultSettings(settings)
+        let note = try VaultPath("Note.md")
+        await firstWindow.updateBookmarks { bookmarks in bookmarks.add(.file(note)) }
+
+        try await waitUntil("the other window follows") {
+            secondWindow.vaultSettings.usesStrictLineBreaks && secondWindow.bookmarks.items.count == 1
+        }
+    }
+
+    /// An open note went on with the old types and choices until its tab was opened again, and a property made a Status from
+    /// them wrote the old choices over the other device's.
+    func testPropertyTypesChoicesAndSetsChangedOnAnotherDeviceArriveWhileTheNoteIsOpen() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Task.md": "---\ncode: 007\nstage: Idea\n---\n"])
+        await workspace.reloadVaultSettings()
+        try await waitUntil("the vault is read") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await testBed.open("Task.md", in: workspace)
+        let note = try XCTUnwrap(workspace.markdownSession)
+        await note.loadDeclaredPropertyTypes()
+        let choices = try XCTUnwrap(workspace.propertyChoiceAccess)
+        await choices.reload()
+        await workspace.propertySetAccess.reload()
+        let typesVersion = workspace.propertyTypesVersion
+
+        var otherChoices = PropertyChoiceList(), otherSets = PropertySetList()
+        otherChoices.setChoices(PropertyChoiceSet(style: .select, choices: [PropertyChoice(value: "Idea", color: .pink)]), forKey: "stage")
+        try otherSets.save(PropertySet(name: "Project", properties: [PropertySetProperty(name: "due", type: .date)]), replacing: nil)
+        workspace.scheduleExternalRefresh([
+            try write(#"{"types": {"code": "text"}}"#, at: VaultStore.propertyTypesPath, in: vault),
+            try write(String(decoding: otherChoices.configurationData(), as: UTF8.self), at: PropertyChoiceList.configurationPath, in: vault),
+            try write(String(decoding: otherSets.configurationData(), as: UTF8.self), at: PropertySetList.configurationPath, in: vault),
+        ])
+
+        try await waitUntil("the types, choices and sets are read again") {
+            note.declaredPropertyTypes["code"] == .text && choices.choices("stage")?.choices.first?.color == .pink
+                && workspace.propertySetAccess.sets().map(\.name) == ["Project"]
+        }
+        XCTAssertGreaterThan(workspace.propertyTypesVersion, typesVersion, "The Properties list reads the types again.")
+        let suggested = await workspace.propertySuggestions.vaultNames()
+        XCTAssertEqual(suggested.first { property in property.key == "code" }?.type, .text, "Add Property gives the new type.")
+    }
+
+    /// The panels showing them read them themselves: another setting's change draws none of them again.
+    func testAnotherSettingsChangeLeavesThePropertiesAsTheyAre() async throws {
+        let vault = try testBed.makeVault(files: ["Note.md": "text", VaultStore.propertyTypesPath: #"{"types": {"code": "text"}}"#])
+        let workspace = try testBed.isolatedDevice().makeWorkspace()
+        try await workspace.openFolderAsVault(vault)
+        await workspace.reloadVaultSettings()
+        XCTAssertEqual(workspace.propertyTypesVersion, 0)
+
+        _ = try write(#"{"strictLineBreaks": true}"#, at: ".obsidian/app.json", in: vault)
+        await workspace.refreshAfterComingToFront()
+        XCTAssertTrue(workspace.vaultSettings.usesStrictLineBreaks)
+        XCTAssertEqual(workspace.propertyTypesVersion, 0)
+
+        _ = try write(#"{"types": {"code": "number", "due": "date"}}"#, at: VaultStore.propertyTypesPath, in: vault)
+        await workspace.refreshAfterComingToFront()
+        XCTAssertEqual(workspace.propertyTypesVersion, 1, "Changed while another app was in front.")
     }
 
     func testAPluginSettingChangedHereKeepsWhatAnotherDeviceWroteMeanwhile() async throws {

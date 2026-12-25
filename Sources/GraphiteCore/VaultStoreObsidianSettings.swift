@@ -7,8 +7,8 @@
  *              They are read beside the store's actor (VaultStoreSettingsReading.swift) and saved on it.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -234,17 +234,28 @@ extension VaultStore {
         return try readInTurn(path, maximumBytes: Self.maximumConfigurationBytes).data
     }
 
-    /// Rewrites an Obsidian settings file with `merge`, failing instead of overwriting
-    /// when the file changes in the meantime.
+    /// How often a settings file is read again for a change made in it between its reading and its writing.
+    private static let maximumSaveAttempts = 5
+
+    /// Rewrites an Obsidian settings file with `merge`. A file that changes in the meantime is not written over: it is read
+    /// again and `merge` is asked again. Two windows on the vault both follow a rename in the bookmarks and the folder
+    /// colors at the same moment, and the later one's change failed with a message.
     func saveConfiguration(at relativePath: String, merge: (Data?) throws -> Data) throws {
         let path = try VaultPath(relativePath)
         let url = try path.url(in: root)
         try createDirectory(path.parent)
-        let existingSnapshot = try fileExists(path) ? try readInTurn(path, maximumBytes: Self.maximumConfigurationBytes) : nil
-        let mergedConfiguration = try merge(existingSnapshot?.data)
-        guard mergedConfiguration != existingSnapshot?.data else { return }
-        try writer.write(mergedConfiguration, to: url, expecting: existingSnapshot.map { snapshot in .revision(snapshot.revision) } ?? .absent)
-        settingsFilesRecord.withLock { record in record.countSave() }
+        for attempt in 1...Self.maximumSaveAttempts {
+            let existingSnapshot = try fileExists(path) ? try readInTurn(path, maximumBytes: Self.maximumConfigurationBytes) : nil
+            let mergedConfiguration = try merge(existingSnapshot?.data)
+            guard mergedConfiguration != existingSnapshot?.data else { return }
+            do {
+                try writer.write(mergedConfiguration, to: url, expecting: existingSnapshot.map { snapshot in .revision(snapshot.revision) } ?? .absent)
+                settingsFilesRecord.withLock { record in record.countSave() }
+                return
+            } catch GraphiteError.conflict where attempt < Self.maximumSaveAttempts {
+                continue
+            }
+        }
     }
 
     /// Writes the Graphite settings that changed into `.obsidian/app.json`, preserving

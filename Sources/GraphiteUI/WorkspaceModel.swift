@@ -5,8 +5,8 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.176
- * Date: 24/12/2026
+ * Version: 0.180
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -66,6 +66,8 @@ final class WorkspaceModel {
     @ObservationIgnored var timeLeftFront: Duration?
     /// The vault's settings files when they were last read.
     @ObservationIgnored var settingsFilesRevisionAtLastReading: [String: SettingsFileStamp]?
+    /// Those with the properties' types, choices and sets, as they were then (`rememberSettingsFilesRevision`).
+    @ObservationIgnored var propertyFilesRevisionAtLastReading: [String: SettingsFileStamp]?
     /// How often they were read: an open Settings page whose settings are kept nowhere else reads its file again.
     var settingsReadingCount = 0
     /// What the person was last told about each settings file the vault could not read, so
@@ -139,6 +141,8 @@ final class WorkspaceModel {
     /// The moves and renames asked for, of an item or of a property in every note, from the request until all is written or a
     /// question about it is asked: quitting waits for them.
     @ObservationIgnored let vaultChangesAskedFor = WorkUnderWay()
+    /// The imports and copies of files and folders into the vault: quitting waits for them.
+    @ObservationIgnored let filesBeingCopied = WorkUnderWay()
     /// Those of them that change files now. An item that has moved while the notes linking to it still name its old place
     /// must not be left so: Graphite stays open until they are written.
     @ObservationIgnored let vaultChangesUnderWay = WorkUnderWay()
@@ -383,6 +387,10 @@ final class WorkspaceModel {
     var isWelcomeTourAskedFor = false
     /// An unfinished recording offered back, one at a time.
     var recordingRecoveryOffer: RecoverableRecording?
+    /// Files whose text a failed save left in drafts, offered to be opened as the vault opens (`recoverDraftsLeftBehind`).
+    var unsavedTextOffer: UnsavedTextOffer?
+    /// The files being opened from that offer: they do not say again that their text is back.
+    @ObservationIgnored var keptTextAskedFor: Set<VaultPath> = []
     /// Unfinished recordings whose saving just failed: not offered again until the next launch, so the alert does not
     /// come straight back with the error. The recording stays on disk for then.
     @ObservationIgnored var recordingsNotOfferedAgain: Set<URL> = []
@@ -494,7 +502,10 @@ final class WorkspaceModel {
         closeTabsOfDeletedItem: { [weak self] item in self?.closeTabsOfItemDeletedInAnotherWindow(at: item) },
         showInListings: { [weak self] item in self?.showItemOfAnotherWindowInListings(at: item) },
         openCanvases: { [weak self] in self?.tabDocuments.values.compactMap(\.canvasSession) ?? [] },
-        openPDFs: { [weak self] in self?.openPDFSessions ?? [] })
+        openPDFs: { [weak self] in self?.openPDFSessions ?? [] },
+        readPropertySettingsAgain: { [weak self] in Task { await self?.readPropertySettingsAgain() } },
+        settingsFileWasWritten: { [weak self] location in self?.scheduleExternalRefresh(location) },
+        itemWasMoved: { [weak self] oldPath, newPath in await self?.followMoveInTurn { (oldPath, newPath) } })
     /// Set by indexing when a scan of the whole vault finishes; tests that fill the index
     /// themselves set it too.
     var hasCompletedIndexScan = false
@@ -503,7 +514,7 @@ final class WorkspaceModel {
     /// Whether what the index answers can be shown as the vault's: after a scan this launch, or
     /// from the last one. Acting on a name no file has still asks for `hasCompletedIndexScan`.
     var isIndexUsable: Bool { hasCompletedIndexScan || indexFinishedAnEarlierScan }
-    private var monitor: VaultMonitor?
+    private(set) var monitor: VaultMonitor?
     /// This window's hold on the open vault's index, which every window on the vault shares
     /// with its scans (`VaultIndexRegistry`).
     @ObservationIgnored private var indexLease: VaultIndexLease?
@@ -816,6 +827,8 @@ final class WorkspaceModel {
             Task { @MainActor in await self?.vaultFolderDidMove(to: newLocation) }
         }, onItemMove: { [weak self] oldLocation, newLocation in
             Task { @MainActor in await self?.followExternalMove(from: oldLocation, to: newLocation) }
+        }, onOwnSettingsWrite: { [weak self] location in
+            Task { @MainActor in self?.tellOtherWindows(ofSettingsFileWrittenAt: location) }
         })
     }
 
@@ -917,6 +930,7 @@ final class WorkspaceModel {
         vaultShownAtFirst = nil
         rootEntries = []; hasListedRoot = false; folderListingVersions = [:]; folderListingsAfterSaves.forgetAll()
         rootListingNumber += 1; rootListingInFlight = nil; rootDateAtLastListing = nil; settingsFilesRevisionAtLastReading = nil
+        propertyFilesRevisionAtLastReading = nil
         scanFollowUp = WorkspaceScanFollowUp()
         reportedSettingsProblems = [:]
         forgetSettingsOfVaultBeingLeft()
@@ -937,6 +951,7 @@ final class WorkspaceModel {
         resetConflictVersions()
         // Left open, File Recovery would restore the left vault's text over a note of the same path in the next vault.
         fileRecoveryRequest = nil; closeNoteShareOfVaultBeingLeft()
+        withdrawUnsavedTextOffer()
         // So would Save as Template keep the left vault's note among the next vault's templates.
         noteTemplateSaveRequest = nil
         searchQuery = ""; searchResults = []; searchContinuation = nil
@@ -1119,22 +1134,7 @@ final class WorkspaceModel {
     /// One that cannot be saved, such as a note changed in another app, does not keep the
     /// others from saving; the first failure is reported after all were tried.
     func saveOpenDocuments() async throws {
-        var firstFailure: Error?
-        for document in tabDocuments.values {
-            do { try await document.save() } catch { firstFailure = firstFailure ?? error }
-        }
-        // A picture just pasted may still be written. Its embed goes into the note once it is, and is saved here too:
-        // quitting, closing the window or leaving the vault right after pasting lost it.
-        for note in tabDocuments.values.compactMap(\.markdownSession) {
-            guard let attachmentSave = note.lastAttachmentSave else { continue }
-            await attachmentSave.value
-            do { try await note.save() } catch { firstFailure = firstFailure ?? error }
-        }
-        // Those of a note the window has left since: the file at least is in the vault then.
-        for attachmentSave in attachmentSavesUnderWay.values { await attachmentSave.value }
-        // Highlights and ink on the PDFs that notes show. One that cannot be saved is told in its embed, and stops nothing here.
-        await embeddedPDFSessions.save()
-        if let firstFailure { throw firstFailure }
+        if let failure = await saveOpenDocumentsTellingFailures().first { throw failure.error }
     }
 
     // MARK: Index
@@ -1610,7 +1610,9 @@ final class WorkspaceModel {
                                                     fileExtension: source.pathExtension, store: store)
             let destination = try path.url(in: store.root)
             let writer = store.writer
-            _ = try await Task.detached { try writer.copy(from: source, to: destination, expecting: .absent) }.value
+            _ = try await filesBeingCopied.including {
+                try await Task.detached { try writer.copy(from: source, to: destination, expecting: .absent) }.value
+            }
             await insertEmbed(embed(for: path, in: session.path, settings: settings), of: path, into: session, at: range, chosenIn: textWhenChosen)
             guard self.store?.root == store.root else { return true }
             refreshIndex(for: [path])

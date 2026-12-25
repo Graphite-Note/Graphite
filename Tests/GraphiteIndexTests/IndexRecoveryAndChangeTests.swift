@@ -5,7 +5,7 @@
  * Description: A damaged index is made again, and a refresh says what it changed.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 24/12/2026
  */
 
@@ -136,6 +136,16 @@ final class IndexRecoveryAndChangeTests: XCTestCase {
         // A migration that failed on what the file holds: only a new file cures it.
         XCTAssertTrue(VaultIndex.isDamagedDatabase(DatabaseError(resultCode: .SQLITE_ERROR)), "table already exists, no such column")
         XCTAssertTrue(VaultIndex.isDamagedDatabase(DatabaseError(resultCode: .SQLITE_CONSTRAINT)), "old rows break a new unique index")
+    }
+
+    /// A rename on a full disk showed "SQLite error 13: database or disk is full - while executing `INSERT INTO search…".
+    func testAPersonIsToldOfARefusalOfTheDiskWithoutTheDatabasesWords() throws {
+        for refusal in [ResultCode.SQLITE_FULL, .SQLITE_IOERR, .SQLITE_CANTOPEN, .SQLITE_READONLY] {
+            let message = try XCTUnwrap(DatabaseError(resultCode: refusal, sql: "INSERT INTO search").messageOfDiskRefusal, "\(refusal)")
+            XCTAssertTrue(message.contains("free space"), message)
+            XCTAssertFalse(message.contains("SQL") || message.contains("INSERT"), message)
+        }
+        XCTAssertNil(DatabaseError(resultCode: .SQLITE_ERROR, message: "words of a search's own").messageOfDiskRefusal)
     }
 
     // MARK: What a refresh changed

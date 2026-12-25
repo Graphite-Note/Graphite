@@ -7,8 +7,8 @@
  *              that saves the PDF where the person picks.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -49,10 +49,10 @@ struct NotePDFExportSheet: View {
             export.finishSaving(result)
             if case .success = result { dismiss() }
         }
-        .alert("The PDF could not be made", isPresented: isShowingFailure) {
+        .alert(failure?.title ?? "", isPresented: isShowingFailure) {
             Button("OK") { export.dismissFailure() }
         } message: {
-            if case .failed(let message) = export.phase { Text(message) }
+            Text(failure?.message ?? "")
         }
         .task { export.startPreview() }
         .onDisappear { export.stopAllWork() }
@@ -68,10 +68,15 @@ struct NotePDFExportSheet: View {
     }
 
     private var isShowingFailure: Binding<Bool> {
-        Binding(get: {
-            if case .failed = export.phase { return true }
-            return false
-        }, set: { isShown in if !isShown { export.dismissFailure() } })
+        Binding(get: { failure != nil }, set: { isShown in if !isShown { export.dismissFailure() } })
+    }
+
+    private var failure: (title: String, message: String)? {
+        switch export.phase {
+        case .failed(let message): ("The PDF could not be made", message)
+        case .notSaved(let message): ("The PDF could not be saved", message)
+        case .choosing, .exporting, .saving, .printing: nil
+        }
     }
 }
 
@@ -86,7 +91,7 @@ struct NotePDFPrintProgressSheet: View {
     var body: some View {
         VStack(spacing: 16) {
             switch export.phase {
-            case .failed(let message):
+            case .failed(let message), .notSaved(let message):
                 Text(message).multilineTextAlignment(.center)
                 Button("OK") { dismiss() }
             case .exporting(let fractionDone):

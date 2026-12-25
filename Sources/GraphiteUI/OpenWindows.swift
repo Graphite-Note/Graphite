@@ -5,8 +5,8 @@
  * Description: The windows of the process, for what only one may run at a time and for quitting.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 24/12/2026
+ * Version: 0.12
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -57,6 +57,12 @@ final class OpenWindow {
     let follow: @MainActor (_ url: URL) async -> Void
     /// Starts or ends what a core plugin runs in the window, once its switch, which every window shares, has changed.
     let corePluginDidSwitch: (_ plugin: CorePlugin, _ isEnabled: Bool) -> Void
+    /// Reads the types and the choices of the vault's properties again, which another window on the vault has changed.
+    let readPropertySettingsAgain: () -> Void
+    /// Reads the vault's settings again, one of whose files another window on the vault has written.
+    let settingsFileWasWritten: (_ location: URL) -> Void
+    /// Follows an item another window on the vault has moved, where macOS does not report the move.
+    let itemWasMoved: @MainActor (_ oldPath: VaultPath, _ newPath: VaultPath) async -> Void
     /// Puts the window in front of the others, out of the Dock if it was there. The Mac's window sets it; nil where
     /// there is no window to bring, as for the workspace of Settings with none open.
     var bringToFront: (() -> Void)?
@@ -79,7 +85,9 @@ final class OpenWindow {
          saveEdits: @escaping @MainActor (_ item: URL) async throws -> Void = { _ in },
          closeTabsOfDeletedItem: @escaping (_ item: URL) -> Void = { _ in },
          showInListings: @escaping (_ item: URL) -> Void = { _ in }, openCanvases: @escaping () -> [CanvasSession] = { [] },
-         openPDFs: @escaping () -> [PDFSession] = { [] }) {
+         openPDFs: @escaping () -> [PDFSession] = { [] },
+         readPropertySettingsAgain: @escaping () -> Void = {}, settingsFileWasWritten: @escaping (_ location: URL) -> Void = { _ in },
+         itemWasMoved: @escaping @MainActor (_ oldPath: VaultPath, _ newPath: VaultPath) async -> Void = { _, _ in }) {
         self.name = name
         self.isRecording = isRecording
         self.saveOpenDocuments = saveOpenDocuments
@@ -98,6 +106,9 @@ final class OpenWindow {
         self.showInListings = showInListings
         self.openCanvases = openCanvases
         self.openPDFs = openPDFs
+        self.readPropertySettingsAgain = readPropertySettingsAgain
+        self.settingsFileWasWritten = settingsFileWasWritten
+        self.itemWasMoved = itemWasMoved
     }
 }
 

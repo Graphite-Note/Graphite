@@ -39,6 +39,20 @@ final class WorkspaceDuplicateSeveralItemsTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("A 1.md").path))
     }
 
+    func testCopiesInAReadOnlyFolderAreRefusedWithTheReasonOnce() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["F/A.md": "a", "F/B.md": "b"])
+        let folder = vault.appendingPathComponent("F")
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) } // For the clean-up alone.
+
+        await workspace.duplicate([try VaultPath("F/A.md"), try VaultPath("F/B.md")])
+        XCTAssertEqual(workspace.errorMessage, "Could not make a copy of “A.md”, “B.md”. The folder is locked or read-only.")
+        workspace.errorMessage = nil
+        await workspace.importFiles(from: [vault.appendingPathComponent("F/A.md")], into: try VaultPath("F"))
+        XCTAssertEqual(workspace.errorMessage, "Could not import “A.md”. The folder is locked or read-only.")
+        XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: folder.path)), ["A.md", "B.md"])
+    }
+
     func testNothingChosenCopiesNothing() async throws {
         let (workspace, vault) = try await makeWorkspace(files: ["A.md": "a"])
         await workspace.duplicate([])

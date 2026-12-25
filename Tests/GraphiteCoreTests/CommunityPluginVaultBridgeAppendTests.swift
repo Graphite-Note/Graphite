@@ -6,8 +6,8 @@
  *              is written in pieces, each no larger than a write.
  *
  * Authors: Bahey Shalash
- * Version: 1.0
- * Date: 27/11/2026
+ * Version: 1.1
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -49,6 +49,21 @@ final class CommunityPluginVaultBridgeAppendTests: XCTestCase {
         let answer = try await respond(["operation": "vault.append", "path": "Log.txt", "base64": Data("second".utf8).base64EncodedString()])
         XCTAssertNil(answer["failure"], "\(answer)")
         XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("Log.txt"), encoding: .utf8), "first second")
+    }
+
+    /// The part that went in before the disk was full stayed in the file, and the next try added the whole after it.
+    func testAnAppendThatFailsPartWayLeavesTheFileAsItWas() async throws {
+        try Data("first ".utf8).write(to: vault.appendingPathComponent("Log.txt"))
+        for name in ["Log.txt", "New.txt"] {
+            XCTAssertThrowsError(try AtomicFileWriter().append(Data("second".utf8), to: vault.appendingPathComponent(name), writingBytes: { file, data in
+                try file.write(contentsOf: data.prefix(3))
+                throw POSIXError(.ENOSPC)
+            })) { error in
+                XCTAssertEqual((error as? CocoaError)?.code, .fileWriteOutOfSpace, name)
+            }
+        }
+        XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("Log.txt"), encoding: .utf8), "first ")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: vault.path), ["Log.txt"])
     }
 
     func testAFolderAndAPieceLargerThanAWriteAreRefused() async throws {

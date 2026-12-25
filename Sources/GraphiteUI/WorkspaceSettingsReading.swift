@@ -6,8 +6,8 @@
  *              waits for a moment, and with them those it does not need.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -35,23 +35,28 @@ extension WorkspaceModel {
         // Asked before any file is read, so that a change made while they are read is read again.
         let revisionTaking = Task { await rememberSettingsFilesRevision(of: store) }
         let forDocuments = Task {
-            await revisionTaking.value
+            _ = await revisionTaking.value
             await reloadSettingsForDocuments(from: store)
         }
         let ofEveryFile = Task {
-            await revisionTaking.value
-            await reloadSettingsBesideDocuments(from: store)
+            let changesPropertySettings = await revisionTaking.value
+            await reloadSettingsBesideDocuments(from: store, changesPropertySettings: changesPropertySettings)
             await forDocuments.value
         }
         return VaultSettingsReadingUnderWay(forDocuments: forDocuments, ofEveryFile: ofEveryFile)
     }
 
-    private func rememberSettingsFilesRevision(of store: VaultStore?) async {
-        guard let store else { return }
+    /// - Returns: Whether the properties' types, choices or sets changed since the last reading. The first one of a vault
+    ///   answers no: what shows them reads them itself.
+    private func rememberSettingsFilesRevision(of store: VaultStore?) async -> Bool {
+        guard let store else { return false }
         let filesRevision = await store.settingsFilesRevision()
-        guard store === self.store else { return }
+        guard store === self.store else { return false }
         settingsFilesRevisionAtLastReading = filesRevision
         settingsReadingCount += 1
+        let propertyFilesRevision = filesRevision.filter { file in VaultStore.propertySettingsFilePaths.contains(file.key) }
+        defer { propertyFilesRevisionAtLastReading = propertyFilesRevision }
+        return propertyFilesRevisionAtLastReading.map { earlierRevision in earlierRevision != propertyFilesRevision } ?? false
     }
 
     private func reloadSettingsForDocuments(from store: VaultStore?) async {
@@ -61,12 +66,13 @@ extension WorkspaceModel {
         _ = await (appearanceReading, applicationSettingsReading)
     }
 
-    private func reloadSettingsBesideDocuments(from store: VaultStore?) async {
+    private func reloadSettingsBesideDocuments(from store: VaultStore?, changesPropertySettings: Bool) async {
         guard let store, store === self.store else { return }
         async let templateReading: Void = reloadTemplateAndDailyNoteSettings(from: store)
         async let shortcutReading: Void = reloadKeyboardShortcuts(from: store)
         async let bookmarkReading: Void = reloadBookmarks()
         async let mediaReading: Void = reloadMediaSettings(from: store)
+        if changesPropertySettings { await readPropertySettingsAgain() }
         _ = await (templateReading, shortcutReading, bookmarkReading, mediaReading)
     }
 
@@ -92,6 +98,15 @@ extension WorkspaceModel {
                 guard try await store.followMoveInSettings(from: oldPath, to: newPath), store === self.store else { return }
                 await reloadVaultSettings()
             } catch { errorMessage.report(error) }
+        }
+    }
+
+    /// This window wrote a settings file. macOS's report of it, the only word the vault's other windows had, now and then
+    /// never comes: they kept the setting as it was until they came to the front. One that comes as well is taken with this.
+    func tellOtherWindows(ofSettingsFileWrittenAt location: URL) {
+        guard let currentVaultIdentifier else { return }
+        for window in processServices.openWindows.all where window !== openWindow && window.openVaultIdentifier() == currentVaultIdentifier {
+            window.settingsFileWasWritten(location)
         }
     }
 

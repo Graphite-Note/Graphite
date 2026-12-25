@@ -43,6 +43,25 @@ final class VaultDaysTests: XCTestCase {
         }
     }
 
+    /// A day chosen in the Calendar panel, at a time that day skips, opened the next day's note.
+    func testADayAtATimeItSkipsStaysThatDay() throws {
+        // Lord Howe goes from 2:00 to 2:30, Cairo from 0:00 to 1:00, Nuuk from 23:00 to 0:00 of the next day.
+        let skippedTimes: [(zone: String, day: CalendarDay, hour: Int, minute: Int, shownTime: DateComponents)] = [
+            ("Australia/Lord_Howe", CalendarDay(year: 2026, month: 10, day: 4), 2, 10, DateComponents(hour: 2, minute: 40)),
+            ("Africa/Cairo", CalendarDay(year: 2026, month: 4, day: 24), 0, 10, DateComponents(hour: 1, minute: 10)),
+            ("America/Nuuk", CalendarDay(year: 2026, month: 3, day: 28), 23, 30, DateComponents(hour: 0, minute: 0)),
+            ("Pacific/Kiritimati", CalendarDay(year: 2026, month: 3, day: 28), 23, 30, DateComponents(hour: 23, minute: 30)),
+        ]
+        for skipped in skippedTimes {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = try XCTUnwrap(TimeZone(identifier: skipped.zone))
+            let moment = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: skipped.hour, minute: skipped.minute)))
+            let date = try XCTUnwrap(skipped.day.date(atTimeOf: moment, in: calendar))
+            XCTAssertEqual(CalendarDay(date, in: calendar), skipped.day, skipped.zone)
+            XCTAssertEqual(calendar.dateComponents([.hour, .minute], from: date), skipped.shownTime, skipped.zone)
+        }
+    }
+
     /// The Calendar panel's day and a base's calendar were headed with another calendar's day over Gregorian cells.
     func testADaysNameIsInTheCalendarAskedForNotTheDevices() throws {
         var persian = Calendar(identifier: .persian)

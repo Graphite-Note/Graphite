@@ -5,8 +5,8 @@
  * Description: Moment date formats, and the variables and templates that use them.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 11/12/2026
+ * Version: 0.5
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -242,6 +242,29 @@ final class TemplateTests: XCTestCase {
         XCTAssertEqual(edit.replacement, "- [ ] Review\n")
         let empty = TemplateInsertion.edit(inserting: "---\ntype: daily\n---\n# Today\n", into: "", at: NSRange(location: 0, length: 0))
         XCTAssertEqual(applying(empty, to: ""), "---\ntype: daily\n---\n# Today\n")
+    }
+
+    /// The comments of a template's properties, the first zero of a telephone number and the last of `1.10` were gone in the note.
+    func testPropertiesOnlyTheTemplateHasGoInAsTheTemplateWritesThem() {
+        let templateProperties = "# of the course\nstatus: todo # todo or done\nphone: 0262033844\nversion: 1.10\nsummary: |\n  one\n  two\n"
+        let template = "---\n" + templateProperties + "---\nText\n"
+        func inserted(into note: String) -> String {
+            applying(TemplateInsertion.edit(inserting: template, into: note, at: NSRange(location: (note as NSString).length, length: 0)), to: note)
+        }
+        XCTAssertEqual(inserted(into: ""), template)
+        XCTAssertEqual(inserted(into: "Intro\n"), "---\n" + templateProperties + "---\nIntro\nText\n")
+        XCTAssertEqual(inserted(into: "---\ntitle: x # own\n---\nIntro\n"), "---\ntitle: x # own\n" + templateProperties + "---\nIntro\nText\n")
+        XCTAssertEqual(inserted(into: "---\nPhone:\nstatus: done\n---\n"),
+                       "---\nPhone: 0262033844\nstatus: done\nversion: 1.10\nsummary: |\n  one\n  two\n---\nText\n", "A property without a value takes the template's.")
+        let withoutItsAnchor = TemplateInsertion.edit(inserting: "---\na: &same x\nb: *same\n---\n", into: "---\na: y\n---\n", at: NSRange(location: 0, length: 0))
+        XCTAssertEqual(applying(withoutItsAnchor, to: "---\na: y\n---\n"), "---\na: y\nb: x\n---\n", "Lines that would read otherwise are written anew.")
+    }
+
+    /// A note with `Tags` got a second list called `tags`.
+    func testATemplatesPropertyIsTheNotesWithOtherCapitals() {
+        let note = "---\nTags: [mine]\nStatus: done\n---\n"
+        let edit = TemplateInsertion.edit(inserting: "---\ntags: [lecture]\nstatus: todo\n---\n", into: note, at: NSRange(location: 0, length: 0))
+        XCTAssertEqual(applying(edit, to: note), "---\nTags:\n  - mine\n  - lecture\nStatus: done\n---\n")
     }
 
     /// A heading between two dividers reads as a YAML comment: the template lost its heading in the note.

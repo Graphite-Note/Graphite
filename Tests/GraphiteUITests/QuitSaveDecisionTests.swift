@@ -30,6 +30,15 @@ final class QuitSaveDecisionTests: XCTestCase {
         XCTAssertTrue(QuitBlockingReason.saveFailed(errorDescription: "The file is locked.").presentedMessage.contains("The file is locked."))
     }
 
+    /// “A document is still being saved” was said of an import too.
+    func testTheFirstRefusalNamesWhatIsNotDone() {
+        let message = QuitBlockingReason.saveTooSlow.presentedMessage(losing: ["The files still being copied into the vault: those not there yet are left out."])
+        XCTAssertTrue(message.contains("• The files still being copied into the vault"), message)
+        XCTAssertEqual(QuitBlockingReason.saveTooSlow.presentedMessage(losing: []), QuitBlockingReason.saveTooSlow.presentedMessage)
+        let failure = QuitBlockingReason.saveFailed(errorDescription: "The file is locked.")
+        XCTAssertEqual(failure.presentedMessage(losing: ["What you last typed in “Lecture.md”."]), failure.presentedMessage, "It names its document itself.")
+    }
+
     /// HUNT-1486: a disk that never answers refused every quit.
     func testTheSecondRefusalInARowOffersQuittingAllTheSameAndSaysWhatGoes() {
         XCTAssertFalse(QuitAnywayQuestion.isDue(afterRefusalsInARow: 1))

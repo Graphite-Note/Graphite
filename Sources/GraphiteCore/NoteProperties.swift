@@ -323,7 +323,7 @@ public enum NoteProperties {
 
     // MARK: Writing values
 
-    private static func serializedLines(of property: NoteProperty) -> [String] {
+    static func serializedLines(of property: NoteProperty) -> [String] {
         let key = quotedIfNeeded(property.key)
         switch property.value {
         case .empty:
@@ -506,7 +506,7 @@ public enum NoteProperties {
     }
 
     /// The index of each entry's first line; nil where one does not start its line.
-    private static func startLineIndices(of entries: [(key: Node, value: Node)], in lines: [String]) -> [Int]? {
+    static func startLineIndices(of entries: [(key: Node, value: Node)], in lines: [String]) -> [Int]? {
         var startLineIndices: [Int] = []
         for entry in entries {
             guard let keyLine = entry.key.mark?.line, keyLine - 1 < lines.count, keyLine - 1 > (startLineIndices.last ?? -1) else { return nil }
@@ -533,7 +533,7 @@ public enum NoteProperties {
 
     /// The end of the lines that hold an entry's value. Comment and blank lines after the
     /// value are layout rather than value and survive when the value is rewritten or removed.
-    private static func valueLinesEnd(of entryLines: Range<Int>, in lines: [String], entry: (key: Node, value: Node)) -> Int {
+    static func valueLinesEnd(of entryLines: Range<Int>, in lines: [String], entry: (key: Node, value: Node)) -> Int {
         var end = entryLines.upperBound
         while end > entryLines.lowerBound + 1 && NotePropertyYAMLLines.isCommentOrBlank(lines[end - 1]) { end -= 1 }
         guard end < entryLines.upperBound else { return end }
@@ -578,7 +578,7 @@ public enum NoteProperties {
 }
 
 /// Where a note's frontmatter block is, matched the way `FrontmatterLocator` matches it.
-private struct FrontmatterRegion {
+struct FrontmatterRegion {
     private static let pattern = FrontmatterRegionPattern.pattern.compiled()
 
     /// The line ending of the opening `---` line, which rewritten property lines use, so a

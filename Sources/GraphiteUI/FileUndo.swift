@@ -11,8 +11,8 @@
  *              drawing has the keyboard. Deleting asks first only where no Undo is on screen to take it back.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 23/12/2026
+ * Version: 0.8
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -23,8 +23,8 @@ import GraphiteCore
 enum FileUndoAction: Equatable {
     /// An item went to the trash; `removedFiles` are the files the index has to read again once it is back.
     case deletion(path: VaultPath, removedFiles: [VaultPath], trashedLocation: URL)
-    /// An item was moved to another folder or renamed.
-    case move(from: VaultPath, to: VaultPath)
+    /// An item was moved to another folder or renamed; `textsBefore` are the notes whose links it changed, as they were.
+    case move(from: VaultPath, to: VaultPath, textsBefore: [VaultPath: NoteTextBeforeMove] = [:])
     /// Several items were deleted or moved together, as picked in the list; one Undo takes all of them back, the last
     /// first. Oldest first here.
     case batch([FileUndoAction])
@@ -40,7 +40,7 @@ enum FileUndoAction: Equatable {
         switch self {
         case .deletion(let path, _, _):
             return "Deleted “\(Self.shownName(of: path))”"
-        case .move(let source, let destination):
+        case .move(let source, let destination, _):
             if source.parent == destination.parent { return "Renamed “\(Self.shownName(of: source))” to “\(Self.shownName(of: destination))”" }
             return "Moved “\(Self.shownName(of: destination))” to \(Self.folderName(of: destination.parent))"
         case .batch(let actions):
@@ -59,7 +59,7 @@ enum FileUndoAction: Equatable {
         switch self {
         case .deletion(let path, _, _):
             return "Delete “\(Self.shownName(of: path))”"
-        case .move(let source, let destination):
+        case .move(let source, let destination, _):
             return source.parent == destination.parent ? "Rename “\(Self.shownName(of: source))”" : "Move “\(Self.shownName(of: destination))”"
         case .batch(let actions):
             let count = actions.count.formatted()
@@ -102,7 +102,7 @@ enum FileUndoAction: Equatable {
         let count = actions.count.formatted()
         if actions.allSatisfy(\.isDeletion) { return "Deleted \(count) items" }
         let destinations = actions.compactMap { action -> VaultPath? in
-            if case .move(_, let destination) = action { return destination.parent }
+            if case .move(_, let destination, _) = action { return destination.parent }
             return nil
         }
         guard destinations.count == actions.count else { return "Changed \(count) items" }
@@ -171,7 +171,7 @@ struct FileUndoOffer: Equatable, Identifiable {
             heldActions?.append(action)
             return
         }
-        if case .move(let source, _) = action, movesWaitingForAnswer.remove(source) != nil {
+        if case .move(let source, _, _) = action, movesWaitingForAnswer.remove(source) != nil {
             // A move of a batch the person had to be asked about: it joins that batch's offer.
             if isLastActionAnOpenBatch, let batch = lastAction { show(batch.merged(with: action)) } else { show(action) }
             isLastActionAnOpenBatch = !movesWaitingForAnswer.isEmpty

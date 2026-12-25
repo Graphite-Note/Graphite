@@ -5,8 +5,8 @@
  * Description: Settings › Properties View: the vault's property sets, made, changed and deleted there.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -47,7 +47,9 @@ struct PropertiesSettingsPage: View {
         .messageAlert($errorMessage)
         .sheet(item: $editedSet) { edited in
             PropertySetEditor(edited: edited, takenNames: sets.map(\.name).filter { name in name != edited.replacedName }) { set in
-                await PropertySetBook.problem(changing: store) { store in try await book.save(set, replacing: edited.replacedName, in: store) }
+                await PropertySetBook.problem(changing: store) { store in
+                    try await book.save(set, replacing: edited.replacedName, openedAs: edited.set, in: store)
+                }
             }
             .tint(accentColor)
         }

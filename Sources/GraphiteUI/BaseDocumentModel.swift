@@ -6,8 +6,8 @@
  *              editing it.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 23/12/2026
+ * Version: 0.9
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -121,6 +121,8 @@ final class BaseDocumentModel {
     /// The vault content version the last completed reload read, set by the view that owns
     /// this model, so a view appearing again does not reload unchanged content.
     @ObservationIgnored var loadedContentVersion: Int?
+    /// The version of the vault's property types this base last followed (`BaseNoteServices.propertyTypesVersion`).
+    @ObservationIgnored private var followedPropertyTypesVersion: Int?
     /// The day the shown rows were worked out on.
     @ObservationIgnored private var runDay: BaseRunDay?
     @ObservationIgnored var currentDate: @MainActor () -> Date = { .now }
@@ -194,6 +196,19 @@ final class BaseDocumentModel {
         defer { isRefreshingBehindRows = false }
         await reload()
         if !Task.isCancelled, loadErrorMessage == nil { loadedContentVersion = contentVersion }
+    }
+
+    /// Runs the base again when a property was given another type since: no note changes with it, and cells went on being shown
+    /// and edited in the old one. The first version is the one the base is being read with.
+    func followPropertyTypes(to version: Int?) async {
+        guard let followedPropertyTypesVersion else { followedPropertyTypesVersion = version; return }
+        guard followedPropertyTypesVersion != version else { return }
+        if await store.propertyTypes() != declaredTypes {
+            isRefreshingBehindRows = result != nil
+            defer { isRefreshingBehindRows = false }
+            await reload()
+        }
+        if !Task.isCancelled { self.followedPropertyTypesVersion = version }
     }
 
     /// Runs the view again when its rows are of an earlier day, now and at each midnight until cancelled: a base of today's
@@ -295,7 +310,7 @@ final class BaseDocumentModel {
                 sourceText = yaml
             case .file(let path):
                 let snapshot = try await store.read(path, maximumBytes: BaseDefinition.maximumSourceBytes)
-                guard let fileText = UTF8FileText(snapshot.data) else { throw GraphiteError.invalidFile("This base is not UTF-8 text.") }
+                guard let fileText = UTF8FileText(snapshot.data) else { throw NoteTextEncoding.unreadableText(of: "This base", snapshot.data) }
                 sourceText = fileText.text
                 loadedRevision = snapshot.revision
             }
@@ -555,7 +570,7 @@ final class BaseDocumentModel {
             if let target, !(definition?.views.contains(where: target.matches) ?? false) {
                 throw GraphiteError.invalidFile("The view “\(target.name)” changed in another app. Make the change again.")
             }
-            guard let fileText = UTF8FileText(snapshot.data) else { throw GraphiteError.invalidFile("This base is not UTF-8 text.") }
+            guard let fileText = UTF8FileText(snapshot.data) else { throw NoteTextEncoding.unreadableText(of: "This base", snapshot.data) }
             let text = fileText.text
             let (updatedText, editResult) = try await Task.detached(priority: .userInitiated) {
                 var editor = try BaseDefinitionEditor(yaml: text)
@@ -819,7 +834,7 @@ final class BaseDocumentModel {
         await saveOpenNote?(path)
         do {
             let snapshot = try await store.read(path, maximumBytes: Self.maximumEditableNoteBytes)
-            guard let noteFileText = UTF8FileText(snapshot.data) else { throw GraphiteError.invalidFile("This note is not UTF-8 text.") }
+            guard let noteFileText = UTF8FileText(snapshot.data) else { throw NoteTextEncoding.unreadableText(of: "This note", snapshot.data) }
             let noteText = noteFileText.text
             let updatedText = try await Task.detached(priority: .userInitiated) {
                 try writes(noteText).reduce(noteText) { text, write in
@@ -936,6 +951,7 @@ struct UTF8FileText {
     let hasByteOrderMark: Bool
 
     init?(_ data: Data) {
+        guard !TextEncodingProblem.isUTF16(data) else { return nil } // Without a mark it is valid UTF-8 as well.
         hasByteOrderMark = data.starts(with: Self.byteOrderMark)
         guard let decodedText = String(data: hasByteOrderMark ? Data(data.dropFirst(Self.byteOrderMark.count)) : data, encoding: .utf8) else { return nil }
         text = decodedText

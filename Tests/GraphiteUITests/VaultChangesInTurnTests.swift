@@ -6,8 +6,8 @@
  *              waits for ever behind one whose file provider does not answer.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 24/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -258,6 +258,27 @@ final class VaultChangesInTurnTests: XCTestCase {
         await otherWindow.followExternalMove(from: vault.appendingPathComponent("Folder"), to: vault.appendingPathComponent("Sub/In/Folder"))
         XCTAssertTrue(otherWindow.openMarkdownSession(at: try VaultPath("Sub/In/Folder/Lecture.md")) === note)
         XCTAssertNil(otherWindow.errorMessage)
+    }
+
+    /// macOS reports no rename of which only the capitals change, and the file is found by its old name too: the tab of
+    /// another window kept that name.
+    func testATabFollowsARenameOfCapitalsInAnotherWindow() async throws {
+        let (workspace, vault) = try await makeWindowAndVault(files: ["Notes/readme.md": "text", "Other.md": ""])
+        let otherWindow = try await openWindow(on: vault)
+        await otherWindow.open(try VaultPath("Notes/readme.md"))
+        let note = try XCTUnwrap(otherWindow.markdownSession)
+        let earlierPath = try VaultPath("Notes/readme.md"), laterPath = try VaultPath("Notes/README.md")
+        await workspace.rename(earlierPath, to: "README")
+        try await waitUntil("the other window's tab has the new name") { otherWindow.layout.allTabs.compactMap(\.path) == [laterPath] }
+        XCTAssertTrue(otherWindow.openMarkdownSession(at: try VaultPath("Notes/README.md")) === note)
+        await workspace.undoLastFileAction()
+        try await waitUntil("the other window's tab has the earlier name") { otherWindow.layout.allTabs.compactMap(\.path) == [earlierPath] }
+        XCTAssertTrue(otherWindow.openMarkdownSession(at: try VaultPath("Notes/readme.md")) === note)
+
+        // Another file put in the old place is still a save by replacing it.
+        try Data("saved anew".utf8).write(to: vault.appendingPathComponent("Other.md"))
+        await otherWindow.followExternalMove(from: vault.appendingPathComponent("Notes/readme.md"), to: vault.appendingPathComponent("Other.md"))
+        XCTAssertEqual(otherWindow.layout.allTabs.compactMap(\.path), [try VaultPath("Notes/readme.md")])
     }
 
     /// A move that waited for a save went on before it was told of it, with links planned from the text of before.

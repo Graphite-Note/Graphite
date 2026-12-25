@@ -6,8 +6,8 @@
  *              with Pause, Resume and Cancel.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -56,6 +56,9 @@ final class NoteAppImportSession {
             self?.state = .finished(summary)
         }
     }
+
+    /// Returns once the import has ended, finished or cancelled.
+    func waitUntilEnded() async { await progressTask?.value }
 
     /// Holds the import before its next write. What it has written stays, and the vault stays usable meanwhile.
     func pauseImport() {

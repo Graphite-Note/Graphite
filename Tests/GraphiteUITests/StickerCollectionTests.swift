@@ -207,5 +207,15 @@ final class StickerCollectionTests: XCTestCase {
         XCTAssertEqual(StickerGrid.matching(stickers, searchText: "  "), stickers)
         XCTAssertEqual(StickerGrid.matching(stickers, searchText: "png"), [], "The ending is no part of the name shown.")
     }
+
+    /// In Turkish `I` is the capital of `ı`: "istanbul" and "idea" found none of these.
+    func testTheGridFindsAStickerOfAnyLanguageOnATurkishDevice() throws {
+        let stickers = [try VaultPath("Stickers/Istanbul.png"), try VaultPath("Stickers/Idea.png")]
+        for identifier in ["tr_TR", "az_AZ", "en_US"] {
+            let locale = Locale(identifier: identifier)
+            XCTAssertEqual(StickerGrid.matching(stickers, searchText: "istanbul", locale: locale), [stickers[0]], identifier)
+            XCTAssertEqual(StickerGrid.matching(stickers, searchText: "idea", locale: locale), [stickers[1]], identifier)
+        }
+    }
 }
 #endif

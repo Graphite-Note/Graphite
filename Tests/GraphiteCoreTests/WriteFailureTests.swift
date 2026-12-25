@@ -6,8 +6,8 @@
  *              name it was written under first, and leaves nothing behind; nor does a save in a folder or a vault that is gone.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -33,6 +33,19 @@ final class WriteFailureTests: XCTestCase {
         }) { error in
             XCTAssertEqual((error as? CocoaError)?.code, .fileWriteOutOfSpace)
             XCTAssertEqual(nameTold(by: error), "Lecture.md")
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: vault.root.path), [])
+    }
+
+    /// Foundation words a fault of the disk, and a file it is too small for, as an unknown error of the made-up name.
+    func testAFaultOfTheDiskIsToldWithTheNameOfTheFileThatWasSaved() throws {
+        let vault = try TemporaryVault.make(prefix: "WriteFailure", for: self)
+        let note = vault.location(of: "Lecture.md")
+        let faults: [any Error] = [CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: "/.8AF77F19.tmp"]), POSIXError(.EIO), POSIXError(.EFBIG)]
+        for fault in faults {
+            XCTAssertThrowsError(try AtomicFileWriter().replace(note, expecting: .absent) { _ in throw fault }) { error in
+                XCTAssertEqual(nameTold(by: error), "Lecture.md", "\(fault)")
+            }
         }
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: vault.root.path), [])
     }

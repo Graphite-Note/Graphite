@@ -7,7 +7,7 @@
  *              a byte-order mark off a file.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
+ * Version: 0.8
  * Date: 24/12/2026
  */
 
@@ -296,6 +296,24 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
         XCTAssertEqual(workspace.propertyChoiceAccess?.choices("stage"), statusChoices, "The note's panel offers them at once.")
     }
 
+    /// The file of types cannot be read, as one another program left half written. The notes were renamed, but search and the
+    /// sidebar went on with the old name, and the choices were left behind too.
+    func testAPropertyRenamedBesideADamagedTypesFileIsFoundByItsNewNameAndKeepsItsChoices() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Task.md": "---\nstatus: Open\n---\nText\n", ".obsidian/types.json": "{\"types\":"])
+        let store = try XCTUnwrap(workspace.store), index = try XCTUnwrap(workspace.index)
+        let statusChoices = PropertyChoiceSet.starting(style: .status, withValues: ["Open"])
+        try await store.updatePropertyChoices { written in written.setChoices(statusChoices, forKey: "status") }
+        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+
+        await workspace.renameProperty("status", to: "stage")
+
+        XCTAssertTrue(workspace.errorMessage?.contains("types.json") == true)
+        XCTAssertEqual(try testBed.text(of: ".obsidian/types.json", in: vault), "{\"types\":")
+        let writtenChoices = try await store.propertyChoices()
+        XCTAssertEqual(writtenChoices.choices(forKey: "stage"), statusChoices)
+        try await waitUntil("the new name in the index") { try await index.paths(withPropertyKey: "stage") == [try VaultPath("Task.md")] }
+    }
+
     /// A property typed a moment before was not in the index yet, so its note kept the old name without a word.
     func testAPropertyJustTypedIsRenamedToo() async throws {
         let (workspace, vault) = try await testBed.openedWorkspace(files: ["Book.md": "Text\n", "Other.md": "---\nrating: 2\n---\n"])
@@ -334,6 +352,18 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
 
         XCTAssertNil(workspace.errorMessage)
         XCTAssertEqual(note.declaredPropertyTypes["code"], .text)
+    }
+
+    /// Add Property in another note started the property in its old type until some note had been saved.
+    func testATypeGivenInTheSidebarIsTheOneAddPropertyUses() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["Agent.md": "---\ncode: 7\n---\nText\n"])
+        try await waitUntil { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        let typeBefore = await workspace.propertySuggestions.vaultNames().first?.type
+
+        await workspace.setPropertyType(.text, forKey: "code")
+
+        let typeAfter = await workspace.propertySuggestions.vaultNames().first?.type
+        XCTAssertEqual([typeBefore, typeAfter], [.number, .text])
     }
 
     // MARK: Links that write into a note

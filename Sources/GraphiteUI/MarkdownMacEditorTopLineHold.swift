@@ -5,7 +5,7 @@
  * Description: Keeps the Mac note editor at the line at its top through a change of width.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 24/12/2026
  */
 
@@ -206,7 +206,7 @@ extension NativeMarkdownEditor.Coordinator {
 
     /// Scrolls by as much as the line moved. Only the part shown is laid out, as it is drawn next, and not all the lines above
     /// it as `scrollToTop` does: this runs for each key typed in the other view of the note.
-    private func putLineBack(at characterLocation: Int, distanceBelowTop: CGFloat, in textView: NSTextView) {
+    func putLineBack(at characterLocation: Int, distanceBelowTop: CGFloat, in textView: NSTextView) {
         guard let textLayoutManager = textView.textLayoutManager, let contentManager = textLayoutManager.textContentManager,
               let location = contentManager.location(contentManager.documentRange.location, offsetBy: characterLocation) else { return }
         // Until then the lines below the change are where they were.

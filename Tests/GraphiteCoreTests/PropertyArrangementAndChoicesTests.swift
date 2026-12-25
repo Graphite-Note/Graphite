@@ -6,8 +6,8 @@
  *              the plugins' own keys, and the Select and Status choices file read, written and kept for other builds.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -55,6 +55,12 @@ final class PropertyArrangementAndChoicesTests: XCTestCase {
             let movedDown = NoteFrontmatterArrangement.movingProperty("summary", toPosition: 2, in: first, selection: NSRange())
             XCTAssertEqual(applying(movedDown, to: first), last, block)
         }
+    }
+
+    /// `.nan` is no number equal to itself: moving any property of such a note wrote all of them anew, without their comments.
+    func testAPropertyThatIsNotANumberLetsTheOthersMoveAsWritten() {
+        let moved = NoteFrontmatterArrangement.movingProperty("rating", toPosition: 0, in: "---\nmean: .nan # none yet\nrating: 007 # stars\n---\n", selection: NSRange())
+        XCTAssertEqual(applying(moved, to: "---\nmean: .nan # none yet\nrating: 007 # stars\n---\n"), "---\nrating: 007 # stars\nmean: .nan # none yet\n---\n")
     }
 
     func testTheCoversPositionIsWrittenInTheKeyTheNoteAlreadyUses() {

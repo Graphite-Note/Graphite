@@ -6,10 +6,11 @@
  *              temporary vault folders: renames and moves, windows on two vaults, versions, recovery.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 25/12/2026
  */
 
+import Synchronization
 import XCTest
 import PDFKit
 import GraphiteCore
@@ -191,26 +192,49 @@ final class FilesAndSavedDataTests: XCTestCase {
 
     // MARK: HUNT-094: copies off the store
 
-    /// A save does not wait for a folder copy, which used to run on the store's actor.
+    /// A save does not wait for a folder copy, which used to run on the store's actor. The copy appears whole once it has
+    /// ended, so it is held here, at its reading of the folder, until the save has gone through.
     func testASaveDoesNotWaitForAFolderCopy() async throws {
-        let vault = try makeVault(files: ["Note.md": "text"])
-        let folder = vault.appendingPathComponent("Large")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let fileCount = 4_000
-        for number in 0..<fileCount { try Data("file".utf8).write(to: folder.appendingPathComponent("File \(number).txt")) }
+        let vault = try makeVault(files: ["Note.md": "text", "Large/One.txt": "file", "Large/Two.txt": "file"])
         let store = VaultStore(root: vault)
-        let path = try VaultPath("Note.md")
+        let path = try VaultPath("Note.md"), folderPath = try VaultPath("Large")
         let revision = try await store.read(path).revision
+        let hold = FolderHold(vault.appendingPathComponent("Large"))
+        defer { hold.release() }
+        try await waitUntil("the folder is held") { hold.isHeld }
 
-        let copying = Task { try await store.duplicate(try VaultPath("Large")) }
+        let copying = Task.immediate { try await store.duplicate(folderPath) }
+        var isSaved = false
+        let saving = Task {
+            _ = try await store.save(Data("saved during the copy".utf8), at: path, expecting: .revision(revision))
+            isSaved = true
+        }
+        try await waitUntil("the save goes through while the copy is held") { isSaved }
         let copyFolder = vault.appendingPathComponent("Large 1")
-        try await waitUntil { FileManager.default.fileExists(atPath: copyFolder.path) }
-        _ = try await store.save(Data("saved during the copy".utf8), at: path, expecting: .revision(revision))
-        let copiedWhenSaved = (try? FileManager.default.contentsOfDirectory(atPath: copyFolder.path).count) ?? 0
-        _ = try await copying.value
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copyFolder.path), "The copy is still held.")
 
-        XCTAssertLessThan(copiedWhenSaved, fileCount, "The save finished before the copy did.")
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: copyFolder.path).count, fileCount)
+        hold.release()
+        try await saving.value
+        _ = try await copying.value
+        XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: copyFolder.path)), ["One.txt", "Two.txt"])
+    }
+
+    /// Holds a folder as an app writing in it does: whatever reads it with file coordination waits until it is released.
+    private final class FolderHold: Sendable {
+        private let holding = Mutex(false)
+        private let end = DispatchSemaphore(value: 0)
+        var isHeld: Bool { holding.withLock { isHolding in isHolding } }
+
+        init(_ folder: URL) {
+            Thread.detachNewThread { [self] in
+                NSFileCoordinator().coordinate(writingItemAt: folder, options: [], error: nil) { _ in
+                    holding.withLock { isHolding in isHolding = true }
+                    end.wait()
+                }
+            }
+        }
+
+        func release() { end.signal() }
     }
 
     // MARK: HUNT-090: choosing a version while in conflict

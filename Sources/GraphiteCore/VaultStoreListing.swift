@@ -6,8 +6,8 @@
  *              without a listing: one item, a folder's date, the settings files' dates.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -38,18 +38,19 @@ extension VaultStore {
     }
 
     /// What a folder's listing shows for each of these items, nil for one it would not show:
-    /// gone, hidden or a symbolic link. One metadata read per item and no listing.
+    /// gone, hidden, a symbolic link or a special file. One metadata read per item and no listing.
     /// On a volume that ignores capitals an item is found under the name it had before a rename of
     /// capitals too: only the name it is stored under is shown.
     public nonisolated func entries(at paths: Set<VaultPath>) async -> [VaultPath: VaultEntry?] {
-        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey, .nameKey]
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey,
+                                         .nameKey]
         var entries: [VaultPath: VaultEntry?] = [:]
         for path in paths {
             // Not through `url(in:)`, which follows a link to what it leads to: a listing leaves
             // the link itself out.
             guard !path.isHidden, (try? path.url(in: root)) != nil, // Outside the vault: not listed.
                   let values = try? root.appendingPathComponent(path.rawValue).resourceValues(forKeys: keys), // Gone: not listed.
-                  values.isSymbolicLink != true,
+                  values.isSymbolicLink != true, values.isDirectory == true || values.isRegularFile == true,
                   WikiLinkResolver.comparisonKey(values.name ?? path.name) == WikiLinkResolver.comparisonKey(path.name) else {
                 entries.updateValue(nil, forKey: path)
                 continue
@@ -106,7 +107,10 @@ extension VaultStore {
     /// The settings files a window keeps read while it is open.
     static let settingsFilePaths = [applicationConfigurationPath, ObsidianAppearance.configurationPath, BookmarkList.configurationPath,
                                     DailyNoteSettings.configurationPath, HotkeyFile.configurationPath, TemplateSettings.configurationPath,
-                                    CalendarSettings.configurationPath]
+                                    CalendarSettings.configurationPath] + propertySettingsFilePaths
+
+    /// Those of them with the vault's property types, choices and sets. They are read where they are shown, not with the rest.
+    public static let propertySettingsFilePaths = [propertyTypesPath, PropertyChoiceList.configurationPath, PropertySetList.configurationPath]
 
     /// Whether `location` is one of them, in whichever vault.
     public nonisolated static func isSettingsFile(_ location: URL) -> Bool {

@@ -6,8 +6,8 @@
  *              a view's cells offer, and each view type's symbol.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 11/12/2026
+ * Version: 0.8
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -172,8 +172,8 @@ struct BaseValueView: View {
 
     static func formatted(_ date: BaseDate) -> String {
         if let relativeText = date.relativeText { return relativeText }
-        if date.hasTime { return date.date.formatted(.dateTime.year().month(.abbreviated).day().hour().minute()) }
-        return date.date.formatted(.dateTime.year().month(.abbreviated).day())
+        if date.hasTime { return date.date.formatted(.dateTime.year().month(.abbreviated).day().hour().minute(), in: .vaultDays) }
+        return date.date.formatted(.dateTime.year().month(.abbreviated).day(), in: .vaultDays)
     }
 
     /// Summary numbers can be long fractions; three decimals are enough to read.

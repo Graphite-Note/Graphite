@@ -2,6 +2,47 @@
 
 ## 1.0.3
 
+### 2026-12-25 07:30
+
+- Fixed: A note or canvas changed by another app right after Graphite saved it now shows the change.
+- Fixed: Graphite checks once more for another app's changes just before it saves over a file.
+- Fixed: A canvas no longer asks about two versions when its only edit was undone.
+- Fixed: Properties from a template keep the template's comments, quotes and digits, such as a phone number that starts with 0.
+- Fixed: A template with `tags` no longer adds a second property to a note that has `Tags`.
+- Fixed: Undo of a move or a rename gives the links in other notes back exactly as you wrote them.
+- Fixed: Renaming a note in its folder no longer rewrites its links to other files.
+- Fixed: Renaming a file with the vault open in two windows no longer says that folder colors or bookmarks could not be updated.
+- Fixed: Changing only the capitals of a name is followed by the vault's other windows and by community plugins.
+- Fixed: Numbers can be typed in properties and bases in the digits of your keyboard, such as Arabic or Persian ones, and with the thousands marks of your region.
+- Fixed: Dates in properties and bases show the year your notes have, also on a device set to the Buddhist, Japanese, Persian or Islamic calendar.
+- Fixed: A day chosen in the calendar opens that day's note, also on the day the clocks go forward.
+- Fixed: A recovered recording is named after your day, not the day in Greenwich.
+- Fixed: Property types, choices and sets changed in Obsidian or on another device arrive while the vault is open, and are no longer overwritten.
+- Fixed: A property given another type is shown in it at once in open bases and in Add Property.
+- Fixed: Community plugins follow when you change the settings of Daily Notes or Templates.
+- Fixed: Community plugins can turn several CSS snippets on or off at once, and leave the others as they are.
+- Fixed: A setting changed in one window always reaches the other windows on the same vault.
+- Fixed: Saving a property set keeps what another device changed in it while you were editing it.
+- Added: Text that could not be saved is offered when you open the vault again, with a button that opens its note.
+- Fixed: One note that cannot be saved no longer stops you from renaming, moving or copying other files.
+- Fixed: Quitting waits for files being copied or imported, and says what would be left out.
+- Fixed: Marks on a PDF are saved again once a file that was moved away is put back.
+- Fixed [Mac]: Files locked in the Finder can be imported and copied.
+- Fixed: Make a Copy of a folder that fails no longer leaves half a folder.
+- Fixed: Messages about a file that cannot be renamed, moved, deleted or copied say which file and why.
+- Fixed: Undo of a deletion stays when the folder refused it.
+- Fixed: A property renamed in all notes is found by its new name, even when the vault's settings cannot be written.
+- Fixed: A note saved as UTF-16 is no longer spoiled by typing in it. Graphite says that it reads only UTF-8.
+- Fixed [Mac]: A named pipe in the vault no longer holds up Graphite.
+- Fixed: The colors and the type of a property changed in one window show at once in the vault's other windows.
+- Fixed [Mac]: With a note open on both sides of a split or in two windows, Undo goes back in the order you typed, on whichever side you press it, and shows what it changed.
+- Fixed: ⌘Z after a change in a base takes back that change, not an older rename, move or deletion of a file.
+- Fixed: ⌘Z after ticking a task or highlighting while reading takes that back.
+- Fixed: Undo goes back past a code block that was formatted, and Redo stays.
+- Fixed: Outdent on a line without an indent no longer uses up an Undo step.
+- Fixed [Mac]: A word written with an input method keeps its place when the note changes in another window meanwhile.
+- Fixed: Undo while you drag a card on a canvas no longer gives an error.
+
 ### 2026-12-25 05:07
 
 - Fixed: Switching a note between Reading, Live Preview and Source no longer blinks. The page stays still and changes at once.

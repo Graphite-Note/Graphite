@@ -1110,7 +1110,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         func perform(_ edit: MarkdownTextEdit, in textView: UITextView, revealsSelection: Bool = true) {
             let length = textView.textStorage.length
             guard NSMaxRange(edit.range) <= length else { return }
-            if edit.range.length > 0 || !edit.replacement.isEmpty {
+            if edit.changesText(textView.textStorage.mutableString) {
                 isPerformingEdit = true
                 replaceCharacters(in: edit.range, with: edit.replacement, in: textView)
                 isPerformingEdit = false
@@ -1285,7 +1285,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             // Undo and redo also arrive here, restoring earlier text; they must apply exactly
             // as recorded, not as typing that continues a list or pairs a bracket.
             let isHistoryChange = textView.undoManager?.isUndoing == true || textView.undoManager?.isRedoing == true
-            if !isPerformingEdit, isHistoryChange || textView.markedTextRange != nil { continuedListMarker.forget() }
+            if !isPerformingEdit, isHistoryChange || textView.markedTextRange != nil { forgetWhatWasTyped(isHistoryChange: isHistoryChange) }
             if !isPerformingEdit, !isHistoryChange, session.completion.isVisible, replacement == "\n" || replacement == "\t" {
                 session.completion.accept()
                 return false
@@ -1579,6 +1579,13 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             guard !textState.cachesDescribeOldText else { return }
             updateKeyboardForCode(in: textView)
             updateCompletion(in: textView)
+        }
+
+        /// After an Undo, a Redo or composed text no list marker waits to be confirmed. Code an Undo or a Redo changed is not
+        /// formatted as the cursor leaves it: that would be a new edit, which ends what can be redone.
+        private func forgetWhatWasTyped(isHistoryChange: Bool) {
+            continuedListMarker.forget()
+            if isHistoryChange { styling.forgetVisitedCodeBlock() }
         }
 
         /// Formats the code block the user edited once the selection leaves it or editing

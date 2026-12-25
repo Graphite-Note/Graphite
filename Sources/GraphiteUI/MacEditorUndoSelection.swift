@@ -6,8 +6,8 @@
  *              other Undo and Redo go to what they changed.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 24/12/2026
  */
 
 #if os(macOS)
@@ -64,7 +64,7 @@ final class MacEditorUndoSelection {
     }
 
     private func select(_ selection: [NSValue]) {
-        guard let textView, let textLength = textView.textStorage?.length, !selection.isEmpty,
+        guard undoManager?.isFollowing != true, let textView, let textLength = textView.textStorage?.length, !selection.isEmpty,
               selection.allSatisfy({ range in NSMaxRange(range.rangeValue) <= textLength }) else { return }
         undoManager?.leavesCursorToEditor = false
         textView.selectedRanges = selection
@@ -75,19 +75,97 @@ final class MacEditorUndoSelection {
     }
 }
 
-/// A note's own history on the Mac, which tells whether the cursor is still to be taken to what an Undo or a Redo changed.
+/// A note's own history on the Mac, which tells whether the cursor is still to be taken to what an Undo or a Redo changed,
+/// and goes on in the note's other places where it has no step itself (`NoteStepsMadeElsewhere`).
 final class MacEditorUndoManager: UndoManager {
     /// From an Undo or a Redo that put no selection back itself until the editor has taken in its text.
     var leavesCursorToEditor = false
+    /// Called after each Undo and Redo asked for here; set by the editor.
+    var didTakeStep: ((NoteStepsMadeElsewhere.Change) -> Void)?
+    /// The step being made, or the last one: a new one with each group of actions, which typing goes on filling.
+    private(set) var currentStep = NoteUndoStep()
+    /// The step last taken in from another place, the step it is here, and its edits, which that place can add to.
+    var lastStepMadeElsewhere: (madeAs: NoteUndoStep, step: NoteUndoStep, edits: EditsMadeElsewhere)?
+    /// The histories of the note's other places.
+    var historiesElsewhere: (() -> [MacEditorUndoManager])?
+    /// Takes a step here for another place and answers whether there was one; set by the editor.
+    var takeStepForAnotherPlace: ((NoteStepsMadeElsewhere.Change) -> Bool)?
+    /// The steps of other places this editor, behind another tab, has not taken in yet.
+    weak var stepsMadeElsewhere: NoteStepsMadeElsewhere?
+    /// Set while an Undo or a Redo runs: only all of it is a text the note had.
+    private(set) var isTakingStep = false
+    /// Set while the history goes where another place went, which leaves the cursor and the view here alone.
+    private(set) var isFollowing = false
+    /// Set while another place takes the step for this one.
+    private(set) var isAskingElsewhere = false
+
+    enum FollowOutcome { case arrived, differs, ended }
+
+    override var canUndo: Bool { super.canUndo || historyElsewhere(with: .undo) != nil }
+    override var canRedo: Bool { super.canRedo || historyElsewhere(with: .redo) != nil }
+    override var undoActionName: String { super.canUndo ? super.undoActionName : historyElsewhere(with: .undo)?.ownUndoActionName ?? "" }
+    override var redoActionName: String { super.canRedo ? super.redoActionName : historyElsewhere(with: .redo)?.ownRedoActionName ?? "" }
+    /// The names a history answers another place with, never asked on: two editors behind other tabs, each with steps still to
+    /// take in, asked each other without end.
+    private var ownUndoActionName: String { super.canUndo ? super.undoActionName : "" }
+    private var ownRedoActionName: String { super.canRedo ? super.redoActionName : "" }
+
+    /// The history of another place that has the step this one has not.
+    private func historyElsewhere(with change: NoteStepsMadeElsewhere.Change) -> MacEditorUndoManager? {
+        historiesElsewhere?().first { history in history.hasOwnStep(change) }
+    }
+
+    private func hasOwnStep(_ change: NoteStepsMadeElsewhere.Change) -> Bool {
+        if case .redo = change { return stepsMadeElsewhere?.leavesRedo(super.canRedo) ?? super.canRedo }
+        return stepsMadeElsewhere?.leavesUndo(super.canUndo) ?? super.canUndo
+    }
+
+    override func beginUndoGrouping() {
+        if groupingLevel == 0 { currentStep = NoteUndoStep() }
+        super.beginUndoGrouping()
+    }
 
     override func undo() {
-        leavesCursorToEditor = true
-        super.undo()
+        if super.canUndo { take(.undo) { super.undo() } } else { askElsewhere(for: .undo) }
     }
 
     override func redo() {
+        if super.canRedo { take(.redo) { super.redo() } } else { askElsewhere(for: .redo) }
+    }
+
+    private func take(_ change: NoteStepsMadeElsewhere.Change, takeStep: () -> Void) {
         leavesCursorToEditor = true
-        super.redo()
+        isTakingStep = true
+        takeStep()
+        isTakingStep = false
+        didTakeStep?(change)
+    }
+
+    /// The step was made before this editor was there: a place that has it takes it, and this one follows.
+    private func askElsewhere(for change: NoteStepsMadeElsewhere.Change) {
+        isAskingElsewhere = true
+        defer { isAskingElsewhere = false }
+        _ = historiesElsewhere?().contains { history in history.hasOwnStep(change) && history.takeStepForAnotherPlace?(change) == true }
+    }
+
+    /// Takes the step another place took. Where the two histories came apart, by a step that changed nothing in one of them,
+    /// the text tells which step it was; without one that leads to the text, the history is left as it was.
+    /// - Parameter wasWithoutChange: The step changed no text there, so this history may not have it.
+    func follow(_ change: NoteStepsMadeElsewhere.Change, wasWithoutChange: Bool, until hasArrived: () -> Bool) -> FollowOutcome {
+        var isUndo = false
+        if case .undo = change { isUndo = true }
+        isFollowing = true
+        defer { isFollowing = false }
+        guard isUndo ? super.canUndo : super.canRedo else { return wasWithoutChange ? .arrived : .ended }
+        var stepsTaken = 0
+        let maximumSteps = wasWithoutChange ? 1 : 4
+        while stepsTaken < maximumSteps, isUndo ? super.canUndo : super.canRedo {
+            if isUndo { super.undo() } else { super.redo() }
+            stepsTaken += 1
+            if hasArrived() { return .arrived }
+        }
+        for _ in 0..<stepsTaken { if isUndo { super.redo() } else { super.undo() } }
+        return wasWithoutChange ? .arrived : .differs
     }
 }
 

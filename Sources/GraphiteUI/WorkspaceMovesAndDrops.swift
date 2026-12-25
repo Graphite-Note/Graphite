@@ -6,8 +6,8 @@
  *              and what a drop of dragged items on a folder or on a note in the reading view does.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 24/12/2026
+ * Version: 0.12
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -196,11 +196,16 @@ extension WorkspaceModel {
     ///
     /// An item moved on at once, as one renamed twice, is followed to where it is in the end. One move is followed at a time.
     func followExternalMove(from oldLocation: URL, to newLocation: URL) async {
+        await followMoveInTurn { (self.vaultPath(for: oldLocation), self.vaultPath(for: newLocation)) }
+    }
+
+    /// - Parameter paths: Where the item was and where it is, looked up once the moves before it have been followed; nil outside the vault.
+    func followMoveInTurn(_ paths: @escaping @MainActor () -> (old: VaultPath?, new: VaultPath?)) async {
         let vaultStore = store
         let earlierMove = externalMoveUnderWay
         let following = Task {
             await earlierMove?.value
-            guard store === vaultStore, let oldPath = vaultPath(for: oldLocation), let newPath = vaultPath(for: newLocation), oldPath != newPath,
+            guard store === vaultStore, case let (oldPath?, newPath?) = paths(), oldPath != newPath,
                   !oldPath.isHidden, !newPath.isHidden else { return }
             for way in unfollowedMoves.ways(goingOnWith: UnfollowedMoves.Move(oldPath: oldPath, newPath: newPath), at: clock.now) {
                 await followExternalMove(way)
@@ -210,6 +215,21 @@ extension WorkspaceModel {
         await following.value
     }
 
+    /// Reads the file list after a move of this window's. macOS reports no rename of which only the capitals change, so the
+    /// other windows and the plugins, which hear of any other move from it, are told: a tab of another window kept the
+    /// earlier name. The move does not wait for them, as each may be moving something itself.
+    func refreshDirectoryAndTellOthers(ofMoveFrom oldPath: VaultPath, to newPath: VaultPath) async {
+        await refreshDirectory()
+        guard oldPath.rawValue.caseInsensitiveCompare(newPath.rawValue) == .orderedSame else { return }
+        let otherWindows = processServices.openWindows.all.filter { window in
+            window !== openWindow && window.openVaultIdentifier() == currentVaultIdentifier
+        }
+        Task {
+            for window in otherWindows { await window.itemWasMoved(oldPath, newPath) }
+            await communityPlugins.vaultItemDidMove(from: oldPath, to: newPath)
+        }
+    }
+
     private func followExternalMove(_ move: UnfollowedMoves.Move) async {
         guard let store else { return }
         let oldPath = move.oldPath, newPath = move.newPath
@@ -217,7 +237,7 @@ extension WorkspaceModel {
         // files had changed under what was typed here, which went to a copy.
         for session in tabDocuments.values.compactMap(\.markdownSession) where session.path.isInside(oldPath) { _ = await session.pathOnceMoved() }
         // A file put in the old place again is a save by replacing it, not a move.
-        guard (try? await store.fileExists(oldPath)) == false else { return } // Cannot be checked: not followed.
+        guard (try? await store.hasLeft(oldPath, for: newPath)) == true else { return } // Cannot be checked: not followed.
         let revisionsAtNewPlace = await revisionsOfOpenNotes(inside: oldPath, movedTo: newPath)
         let isAtNewPlace = try? await store.fileExists(newPath) // Cannot be checked: not followed.
         // A vault opened meanwhile can have other notes at the same paths.
@@ -257,6 +277,9 @@ extension WorkspaceModel {
         tabDocuments.values.compactMap(\.markdownSession).compactMap { session -> EditDuringMove? in
             guard session.path.isInside(path), session.hasUnsavedChanges,
                   let newPath = try? session.path.replacingPrefix(path, with: destination) else { return nil }
+            // The note's other places, on the other side of a split or in another window, show the same text, and each made a copy.
+            if let copiedText = session.textCopiedByMove, copiedText.isExactly(session.text) { return nil }
+            for place in [session] + session.siblings { place.textCopiedByMove = session.text }
             return EditDuringMove(newPath: newPath, data: NoteTextEncoding.encode(session.text, hasByteOrderMark: session.hasByteOrderMark),
                                   revisionBeforeMove: revisionsBeforeMove[session.path], draftKeeper: session.draftKeeper)
         }

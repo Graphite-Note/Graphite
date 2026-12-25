@@ -2,15 +2,16 @@
  * File: VaultIndexRecovery.swift
  * ------------------------------
  * Layer: Index
- * Description: Opening the index database, and making it again when it is damaged.
+ * Description: Opening the index database, making it again when it is damaged, and what is said when the disk refuses it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
 import GRDB
+import GraphiteCore
 
 extension VaultIndex {
     /// The index at `databaseURL`. A database that cannot be used because it is damaged (not a
@@ -39,6 +40,20 @@ extension VaultIndex {
         switch databaseError.resultCode {
         case .SQLITE_NOTADB, .SQLITE_CORRUPT, .SQLITE_ERROR, .SQLITE_CONSTRAINT: return true
         default: return false
+        }
+    }
+}
+
+/// What a person is told when the disk would not take or give the index, as while it is full: the database's own words are
+/// a code and the statement it was at.
+extension DatabaseError: DiskRefusalTelling {
+    public var messageOfDiskRefusal: String? {
+        switch resultCode {
+        case .SQLITE_FULL:
+            "There is not enough free space on the disk for Graphite's index of this vault. Free some space, then try again."
+        case .SQLITE_IOERR, .SQLITE_CANTOPEN, .SQLITE_READONLY:
+            "Graphite's index of this vault could not be read or written. Check that the disk has free space, then try again."
+        default: nil
         }
     }
 }

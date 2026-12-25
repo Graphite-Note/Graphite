@@ -5,8 +5,8 @@
  * Description: Editing commands that changed text they were not asked to change (the bug hunt of 2026-12-21).
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -138,13 +138,13 @@ final class MarkdownEditingDamageTests: XCTestCase {
         let windowsTemplate = "---\r\ntags: [x]\r\n---\r\n## Steps\r\n1. \r\n"
         let end = NSRange(location: 6, length: 0)
         XCTAssertEqual(applying(TemplateInsertion.edit(inserting: windowsTemplate, into: "Intro\n", at: end), to: "Intro\n"),
-                       "---\ntags:\n  - x\n---\nIntro\n## Steps\n1. \n")
+                       "---\ntags: [x]\n---\nIntro\n## Steps\n1. \n")
         XCTAssertEqual(applying(TemplateInsertion.edit(inserting: "## Steps\n1. \n", into: "Intro\r\n", at: NSRange(location: 7, length: 0)), to: "Intro\r\n"),
                        "Intro\r\n## Steps\r\n1. \r\n")
         XCTAssertEqual(applying(TemplateInsertion.edit(inserting: "a\r\nb\r\n", into: "", at: NSRange(location: 0, length: 0)), to: ""), "a\r\nb\r\n",
                        "A note made from a template is written as the template is.")
         XCTAssertEqual(applying(TemplateInsertion.edit(inserting: windowsTemplate, into: "", at: NSRange(location: 0, length: 0)), to: ""),
-                       "---\r\ntags:\r\n  - x\r\n---\r\n## Steps\r\n1. \r\n", "Its properties too.")
+                       "---\r\ntags: [x]\r\n---\r\n## Steps\r\n1. \r\n", "Its properties too.")
     }
 
     func testTextAddedToAWindowsNoteKeepsItsLineBreaks() {

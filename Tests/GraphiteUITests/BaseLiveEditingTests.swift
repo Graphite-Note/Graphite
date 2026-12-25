@@ -6,8 +6,8 @@
  *              pickers, columns, sorts and summaries, and Undo of a base edit and of a note edit.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -15,6 +15,9 @@ import GraphiteCore
 import GraphiteIndex
 @testable import GraphiteUI
 import GraphiteTestSupport
+#if os(macOS)
+import SwiftUI
+#endif
 
 @MainActor
 final class BaseLiveEditingTests: XCTestCase {
@@ -157,6 +160,131 @@ final class BaseLiveEditingTests: XCTestCase {
 
     // MARK: Undo
 
+    /// Edit › Undo and ⌘Z were off after a change in a base, or took back the last file renamed, however long before.
+    func testTheWindowsUndoTakesBackTheEditsOfTheBaseItShowsInTheirOrder() async throws {
+        let model = try await loadedModel(), controls = BaseControls(), windowHistory = UndoManager()
+        let renamedBefore = NSObject()
+        windowHistory.beginUndoGrouping()
+        windowHistory.registerUndo(withTarget: renamedBefore) { _ in XCTFail("Not the file renamed before.") }
+        windowHistory.endUndoGrouping()
+        let firstEdit = await model.setLimit(1)
+        XCTAssertTrue(firstEdit)
+        func undoInTheWindow() async throws {
+            let editsBefore = model.editHistory.steps.count
+            windowHistory.undo()
+            for _ in 0..<1_000 where model.editHistory.steps.count == editsBefore { await Task.yield() }
+            await controls.finishPendingEdits()
+        }
+
+        model.editHistory.takeBackNewest = { controls.perform { await model.undoNewestEdit() } }
+        let pane = NSObject()
+        model.editHistory.windowSteps.show(in: windowHistory, by: pane)
+        XCTAssertEqual(windowHistory.undoActionName, "Change Base", "An edit made before the base was shown again counts too.")
+        let emma = try VaultPath("Books/Emma.md")
+        let secondEdit = await model.setProperty(.note("rating"), of: emma, to: .number(1))
+        XCTAssertTrue(secondEdit)
+        XCTAssertEqual(windowHistory.undoActionName, "Change “Emma”")
+
+        try await undoInTheWindow()
+        XCTAssertEqual(try text(at: "Books/Emma.md"), "---\nauthor: Bob\nrating: 5\n---\nText")
+        XCTAssertEqual(windowHistory.undoActionName, "Change Base")
+        try await undoInTheWindow()
+        XCTAssertEqual(try text(at: "Library.base"), "views:\n  - type: table\n    name: Table\n")
+        XCTAssertFalse(model.editHistory.canUndo)
+        XCTAssertEqual(windowHistory.undoActionName, "")
+        XCTAssertTrue(windowHistory.canUndo, "The file renamed before is the next one.")
+    }
+
+    func testTheWindowsUndoLeavesABaseItNoLongerShowsAndAnEditTakenBackWithTheBasesOwnButton() async throws {
+        let model = try await loadedModel(), windowHistory = UndoManager(), pane = NSObject()
+        let windowSteps = model.editHistory.windowSteps
+        windowSteps.show(in: windowHistory, by: pane)
+        for limit in [1, 2] {
+            let isSaved = await model.setLimit(limit)
+            XCTAssertTrue(isSaved)
+        }
+        let isUndone = await model.undoNewestEdit()
+        XCTAssertTrue(isUndone)
+        XCTAssertTrue(windowHistory.canUndo)
+        windowHistory.undo()
+        XCTAssertFalse(windowHistory.canUndo, "One step was left.")
+
+        let isSavedAgain = await model.setLimit(3)
+        XCTAssertTrue(isSavedAgain)
+        XCTAssertTrue(windowHistory.canUndo)
+        windowSteps.isNoLongerShown(by: pane)
+        XCTAssertFalse(windowHistory.canUndo)
+        XCTAssertTrue(model.editHistory.canUndo, "The base's own Undo keeps its steps.")
+    }
+
+    /// The edits of a base shown again were one step of the window: one ⌘Z took all of them back.
+    func testABaseShownAgainGivesTheWindowOneStepForEachEdit() async throws {
+        let model = try await loadedModel(), controls = BaseControls(), windowHistory = UndoManager(), pane = NSObject()
+        model.editHistory.takeBackNewest = { controls.perform { await model.undoNewestEdit() } }
+        for limit in [1, 2, 3] {
+            let isSaved = await model.setLimit(limit)
+            XCTAssertTrue(isSaved)
+        }
+        model.editHistory.windowSteps.show(in: windowHistory, by: pane)
+
+        for editsLeft in [2, 1, 0] {
+            XCTAssertTrue(windowHistory.canUndo)
+            windowHistory.undo()
+            for _ in 0..<1_000 where model.editHistory.steps.count == editsLeft + 1 { await Task.yield() }
+            await controls.finishPendingEdits()
+            XCTAssertEqual(model.editHistory.steps.count, editsLeft)
+            XCTAssertEqual(model.selectedView?.limit, editsLeft == 0 ? nil : editsLeft)
+        }
+        XCTAssertFalse(windowHistory.canUndo)
+    }
+
+    /// The same base on both sides of a split is one model: with one side closed, Edit › Undo no longer had its edits.
+    func testTheWindowKeepsTheStepsWhileOneSideStillShowsTheBase() async throws {
+        let model = try await loadedModel(), windowHistory = UndoManager(), left = NSObject(), right = NSObject()
+        let windowSteps = model.editHistory.windowSteps
+        windowSteps.show(in: windowHistory, by: left)
+        windowSteps.show(in: windowHistory, by: right)
+        let isSaved = await model.setLimit(1)
+        XCTAssertTrue(isSaved)
+        windowSteps.isNoLongerShown(by: left)
+        XCTAssertTrue(windowHistory.canUndo)
+        windowSteps.isNoLongerShown(by: right)
+        XCTAssertFalse(windowHistory.canUndo)
+    }
+
+    #if os(macOS)
+    /// The base in a window: its pane finds the window's own history, and leaves it as it goes.
+    func testABaseInAWindowGivesItsEditsToEditUndo() async throws {
+        _ = try await index.reconcile(root: vault)
+        let path = try VaultPath("Library.base"), modelCache = EmbeddedBaseModelCache()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: AnyView(BaseDocumentView(path: path, store: store, index: index, open: { _ in }, modelCache: modelCache)))
+        window.showInvisibly()
+        defer { window.close() }
+        let model = modelCache.model(for: EmbeddedBaseView.EmbedIdentity(source: .file(path), embeddingNote: path, viewName: nil)) {
+            XCTFail("The pane has made the model.")
+            return BaseDocumentModel(source: .file(path), contextPath: path, store: store, index: index)
+        }
+        let windowHistory = try XCTUnwrap(window.undoManager)
+        try await waitUntil("the base is read") { model.definition != nil }
+        let isSaved = await model.setLimit(1)
+        XCTAssertTrue(isSaved)
+        XCTAssertEqual(windowHistory.undoActionName, "Change Base")
+
+        windowHistory.undo()
+        try await waitUntil("the edit is taken back") { !model.editHistory.canUndo && model.selectedView?.limit == nil }
+        XCTAssertEqual(try text(at: "Library.base"), "views:\n  - type: table\n    name: Table\n")
+        XCTAssertFalse(windowHistory.canUndo)
+
+        let isSavedAgain = await model.setLimit(1)
+        XCTAssertTrue(isSavedAgain)
+        window.contentView = NSHostingView(rootView: AnyView(Text("Another tab")))
+        try await waitUntil("the base has gone") { !windowHistory.canUndo }
+        XCTAssertTrue(model.editHistory.canUndo)
+    }
+    #endif
+
     func testUndoOfACellEditPutsTheNoteBackAsItWasWritten() async throws {
         let model = try await loadedModel()
         let notePath = try VaultPath("Books/Dune.md")
@@ -211,6 +339,10 @@ final class BaseLiveEditingTests: XCTestCase {
         entry.text = "0"
         XCTAssertEqual(entry.finish(), .save(1))
         XCTAssertEqual(entry.text, "1", "The field shows the limit that was saved.")
+        entry.text = "\u{0662}\u{0665}"
+        XCTAssertEqual(entry.finish(), .save(25), "The digits of an Arabic keyboard.")
+        entry.text = "1"
+        XCTAssertEqual(entry.finish(), .save(1))
         entry.text = "many"
         XCTAssertEqual(entry.finish(), .nothingToSave)
         XCTAssertEqual(entry.text, "1")

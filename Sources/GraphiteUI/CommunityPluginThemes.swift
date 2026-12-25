@@ -6,7 +6,7 @@ import GraphiteCore
 /// Obsidian, and Style Settings and Minimal Theme Settings find the theme's settings there.
 /// Graphite's own note styling does not use the theme.
 extension CommunityPluginHost {
-    /// The theme chosen in `appearance.json`, the enabled snippets that exist, and the
+    /// The theme chosen in `appearance.json`, the enabled snippets that exist, the names of all that are enabled, and the
     /// installed themes and snippets, as the runtime's `app.customCss` reports them.
     func vaultStyles() async -> [String: Any] {
         guard let workspace, let store = workspace.store else { return [:] }
@@ -14,6 +14,7 @@ extension CommunityPluginHost {
         var styles: [String: Any] = [
             "installedThemes": await store.installedThemeNames(),
             "snippetNames": await store.snippetNames(),
+            "enabledSnippetNames": appearance.enabledCssSnippets,
         ]
         var themeName = ""
         if !appearance.cssTheme.isEmpty, let themeStyleSheet = await store.themeStyleSheet(named: appearance.cssTheme) {

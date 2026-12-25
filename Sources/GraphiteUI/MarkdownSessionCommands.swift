@@ -5,7 +5,7 @@
  * Description: What commands ask of an open note: insertions, ticking a task, its properties, and the find bar.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 24/12/2026
  */
 
@@ -176,7 +176,7 @@ extension MarkdownSession {
     @discardableResult
     func toggleTask(at location: ReadingTasks.Location) -> Bool {
         guard let edit = ReadingTasks.togglingEdit(at: location, in: text, selection: selection) else { return false }
-        apply(edit.addingNextOccurrences(in: text as NSString))
+        apply(edit.addingNextOccurrences(in: text as NSString), named: "Change Task")
         return true
     }
 

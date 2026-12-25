@@ -6,7 +6,7 @@
  *              the vault's map, deleting at once or asking first by `FileDeletionPolicy`, and the link a file's menu copies.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
+ * Version: 0.14
  * Date: 25/12/2026
  */
 
@@ -52,7 +52,7 @@ extension WorkspaceModel {
     private func takeBackNewNote(at path: VaultPath) async {
         guard let store else { return }
         do {
-            try await saveOpenDocuments()
+            try await saveOpenDocuments(beforeChanging: [path])
             let text = try await store.read(path).data
             if text.isEmpty { await delete(path) } else { pendingDeletion = path }
         } catch { errorMessage.report(error) }
@@ -100,7 +100,7 @@ extension WorkspaceModel {
 
     /// Takes one action back; a batch's actions, the last first.
     /// - Returns: The actions not taken back that can be tried again, oldest first: another item has the old name, or the
-    ///   move back was refused or still asks about links.
+    ///   move back, out of the trash too, was refused or still asks about links.
     private func reverse(_ action: FileUndoAction) async -> [FileUndoAction] {
         switch action {
         case .deletion(let path, let removedFiles, let trashedLocation):
@@ -119,9 +119,11 @@ extension WorkspaceModel {
                 let isInVaultTrash = trashedLocation.standardizedFileURL.path.hasPrefix(store.root.standardizedFileURL.path + "/")
                 let recovery = isInVaultTrash ? "Look for it in the vault's “.trash” folder." : Self.systemTrashRecovery
                 errorMessage = "“\(path.name)” could not be put back from the trash. \(recovery)"
+                // Refused, as by a folder locked meanwhile: its Undo works once the folder can be written in again.
+                if FileManager.default.fileExists(atPath: trashedLocation.path) { return [action] }
             }
-        case .move(let source, let destination):
-            let outcome = await move(destination, to: source)
+        case .move(let source, let destination, let textsBefore):
+            let outcome = await move(destination, to: source, givingBack: textsBefore)
             // Refused for whatever reason, or left to the question about links, which can be dismissed: the item is still
             // where the action put it. One that has gone meanwhile has nothing left to undo.
             if outcome != .moved, isInVault(destination) { return [action] }

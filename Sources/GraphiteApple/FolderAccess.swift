@@ -6,8 +6,8 @@
  *              Graphite's own writes apart when macOS reports them too.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 24/12/2026
+ * Version: 0.10
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -278,6 +278,7 @@ public final class VaultMonitor: NSObject, NSFilePresenter, OwnWriteRecording, @
     private let onChange: @Sendable (URL?) -> Void
     private let onVaultMove: (@Sendable (URL?) -> Void)?
     private let onItemMove: (@Sendable (URL, URL) -> Void)?
+    private let onOwnSettingsWrite: (@Sendable (URL) -> Void)?
     /// What Graphite's own writes left, by the file's path, kept for `ownWriteMemory`.
     private let ownWrites = Mutex<[String: OwnWrite]>([:])
     private let currentTime: @Sendable () -> ContinuousClock.Instant
@@ -295,15 +296,17 @@ public final class VaultMonitor: NSObject, NSFilePresenter, OwnWriteRecording, @
     /// folder's new URL when it is moved or renamed, or nil when it is deleted; changes
     /// inside it keep being reported at its new place. `onItemMove` receives an item's old
     /// and new URLs when another app or window moved it, besides both being changes.
+    /// `onOwnSettingsWrite` receives a settings file of the vault that Graphite itself wrote through this monitor.
     /// `currentTime` dates Graphite's own writes, for `ownWriteMemory`.
     public init(root: URL, onChange: @escaping @Sendable (URL?) -> Void, onVaultMove: (@Sendable (URL?) -> Void)? = nil,
-                onItemMove: (@Sendable (URL, URL) -> Void)? = nil,
+                onItemMove: (@Sendable (URL, URL) -> Void)? = nil, onOwnSettingsWrite: (@Sendable (URL) -> Void)? = nil,
                 currentTime: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock().now }) {
         vaultURL = Mutex(root)
         self.currentTime = currentTime
         self.onChange = onChange
         self.onVaultMove = onVaultMove
         self.onItemMove = onItemMove
+        self.onOwnSettingsWrite = onOwnSettingsWrite
         let operationQueue = OperationQueue()
         operationQueue.maxConcurrentOperationCount = 1
         // A coordinated deletion, from this process or another, waits until the presenter has
@@ -351,6 +354,7 @@ public final class VaultMonitor: NSObject, NSFilePresenter, OwnWriteRecording, @
     }
 
     public func recordOwnWrite(at url: URL) {
+        if VaultStore.isSettingsFile(url) { onOwnSettingsWrite?(url) }
         guard let fingerprint = FileWriteFingerprint.read(url) else { return }
         let now = currentTime()
         ownWrites.withLock { writes in

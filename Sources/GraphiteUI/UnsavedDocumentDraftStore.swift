@@ -6,8 +6,8 @@
  *              Application Support folder and never in a vault, so it outlives the app.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 02/11/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import CryptoKit
@@ -37,8 +37,8 @@ final class UnsavedDocumentDraftStore {
     /// removal after a save cannot be overtaken by an earlier write, nor a newer text by an
     /// older one.
     private var latestOperation: Task<Void, Never>?
-    /// Vaults a window has already told about the drafts an ended app left.
-    private var vaultsToldAboutDrafts: Set<UUID> = []
+    /// The drafts of each vault that a window has told about, by the time they were kept.
+    private var draftsToldAbout: [UUID: [VaultPath: Date]] = [:]
 
     init(directory: URL) {
         self.directory = directory
@@ -95,10 +95,17 @@ final class UnsavedDocumentDraftStore {
         }
     }
 
-    /// Whether a window should still tell about this vault's drafts; true once per vault, so
-    /// a second window on it says nothing new.
-    func takeTurnToTellAboutDrafts(inVault vaultIdentifier: UUID) -> Bool {
-        vaultsToldAboutDrafts.insert(vaultIdentifier).inserted
+    /// Those of `drafts` a window should still tell about. Each is told once, so a second window on the vault, or the vault
+    /// opened again, says nothing new; one kept since is new.
+    func takeDraftsToTellAbout(_ drafts: [UnsavedDocumentDraft], inVault vaultIdentifier: UUID) -> [UnsavedDocumentDraft] {
+        let newDrafts = drafts.filter { draft in draftsToldAbout[vaultIdentifier]?[draft.path] != draft.date }
+        for draft in newDrafts { draftsToldAbout[vaultIdentifier, default: [:]][draft.path] = draft.date }
+        return newDrafts
+    }
+
+    /// What was told of these files was not read: it is told when the vault next opens.
+    func tellAgain(about paths: [VaultPath], inVault vaultIdentifier: UUID) {
+        for path in paths { draftsToldAbout[vaultIdentifier]?[path] = nil }
     }
 
     private func folder(ofVault vaultIdentifier: UUID) -> URL {

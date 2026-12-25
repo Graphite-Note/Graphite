@@ -124,6 +124,64 @@ final class MacMarkdownEditorUndoStepTests: XCTestCase {
         XCTAssertFalse(fixture.coordinator.noteUndoManager.canUndo)
     }
 
+    /// The Undo that left code it had changed formatted the code: Redo was gone, and the next Undo took the formatting back.
+    func testUndoThroughCodeThatWasFormattedDoesNotFormatItAgain() async throws {
+        let original = "Intro\n```c\nint main(){\nreturn 0;\n}\n```\nAfter\n"
+        let fixture = try await makeFixture(text: original)
+        let textView = fixture.textView, undoManager = fixture.coordinator.noteUndoManager
+        fixture.window.makeFirstResponder(textView)
+        textView.setSelectedRange((original as NSString).range(of: "After"))
+        await waitForTheNextTurn()
+        XCTAssertTrue(fixture.coordinator.runKeyCommand(.bold, in: textView))
+        await waitForTheNextTurn()
+        let place = (textView.string as NSString).range(of: "return")
+        textView.setSelectedRange(NSRange(location: place.location, length: 0))
+        await waitForTheNextTurn()
+        XCTAssertTrue(fixture.coordinator.runKeyCommand(.indent, in: textView))
+        await waitForTheNextTurn()
+        textView.setSelectedRange(NSRange(location: (textView.string as NSString).range(of: "After").location, length: 0))
+        await waitForTheNextTurn()
+        await waitForTheNextTurn()
+        let formatted = textView.string
+        XCTAssertTrue(formatted.contains("int main() {"), "The code is formatted as the cursor leaves it.")
+
+        for _ in 0..<3 {
+            undoManager.undo()
+            await waitForTheNextTurn()
+            await waitForTheNextTurn()
+        }
+        XCTAssertEqual(textView.string, original)
+        XCTAssertFalse(undoManager.canUndo)
+        for _ in 0..<3 where undoManager.canRedo {
+            undoManager.redo()
+            await waitForTheNextTurn()
+            await waitForTheNextTurn()
+        }
+        XCTAssertEqual(textView.string, formatted)
+    }
+
+    /// Outdent of a line without an indent: Undo seemed to do nothing, and the note counted as changed.
+    func testACommandThatChangesNothingIsNoStepOfUndo() async throws {
+        let original = "one\ntwo\n"
+        let fixture = try await makeFixture(text: original)
+        fixture.coordinator.resume(fixture.scrollView)
+        let textView = fixture.textView, undoManager = fixture.coordinator.noteUndoManager
+        textView.setSelectedRange(NSRange(location: 0, length: 5))
+        XCTAssertTrue(fixture.coordinator.runKeyCommand(.outdent, in: textView))
+        await waitForTheNextTurn()
+        XCTAssertFalse(undoManager.canUndo, "From the keyboard.")
+        // As the Paragraph menu asks for it.
+        fixture.session.apply(try XCTUnwrap(MarkdownEditing.edit(for: .outdent, in: original as NSString, selection: textView.selectedRange(), indentUnit: "\t")))
+        XCTAssertTrue(fixture.coordinator.applyPendingInsertions(to: textView))
+        await waitForTheNextTurn()
+        XCTAssertFalse(undoManager.canUndo, "From the menu.")
+        textView.selectedRanges = [NSValue(range: NSRange(location: 0, length: 1)), NSValue(range: NSRange(location: 4, length: 1))]
+        XCTAssertTrue(fixture.coordinator.runKeyCommand(.outdent, in: textView))
+        await waitForTheNextTurn()
+        XCTAssertFalse(undoManager.canUndo, "On several selections.")
+        XCTAssertEqual(textView.string, original)
+    }
+
     // MARK: Undo and redo are not refused
 
     private static let propertiesNote = "---\ntitle: Tokyo\ntags:\n  - travel\n---\nBody text\n"

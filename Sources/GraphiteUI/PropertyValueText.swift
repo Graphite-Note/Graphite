@@ -109,19 +109,53 @@ enum PropertyValueKind: CaseIterable, Hashable {
 }
 
 /// Reads a typed number the way people write one: with a comma or a period as the
-/// decimal separator, and with thousands separators. Anything else is refused rather
-/// than guessed, including `nan`, `inf` and hexadecimal, which `Double(_:)` accepts but
-/// YAML would read back as text.
+/// decimal separator, with thousands separators, and in the digits of any script. Anything
+/// else is refused rather than guessed, including `nan`, `inf` and hexadecimal, which
+/// `Double(_:)` accepts but YAML would read back as text.
 enum PropertyNumberText {
     static func number(from text: String, locale: Locale = .current) -> Double? {
-        let trimmedText = text.trimmingCharacters(in: .whitespaces)
+        let trimmedText = withPlainDigits(text.trimmingCharacters(in: .whitespaces))
         var body = Substring(trimmedText)
         var sign = ""
         if let first = body.first, first == "-" || first == "+" { sign = String(first); body = body.dropFirst() }
-        guard let normalized = normalizedSeparators(in: String(body), commaIsDecimal: locale.decimalSeparator == ","),
+        guard let normalized = normalizedSeparators(in: withoutGroupMarks(String(body), locale: locale), commaIsDecimal: locale.decimalSeparator == ","),
               normalized.range(of: "^([0-9]+(\\.[0-9]*)?|\\.[0-9]+)([eE][-+]?[0-9]+)?$", options: .regularExpression) != nil,
               let number = Double(sign + normalized), number.isFinite else { return nil }
         return number
+    }
+
+    /// The text with every script's decimal digits as `0` to `9`, and the separators and signs typed with them as `.`,
+    /// `,`, `-` and `+`: an Arabic or a Persian keyboard types `١٢٫٥`, and Japanese or Chinese input the full-width `１２．５`.
+    static func withPlainDigits(_ text: String) -> String {
+        guard text.utf8.contains(where: { byte in byte >= 0x80 }) else { return text }
+        return String(text.map { character in
+            switch character {
+            case "\u{066B}", "\u{FF0E}": return "." // The Arabic decimal separator and the full-width period.
+            case "\u{FF0C}": return "," // The full-width comma.
+            case "\u{2212}", "\u{FF0D}": return "-" // The minus sign and the full-width hyphen.
+            case "\u{FF0B}": return "+"
+            default:
+                guard character.unicodeScalars.count == 1, character.unicodeScalars.first?.properties.numericType == .decimal,
+                      let digit = character.wholeNumberValue else { return character }
+                return Character(String(digit))
+            }
+        })
+    }
+
+    /// The text without the marks that part its thousands and are nothing else: the Arabic separator, and spaces or
+    /// apostrophes where the region writes them so, as French `1 234,5` and Swiss `1’234.5` do. In any other place, or
+    /// another region, they stay, and the number is refused.
+    private static func withoutGroupMarks(_ text: String, locale: Locale) -> String {
+        let marks: Set<Character> = switch locale.groupingSeparator {
+        case " ", "\u{00A0}", "\u{202F}": ["\u{066C}", " ", "\u{00A0}", "\u{202F}"]
+        case "'", "\u{2019}": ["\u{066C}", "'", "\u{2019}"]
+        default: ["\u{066C}"]
+        }
+        let integerPart = text.prefix { character in character.isWholeNumber || marks.contains(character) }
+        let groups = integerPart.split(omittingEmptySubsequences: false) { character in marks.contains(character) }
+        guard let firstGroup = groups.first, (1...3).contains(firstGroup.count), !firstGroup.hasPrefix("0"),
+              groups.dropFirst().allSatisfy({ group in group.count == 3 }) else { return text }
+        return groups.joined() + text[integerPart.endIndex...]
     }
 
     /// The text with the decimal separator as a period and no thousands separators, or

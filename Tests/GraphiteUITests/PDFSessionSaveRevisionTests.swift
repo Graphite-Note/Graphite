@@ -6,8 +6,8 @@
  *              wrote the pages anew stands in the file where it was put.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 24/12/2026
  */
 import XCTest
 import PDFKit
@@ -142,6 +142,31 @@ final class PDFSessionSaveRevisionTests: XCTestCase {
         XCTAssertEqual(savedLocations, [copyLocation])
         XCTAssertEqual(try markupCount(onPage: 0, ofFileAt: copyLocation), 1, "The copy holds the edits made on the file that was read.")
         XCTAssertEqual(try Data(contentsOf: location), otherVersion, "The other version is still the file.")
+    }
+
+    /// The PDF was moved out of its folder while a mark was not saved yet, and put back: the marks stayed unsaved under a
+    /// question about two versions, though there is one.
+    func testTheConflictEndsAndTheMarksAreSavedWhenTheFileIsPutBack() async throws {
+        let location = try makePDF(named: "Notes.pdf", pageCount: 1)
+        let session = try await PDFSession.open(location)
+        for _ in 0..<2 {
+            let isChanged = try await session.hasChangedExternally()
+            XCTAssertFalse(isChanged, "Checked once before, so the second round knows the file by its date.")
+            try session.apply(.addMarkup(page: 0, markup: highlight()))
+            let awayLocation = location.deletingLastPathComponent().appendingPathComponent("Away.pdf")
+            try FileManager.default.moveItem(at: location, to: awayLocation)
+            do { try await session.save(); XCTFail("There is no file to save in.") } catch {}
+            XCTAssertTrue(session.hasExternalConflict)
+
+            try FileManager.default.moveItem(at: awayLocation, to: location)
+            let isChangedOnceBack = try await session.hasChangedExternally()
+            XCTAssertFalse(isChangedOnceBack)
+            XCTAssertFalse(session.hasExternalConflict)
+            XCTAssertNil(session.errorMessage)
+            try await session.save()
+            XCTAssertFalse(session.hasUnsavedChanges)
+        }
+        XCTAssertEqual(try markupCount(onPage: 0, ofFileAt: location), 2)
     }
 
     func testAFailedSaveDoesNotMoveTheBaselineSoTheRetryWritesEveryEditOnce() async throws {

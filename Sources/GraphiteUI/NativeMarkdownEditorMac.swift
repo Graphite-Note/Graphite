@@ -5,7 +5,7 @@
  * Description: The Mac's note editor: the NSViewRepresentable and its coordinator.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.20
+ * Version: 0.22
  * Date: 24/12/2026
  */
 
@@ -180,9 +180,9 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         coordinator.hideMarkupLeftShown(in: textView)
         coordinator.refreshBlockViews(in: textView)
         let hasAppliedInsertion = coordinator.applyPendingInsertions(to: textView)
-        if !hasAppliedInsertion, !textView.hasMarkedText(), !session.text.isExactly(coordinator.lastSynchronizedText) {
+        if !hasAppliedInsertion, !textView.hasMarkedText(), coordinator.hasTextFromElsewhere {
             // The file changed on disk, or properties were edited from a panel.
-            coordinator.replaceText(with: session.text, in: textView)
+            coordinator.showTextFromElsewhere(in: textView)
         }
         if session.foldedKeys != coordinator.foldTracking.appliedFoldedKeys { coordinator.applyFolds(in: textView) }
         if let headingScrollRequest, headingScrollRequest.token != session.handledHeadingScrollToken {
@@ -277,7 +277,9 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             set { styling.propertiesSource = .afterEditSource(isShown: newValue) }
         }
         /// Set while Graphite changes the text itself, which may change the YAML.
-        private(set) var isApplyingOwnEdit = false
+        var isApplyingOwnEdit = false
+        /// Set while the editor takes in the steps made in the note's other places.
+        var isTakingInSteps = false
         /// Set while a command or a typing helper makes its edit, which is not typing.
         var isMakingCommandEdit = false
         /// Set while lines move: the folds' keys go with their headers.
@@ -399,6 +401,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         func releaseRenderedViews() {}
 
         func discardRetainedEditor() {
+            disconnectHistoryFromOtherPlaces()
             // Blocks' views are taken out of the text view first: one still in it when the
             // text view goes stays registered with AppKit's notification center, and keeps
             // its environment, the note's session and the workspace's closures with it. The cover and icon's view likewise.
@@ -412,6 +415,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
 
         /// Connects the view's paste, drop, click, and focus handling, and follows its edits.
         func connect(_ textView: MarkdownMacTextView) {
+            connectHistoryWithOtherPlaces(of: textView)
             // Each request remembers the text revision it was made at: the content saves
             // asynchronously while the note may change, and the items of one paste or drop
             // all ask for the same place.
@@ -516,9 +520,13 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             }
             offerCommandsOnEachSelection(of: textView)
             session.showTextFromElsewhere = { [weak self, weak textView] in
-                guard let self, let textView, !textView.hasMarkedText(), !self.session.text.isExactly(self.lastSynchronizedText) else { return }
-                self.replaceText(with: self.session.text, in: textView)
+                guard let self, let textView, !textView.hasMarkedText(), self.hasTextFromElsewhere else { return }
+                self.showTextFromElsewhere(in: textView)
             }
+            followCharacterEdits(in: textView)
+        }
+
+        func followCharacterEdits(in textView: NSTextView) {
             styling.observeCharacterEdits(in: textView) { [weak self, weak textView] in
                 guard let self, let textView else { return }
                 self.settleTextChange(in: textView)
@@ -550,7 +558,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
 
         /// Restyles what the edits since the last styling changed, once no text is marked:
         /// styling would disturb an input method's composition.
-        private func settleTextChange(in textView: NSTextView) {
+        func settleTextChange(in textView: NSTextView) {
             guard !textView.hasMarkedText(), textState.cachesDescribeOldText || textState.hasUnstyledEdit else { return }
             foldTracking.recordEditMadeWithoutAsking(textState.editSinceBlockScan, newSource: currentSource(of: textView), foldedKeys: session.foldedKeys)
             takeInText(of: textView)
@@ -735,6 +743,10 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                 textView.breakUndoCoalescing()
             }
             guard let selectionAfter else { return insertAsOneStep() }
+            if let textStorage = textView.textStorage, NSMaxRange(selectionAfter) <= textStorage.length,
+               !MarkdownTextEdit(range: range, replacement: text, selectionAfter: selectionAfter).changesText(textStorage.mutableString) {
+                return textView.setSelectedRange(selectionAfter)
+            }
             MacEditorUndoSelection.recording(in: textView, undoManager: noteUndoManager, editedRange: range) {
                 insertAsOneStep()
                 if NSMaxRange(selectionAfter) <= (textView.textStorage?.length ?? 0) { textView.setSelectedRange(selectionAfter) }
@@ -783,19 +795,23 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             textView.scrollRangeToVisible(textView.selectedRange())
         }
 
-        private func publish(_ textView: NSTextView) {
+        /// - Parameter change: The Undo or Redo that led to the text; nil for an edit.
+        func publish(_ textView: NSTextView, madeBy change: NoteStepsMadeElsewhere.Change? = nil) {
+            guard !isTakingInSteps, !noteUndoManager.isTakingStep else { return }
             let text = currentSource(of: textView) as String
             // The session's text changed elsewhere, and the update that brings it here has not
-            // run or is waiting out a composition; see `TextDifference.carryingEdit`.
+            // run or is waiting out a composition; see `NoteStepsMadeElsewhere.carrying`.
             if !session.text.isExactly(lastSynchronizedText), !session.text.isExactly(text) {
                 guard !textView.hasMarkedText() else { return }
-                let merged = TextDifference.carryingEdit(from: lastSynchronizedText, to: text, onto: session.text)
-                session.text = merged
+                let merged = session.stepsMadeElsewhere.carrying(from: lastSynchronizedText, to: text, onto: session.text)
+                session.stepsMadeElsewhere.discardWaitingSteps()
+                publishText(merged)
                 lastSynchronizedText = merged
                 replaceText(with: merged, in: textView)
                 return
             }
-            session.text = text
+            session.stepsMadeElsewhere.discardWaitingSteps()
+            publishText(text, madeBy: change)
             lastSynchronizedText = text
             session.selection = textView.selectedRange()
         }

@@ -34,6 +34,8 @@ final class PropertyWrittenValueTests: XCTestCase {
         XCTAssertEqual(PropertyDraftCommit.value(ofTypedText: "0791234567", propertyType: .number), .text("0791234567"))
         XCTAssertEqual(PropertyDraftCommit.value(ofTypedText: "12345678901234567890", propertyType: .number), .text("12345678901234567890"))
         XCTAssertEqual(PropertyDraftCommit.value(ofTypedText: "0.25", propertyType: .number), .number(0.25))
+        let arabicTelephoneNumber = "\u{0660}\u{0667}\u{0669}\u{0661}\u{0662}\u{0663}"
+        XCTAssertEqual(PropertyDraftCommit.value(ofTypedText: arabicTelephoneNumber, propertyType: .number), .text(arabicTelephoneNumber))
     }
 
     /// The field of `version: "10"` was only opened and left: the quotes say it is text, whatever other notes hold.

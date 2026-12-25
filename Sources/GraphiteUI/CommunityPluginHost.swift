@@ -718,20 +718,21 @@ final class CommunityPluginHost {
     /// The vault is named by the caller: the window the start began in may show another one by now.
     private func startRuntime(vaultNamed vaultName: String, identifier vaultIdentifier: UUID, webView startedWebView: WKWebView) async {
         guard let workspace else { return }
+        let styles = await vaultStyles()
         let vault: [String: Any] = [
             "name": vaultName,
             "identifier": vaultIdentifier.uuidString,
             "configurationDirectory": ".obsidian",
             "configuration": await applicationConfiguration(),
-            "corePlugins": corePluginDescriptions(workspace),
             "secrets": secretsForRuntimeStart(),
             "appearanceConfiguration": await appearanceConfiguration(),
+            // Taken last: a change from here on is told to the page once it has this message (`corePluginsDidChange`).
+            "corePlugins": workspace.corePluginDescriptions.map(\.message),
         ]
         var device: [String: Any] = ["resourcePathPrefix": CommunityPluginSchemeHandler.resourcePathPrefix, "isPhone": false]
         #if canImport(UIKit)
         device["isPhone"] = UIDevice.current.userInterfaceIdiom == .phone
         #endif
-        let styles = await vaultStyles()
         do {
             _ = try await send([
                 "operation": "runtime.start",
@@ -750,7 +751,7 @@ final class CommunityPluginHost {
     }
 
     /// `.obsidian/app.json` as a JSON object, for `vault.getConfig`.
-    private func applicationConfiguration() async -> [String: Any] {
+    func applicationConfiguration() async -> [String: Any] {
         guard let store = workspace?.store, let path = try? VaultPath(".obsidian/app.json"),
               (try? await store.fileExists(path)) == true,
               let snapshot = try? await store.read(path, maximumBytes: 1_048_576),
@@ -1013,9 +1014,7 @@ final class CommunityPluginHost {
             let changes = await Task.detached(priority: .utility) { Self.changesPluginsHearOf(changedLocations, root: root) }.value
             guard isRuntimeRunning, !changes.isEmpty else { return }
             _ = try? await send(["operation": "vault.changes", "changes": changes.map(\.message)]) // Plugins that stopped meanwhile hear nothing.
-            if changes.contains(where: { change in change.path == ".obsidian/app.json" }) {
-                _ = try? await send(["operation": "vault.configuration", "configuration": await applicationConfiguration()]) // The same.
-            }
+            if changes.contains(where: { change in change.path == ".obsidian/app.json" }) { await sendVaultConfiguration() }
         }
     }
 

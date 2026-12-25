@@ -67,6 +67,24 @@ final class BaseDocumentModelRollupsTests: XCTestCase {
         XCTAssertEqual(countCell, .value(.number(2)))
     }
 
+    /// `.obsidian/types.json` is no note: an open base read and edited its cells in the property's old type until a note
+    /// was saved.
+    func testAPropertyGivenAnotherTypeIsShownInItInAnOpenBase() async throws {
+        let yaml = "filters: file.name == \"Lab 1\"\nviews:\n  - type: table\n    order:\n      - code\n"
+        try "---\ncode: 7\n---\n".write(to: vault.appendingPathComponent("Assignments/Lab 1.md"), atomically: true, encoding: .utf8)
+        try await index.refresh(paths: [try VaultPath("Assignments/Lab 1.md")], root: vault)
+        let model = BaseDocumentModel(source: .inline(yaml), contextPath: try VaultPath("Notes/Mention.md"), store: store, index: index)
+        await model.followPropertyTypes(to: 0)
+        await model.followVaultChange(to: 1, change: nil)
+        XCTAssertEqual(model.result?.rows.first?.cells, [.value(.number(7))])
+
+        try await store.setPropertyType(.text, forKey: "code")
+        await model.followPropertyTypes(to: 1)
+
+        XCTAssertEqual(model.declaredTypes["code"], .text)
+        XCTAssertEqual(model.result?.rows.first?.cells, [.value(.string("7"))])
+    }
+
     /// A base of today's tasks left open overnight went on showing the day before's, also after a note was saved.
     func testABaseThatAsksForTodayRunsAgainOnceTheDayHasChanged() async throws {
         let yaml = "filters: type == \"course\"\nformulas:\n  day: today().format(\"YYYY-MM-DD\")\nviews:\n  - type: table\n    order:\n      - formula.day\n"

@@ -6,8 +6,8 @@
  *              it was before the edit.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import Foundation
@@ -27,6 +27,16 @@ struct BaseEditStep: Sendable {
     fileprivate(set) var file: File
     let previousText: String
     let savedRevision: FileRevision
+    /// The step in the window's history.
+    var stepInWindow: StepsInWindowHistory.Step?
+
+    /// What Edit › Undo says after "Undo".
+    fileprivate var historyName: String {
+        switch file {
+        case .definition: "Change Base"
+        case .note(let path): "Change “\(path.stem)”"
+        }
+    }
 }
 
 /// The base's undo steps. Kept with the base's model, so it lasts while the base is open, and bounded: a long session
@@ -37,16 +47,30 @@ final class BaseEditHistory {
     static let maximumHeldBytes = 4 * 1_048_576
 
     private(set) var steps: [BaseEditStep] = []
+    /// The steps in the history of the window that shows the base, where Edit › Undo and ⌘Z find them.
+    @ObservationIgnored let windowSteps = StepsInWindowHistory()
+    /// Takes the newest step back, as the base's Undo does; set by the view that shows the base.
+    @ObservationIgnored var takeBackNewest: (() -> Void)?
 
     var canUndo: Bool { !steps.isEmpty }
 
     func record(_ step: BaseEditStep) {
         // A note too large to keep would push out every other step; it is simply not undoable.
         guard step.previousText.utf8.count <= Self.maximumHeldBytes else { return }
+        let stepInWindow = StepsInWindowHistory.Step(name: step.historyName) { [weak self] _ in
+            // After the window's Undo, which closes its group before the file changes. There is no Redo, as with the button.
+            Task { @MainActor in self?.takeBackNewest?() }
+            return false
+        }
+        var step = step
+        step.stepInWindow = stepInWindow
         steps.append(step)
+        windowSteps.add(stepInWindow)
         var heldBytes = steps.reduce(0) { total, heldStep in total + heldStep.previousText.utf8.count }
         while steps.count > Self.maximumStepCount || heldBytes > Self.maximumHeldBytes {
-            heldBytes -= steps.removeFirst().previousText.utf8.count
+            let oldestStep = steps.removeFirst()
+            if let stepInWindow = oldestStep.stepInWindow { windowSteps.remove(stepInWindow) }
+            heldBytes -= oldestStep.previousText.utf8.count
         }
     }
 
@@ -61,6 +85,8 @@ final class BaseEditHistory {
 
     /// Removes and returns the newest step.
     func takeNewest() -> BaseEditStep? {
-        steps.popLast()
+        guard let step = steps.popLast() else { return nil }
+        if let stepInWindow = step.stepInWindow { windowSteps.remove(stepInWindow) }
+        return step
     }
 }

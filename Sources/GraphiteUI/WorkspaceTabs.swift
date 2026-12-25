@@ -5,8 +5,8 @@
  * Description: Each tab's documents and opening a file in a tab.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.44
- * Date: 24/12/2026
+ * Version: 0.45
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -584,6 +584,7 @@ extension WorkspaceModel {
         document.isOpening = true
         defer { if document.requestIdentifier == requestIdentifier { document.isOpening = false } }
         do {
+            try SpecialFile.refuse(path.url(in: folderAccess.root)) // A PDF or a picture is not read through the store.
             try await document.save()
             let newMarkdown: MarkdownSession?
             var newPDF: PDFSession?

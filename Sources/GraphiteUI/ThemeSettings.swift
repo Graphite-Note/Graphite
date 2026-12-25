@@ -106,7 +106,8 @@ struct ThemeChoicePage: View {
         }
         .searchable(text: $searchText, prompt: "Search Themes")
         .navigationTitle("Theme")
-        .task { await reloadInstalled(); await loadDirectory() }
+        .task(id: workspace.styleFilesVersion) { await reloadInstalled() }
+        .task { await loadDirectory() }
         .refreshable { await loadDirectory(reloading: true) }
         .confirmationDialog(themePendingDeletion.map { themeName in "Delete “\(themeName)”?" } ?? "",
                             isPresented: Binding(get: { themePendingDeletion != nil }, set: { isPresented in if !isPresented { themePendingDeletion = nil } }),

@@ -69,6 +69,36 @@ final class UiSheetsEditorLogicTests: XCTestCase {
         }
     }
 
+    /// The number keys of an Arabic, a Persian or a Japanese keyboard typed numbers a property never took.
+    func testNumbersTypedInTheDigitsOfAnotherScriptAreRead() {
+        for identifier in ["ar_EG", "fa_IR", "ja_JP", "de_DE", "en_US"] {
+            let locale = Locale(identifier: identifier)
+            XCTAssertEqual(PropertyNumberText.number(from: "\u{0661}\u{0662}\u{066B}\u{0665}", locale: locale), 12.5, identifier)
+            XCTAssertEqual(PropertyNumberText.number(from: "\u{0661}\u{066C}\u{0662}\u{0663}\u{0664}\u{066B}\u{0665}", locale: locale), 1_234.5, identifier)
+            XCTAssertEqual(PropertyNumberText.number(from: "\u{0661}\u{066C}\u{0662}\u{0663}\u{0664}", locale: locale), 1_234, identifier)
+            XCTAssertEqual(PropertyNumberText.number(from: "-\u{06F1}\u{06F2}\u{06F3}", locale: locale), -123, identifier)
+            XCTAssertEqual(PropertyNumberText.number(from: "\u{2212}\u{FF11}\u{FF12}\u{FF0E}\u{FF15}", locale: locale), -12.5, identifier)
+            for refusedText in ["\u{066B}", "\u{0661}\u{066C}\u{0662}", "\u{00BD}", "\u{4E09}", "\u{0661}\u{0662} kg"] {
+                XCTAssertNil(PropertyNumberText.number(from: refusedText, locale: locale), refusedText + " in " + identifier)
+            }
+        }
+    }
+
+    /// French and Swiss thousands are parted by a space and an apostrophe, which no other region's number holds.
+    func testThousandsPartedAsTheRegionPartsThemAreRead() {
+        for space in [" ", "\u{00A0}", "\u{202F}"] {
+            XCTAssertEqual(PropertyNumberText.number(from: "-1" + space + "234" + space + "567,5", locale: Locale(identifier: "fr_FR")), -1_234_567.5)
+            XCTAssertNil(PropertyNumberText.number(from: "1" + space + "234", locale: Locale(identifier: "en_US")))
+        }
+        for apostrophe in ["'", "\u{2019}"] {
+            XCTAssertEqual(PropertyNumberText.number(from: "1" + apostrophe + "234.5", locale: Locale(identifier: "de_CH")), 1_234.5)
+            XCTAssertNil(PropertyNumberText.number(from: "1" + apostrophe + "234", locale: Locale(identifier: "de_DE")))
+        }
+        for refusedText in ["12 34", "1  234", "079 123", "1234 567", "1 234 ,5", "1,234 567"] {
+            XCTAssertNil(PropertyNumberText.number(from: refusedText, locale: Locale(identifier: "fr_FR")), refusedText)
+        }
+    }
+
     func testDatesKeepTheirWrittenFormAndTime() throws {
         let spaced = try XCTUnwrap(PropertyDateText.parse("2026-09-23 14:30"))
         XCTAssertEqual(PropertyDateText.text(for: spaced.date, pattern: spaced.pattern), "2026-09-23 14:30")

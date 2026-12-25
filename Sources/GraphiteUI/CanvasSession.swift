@@ -5,7 +5,7 @@
  * Description: An open canvas: its file, edits, undo, autosave, conflicts and what the board shows.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.14
+ * Version: 0.16
  * Date: 24/12/2026
  */
 
@@ -103,6 +103,7 @@ final class CanvasSession {
     @ObservationIgnored var draftChangeVersion: Int?
     var errorMessage: String?
     @ObservationIgnored private var failedFileCheck = FailedFileCheck()
+    @ObservationIgnored private var failedSave = FailedFileCheck()
     var hasExternalConflict = false
     /// Set while Graphite moves something and may write its new path into this file, which `takeInMove(of:to:)` reads once that is done.
     @ObservationIgnored var moveHold: SavesHeldDuringMove?
@@ -128,6 +129,8 @@ final class CanvasSession {
     @ObservationIgnored private var linkHistory = CanvasLinkHistory()
 
     var isSaving: Bool { activeSave != nil }
+    /// Whether the file was to be looked at while a save ran.
+    @ObservationIgnored private var wasFileReportedDuringSave = false
     var hasUnsavedChanges: Bool { changeVersion != savedVersion || hasUncommittedText }
 
     // MARK: View
@@ -294,6 +297,8 @@ final class CanvasSession {
         do {
             // Text being typed is set aside: the step may remove the card it is typed in.
             textEdit = nil
+            // A card held by the pointer goes back to its place for the same reason.
+            if case .panning? = activeDrag {} else { endDrag(isCancelled: true) }
             let result = try linkHistory.applying(patch, madeIn: linkVersion, isRedo: undoManager.isRedoing, to: file)
             releaseItemsKnownByPlace()
             adopt(result.file)
@@ -413,7 +418,9 @@ final class CanvasSession {
         // Undoing back to what is on disk leaves nothing to write, and nothing for a draft to bring back.
         guard dataToSave != savedData else {
             savedVersion = versionToSave
+            consecutiveAutosaveFailures = 0
             discardDraft()
+            if !hasExternalConflict, failedSave.end(whileShowing: errorMessage) { errorMessage = nil }
             return
         }
         guard !hasExternalConflict else {
@@ -429,7 +436,7 @@ final class CanvasSession {
             self.didSave(path) // Before a move waiting for this save resumes, as for a note.
         }
         activeSave = saveTask
-        defer { if activeSave == saveTask { activeSave = nil } }
+        defer { end(saveTask) }
         do {
             try await saveTask.value
             errorMessage = nil
@@ -438,7 +445,7 @@ final class CanvasSession {
             if !hasUnsavedChanges { discardDraft() }
         } catch {
             if error as? GraphiteError == .conflict { hasExternalConflict = true }
-            errorMessage.report(error)
+            failedSave.report(error, in: &errorMessage)
             await keepUnsavedEditsInDraft()
             throw error
         }
@@ -460,12 +467,24 @@ final class CanvasSession {
         updateDetailedNodes()
     }
 
+    private func end(_ save: Task<Void, Error>) {
+        if activeSave == save { activeSave = nil }
+        guard wasFileReportedDuringSave else { return }
+        wasFileReportedDuringSave = false
+        Task { await checkExternalChange() }
+    }
+
     /// Reads the file again after another app may have changed it. Unsaved edits are
     /// kept, and the conflict is shown instead.
     func checkExternalChange() async {
-        guard !isSaving, moveHold == nil else { return }
+        guard moveHold == nil else { return }
+        // Looked at once the save has ended, as for a note.
+        guard !isSaving else { return wasFileReportedDuringSave = true }
+        let revisionBeforeRead = revision
         do {
             let snapshot = try await store.read(path, maximumBytes: CanvasFile.maximumSourceBytes)
+            // A save made meanwhile may be newer than what was read, which would come back over it.
+            guard !isSaving, revision == revisionBeforeRead else { return }
             guard snapshot.revision != revision else {
                 // The file went back to the version these edits were made over.
                 if hasExternalConflict {
@@ -475,7 +494,8 @@ final class CanvasSession {
                 } else if failedFileCheck.end(whileShowing: errorMessage) { errorMessage = nil }
                 return
             }
-            if hasUnsavedChanges {
+            // Edits taken back leave nothing to ask about, saved again or not.
+            if hasUnsavedChanges, hasUncommittedText || file.data != savedData {
                 showConflict()
                 await keepUnsavedEditsInDraft()
             } else {

@@ -6,8 +6,8 @@
  *              progress and cancellation, and the finished PDF handed to the file exporter.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -35,6 +35,8 @@ final class NotePDFExport {
         /// The PDF is made and waits for the print panel.
         case printing(NotePDF)
         case failed(message: String)
+        /// The PDF is made, and the place chosen for it did not take it.
+        case notSaved(message: String)
     }
 
     private(set) var phase = Phase.choosing
@@ -52,7 +54,7 @@ final class NotePDFExport {
     private let defaults: NotePDFExportDefaults
     private var previewTask: Task<Void, Never>?
     private var exportTask: Task<Void, Never>?
-    /// A finished PDF whose saving was cancelled, with the options it was made with: exporting again with the same
+    /// A finished PDF whose saving was cancelled or failed, with the options it was made with: exporting again with the same
     /// options offers it to the saver again, where making it again would repeat the whole render.
     private var unsavedPDF: (document: PDFExportDocument, options: NotePDFOptions)?
 
@@ -83,7 +85,7 @@ final class NotePDFExport {
         switch phase {
         case .printing: true
         case .choosing: purpose == .print && exportTask != nil
-        case .exporting, .saving, .failed: false
+        case .exporting, .saving, .failed, .notSaved: false
         }
     }
 
@@ -167,8 +169,8 @@ final class NotePDFExport {
     func finishSaving(_ result: Result<URL, Error>?) {
         switch result {
         case .failure(let error):
-            unsavedPDF = nil
-            phase = .failed(message: Self.message(for: error))
+            // Kept as well, for another place: a full disk, or a folder that takes no files.
+            phase = .notSaved(message: error.messageForPerson)
         case .success:
             unsavedPDF = nil
             phase = .choosing
@@ -189,7 +191,7 @@ final class NotePDFExport {
         exportTask?.cancel()
     }
 
-    /// What the person is told when the PDF could not be made or saved.
+    /// What the person is told when the PDF could not be made.
     static func message(for error: any Error) -> String {
         switch error as? NotePDFExportError {
         case .drawingUnavailable, .drawnPDFUnreadable, .finishedPDFUnwritable:
@@ -197,7 +199,7 @@ final class NotePDFExport {
         case .noNoteInFront, .noteNotText:
             "The note could not be read, so no PDF was made."
         case nil:
-            (error as? LocalizedError)?.errorDescription ?? "The PDF could not be made or saved. Try again."
+            (error as? LocalizedError)?.errorDescription ?? "The PDF could not be made. Try again."
         }
     }
 

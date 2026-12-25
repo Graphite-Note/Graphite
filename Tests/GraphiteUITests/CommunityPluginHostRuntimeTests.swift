@@ -6,8 +6,8 @@
  *              vault left while its plugins start.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 25/12/2026
  */
 import XCTest
 import GraphiteCore
@@ -120,6 +120,12 @@ final class CommunityPluginHostRuntimeTests: XCTestCase {
 
         try await waitUntil("the plugin hears of the rename") {
             host.commands.contains { command in command.id == "listening-plugin:heard" && command.name.contains("Note.md to Renamed.md") }
+        }
+
+        // macOS reports no rename of capitals, and finds the item by its earlier name too.
+        await workspace.rename(try VaultPath("Renamed.md"), to: "RENAMED")
+        try await waitUntil("the plugin hears of the change of capitals") {
+            host.commands.contains { command in command.id == "listening-plugin:heard" && command.name.contains("Renamed.md to RENAMED.md") }
         }
     }
 

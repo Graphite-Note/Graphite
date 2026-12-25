@@ -5,8 +5,8 @@
  * Description: An open note: its text, saving, conflicts, drafts of what cannot be saved, and queued insertions.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.41
- * Date: 24/12/2026
+ * Version: 0.45
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -39,6 +39,7 @@ final class MarkdownSession {
             let newOpeningHeading = InlineTitleVisibility.openingHeading(of: text)
             if newOpeningHeading != openingHeading { openingHeading = newOpeningHeading }
             editVersion += 1
+            readingViewSteps.noteTextChanged()
             if !isTakingSharedText { shareText() }
         }
     }
@@ -52,6 +53,10 @@ final class MarkdownSession {
     @ObservationIgnored var fileKey: String
     /// Set while the text comes from another session of the note, so it is not sent back.
     @ObservationIgnored private var isTakingSharedText = false
+    /// What the note's other places changed, for this one's editor to have the same history of Undo.
+    @ObservationIgnored let stepsMadeElsewhere = NoteStepsMadeElsewhere()
+    /// What was changed in the note while it was read, for the window's Undo.
+    @ObservationIgnored let readingViewSteps = ReadingViewSteps()
     /// Also counts queued insertions, so an asynchronous reload cannot erase work the
     /// editor has not applied yet, or an edit followed by an undo back to the same text.
     private(set) var editVersion = 0
@@ -140,6 +145,7 @@ final class MarkdownSession {
     @ObservationIgnored let propertyEntry = PropertyEntryRequest()
     var errorMessage: String?
     @ObservationIgnored private var failedFileCheck = FailedFileCheck()
+    @ObservationIgnored private var failedSave = FailedFileCheck()
     var hasExternalConflict = false
     /// The character at the top of the editor when it last closed, so a tab shows the
     /// note where it was left; nil at the top.
@@ -249,13 +255,15 @@ final class MarkdownSession {
     /// The edit the draft on disk holds, nil when this session has no draft there.
     @ObservationIgnored var draftEditVersion: Int?
     var isSaving: Bool { activeSave != nil }
+    /// Whether the file was to be looked at while this session's save ran.
+    @ObservationIgnored var wasFileReportedDuringSave = false
     /// The folder of the vault the note is in.
     var vaultRoot: URL { store.root }
     var hasUnsavedChanges: Bool { exactText != exactSavedText || !pendingInsertions.isEmpty }
 
     init(path: VaultPath, snapshot: FileSnapshot, store: VaultStore, openNotes: OpenNoteFiles? = nil,
          didSave: @escaping @MainActor (VaultPath) -> Void) throws {
-        guard let decoded = NoteTextEncoding.decode(snapshot.data) else { throw GraphiteError.invalidFile("This note is not UTF-8 encoded.") }
+        guard let decoded = NoteTextEncoding.decode(snapshot.data) else { throw NoteTextEncoding.unreadableText(of: "This note", snapshot.data) }
         self.path = path; self.store = store; self.didSave = didSave
         exactText = ExactText(decoded.text); exactSavedText = ExactText(decoded.text)
         openingHeading = InlineTitleVisibility.openingHeading(of: decoded.text)
@@ -277,7 +285,17 @@ final class MarkdownSession {
     var siblings: [MarkdownSession] { openNotes?.siblings(of: self, file: fileKey) ?? [] }
 
     private func shareText() {
-        for sibling in siblings { sibling.takeSharedText(text) }
+        let siblings = siblings
+        let step = stepsMadeElsewhere.takeStep(leadingTo: text, isShared: !siblings.isEmpty)
+        for sibling in siblings { sibling.takeStep(step) }
+    }
+
+    /// Takes a step of another session of the note. An editor on screen takes it in at once, as the next Undo can be its own,
+    /// but after an insertion that still waits for it: that one's place is in the text the editor shows now.
+    func takeStep(_ step: NoteStepsMadeElsewhere.Step) {
+        takeSharedText(step.text)
+        stepsMadeElsewhere.append(step)
+        if stepsMadeElsewhere.undoManager != nil, pendingInsertions.isEmpty { showTextFromElsewhere?() }
     }
 
     /// Shows the text another session of the note has; its editor applies the difference.
@@ -285,20 +303,6 @@ final class MarkdownSession {
         isTakingSharedText = true
         takeTextMadeElsewhere(sharedText)
         isTakingSharedText = false
-    }
-
-    /// An editor moves its cursor and its place past the change as it applies it. Without one, as in reading view or behind
-    /// another tab, they are moved here: a quote or a recording put in at the cursor went into the middle of other words.
-    private func takeTextMadeElsewhere(_ newText: String) {
-        let textBefore = text as NSString
-        text = newText
-        guard !isEditorAttached, NSMaxRange(selection) > 0 || savedScrollLocation != nil || !foldedKeys.isEmpty,
-              let change = TextDifference.changedRanges(from: textBefore, to: newText as NSString) else { return }
-        func moved(_ range: NSRange) -> NSRange { TextDifference.selection(range, from: textBefore, to: newText as NSString, changedAt: change) }
-        if NSMaxRange(selection) > 0 { selection = moved(selection) }
-        savedScrollLocation = savedScrollLocation.map { location in moved(NSRange(location: location, length: 0)).location }
-        foldedKeys = NoteFolding.foldedKeys(foldedKeys, following: textBefore as String, to: newText,
-                                            replacing: change.replacedRange, with: change.replacementRange)
     }
 
     /// After a save or a reload: the other sessions of the note know what is on disk now, so
@@ -313,6 +317,15 @@ final class MarkdownSession {
         revision = session.revision
         // Settled in one pane or window, the question goes from the others, with its message.
         if hasExternalConflict, !session.hasExternalConflict { hasExternalConflict = false; errorMessage = nil }
+        letGoOfFailedSave()
+        // The other one has just read or written the file. This one's own look at it ends without an answer when that came first,
+        // and "there is no such file" stayed over a note that was there again.
+        if !hasExternalConflict, failedFileCheck.end(whileShowing: errorMessage) { errorMessage = nil }
+    }
+
+    /// The message of a save that failed goes once the file has the text, or the text is what the file had.
+    private func letGoOfFailedSave() {
+        if !hasExternalConflict, failedSave.end(whileShowing: errorMessage) { errorMessage = nil }
     }
 
     /// Saves the current text. A save already in flight is awaited first, so autosave,
@@ -326,6 +339,7 @@ final class MarkdownSession {
             // Undone back to what the file holds: there is nothing left to bring back.
             discardDraft()
             letGoOfLostFile()
+            for session in [self] + siblings { session.letGoOfFailedSave() }
             return
         }
         guard !hasExternalConflict else {
@@ -333,13 +347,12 @@ final class MarkdownSession {
             throw GraphiteError.conflict
         }
         let textToSave = text
-        let expectedRevision = revision
         willReplaceSavedText?(savedText, .bySave)
         let dataToSave = NoteTextEncoding.encode(textToSave, hasByteOrderMark: hasByteOrderMark)
-        let saveTask = Task { [store, path, hasLostFileToMove] in
+        let saveTask = Task { [store, path, revision, hasLostFileToMove] in
             // Another note has this path now, so the text starts a file of its own beside it.
             let target = hasLostFileToMove ? try await store.separateCopyPath(of: path, fileExtension: "md") : path
-            let newRevision = try await store.save(dataToSave, at: target, expecting: hasLostFileToMove ? .absent : .revision(expectedRevision))
+            let newRevision = try await store.save(dataToSave, at: target, expecting: hasLostFileToMove ? .absent : .revision(revision))
             self.revision = newRevision
             self.savedText = textToSave
             // Before anyone waiting for this save resumes: another window's save of the note,
@@ -350,7 +363,7 @@ final class MarkdownSession {
             self.didSave(self.path)
         }
         activeSave = saveTask
-        defer { if activeSave == saveTask { activeSave = nil } }
+        defer { end(saveTask) }
         do {
             try await saveTask.value
             // A note can grow past what opens again; better said now than when it will not open.
@@ -360,6 +373,7 @@ final class MarkdownSession {
         } catch {
             if error as? GraphiteError == .conflict, !hasLostFileToMove { hasExternalConflict = true }
             errorMessage = hasLostFileToMove ? Self.lostFileMessage : error.localizedDescription
+            failedSave.reported(errorMessage)
             await keepUnsavedTextInDraft()
             throw error
         }
@@ -367,7 +381,7 @@ final class MarkdownSession {
 
     /// Another window's save of the note is awaited too: it sets the revision this one expects.
     /// So is a move of the file, with what the text needs from it (`waitForMove`).
-    private func waitForSavesInFlight() async throws {
+    func waitForSavesInFlight() async throws {
         var awaitedSaves: Set<Task<Void, Error>> = []
         while true {
             if let moveHold = ([self] + siblings).lazy.compactMap(\.moveHold).first {
@@ -387,24 +401,15 @@ final class MarkdownSession {
         }
     }
 
-    /// A plugin of this window, or a rename that updated the note's links, wrote its file, usually from the text shown a
-    /// moment ago: characters typed since stay with that change instead of ending in a question about two versions,
-    /// unless both changed the same place.
-    /// - Parameter settlesRefusedSave: Whether a conflict there already is taken for a save that write refused, as one is
-    ///   that began while a rename went through many notes. A conflict from before stays the person's to settle.
-    func takeInWriteMadeByGraphite(settlesRefusedSave: Bool = false) async {
-        let keepsTypedText = settlesRefusedSave || !hasExternalConflict
-        // A save started just before or meanwhile ends first: the check leaves the note alone while one runs.
-        for _ in 0..<3 {
-            try? await waitForSavesInFlight() // One the plugin's write came before is refused, and made again by the check.
-            await checkExternalChange(keepsTypedText: keepsTypedText)
-            guard isSaving else { break }
-        }
-        showTextFromElsewhere?()
-    }
-
     func checkExternalChange(keepsTypedText: Bool = false) async {
-        guard !isSaving, !hasLostFileToMove else { return }
+        guard !hasLostFileToMove else { return }
+        // What the file must hold is known once the save has ended, which looks at it again then: a change that came just
+        // after the save's own was not shown, and what was typed next brought the question about two versions.
+        // A move that holds the saves looks at the file itself, and so does Graphite's own write (`takeInWriteMadeByGraphite`).
+        if let savingSession = ([self] + siblings).first(where: \.isSaving) {
+            if !keepsTypedText, savingSession.moveHold == nil { savingSession.wasFileReportedDuringSave = true }
+            return
+        }
         let revisionBeforeRead = revision
         do {
             let snapshot = try await store.read(path, maximumBytes: maximumBytesRead)
@@ -474,6 +479,8 @@ final class MarkdownSession {
     @ObservationIgnored var wasLeftBehindByMove = false
     /// Where the move that left this session behind put the note's file, for a picture pasted here meanwhile.
     @ObservationIgnored var filePathAfterMove: VaultPath?
+    /// The text a move of the note's file took from one of its places to write it (`WorkspaceModel.unsavedEdits`).
+    @ObservationIgnored var textCopiedByMove: String?
     /// The move of the note's file that its saves wait for.
     @ObservationIgnored var moveHold: SavesHeldDuringMove?
     @ObservationIgnored var longestWaitForMove = SavesHeldDuringMove.longestWaitOfSave
@@ -510,7 +517,7 @@ final class MarkdownSession {
         "Another app deleted or moved this note, so there is no other version to use. Save a Copy keeps your edits.")
 
     private func adopt(_ snapshot: FileSnapshot) throws {
-        guard let decoded = NoteTextEncoding.decode(snapshot.data) else { throw GraphiteError.invalidFile("External note is not UTF-8.") }
+        guard let decoded = NoteTextEncoding.decode(snapshot.data) else { throw NoteTextEncoding.unreadableText(of: "This note", snapshot.data) }
         // The version another app replaced is kept, in case its change was unwanted.
         if !decoded.text.isExactly(savedText) { willReplaceSavedText?(savedText, .byOtherVersion) }
         pendingInsertions = []
@@ -661,7 +668,8 @@ final class MarkdownSession {
 
     /// Applies an editing command's result, computed on the current text, through the
     /// editor, so it can be undone.
-    func apply(_ edit: MarkdownTextEdit) {
+    /// - Parameter actionName: What Edit › Undo calls it while the note is read; nil for the note's name.
+    func apply(_ edit: MarkdownTextEdit, named actionName: String? = nil) {
         var replacementRange = edit.range
         var sourceLength = (text as NSString).length
         for insertion in pendingInsertions {
@@ -684,7 +692,7 @@ final class MarkdownSession {
         // it as a range of the old text can widen it across a queued insertion or move it
         // past closing markers. Keep its offset within the unchanged replacement instead.
         let selectionAfter = edit.selectionAfter.shifted(by: replacementRange.location - edit.range.location)
-        request(EditorInsertion(text: edit.replacement, range: replacementRange, selectionAfter: selectionAfter))
+        request(EditorInsertion(text: edit.replacement, range: replacementRange, selectionAfter: selectionAfter, actionName: actionName))
     }
 
     func request(_ insertion: EditorInsertion) {
@@ -756,7 +764,11 @@ final class MarkdownSession {
     private func applyWithoutEditor(_ insertion: EditorInsertion) {
         let source = text as NSString
         let replacedRange = Self.clamped(insertion.range, toLength: source.length)
-        text = source.replacingCharacters(in: replacedRange, with: insertion.text)
+        if viewMode == .reading {
+            readingViewSteps.make(insertion, at: replacedRange, in: self)
+        } else {
+            text = source.replacingCharacters(in: replacedRange, with: insertion.text)
+        }
         selection = insertion.selectionAfter ?? NSRange(location: replacedRange.location + (insertion.text as NSString).length, length: 0)
     }
 

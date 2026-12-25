@@ -6,8 +6,8 @@
  *              they change is written, and the moves that wait behind another's question.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -57,10 +57,15 @@ extension WorkspaceModel {
     }
 
     /// Plans the link updates; asks first unless "Automatically update internal links" is on.
-    /// - Parameter ask: Asks the question in a sheet that covers the window, whose own question would stay behind it.
+    /// - Parameters:
+    ///   - textsBeforeMove: When this takes a move back, the notes that one rewrote (`MoveReport.textsBeforeMove`).
+    ///   - ask: Asks the question in a sheet that covers the window, whose own question would stay behind it.
     @discardableResult
-    func move(_ path: VaultPath, to destination: VaultPath, asking ask: ((PendingMove) -> Void)? = nil) async -> FileMoveOutcome {
-        await vaultChangesAskedFor.including { await planMove(vaultChangesInTurn.request(path, to: destination), asking: ask) }
+    func move(_ path: VaultPath, to destination: VaultPath, givingBack textsBeforeMove: [VaultPath: NoteTextBeforeMove]? = nil,
+              asking ask: ((PendingMove) -> Void)? = nil) async -> FileMoveOutcome {
+        await vaultChangesAskedFor.including {
+            await planMove(vaultChangesInTurn.request(path, to: destination, givingBack: textsBeforeMove), asking: ask)
+        }
     }
 
     /// The person's answer to "Update links?". The move is passed in: the dialog clears

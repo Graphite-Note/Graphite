@@ -5,8 +5,8 @@
  * Description: `graphite://` links from other apps, with Obsidian's actions (see `VaultURI`), and files other apps open.
  *
  * Authors: Bahey Shalash
- * Version: 0.20
- * Date: 24/12/2026
+ * Version: 0.21
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -359,7 +359,7 @@ extension WorkspaceModel {
             return
         }
         let snapshot = try await store.read(path, maximumBytes: MarkdownSession.maximumEditableBytes)
-        guard let existing = NoteTextEncoding.decode(snapshot.data) else { throw GraphiteError.invalidFile("“\(path.name)” is not UTF-8 text.") }
+        guard let existing = NoteTextEncoding.decode(snapshot.data) else { throw NoteTextEncoding.unreadableText(of: "“\(path.name)”", snapshot.data) }
         if keepingCopy {
             // A closed note has no Undo: without a copy of its text it stays.
             guard let fileRecovery, existing.text.utf8.count <= FileRecoveryStore.maximumSnapshotBytes else {

@@ -5,8 +5,8 @@
  * Description: Edits one note property from a base, with the vault's values suggested while a text or list is typed.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -168,6 +168,7 @@ struct BasePropertyEditorSheet: View {
                 Toggle("Has a Date", isOn: $draft.hasDate)
                 if draft.hasDate {
                     DatePicker(request.displayName, selection: $draft.date, displayedComponents: request.kind == .date ? [.date] : [.date, .hourAndMinute])
+                        .environment(\.calendar, .vaultDays)
                 }
                 if let unreadableDateText = draft.unreadableDateText {
                     Text("The note has “\(unreadableDateText)”, which is not a date. It is kept unless you set a date.")

@@ -6,8 +6,8 @@
  *              nothing holds it or its window closed, so memory comes back as notes and windows are closed.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 25/12/2026
  */
 
 #if os(macOS)
@@ -97,6 +97,7 @@ final class WorkspaceReleaseTests: XCTestCase {
         // Released about 2.8 s after the tab closed on the Mac (2026-11-11), the same at each run.
         try await waitUntil("the closed tab's note, and its editor, are released while the window stays open", timeoutSeconds: 10) {
             window.contentView?.layoutSubtreeIfNeeded()
+            Self.clickNothing(in: window)
             return session.object == nil
         }
     }
@@ -149,6 +150,7 @@ final class WorkspaceReleaseTests: XCTestCase {
         await workspace.closeTab(noteTab)
         try await waitUntil("the closed tab's note is released while the window stays open", timeoutSeconds: 10) {
             window.contentView?.layoutSubtreeIfNeeded()
+            Self.clickNothing(in: window)
             return session.object == nil
         }
     }
@@ -168,6 +170,7 @@ final class WorkspaceReleaseTests: XCTestCase {
         await workspace.closeTab(noteTab)
         try await waitUntil("the closed tab's note is released while the window stays open", timeoutSeconds: 10) {
             window.contentView?.layoutSubtreeIfNeeded()
+            Self.clickNothing(in: window)
             return session.object == nil
         }
     }
@@ -193,6 +196,7 @@ final class WorkspaceReleaseTests: XCTestCase {
         await workspace.closeTab(baseTab)
         try await waitUntil("the closed tab's base is released while the window stays open", timeoutSeconds: 10) {
             window.contentView?.layoutSubtreeIfNeeded()
+            Self.clickNothing(in: window)
             return document.object == nil
         }
     }
@@ -218,6 +222,19 @@ final class WorkspaceReleaseTests: XCTestCase {
         note.text += "Typed later.\n"
         try await note.save()
         XCTAssertFalse(note.hasExternalConflict)
+    }
+
+    /// A click that meets nothing. SwiftUI (macOS 27.2) keeps the action of a borderless button that left the screen, and
+    /// all the action refers to, until the next click in the window: the Reload button of a base's bar kept the closed
+    /// base for as long as nobody clicked, and a test waited for it in vain.
+    private static func clickNothing(in window: NSWindow) {
+        func event(_ type: NSEvent.EventType) -> NSEvent? {
+            NSEvent.mouseEvent(with: type, location: NSPoint(x: 1, y: 1), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)
+        }
+        // To the hosting view itself: a text view under the click would wait for the button to go up.
+        if let down = event(.leftMouseDown) { window.contentView?.mouseDown(with: down) }
+        if let up = event(.leftMouseUp) { window.contentView?.mouseUp(with: up) }
     }
 
     /// A window that shows the file in a tab of its own, beside another note's.

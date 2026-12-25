@@ -530,6 +530,27 @@ final class CanvasSessionTests: XCTestCase {
         XCTAssertEqual(session.file.node(withIdentifier: "1000000000000001")?.frame, movedFrame)
     }
 
+    /// The Undo took the card away that was being dragged, and letting go said it is no longer in the canvas and moved none.
+    func testUndoWhileANewCardIsDraggedEndsTheDrag() async throws {
+        let session = try await openSession()
+        session.viewport = CanvasViewport(scale: 1, origin: CGPoint(x: -100, y: -100))
+        let identifier = try XCTUnwrap(session.addTextCard(centeredAt: CGPoint(x: 300, y: 300)))
+        session.endEditing()
+        let place = try viewCenter(of: identifier, in: session), translation = CGSize(width: 60, height: 60)
+        session.beginDrag(atViewPoint: place)
+        session.continueDrag(translation: translation, atViewPoint: CGPoint(x: place.x + 60, y: place.y + 60))
+
+        session.undoAvailability.undo()
+        XCTAssertTrue(session.previewFrames.isEmpty)
+        session.continueDrag(translation: translation, atViewPoint: CGPoint(x: place.x + 60, y: place.y + 60))
+        session.endDrag()
+
+        XCTAssertNil(session.errorMessage)
+        XCTAssertEqual(session.file.data, Data(board.utf8))
+        session.undoAvailability.redo()
+        XCTAssertNotNil(session.file.node(withIdentifier: identifier), "Redo brings the card back.")
+    }
+
     /// The card came back as it was at the last pause in the typing, and the words typed since were nowhere.
     func testACardDeletedWhileItIsTypedInComesBackWithAllItsText() async throws {
         let session = try await openSession()

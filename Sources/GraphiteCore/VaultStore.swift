@@ -6,8 +6,8 @@
  *              files are in VaultStoreObsidianSettings.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.22
- * Date: 24/12/2026
+ * Version: 0.24
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -42,65 +42,6 @@ public enum DeletionOutcome: Equatable, Sendable {
     case movedToSystemTrash
     case movedToVaultTrash(VaultPath)
     case deleted
-}
-
-/// Names Graphite accepts for new and renamed files, following Obsidian's rules.
-public enum FileNameRules {
-    /// Characters no file name may contain on the platforms a vault syncs to.
-    static let forbiddenCharacters = CharacterSet(charactersIn: "/\\:*?\"<>|")
-    /// Characters that would break links to a note (`[[Name#Heading]]`, `[[Name|alias]]`).
-    static let linkBreakingCharacters = CharacterSet(charactersIn: "#^[]|")
-    /// Line breaks, tabs and the other C0 and C1 control characters. No link syntax can
-    /// contain a line break, and none of them can be typed into a name field on purpose.
-    /// Format characters such as the zero-width joiner in emoji stay allowed.
-    static let controlCharacters = CharacterSet(charactersIn: "\u{0}"..."\u{1F}")
-        .union(CharacterSet(charactersIn: "\u{7F}"..."\u{9F}"))
-        .union(.newlines)
-    /// The longest file name Apple file systems store, in UTF-8 bytes.
-    static let maximumFileNameBytes = 255
-    /// Room kept for what Graphite adds to a typed name: an extension of up to eight
-    /// characters (".md", ".base", ".markdown") and a number that tells it from an
-    /// existing file (" 100000" at most).
-    static let reservedSuffixBytes = 16
-    /// What the name of a copy of edits that could not be saved adds to the file's own.
-    static let separateCopySuffix = " Graphite edits"
-
-    /// The stem of a copy of a file's edits: the file's own, shortened when it would otherwise
-    /// make a name no file system stores, as a name that is already the longest allowed would.
-    public static func separateCopyStem(of stem: String) -> String {
-        let maximumStemBytes = maximumFileNameBytes - reservedSuffixBytes - separateCopySuffix.utf8.count
-        var shortenedStem = stem
-        while shortenedStem.utf8.count > maximumStemBytes { shortenedStem.removeLast() }
-        return shortenedStem + separateCopySuffix
-    }
-
-    /// The stem of a file that belongs to another and is named after it, as a notebook's recording is ("Lecture 3 - Recording
-    /// 1"). Names that together are longer than a file name may be are shortened at their ends, whole characters at a time:
-    /// the owned file's own name first, and the owner's only past half of the room.
-    public static func ownedFileStem(ownerStem: String, separator: String, name: String) -> String {
-        let roomInBytes = maximumFileNameBytes - reservedSuffixBytes - separator.utf8.count
-        guard ownerStem.utf8.count + name.utf8.count > roomInBytes else { return ownerStem + separator + name }
-        func shortened(_ text: String, toBytes byteCount: Int) -> String {
-            guard text.utf8.count > byteCount else { return text }
-            var shortenedText = text
-            while shortenedText.utf8.count > byteCount { shortenedText.removeLast() }
-            return shortenedText.trimmingCharacters(in: .whitespaces)
-        }
-        let shortenedName = shortened(name, toBytes: max(roomInBytes - ownerStem.utf8.count, roomInBytes / 2))
-        return shortened(ownerStem, toBytes: roomInBytes - shortenedName.utf8.count) + separator + shortenedName
-    }
-
-    /// Why `name` cannot be used, or nil when it can.
-    public static func problem(with name: String, isNote: Bool) -> String? {
-        let trimmedName = name.trimmingCharacters(in: .whitespaces)
-        if trimmedName.isEmpty { return "Enter a name." }
-        if trimmedName.hasPrefix(".") { return "A name cannot start with a dot, or the file would be hidden." }
-        if trimmedName.rangeOfCharacter(from: forbiddenCharacters) != nil { return "A name cannot contain any of these characters: / \\ : * ? \" < > |" }
-        if trimmedName.rangeOfCharacter(from: controlCharacters) != nil { return "A name cannot contain line breaks or tabs." }
-        if isNote, trimmedName.rangeOfCharacter(from: linkBreakingCharacters) != nil { return "A note's name cannot contain # ^ [ ] or |, which would break links to it." }
-        if trimmedName.utf8.count > maximumFileNameBytes - reservedSuffixBytes { return "The name is too long." }
-        return nil
-    }
 }
 
 /// Why edits that could not be saved did not go to a copy.
@@ -232,6 +173,12 @@ public actor VaultStore {
         FileManager.default.fileExists(atPath: try path.url(in: root).path)
     }
 
+    /// Whether the item once at `path` has left it for `destination`: nothing is at `path`, or the same item is found by both
+    /// names, as on a volume that takes capitals for the same letters when only they changed.
+    public func hasLeft(_ path: VaultPath, for destination: VaultPath) throws -> Bool {
+        try !isThere(path) || Self.isSameItem(try path.url(in: root), try destination.url(in: root))
+    }
+
     /// Whether a file, not a folder, is at `path`: what a link names. A path nothing is at, the
     /// system following its links, has no file at it wherever they lead, so only a path where
     /// something is is resolved link by link (`url(in:)`, which keeps it in the vault): most
@@ -239,7 +186,8 @@ public actor VaultStore {
     /// each took a third of the plan's time.
     public func regularFileExists(_ path: VaultPath) throws -> Bool {
         var fileStatus = stat()
-        guard stat(root.appendingPathComponent(path.rawValue, isDirectory: false).path, &fileStatus) == 0 else { return false }
+        guard stat(root.appendingPathComponent(path.rawValue, isDirectory: false).path, &fileStatus) == 0,
+              [S_IFREG, S_IFDIR].contains(fileStatus.st_mode & S_IFMT) else { return false } // Nothing, or no file (`SpecialFile`).
         var isDirectory: ObjCBool = false
         return FileManager.default.fileExists(atPath: try path.url(in: root).path, isDirectory: &isDirectory) && !isDirectory.boolValue
     }
@@ -271,11 +219,27 @@ public actor VaultStore {
     /// The move waits for whoever presents the file off the actor: a file provider that takes
     /// long, or never answers, must not hold back every read and save of the vault behind it.
     public func move(_ path: VaultPath, to destination: VaultPath) async throws {
-        let (sourceLocation, destinationLocation) = try locationsOfMove(path, to: destination)
-        let writer = writer
-        try await Task.detached(priority: .userInitiated) {
-            try Self.coordinateMove(from: sourceLocation, to: destinationLocation, writer: writer)
-        }.value
+        let newFolders = missingFolders(of: destination)
+        do {
+            let (sourceLocation, destinationLocation) = try locationsOfMove(path, to: destination)
+            let writer = writer
+            try await Task.detached(priority: .userInitiated) {
+                try WriteFailure.ofChange(to: path.name, participle: "moved or renamed") {
+                    try Self.coordinateMove(from: sourceLocation, to: destinationLocation, writer: writer)
+                }
+            }.value
+        } catch {
+            removeEmptyFolders(newFolders)
+            throw error
+        }
+    }
+
+    /// The folders above `path` that are not there, which a change of the vault makes, and takes away again when it fails.
+    private func missingFolders(of path: VaultPath) -> Set<VaultPath> {
+        var folders = Set<VaultPath>(), folder = path.parent
+        // One that cannot be looked for is not counted, so it stays.
+        while !folder.rawValue.isEmpty, (try? isThere(folder)) == false { folders.insert(folder); folder = folder.parent }
+        return folders
     }
 
     /// A move of a small item of the vault's own, in one step with what is around it on the actor.
@@ -379,7 +343,9 @@ public actor VaultStore {
             let trashedPath = try moveToVaultTrash(path)
             return (.movedToVaultTrash(trashedPath), try trashedPath.url(in: root))
         case .permanent:
-            try coordinateDeletion(at: location) { coordinatedLocation in try FileManager.default.removeItem(at: coordinatedLocation) }
+            try WriteFailure.ofChange(to: path.name, participle: "deleted") {
+                try coordinateDeletion(at: location) { coordinatedLocation in try FileManager.default.removeItem(at: coordinatedLocation) }
+            }
             return (.deleted, nil)
         }
     }
@@ -390,19 +356,35 @@ public actor VaultStore {
         guard !path.rawValue.isEmpty else { throw GraphiteError.invalidPath(path.rawValue) }
         let destination = try path.url(in: root)
         guard !FileManager.default.fileExists(atPath: destination.path) else { throw GraphiteError.conflict }
-        try createDirectory(path.parent)
-        try Self.coordinateMove(from: trashedLocation, to: destination, writer: writer)
+        let newFolders = missingFolders(of: path)
+        do {
+            try createDirectory(path.parent)
+            try WriteFailure.ofChange(to: path.name, participle: "put back") {
+                try Self.coordinateMove(from: trashedLocation, to: destination, writer: writer)
+            }
+        } catch {
+            removeEmptyFolders(newFolders)
+            throw error
+        }
     }
 
-    /// Obsidian's `.trash` folder at the vault's root.
+    /// Obsidian's `.trash` folder at the vault's root. One made for a deletion that is refused goes again.
     private func moveToVaultTrash(_ path: VaultPath) throws -> VaultPath {
         let trashDirectory = try VaultPath(".trash")
+        let newFolders = missingFolders(of: try trashDirectory.appending(path.name))
+        do { return try move(path, intoTrash: trashDirectory) } catch {
+            removeEmptyFolders(newFolders)
+            throw error
+        }
+    }
+
+    private func move(_ path: VaultPath, intoTrash trashDirectory: VaultPath) throws -> VaultPath {
         try createDirectory(trashDirectory)
         let location = try path.url(in: root)
         let isDirectory = (try? location.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
         let trashedPath = try availablePath(in: trashDirectory, stem: isDirectory ? path.name : path.stem,
                                             extension: isDirectory ? "" : (path.name as NSString).pathExtension, firstSuffix: nil)
-        try moveOnActor(path, to: trashedPath)
+        try WriteFailure.ofChange(to: path.name, participle: "deleted") { try moveOnActor(path, to: trashedPath) }
         return trashedPath
     }
 
@@ -447,18 +429,12 @@ public actor VaultStore {
         let writer = writer
         let isFolder = isDirectory.boolValue
         try await Task.detached(priority: .userInitiated) {
-            guard isFolder else {
+            if isFolder {
+                // Beside the vault first, so that a copy that fails part way leaves no half a folder.
+                try writer.copyFolder(from: sourceLocation, to: copyLocation)
+            } else {
                 try writer.copy(from: sourceLocation, to: copyLocation, expecting: .absent)
-                return
             }
-            var coordinationError: NSError?
-            var copyResult: Result<Void, Error>?
-            writer.makeCoordinator().coordinate(readingItemAt: sourceLocation, options: [], writingItemAt: copyLocation, options: .forReplacing, error: &coordinationError) { coordinatedSource, coordinatedCopy in
-                copyResult = Result { try ComposedFileNames.copyItem(at: coordinatedSource, to: coordinatedCopy) }
-            }
-            if let coordinationError { throw coordinationError }
-            guard let copyResult else { throw GraphiteError.unavailable("The file provider did not allow the copy.") }
-            try copyResult.get()
         }.value
         return copyPath
     }
@@ -496,13 +472,13 @@ public actor VaultStore {
 enum VaultFolderReader {
     static func children(of directory: VaultPath, in root: URL, sortedBy sortOrder: FileSortOrder) throws -> [VaultEntry] {
         let url = try directory.url(in: root)
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey]
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey]
         let children = try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])
         let entries = children.compactMap { child -> VaultEntry? in
             // One child that vanished since the listing, or that has a name no vault path
-            // can hold, is left out instead of failing the whole folder.
+            // can hold, is left out instead of failing the whole folder. So is a named pipe, which is no file (`SpecialFile`).
             guard let values = try? child.resourceValues(forKeys: Set(keys)), values.isSymbolicLink != true,
-                  let childPath = try? directory.appending(child.lastPathComponent) else { return nil }
+                  values.isDirectory == true || values.isRegularFile == true, let childPath = try? directory.appending(child.lastPathComponent) else { return nil }
             return VaultEntry(path: childPath, isDirectory: values.isDirectory == true, size: values.fileSize ?? 0,
                               modified: values.contentModificationDate ?? .distantPast, created: values.creationDate)
         }

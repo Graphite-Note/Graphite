@@ -35,6 +35,8 @@ public struct BaseNoteServices {
     /// Saves what is typed in the note's editor and not in its file yet, in whichever window shows it, before a base
     /// writes a property into that file.
     var saveOpenNote: (@MainActor (VaultPath) async -> Void)?
+    /// Changes when a property is given another type, which changes no note: the bases shown read the types again.
+    var propertyTypesVersion = 0
 }
 
 extension BaseNoteServices {

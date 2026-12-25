@@ -5,8 +5,8 @@
  * Description: Template and Daily notes settings, and template variables written with Moment date formats.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 22/12/2026
+ * Version: 0.9
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -335,11 +335,11 @@ public enum TemplateInsertion {
 
     /// The note's properties with the template's added. A property the note already has
     /// keeps its value, except that lists (tags, aliases, and other lists) gain the
-    /// template's items they lack.
+    /// template's items they lack. Capitals do not matter in a name, as in Obsidian: `Tags` is the note's `tags`.
     public static func mergedProperties(note: [NoteProperty], template: [NoteProperty]) -> [NoteProperty] {
         var merged = note
         for templateProperty in template {
-            guard let index = merged.firstIndex(where: { property in property.key == templateProperty.key }) else {
+            guard let index = index(of: templateProperty.key, in: merged) else {
                 merged.append(templateProperty)
                 continue
             }
@@ -355,6 +355,12 @@ public enum TemplateInsertion {
             }
         }
         return merged
+    }
+
+    /// Where `properties` have the property `key`, written so or with other capitals.
+    static func index(of key: String, in properties: [NoteProperty]) -> Int? {
+        properties.firstIndex { property in property.key == key }
+            ?? properties.firstIndex { property in property.key.caseInsensitiveCompare(key) == .orderedSame }
     }
 
     /// The names of the template's properties that `edit` leaves out because the note's own cannot be read: they are the
@@ -391,17 +397,17 @@ public enum TemplateInsertion {
                                     selectionAfter: NSRange(location: location + (insertion as NSString).length, length: 0))
         }
         // One edit from the start of the note to the cursor, so it can be undone at once.
-        let merged = mergedProperties(note: noteProperties, template: templateProperties)
+        // What only the template has goes in as the template writes it: comments, quotes, the digits of a number.
+        let templateFrontmatter = (renderedTemplate as NSString).substring(to: FrontmatterLocator.length(in: renderedTemplate as NSString))
         let lineEnding = NoteLineBreaks.lineBreak(in: text, adding: renderedTemplate) == "\r\n" ? "\r\n" : "\n"
-        let newFrontmatter: String
+        var newFrontmatter = templateFrontmatter
         if frontmatterLength > 0 {
             // The note's own properties keep their YAML: comments, quotes, the spelling of numbers.
-            let written = source.substring(to: frontmatterLength)
-            let rewritten = NoteProperties.replacingFrontmatter(in: written, with: merged, declaredTypes: declaredTypes)
-            newFrontmatter = rewritten + (NoteLineBreaks.endsWithLineBreak(rewritten) ? "" : lineEnding)
-        } else {
-            newFrontmatter = "---" + lineEnding + NoteProperties.serialize(merged, lineEnding: lineEnding) + "---" + lineEnding
+            let merged = mergedProperties(note: noteProperties, template: templateProperties)
+            let rewritten = NoteProperties.replacingFrontmatter(in: source.substring(to: frontmatterLength), with: merged, declaredTypes: declaredTypes)
+            newFrontmatter = NotePropertyTemplateLines.frontmatter(rewritten, withLinesOf: templateFrontmatter, notInNote: noteProperties)
         }
+        if !NoteLineBreaks.endsWithLineBreak(newFrontmatter) { newFrontmatter += lineEnding }
         let between = source.substring(with: NSRange(location: frontmatterLength, length: location - frontmatterLength))
         let replacement = newFrontmatter + between + (between.isEmpty || body.isEmpty ? "" : bodyPrefix) + body
         return MarkdownTextEdit(range: NSRange(location: 0, length: location + length), replacement: replacement,

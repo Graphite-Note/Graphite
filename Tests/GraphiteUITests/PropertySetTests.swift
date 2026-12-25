@@ -6,8 +6,8 @@
  *              note without touching the properties it has.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -62,6 +62,38 @@ final class PropertySetTests: XCTestCase {
     }
 
     // MARK: Editing
+
+    /// Save wrote the whole set as the editor had it over what came from another device while it was open (HUNT-1958).
+    func testSavingASetKeepsWhatAnotherDeviceChangedInItMeanwhile() async throws {
+        let vault = try TemporaryVault.make(prefix: "PropertySets", for: self)
+        let store = VaultStore(root: vault.root), book = PropertySetBook()
+        try await book.save(project, replacing: nil, in: store)
+        await book.reload(from: store)
+        let opened = try XCTUnwrap(book.sets(in: store).first)
+
+        // Elsewhere: `status` starts at another value, `due` is taken out, `area` is added and `priority` gets another value.
+        var changedElsewhere = project
+        changedElsewhere.properties[1].startingValue = "waiting"
+        changedElsewhere.properties[4].startingValue = "5"
+        changedElsewhere.properties.remove(at: 2)
+        changedElsewhere.properties.append(PropertySetProperty(name: "area"))
+        try await PropertySetBook().save(changedElsewhere, replacing: "Project", in: store)
+
+        // Here: `icon` is renamed, `people` taken out, `priority` changed as well and `owner` added.
+        var edited = opened
+        edited.name = "Work"
+        edited.properties[0].name = "symbol"
+        edited.properties[4].startingValue = "1"
+        edited.properties.remove(at: 3)
+        edited.properties.append(PropertySetProperty(name: "owner"))
+        try await book.save(edited.tidied, replacing: "Project", openedAs: opened, in: store)
+
+        await book.reload(from: store)
+        let saved = try XCTUnwrap(book.sets(in: store).first)
+        XCTAssertEqual(book.sets(in: store).map(\.name), ["Work"])
+        XCTAssertEqual(saved.properties.map { property in "\(property.name)=\(property.startingValue)" },
+                       ["symbol=🚀", "status=waiting", "priority=1", "owner=", "area="])
+    }
 
     /// The editor closes only on a nil answer, so a set that cannot be saved stays on screen as it was typed (HUNT-871).
     func testASetThatCannotBeSavedIsToldToItsEditor() async throws {

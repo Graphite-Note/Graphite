@@ -39,10 +39,10 @@ struct StickerGrid: View {
     private static let columnWidth = pictureSide + 2 * tileInset
 
     /// The stickers whose name has `searchText` in it, whatever its capitals and accents; all of them for a blank text.
-    static func matching(_ stickers: [VaultPath], searchText: String) -> [VaultPath] {
+    static func matching(_ stickers: [VaultPath], searchText: String, locale: Locale = .current) -> [VaultPath] {
         let searchedName = searchText.trimmingCharacters(in: .whitespaces)
         guard !searchedName.isEmpty else { return stickers }
-        return stickers.filter { sticker in sticker.stem.localizedStandardContains(searchedName) }
+        return stickers.filter { sticker in sticker.stem.containsSearchText(searchedName, locale: locale) }
     }
 
     /// What the folder holds now, or why it could not be read; nil when the reading was cancelled.

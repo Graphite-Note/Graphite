@@ -209,7 +209,7 @@ struct BaseLimitEntry: Equatable {
             self = BaseLimitEntry()
             return .save(nil)
         }
-        guard let number = Int(trimmed) else {
+        guard let number = Int(PropertyNumberText.withPlainDigits(trimmed)) else {
             text = savedText
             return .nothingToSave
         }

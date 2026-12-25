@@ -6,8 +6,8 @@
  *              each pinned where the Mac package can reach it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 09/12/2026
+ * Version: 0.3
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -16,6 +16,7 @@ import SwiftUI
 import AppKit
 #endif
 import GraphiteCore
+import GraphiteIndex
 @testable import GraphiteUI
 import GraphiteTestSupport
 
@@ -77,6 +78,14 @@ final class ReleaseVaultFindingsTests: XCTestCase {
         XCTAssertNotNil(shown)
         message.report(CancellationError())
         XCTAssertEqual(message, shown, "A cancellation leaves an alert already shown as it was")
+    }
+
+    /// A rename on a full disk showed the index database's code and the statement of SQL it was at.
+    func testAnAlertDoesNotShowTheIndexDatabasesWords() throws {
+        let folderInTheWay = try TemporaryVault.make(prefix: "IndexInTheWay", for: self).root
+        var message: String?
+        XCTAssertThrowsError(try VaultIndex(databaseURL: folderInTheWay)) { message.report($0) }
+        XCTAssertEqual(message?.hasPrefix("Graphite's index of this vault could not be read or written."), true, message ?? "no message")
     }
 
     /// HUNT-329: the row the "+" strip adds, `|  |  |`, had no text the parser kept, so the reading

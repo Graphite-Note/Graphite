@@ -7,8 +7,8 @@
  *              written.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -39,7 +39,7 @@ public enum NoteFrontmatterArrangement {
         let frontmatter = source.substring(to: frontmatterLength)
         guard let yaml = try? MarkdownSemantics.parse(frontmatter).frontmatter, // Unreadable YAML is not moved.
               let current = NoteProperties.parse(yaml, declaredTypes: declaredTypes),
-              current != properties, Set(current) == Set(properties), current.count == properties.count,
+              current != properties, holdTheSame(current, properties),
               // Two keys that read as one name (`1:` and `"1":`) cannot be told apart by name: nothing is moved.
               Set(current.map(\.key)).count == current.count,
               let layout = EntryLayout(frontmatter: frontmatter, keys: current.map(\.key)) else { return nil }
@@ -51,8 +51,16 @@ public enum NoteFrontmatterArrangement {
         guard let wholeProperties = NoteProperties.parse(yaml + "\n", declaredTypes: declaredTypes),
               let movedYAML = try? MarkdownSemantics.parse(rearrangedFrontmatter).frontmatter, // Unreadable after the move: nothing written.
               let movedProperties = NoteProperties.parse(movedYAML + "\n", declaredTypes: declaredTypes),
-              movedProperties.map(\.key) == properties.map(\.key), Set(movedProperties) == Set(wholeProperties) else { return nil }
+              movedProperties.map(\.key) == properties.map(\.key), holdTheSame(movedProperties, wholeProperties) else { return nil }
         return rearrangedFrontmatter + source.substring(from: frontmatterLength)
+    }
+
+    /// Whether both lists have the same names with the same values, in any order. A `.nan` is the same as another here.
+    private static func holdTheSame(_ leftProperties: [NoteProperty], _ rightProperties: [NoteProperty]) -> Bool {
+        let rightValues = Dictionary(rightProperties.map { property in (property.key, property.value) }, uniquingKeysWith: { firstValue, _ in firstValue })
+        return leftProperties.count == rightProperties.count && rightValues.count == rightProperties.count && leftProperties.allSatisfy { property in
+            rightValues[property.key].map { value in NoteProperties.isSameValue(property.value, value) } ?? false
+        }
     }
 
     /// The frontmatter as lines: the opening `---` with any lines before the first property, each property's lines,

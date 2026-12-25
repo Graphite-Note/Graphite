@@ -181,7 +181,7 @@ public struct CanvasFile: Sendable {
 
     public init(data: Data) throws {
         guard data.count <= Self.maximumSourceBytes else { throw CanvasFileError.oversized }
-        guard String(validating: data, as: UTF8.self) != nil else { throw CanvasFileError.notUTF8 }
+        guard String(validating: data, as: UTF8.self) != nil else { throw TextEncodingProblem.isUTF16(data) ? CanvasFileError.isUTF16 : .notUTF8 }
         try self.init(validatedBytes: Array(data))
     }
 

@@ -7,8 +7,8 @@
  *              Select bar's wording and the preview of a file row.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 23/12/2026
+ * Version: 0.6
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -412,6 +412,25 @@ final class WorkspaceFileBatchTests: XCTestCase {
         await workspace.undoLastFileAction()
         XCTAssertNil(workspace.errorMessage)
         XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("A.md"), encoding: .utf8), "first")
+        XCTAssertNil(workspace.fileUndo.lastAction)
+    }
+
+    /// The folder locked or read-only since: the item is still in the trash, whose folder no list shows.
+    func testUndoOfADeletionRefusedByItsFolderCanBeTriedAgain() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["Course/A.md": "first", "Course/B.md": "b"])
+        await workspace.delete(try VaultPath("Course/A.md"))
+        let folder = vault.appendingPathComponent("Course")
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) } // For the clean-up alone.
+        await workspace.undoLastFileAction()
+        XCTAssertNotNil(workspace.errorMessage)
+        XCTAssertEqual(workspace.fileUndo.offer?.message, "Deleted “A”")
+
+        workspace.errorMessage = nil
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+        await workspace.undoLastFileAction()
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertTrue(exists("Course/A.md", in: vault))
         XCTAssertNil(workspace.fileUndo.lastAction)
     }
 

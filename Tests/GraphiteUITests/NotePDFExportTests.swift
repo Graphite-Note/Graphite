@@ -6,8 +6,8 @@
  *              and the words a failure is reported with.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 01/11/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -154,6 +154,21 @@ final class NotePDFExportTests: XCTestCase {
 
         guard case .saving(let secondDocument) = export.phase else { return XCTFail("The saver is offered again at once, not after another render.") }
         XCTAssertEqual(secondDocument.data, firstDocument.data)
+    }
+
+    /// “The PDF could not be made or saved. Try again” gave no reason, and trying again made the whole PDF anew.
+    func testAPlaceThatTakesNoFileIsSaidWithItsReasonAndKeepsTheFinishedPDF() async throws {
+        let export = try makeExport(purpose: .save)
+        export.export()
+        try await waitUntil { if case .saving = export.phase { true } else { false } }
+        let refusal = CocoaError(.fileWriteNoPermission, userInfo: [NSLocalizedDescriptionKey: "You have no permission to save in “Handouts”."])
+
+        export.finishSaving(.failure(refusal))
+
+        guard case .notSaved("You have no permission to save in “Handouts”.") = export.phase else { return XCTFail("\(export.phase)") }
+        export.dismissFailure()
+        export.export()
+        guard case .saving = export.phase else { return XCTFail("The saver is offered again at once, not after another render.") }
     }
 
     /// Export pressed before the preview's pages were drawn stopped them, and the sheet it came back to after a cancelled

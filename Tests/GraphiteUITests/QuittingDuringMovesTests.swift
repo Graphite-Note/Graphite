@@ -6,8 +6,8 @@
  *              new place, or until a property has its new name in every note.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 24/12/2026
  */
 
 import XCTest
@@ -89,6 +89,26 @@ final class QuittingDuringMovesTests: XCTestCase {
 
         for (name, _) in notes { XCTAssertTrue(try testBed.text(of: name, in: vault).contains("score:"), name) }
         await renaming.value
+    }
+
+    /// Quit in the middle of a drop of many files, Graphite left the rest of them out without a word.
+    func testQuittingWaitsForFilesBeingImportedAndACopyBeingMade() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Course/Lecture.md": "Text\n"])
+        let names = (1...60).map { number in "Slides \(number).txt" }
+        let outside = try TemporaryVault.make(prefix: "Outside", files: Dictionary(uniqueKeysWithValues: names.map { name in (name, name) }), for: self)
+        let sources = names.map { name in outside.location(of: name) }
+        let importing = Task { await workspace.importFiles(from: sources, into: .root) }
+        let copying = Task { await workspace.duplicate([try VaultPath("Course")]) }
+        while workspace.filesBeingCopied.isEmpty { await Task.yield() }
+        XCTAssertTrue(workspace.openWindow.hasMoreToSave())
+        XCTAssertEqual(workspace.lossesByQuittingNow(), ["The files still being copied into the vault: those not there yet are left out."])
+
+        try await workspace.openWindow.saveOpenDocuments()
+
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: vault.path).filter { name in name.hasPrefix("Slides") }.count, names.count)
+        _ = await importing.value
+        try await copying.value
+        XCTAssertEqual(workspace.lossesByQuittingNow(), [])
     }
 
     func testWhatQuittingWouldLoseIsNamed() async throws {

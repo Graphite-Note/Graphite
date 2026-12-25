@@ -6,8 +6,8 @@
  *              that names what would be lost and offers quitting all the same.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 #if os(macOS)
@@ -31,11 +31,12 @@ final class MacQuitRefusals: NSObject {
     ///   - windows: Every window of the process.
     func quittingWasRefused(for reason: QuitBlockingReason, by window: OpenWindow?, among windows: [OpenWindow]) {
         refusalsInARow += 1
+        let losses = windows.flatMap { window in window.lossesByQuitting() }
         guard QuitAnywayQuestion.isDue(afterRefusalsInARow: refusalsInARow) else {
-            tell(reason.presentedMessage, in: Self.windowToTell(of: window, among: windows))
+            tell(reason.presentedMessage(losing: losses), in: Self.windowToTell(of: window, among: windows))
             return
         }
-        let question = QuitAnywayQuestion(reason: reason, losses: windows.flatMap { window in window.lossesByQuitting() })
+        let question = QuitAnywayQuestion(reason: reason, losses: losses)
         isAsking = true
         runOutsideOfTasks { [self] in
             let answer = question.alert().runModal()

@@ -6,8 +6,8 @@
  *              part of the page around it, and printing that part with its note.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -201,6 +201,7 @@ final class PDFHighlightLinkTests: XCTestCase {
     /// The part of a page in an open note follows what Graphite saves to the PDF, as beside the PDF in a split.
     func testAnEmbeddedPartFollowsWhatGraphiteSavesToThePDF() async throws {
         let workspace = try await makeWorkspace()
+        workspace.monitor?.stop() // Only what Graphite counts itself: macOS may report the PDF made for the test this late.
         let location = vault.location(of: lecture.rawValue)
         let embed = PDFEmbed(path: lecture, location: location, options: PDFEmbedOptions(fragment: "page=2&rect=30,270,300,320"), fileVersion: 0,
                              openInPane: { _ in }, follow: { _ in })

@@ -5,7 +5,7 @@
  * Description: Bold, colours, links, headings, lists, indentation and moved lines on a selection of several pieces on the Mac: every piece takes it.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 24/12/2026
  */
 
@@ -34,8 +34,9 @@ extension NativeMarkdownEditor.Coordinator {
 
     /// Makes `edits`, all on the text as it is and in its order, as one step of Undo. Always true: nothing is left to do.
     func make(_ edits: [MarkdownTextEdit], selecting selectionsAfter: [NSRange], in textView: NSTextView) -> Bool {
-        let edits = edits.filter { edit in edit.range.length > 0 || !edit.replacement.isEmpty }
-        guard let textStorage = textView.textStorage, let first = edits.first, let last = edits.last,
+        guard let textStorage = textView.textStorage else { return true }
+        let edits = edits.filter { edit in edit.changesText(textStorage.mutableString) }
+        guard let first = edits.first, let last = edits.last,
               !edits.contains(where: { edit in cutsIntoConcealedProperties(edit.range, in: textView) }) else { return true }
         isMakingCommandEdit = true
         defer { isMakingCommandEdit = false }

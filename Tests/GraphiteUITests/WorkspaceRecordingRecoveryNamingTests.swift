@@ -37,19 +37,22 @@ final class WorkspaceRecordingRecoveryNamingTests: XCTestCase {
         return location
     }
 
-    /// 2026-03-05 23:30:00 UTC: a later calendar day in every time zone east of Greenwich.
-    private let lateEveningInGreenwich = Date(timeIntervalSinceReferenceDate: 794_446_200)
+    /// Half past midnight, and half past eleven in the evening, on March 6 where the test runs: in Greenwich one of them is
+    /// another day, east as well as west of it.
+    private let timesOfTheDay = [(0, 30), (23, 30)].map { hour, minute in
+        Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 3, day: 6, hour: hour, minute: minute))!
+    }
 
-    func testARecordingWithNoKnownDestinationIsNamedAfterTheIsoDateItStartedOnInUniversalTime() async throws {
+    func testARecordingWithNoKnownDestinationIsNamedAfterTheDayItWasBegun() async throws {
         let vault = try makeFolder("RecoveryNamingVault")
         let workspace = try await makeWorkspace(vault)
         let unfinished = RecoverableRecording(mediaLocation: try makeUnfinishedAudio(in: try makeFolder("RecoveryNamingFolder")), manifest: nil,
-                                              startedAt: lateEveningInGreenwich, byteCount: 100_000)
+                                              startedAt: timesOfTheDay[0], byteCount: 100_000)
 
         await workspace.recover(unfinished)
 
         XCTAssertNil(workspace.errorMessage)
-        XCTAssertEqual(workspace.selection?.name, "Recovered recording 2026-03-05.m4a")
+        XCTAssertEqual(workspace.selection?.name, "Recovered recording 2026-03-06.m4a")
         let savedPath = try XCTUnwrap(workspace.selection)
         XCTAssertTrue(FileManager.default.fileExists(atPath: try savedPath.url(in: vault).path))
     }
@@ -58,13 +61,13 @@ final class WorkspaceRecordingRecoveryNamingTests: XCTestCase {
         let vault = try makeFolder("RecoveryNamingVault")
         let workspace = try await makeWorkspace(vault)
         let folder = try makeFolder("RecoveryNamingFolder")
-        for _ in 0..<2 {
+        for beginning in timesOfTheDay {
             let unfinished = RecoverableRecording(mediaLocation: try makeUnfinishedAudio(in: folder), manifest: nil,
-                                                  startedAt: lateEveningInGreenwich, byteCount: 100_000)
+                                                  startedAt: beginning, byteCount: 100_000)
             await workspace.recover(unfinished)
         }
 
         XCTAssertNil(workspace.errorMessage)
-        XCTAssertEqual(workspace.selection?.name, "Recovered recording 2026-03-05 1.m4a")
+        XCTAssertEqual(workspace.selection?.name, "Recovered recording 2026-03-06 1.m4a")
     }
 }

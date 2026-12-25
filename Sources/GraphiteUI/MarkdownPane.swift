@@ -5,7 +5,7 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 1.11
+ * Version: 1.12
  * Date: 25/12/2026
  */
 
@@ -150,6 +150,7 @@ struct MarkdownPane: View {
             .environment(\.readingTagSearch, tagSearch)
             .environment(\.propertySuggestionLookup, preferences.isEnabled(.properties) ? workspace.propertySuggestionLookup(linkingFrom: session.path) : nil)
             .modifier(QuickFontSizePinchModifier(adjustment: quickFontSizeAdjustment))
+            .modifier(StepsInWindowHistoryWhileShown(steps: session.readingViewSteps.inWindow))
             .environment(\.lassoNoteDestination, LassoNoteDestination.note(session, in: workspace))
             .modifier(EditorPictureUntilTextIsShown(editorPicture: session.editorPicture))
             // Photos, files and sidebar items dropped on the note are added at its end.

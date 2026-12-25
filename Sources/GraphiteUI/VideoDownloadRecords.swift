@@ -87,13 +87,16 @@ struct DownloadedVideos: Equatable, Sendable {
     /// Only the videos are asked about: the cloud's own process answers for the download state, file by file. Asking for it
     /// of everything the walk passes was the longest work of the Mac app in samples taken beside a sync (#544).
     static func find(in root: URL, byteCountOnDevice: (URL) -> Int64? = DownloadedVideos.byteCountOnDevice(of:)) -> DownloadedVideos {
-        guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [],
-                                                              options: [.skipsHiddenFiles, .skipsPackageDescendants]) else {
+        // Whether an item is a folder is read with the listing itself, not from the cloud.
+        guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey],
+                                                              options: [.skipsHiddenFiles]) else {
             return .none
         }
         var found = DownloadedVideos.none
-        for case let location as URL in enumerator {
-            guard !Task.isCancelled else { break }
+        while !Task.isCancelled, let location = enumerator.nextObject() as? URL {
+            // Only a folder with an extension can be a package, so no other item is asked twice.
+            if !location.pathExtension.isEmpty, (try? location.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true, // Gone: skipped.
+               ClosedPackage.isAt(location) { enumerator.skipDescendants() }
             guard DocumentKind.videoFileExtensions.contains(location.pathExtension.lowercased()),
                   let byteCount = byteCountOnDevice(location) else { continue }
             found.locations.append(location)

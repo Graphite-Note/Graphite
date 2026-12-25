@@ -18,6 +18,7 @@ public enum CanvasFileError: Error, LocalizedError, Equatable {
     case missingItem
     /// An edit would have produced a file Graphite could not read back.
     case editNotApplied
+    case isUTF16
 
     private static let leftUnchanged = " Graphite has left the file as it is."
 
@@ -25,6 +26,7 @@ public enum CanvasFileError: Error, LocalizedError, Equatable {
         switch self {
         case .oversized: "This canvas is larger than Graphite opens (\(CanvasFile.maximumSourceBytes / 1_048_576) MB)." + Self.leftUnchanged
         case .notUTF8: "This canvas is not UTF-8 text." + Self.leftUnchanged
+        case .isUTF16: "This canvas is text in UTF-16, and Graphite reads only UTF-8." + Self.leftUnchanged
         case .invalidJSON(let byteOffset, let reason): "This canvas is damaged: \(reason) at byte \(byteOffset)." + Self.leftUnchanged
         case .notAnObject: "This canvas is damaged: it does not start with a JSON object." + Self.leftUnchanged
         case .nestedTooDeeply: "This canvas is nested more deeply than Graphite reads." + Self.leftUnchanged

@@ -8,8 +8,8 @@
  *              date, Change and Remove on the icon and the cover, and whether the row is calm or open for editing.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 24/12/2026
+ * Version: 0.7
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -146,6 +146,7 @@ struct PropertyDateChip: View {
             }), displayedComponents: includesTime ? [.date, .hourAndMinute] : [.date])
             .datePickerStyle(.graphical)
             .labelsHidden()
+            .environment(\.calendar, .vaultDays)
             HStack {
                 Button("Clear", role: .destructive) { commit(.empty); isPicking = false }
                     .disabled(parsedDate == nil)
@@ -180,6 +181,7 @@ enum PropertyDateChipText {
     /// value has one.
     static func shown(_ date: Date, includesTime: Bool, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
         var style = Date.FormatStyle(date: .abbreviated, time: includesTime ? .shortened : .omitted, locale: locale)
+        style.calendar = .vaultDays // As the file and the date picker have it, on a device with another calendar too.
         style.timeZone = timeZone
         return date.formatted(style)
     }

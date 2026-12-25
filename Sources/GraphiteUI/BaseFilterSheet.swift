@@ -7,8 +7,8 @@
  *              Each change is saved at once and shows in the base behind it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -272,7 +272,7 @@ struct BaseFilterConditionText: View {
         switch condition.value {
         case .none: return "…"
         case .date(let day):
-            return BaseFilterDay.date(from: day).map { date in date.formatted(date: .abbreviated, time: .omitted) } ?? day
+            return BaseFilterDay.date(from: day).map { date in date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted), in: .vaultDays) } ?? day
         case .text(let text): return kind == .tag ? "#" + text : (text.isEmpty ? "…" : text)
         case .number: return condition.value.fieldText
         }

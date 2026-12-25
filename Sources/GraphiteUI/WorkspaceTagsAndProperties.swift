@@ -5,8 +5,8 @@
  * Description: The vault's tags and properties for the sidebar lists, and searching for one.
  *
  * Authors: Bahey Shalash
- * Version: 0.14
- * Date: 24/12/2026
+ * Version: 0.16
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -117,14 +117,15 @@ extension WorkspaceModel {
         SuggestionCacheKey(index: index.map(ObjectIdentifier.init), indexVersion: indexVersion)
     }
 
-    /// The vault's property names with their types, read once for each version of the index: the names change only when
-    /// a note is indexed again, and reading them all takes longer than a keystroke's frame in a large vault.
+    /// The vault's property names with their types, read once for each version of the index and of the types given: the names
+    /// change only when a note is indexed again, and reading them all takes longer than a keystroke's frame in a large vault.
     private func cachedPropertySummaries() async -> [PropertySummary] {
-        let key = suggestionCacheKey
-        if let cached = propertySuggestionCache, cached.key == key { return cached.summaries }
+        let key = suggestionCacheKey, typesVersion = propertyTypesVersion
+        if let cached = propertySuggestionCache, cached.key == key, cached.typesVersion == typesVersion { return cached.summaries }
         guard let summaries = try? await vaultProperties() else { return [] } // No answer: no suggestions, nothing kept.
-        guard suggestionCacheKey == key else { return summaries } // The index changed while reading: answer, but keep nothing.
-        propertySuggestionCache = PropertySuggestionCache(key: key, summaries: summaries)
+        // The index or a type changed while reading: answer, but keep nothing.
+        guard suggestionCacheKey == key, propertyTypesVersion == typesVersion else { return summaries }
+        propertySuggestionCache = PropertySuggestionCache(key: key, typesVersion: typesVersion, summaries: summaries)
         return summaries
     }
 
@@ -202,8 +203,29 @@ extension WorkspaceModel {
         do {
             try await store.setPropertyType(type, forKey: key)
             propertyTypesVersion += 1
+            tellOtherWindowsOfPropertySettings()
         } catch { errorMessage.report(error) }
+        await loadPropertyTypesOfOpenNotes()
+    }
+
+    private func loadPropertyTypesOfOpenNotes() async {
         for session in tabDocuments.values.compactMap(\.markdownSession) { await session.loadDeclaredPropertyTypes() }
+    }
+
+    /// The vault's other windows show a property's type and choices too, in panels that are already open.
+    private func tellOtherWindowsOfPropertySettings() {
+        guard let currentVaultIdentifier else { return }
+        for window in processServices.openWindows.all where window !== openWindow && window.openVaultIdentifier() == currentVaultIdentifier {
+            window.readPropertySettingsAgain()
+        }
+    }
+
+    /// Another window on the vault, Obsidian or another device has changed the properties' types, choices or sets.
+    func readPropertySettingsAgain() async {
+        propertyTypesVersion += 1
+        await propertyChoiceBook.reload(from: store)
+        await propertySetBook.reload(from: store)
+        await loadPropertyTypesOfOpenNotes()
     }
 
     /// Renames a property in every note that has it, changing only the name where it is
@@ -232,59 +254,74 @@ extension WorkspaceModel {
     }
 
     private func renameProperty(_ key: String, to newName: String, in paths: [VaultPath], of store: VaultStore) async {
-        do {
-            var renamedPaths: [VaultPath] = []
-            var unchangedNotes: [(path: VaultPath, reason: String)] = []
-            for path in paths {
-                do {
-                    // Another vault may have opened meanwhile: its open note of the same path is another note, and this
-                    // vault's notes, saved before they closed, are then written in their files.
-                    if self.store === store, let session = openNoteTakingChanges(at: path)
-                        ?? openNotesOfEveryWindow(at: path).first(where: { note in !note.hasExternalConflict }) {
-                        guard let edit = try PropertyRenaming.edit(renaming: key, to: newName, in: session.text, selection: session.selection) else { continue }
-                        session.apply(edit)
-                        // An editor applies the edit on its next update and autosaves it like
-                        // typing; without one, the text has already changed.
-                        try await saveChange(in: session)
-                    } else {
-                        let snapshot = try await store.read(path, maximumBytes: MarkdownSession.maximumEditableBytes)
-                        // Decoded and written back as a note is, keeping a byte order mark the file has.
-                        guard let decoded = NoteTextEncoding.decode(snapshot.data) else { throw GraphiteError.invalidFile("It is not UTF-8 text.") }
-                        guard let edit = try PropertyRenaming.edit(renaming: key, to: newName, in: decoded.text) else { continue }
-                        let renamedText = (decoded.text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
-                        _ = try await store.save(NoteTextEncoding.encode(renamedText, hasByteOrderMark: decoded.hasByteOrderMark), at: path,
-                                                 expecting: .revision(snapshot.revision))
-                        // One opened since, whose tab read it before, goes on with the new name.
-                        if self.store === store { await openNotesOfEveryWindow(at: path).first?.takeInWriteMadeByGraphite() }
-                    }
-                    renamedPaths.append(path)
-                } catch {
-                    unchangedNotes.append((path, error.localizedDescription))
-                }
-            }
-            if !renamedPaths.isEmpty {
-                try await store.movePropertyType(from: key, to: newName)
-                propertyTypesVersion += 1
-                if self.store === store { refreshIndex(for: renamedPaths) }
-                // A Select or Status keeps its choices, with their colours and order, as when one note's property is renamed.
-                if self.store === store {
-                    try await propertyChoiceBook.copyChoices(from: key, to: newName, in: store)
+        var renamedPaths: [VaultPath] = []
+        var unchangedNotes: [(path: VaultPath, reason: String)] = []
+        for path in paths {
+            do {
+                // Another vault may have opened meanwhile: its open note of the same path is another note, and this
+                // vault's notes, saved before they closed, are then written in their files.
+                if self.store === store, let session = openNoteTakingChanges(at: path)
+                    ?? openNotesOfEveryWindow(at: path).first(where: { note in !note.hasExternalConflict }) {
+                    guard let edit = try PropertyRenaming.edit(renaming: key, to: newName, in: session.text, selection: session.selection) else { continue }
+                    session.apply(edit)
+                    // An editor applies the edit on its next update and autosaves it like
+                    // typing; without one, the text has already changed.
+                    try await saveChange(in: session)
                 } else {
-                    try await store.updatePropertyChoices { written in written.copyChoices(from: key, to: newName) }
+                    let snapshot = try await store.read(path, maximumBytes: MarkdownSession.maximumEditableBytes)
+                    // Decoded and written back as a note is, keeping a byte order mark the file has.
+                    guard let decoded = NoteTextEncoding.decode(snapshot.data) else { throw NoteTextEncoding.unreadableText(of: "It", snapshot.data) }
+                    guard let edit = try PropertyRenaming.edit(renaming: key, to: newName, in: decoded.text) else { continue }
+                    let renamedText = (decoded.text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
+                    _ = try await store.save(NoteTextEncoding.encode(renamedText, hasByteOrderMark: decoded.hasByteOrderMark), at: path,
+                                             expecting: .revision(snapshot.revision))
+                    // One opened since, whose tab read it before, goes on with the new name.
+                    if self.store === store { await openNotesOfEveryWindow(at: path).first?.takeInWriteMadeByGraphite() }
                 }
+                renamedPaths.append(path)
+            } catch {
+                unchangedNotes.append((path, error.localizedDescription))
             }
-            if !unchangedNotes.isEmpty {
-                let listed = unchangedNotes.prefix(5).map { note in "“\(note.path.stem)”: \(note.reason)" }.joined(separator: "\n")
-                let more = unchangedNotes.count > 5 ? "\nand \(unchangedNotes.count - 5) more." : ""
-                errorMessage = "“\(key)” was renamed in \(Self.noteCount(renamedPaths.count)), but not in \(Self.noteCount(unchangedNotes.count)):\n" + listed + more
+        }
+        var problems: [String] = []
+        if !unchangedNotes.isEmpty {
+            let listed = unchangedNotes.prefix(5).map { note in "“\(note.path.stem)”: \(note.reason)" }.joined(separator: "\n")
+            let more = unchangedNotes.count > 5 ? "\nand \(unchangedNotes.count - 5) more." : ""
+            problems.append("“\(key)” was renamed in \(Self.noteCount(renamedPaths.count)), but not in \(Self.noteCount(unchangedNotes.count)):\n" + listed + more)
+        }
+        if !renamedPaths.isEmpty {
+            if self.store === store { refreshIndex(for: renamedPaths) }
+            problems += await moveSettings(ofProperty: key, to: newName, in: store).map { reason in
+                "“\(key)” was renamed in the notes, but “\(newName)” does not have all its settings: \(reason)"
             }
-        } catch { errorMessage.report(error) }
+        }
+        if !problems.isEmpty { errorMessage = problems.joined(separator: "\n\n") }
+    }
+
+    /// The renamed property's type, and its choices, with their colours and order, as when one note's property is renamed. A
+    /// file that cannot be written leaves the other to be, and the notes renamed as they are.
+    /// - Returns: Why a file was not written.
+    private func moveSettings(ofProperty key: String, to newName: String, in store: VaultStore) async -> [String] {
+        var reasons: [String] = []
+        do {
+            try await store.movePropertyType(from: key, to: newName)
+            propertyTypesVersion += 1
+        } catch { reasons.append(error.messageForPerson) }
+        do {
+            if self.store === store {
+                try await propertyChoiceBook.copyChoices(from: key, to: newName, in: store)
+            } else {
+                try await store.updatePropertyChoices { written in written.copyChoices(from: key, to: newName) }
+            }
+        } catch { reasons.append(error.messageForPerson) }
+        tellOtherWindowsOfPropertySettings()
+        return reasons
     }
 
     /// Every note with the property `key`, once what is open is saved and the index has read it; nil when they cannot all be
     /// found, which is said.
     private func pathsOfNotesToRename(_ key: String, in store: VaultStore, index: VaultIndex) async throws -> [VaultPath]? {
-        try await saveOpenDocuments()
+        let unsavedDocuments = try await saveOpenDocuments(beforeChanging: [])
         await saveDocumentsOfOtherWindows()
         // The notes are found through the index: one it has not read would keep the old name, and nobody would hear of it.
         let isIndexComplete = await isIndexCompleteAfterRunningScan()
@@ -300,7 +337,14 @@ extension WorkspaceModel {
         // It reads a saved note a moment later, which is too late for a property just typed.
         let openNotePaths = openNotesOfEveryWindow(in: store)
         if !openNotePaths.isEmpty { try await index.refresh(paths: openNotePaths, root: store.root) }
-        return try await index.paths(withPropertyKey: key)
+        let paths = try await index.paths(withPropertyKey: key)
+        // One that cannot be saved keeps its property's old name, in its file or in what was typed.
+        let notesWithProperty = Set(paths)
+        try Self.refuseChange(heldUpBy: unsavedDocuments.filter { unsaved in
+            guard let note = unsaved.document.markdownSession else { return false }
+            return notesWithProperty.contains(unsaved.path) || PropertyRenaming.hasProperty(key, in: note.text)
+        })
+        return paths
     }
 
     private func sayVaultWasLeft(beforeRenaming key: String) {
@@ -324,13 +368,22 @@ extension WorkspaceModel {
         return PropertyChoiceAccess(
             choices: { key in book.choices(forKey: key, in: store) },
             save: { [weak self] key, set in
-                do { try await book.save(set, forKey: key, in: store) } catch { self?.errorMessage.report(error) }
+                do {
+                    try await book.save(set, forKey: key, in: store)
+                    self?.tellOtherWindowsOfPropertySettings()
+                } catch { self?.errorMessage.report(error) }
             },
             change: { [weak self] key, change in
-                do { try await book.change(choicesForKey: key, in: store, by: change) } catch { self?.errorMessage.report(error) }
+                do {
+                    try await book.change(choicesForKey: key, in: store, by: change)
+                    self?.tellOtherWindowsOfPropertySettings()
+                } catch { self?.errorMessage.report(error) }
             },
             copy: { [weak self] oldName, newName in
-                do { try await book.copyChoices(from: oldName, to: newName, in: store) } catch { self?.errorMessage.report(error) }
+                do {
+                    try await book.copyChoices(from: oldName, to: newName, in: store)
+                    self?.tellOtherWindowsOfPropertySettings()
+                } catch { self?.errorMessage.report(error) }
             },
             reload: { await book.reload(from: store) })
     }

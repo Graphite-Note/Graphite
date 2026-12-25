@@ -5,7 +5,7 @@
  * Description: Obsidian's editing commands on a note's text, each as one edit that leaves the rest unchanged.
  *
  * Authors: Bahey Shalash
- * Version: 1.7
+ * Version: 1.8
  * Date: 24/12/2026
  */
 
@@ -21,6 +21,14 @@ public struct MarkdownTextEdit: Equatable, Sendable {
 
     public init(range: NSRange, replacement: String, selectionAfter: NSRange) {
         self.range = range; self.replacement = replacement; self.selectionAfter = selectionAfter
+    }
+
+    /// Whether the edit leaves `text` other than it is. One that does not, as Outdent of a line without an indent makes, only
+    /// moves the selection: made as an edit it was a step of Undo that took nothing back.
+    public func changesText(_ text: NSString) -> Bool {
+        let newText = replacement as NSString
+        guard newText.length == range.length, NSMaxRange(range) <= text.length else { return true }
+        return !newText.isEqual(to: text.substring(with: range))
     }
 
     /// The same edit made elsewhere than where the person writes: `selection` stays on its text, and one inside the

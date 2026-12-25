@@ -6,8 +6,8 @@
  *              step, kept in `.obsidian/graphite-property-sets.json`.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -72,6 +72,26 @@ public struct PropertySet: Equatable, Sendable, Identifiable {
         let written = Set(writtenNames.map { name in name.lowercased() })
         return properties.filter { property in !written.contains(property.name.lowercased()) }
     }
+
+    /// The set as an editor that opened it as `opened` leaves it, with what was written to the file meanwhile, in another
+    /// window or on another device: a row left alone here is as `written` has it, or gone with it, and a row added there comes
+    /// last. A row changed on both sides is as it is here. Rows are known by their identifiers, so a renamed one is itself.
+    func keepingChanges(of written: PropertySet, since opened: PropertySet) -> PropertySet {
+        guard written != opened else { return self }
+        func row(called name: String, in set: PropertySet) -> PropertySetProperty? {
+            set.properties.first { property in property.name.caseInsensitiveCompare(name) == .orderedSame }
+        }
+        var kept = self
+        kept.otherFields = written.otherFields
+        kept.properties = properties.compactMap { property in
+            guard property == opened.properties.first(where: { former in former.id == property.id }) else { return property }
+            return row(called: property.name, in: written)
+        }
+        kept.properties += written.properties.filter { property in
+            row(called: property.name, in: opened) == nil && row(called: property.name, in: kept) == nil
+        }
+        return kept
+    }
 }
 
 public enum PropertySetListError: Error, Equatable {
@@ -119,13 +139,19 @@ public struct PropertySetList: Equatable, Sendable {
 
     /// Puts `set` where the one called `replacedName` is, or last when there is none of that name. A set is known by its
     /// name alone, so the name of another one is refused: of two, only the first could be changed or deleted.
-    public mutating func save(_ set: PropertySet, replacing replacedName: String?) throws {
+    /// - Parameter opened: The set as the editor opened it, so that what came into the file since stays.
+    public mutating func save(_ set: PropertySet, replacing replacedName: String?, openedAs opened: PropertySet? = nil) throws {
         let position = replacedName.flatMap(position(of:))
         let isRenamedOrNew = position == nil || set.name != replacedName
         if isRenamedOrNew, entries.indices.contains(where: { index in index != position && isSet(at: index, named: set.name) }) {
             throw PropertySetListError.nameTaken
         }
-        if let position { entries[position] = .set(set) } else { entries.append(.set(set)) }
+        guard let position else { return entries.append(.set(set)) }
+        if let opened, case .set(let written) = entries[position] {
+            entries[position] = .set(set.keepingChanges(of: written, since: opened))
+        } else {
+            entries[position] = .set(set)
+        }
     }
 
     private func isSet(at index: Int, named name: String) -> Bool {

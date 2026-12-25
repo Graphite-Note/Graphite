@@ -6,8 +6,8 @@
  *              of those that wait, which follow the ones before them.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -22,16 +22,22 @@ final class RequestedMove {
     /// Where the item is now, and where it goes: a folder around either may have been renamed meanwhile.
     private(set) var path: VaultPath
     private(set) var destination: VaultPath
+    /// What must be in its file before the move: the item, and an open note of its new name whose file is gone, which would
+    /// become one with it.
+    var itemsToSaveFirst: [VaultPath] { [path, destination] }
     /// Whether anything in the vault moved since the move was asked for or last planned: the links read for it are then out of date.
     private(set) var isOvertaken = false
     /// Whether the item was deleted meanwhile: what has its path by now is another item.
     private(set) var isItemDeleted = false
+    /// When this takes an earlier move back, the notes that one rewrote, as they were before it; else nil.
+    let textsBeforeMove: [VaultPath: NoteTextBeforeMove]?
 
-    init(_ path: VaultPath, to destination: VaultPath) {
+    init(_ path: VaultPath, to destination: VaultPath, givingBack textsBeforeMove: [VaultPath: NoteTextBeforeMove]? = nil) {
         askedPath = path
         askedDestination = destination
         self.path = path
         self.destination = destination
+        self.textsBeforeMove = textsBeforeMove
     }
 
     /// Another item moved first.
@@ -87,8 +93,8 @@ final class VaultChangesInTurn {
     }
 
     /// A move that may have to wait: its paths follow every move made before its own.
-    func request(_ path: VaultPath, to destination: VaultPath) -> RequestedMove {
-        let requestedMove = RequestedMove(path, to: destination)
+    func request(_ path: VaultPath, to destination: VaultPath, givingBack textsBeforeMove: [VaultPath: NoteTextBeforeMove]? = nil) -> RequestedMove {
+        let requestedMove = RequestedMove(path, to: destination, givingBack: textsBeforeMove)
         requestedMoves.add(requestedMove)
         return requestedMove
     }

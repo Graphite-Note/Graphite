@@ -6,8 +6,8 @@
  *              page. The values and failures the answers carry are in CommunityPluginVaultBridgeAnswers.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 23/12/2026
+ * Version: 0.12
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -148,7 +148,7 @@ public struct CommunityPluginVaultBridge: Sendable {
         let root = store.root
         let folderLocation = try folder.url(in: root)
         let listing = try await Task.detached(priority: .utility) { () throws -> (entries: [CommunityPluginListedEntry], isTruncated: Bool) in
-            let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey]
+            let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey]
             guard let enumerator = FileManager.default.enumerator(at: folderLocation, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) else {
                 throw GraphiteError.unavailable("Graphite could not list “\(folder.rawValue)”.")
             }
@@ -156,6 +156,7 @@ public struct CommunityPluginVaultBridge: Sendable {
             while let location = enumerator.nextObject() as? URL {
                 try Task.checkCancellation()
                 guard let values = try? location.resourceValues(forKeys: Set(keys)), values.isSymbolicLink != true,
+                      values.isDirectory == true || values.isRegularFile == true, // Not a named pipe (`SpecialFile`).
                       let path = Self.vaultPath(of: location, under: folderLocation, folder: folder) else { continue }
                 if entries.count == Self.maximumListedEntries { return (entries, true) }
                 entries.append(CommunityPluginListedEntry(path: path, values: values))
@@ -176,6 +177,7 @@ public struct CommunityPluginVaultBridge: Sendable {
             // A symbolic link that leads out of the vault is not listed: nothing can read it,
             // and libraries that list then stat each entry (isomorphic-git) would stop at it.
             if (try? child.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true, (try? childPath.url(in: store.root)) == nil { continue }
+            guard !SpecialFile.isAt(child) else { continue }
             let isDirectory = (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
             if isDirectory { folders.append(childPath.rawValue) } else { files.append(childPath.rawValue) }
         }
@@ -219,6 +221,7 @@ public struct CommunityPluginVaultBridge: Sendable {
     private func write(_ request: WriteRequest) async throws -> [String: Any] {
         let path = try VaultPath(request.path)
         let location = try path.url(in: store.root)
+        try SpecialFile.refuse(location) // The checks below open the file.
         let exists = FileManager.default.fileExists(atPath: location.path)
         var data: Data
         if let text = request.text {
@@ -260,7 +263,7 @@ public struct CommunityPluginVaultBridge: Sendable {
         guard text.contains("\u{FFFD}") else { return }
         let snapshot = try await store.read(path, maximumBytes: Self.maximumTransferredBytes)
         guard String(data: snapshot.data, encoding: .utf8) == nil else { return }
-        throw BridgeFailure(kind: "notText", message: "“\(path.rawValue)” is not UTF-8 text, and the plugin's change would lose letters of it. "
+        throw BridgeFailure(kind: "notText", message: "“\(path.rawValue)” \(TextEncodingProblem.description(of: snapshot.data)). The plugin's change would lose letters of it. "
             + "Nothing was written.")
     }
 
@@ -347,15 +350,7 @@ public struct CommunityPluginVaultBridge: Sendable {
         if isFolder, try store.holds(destination, in: source) { throw BridgeFailure(kind: "invalidData", message: "A folder cannot be copied into itself.") }
         try await store.createDirectory(destination.parent)
         if isFolder {
-            let writer = store.writer
-            var coordinationError: NSError?
-            var copyResult: Result<Void, Error>?
-            writer.makeCoordinator().coordinate(readingItemAt: sourceLocation, options: [], writingItemAt: destinationLocation, options: .forReplacing, error: &coordinationError) { coordinatedSource, coordinatedDestination in
-                copyResult = Result { try ComposedFileNames.copyItem(at: coordinatedSource, to: coordinatedDestination) }
-            }
-            if let coordinationError { throw coordinationError }
-            guard let copyResult else { throw GraphiteError.unavailable("The file provider did not allow the copy.") }
-            try copyResult.get()
+            try store.writer.copyFolder(from: sourceLocation, to: destinationLocation)
         } else {
             try store.writer.copy(from: sourceLocation, to: destinationLocation, expecting: .absent)
         }

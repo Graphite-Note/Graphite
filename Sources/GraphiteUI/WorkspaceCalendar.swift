@@ -55,11 +55,8 @@ extension WorkspaceModel {
     /// Opens the daily note of `day`, made from the daily note template when it does not exist yet. The template's
     /// `{{time}}` is that of `moment`, when the note is made, as for today's note opened from a menu.
     func openDailyNote(on day: CalendarDay, at moment: Date = WallClock.currentDate()) async {
-        let calendar = personalCalendar
-        guard let dayStart = day.startDate(in: calendar) else { return }
-        let time = calendar.dateComponents([.hour, .minute, .second], from: moment)
-        let date = calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: time.second ?? 0, of: dayStart)
-        await openDailyNote(for: date ?? dayStart)
+        guard let date = day.date(atTimeOf: moment, in: personalCalendar) else { return }
+        await openDailyNote(for: date)
     }
 
     /// The events of `day`, in the order the list writes them. Throws without calendar access.
@@ -257,6 +254,20 @@ extension WorkspaceModel {
                 Task { await self?.insertReminders(into: session) }
             },
         ]
+    }
+}
+
+extension CalendarDay {
+    /// This day at the time `moment` has. A time the day skips as its clocks go forward is the one after the gap, or the
+    /// day's start where that is tomorrow already. Always on this day: `Calendar.date(bySettingHour:minute:second:of:)`
+    /// looks for a skipped time on the next one, whose daily note was opened then.
+    func date(atTimeOf moment: Date, in calendar: Calendar) -> Date? {
+        var components = calendar.dateComponents([.hour, .minute, .second], from: moment)
+        components.year = year
+        components.month = month
+        components.day = day
+        guard let date = calendar.date(from: components), CalendarDay(date, in: calendar) == self else { return startDate(in: calendar) }
+        return date
     }
 }
 

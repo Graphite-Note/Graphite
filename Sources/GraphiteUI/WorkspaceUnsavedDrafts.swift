@@ -7,8 +7,8 @@
  *              tells what an ended app left, and what a vault taken off the list would lose.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 24/12/2026
+ * Version: 0.11
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -27,7 +27,14 @@ extension WorkspaceModel {
         guard let keeper = draftKeeper(for: session.path) else { return }
         session.draftKeeper = keeper
         guard let draft = await keeper.storedDraft(), session.restore(draft) else { return }
-        messages.tell(Self.restoredDraftMessage(name: session.path.name, isConflict: session.hasExternalConflict), ofWrittenWork: true)
+        tellAboutRestoredDraft(of: session.path, isConflict: session.hasExternalConflict)
+    }
+
+    /// Opened from the offer that named it (`UnsavedTextOffer`), a file says again only what the offer did not know.
+    private func tellAboutRestoredDraft(of path: VaultPath, isConflict: Bool) {
+        leaveOutOfUnsavedTextOffer(path)
+        guard isConflict || !keptTextAskedFor.contains(path) else { return }
+        messages.tell(Self.restoredDraftMessage(name: path.name, isConflict: isConflict), ofWrittenWork: true)
     }
 
     /// A note that opened read-only cannot show its draft, which waits for the editor.
@@ -42,7 +49,7 @@ extension WorkspaceModel {
         guard let keeper = draftKeeper(for: session.path) else { return }
         session.draftKeeper = keeper
         guard let draft = await keeper.storedDraft(), session.restore(draft) else { return }
-        messages.tell(Self.restoredDraftMessage(name: session.path.name, isConflict: session.hasExternalConflict), ofWrittenWork: true)
+        tellAboutRestoredDraft(of: session.path, isConflict: session.hasExternalConflict)
     }
 
     /// An alert rather than a notice: a notice goes as soon as the document it came with shows.
@@ -104,46 +111,68 @@ extension WorkspaceModel {
         if !problems.isEmpty { messages.tell(problems.joined(separator: "\n\n"), ofWrittenWork: true) }
     }
 
-    /// Tells, once per vault as it opens, about the drafts an ended app left. A draft whose
-    /// file is gone has nothing to open with, so it becomes a copy where the file was. Any
-    /// other comes back when its file opens; one with a tab does so by itself.
+    /// Whether the draft of `path` comes back without being asked for: the file is open in a window, or in a tab in sight,
+    /// which loads it. A tab behind another loads when it is chosen, which can be never.
+    private func bringsDraftBackByItself(_ path: VaultPath) -> Bool {
+        layout.groups.contains { group in group.activeTab.path == path } || !openNotesOfEveryWindow(at: path).isEmpty
+            || canvasesOfEveryWindow.contains { canvas in canvas.path == path }
+    }
+
+    /// Tells, as a vault opens, about each draft in it once: of an app that ended, a window closed, or the vault left while its
+    /// folder was gone. A draft whose file is gone has nothing to open with, so it becomes a copy where the file was. The
+    /// files are offered to be opened (`UnsavedTextOffer`), as nothing else brings the text back.
     func recoverDraftsLeftBehind() async {
-        guard let vaultIdentifier = currentVaultIdentifier, let store,
-              processServices.unsavedDrafts.takeTurnToTellAboutDrafts(inVault: vaultIdentifier) else { return }
-        let drafts = await processServices.unsavedDrafts.drafts(inVault: vaultIdentifier)
-        var waitingNames: [String] = []
-        var copiedNames: [String] = []
-        for draft in drafts.sorted(by: { leftDraft, rightDraft in leftDraft.path < rightDraft.path }) where layout.tabID(showing: draft.path) == nil {
+        guard let vaultIdentifier = currentVaultIdentifier, let store else { return }
+        let storedDrafts = await processServices.unsavedDrafts.drafts(inVault: vaultIdentifier)
+        guard self.store === store else { return }
+        let drafts = processServices.unsavedDrafts.takeDraftsToTellAbout(storedDrafts.filter { draft in !bringsDraftBackByItself(draft.path) },
+                                                                         inVault: vaultIdentifier)
+        var waitingPaths: [VaultPath] = []
+        var copyPaths: [VaultPath] = []
+        var uncopiedNames: [String] = []
+        for draft in drafts.sorted(by: { leftDraft, rightDraft in leftDraft.path < rightDraft.path }) {
             if (try? await store.fileExists(draft.path)) != false { // Cannot be checked: treated as there, so nothing is written.
                 // The file has the text after all, as when the save finished as the app ended.
                 if (try? await store.revision(of: draft.path)) == FileRevision.of(draft.contents) { // Unreadable: the draft stays.
                     processServices.unsavedDrafts.remove(draft.path, inVault: vaultIdentifier)
                 } else {
-                    waitingNames.append(draft.path.name)
+                    waitingPaths.append(draft.path)
                 }
                 continue
             }
-            do {
-                let copyPath = try await store.separateCopyPath(of: draft.path, fileExtension: draft.path.fileExtension)
-                _ = try await store.save(draft.contents, at: copyPath, expecting: .absent)
-                processServices.unsavedDrafts.remove(draft.path, inVault: vaultIdentifier)
-                copiedNames.append(copyPath.name)
-                refreshIndex(for: [copyPath])
-            } catch {
-                // It stays a draft, and this is said again when the vault next opens.
-                waitingNames.append(draft.path.name)
+            do { copyPaths.append(try await copyOfGoneFile(from: draft, in: store, vaultIdentifier: vaultIdentifier)) } catch {
+                // It stays a draft, and this is said again when Graphite is next started.
+                uncopiedNames.append(draft.path.name)
             }
         }
-        if !copiedNames.isEmpty { await refreshDirectory() }
-        var sentences: [String] = []
-        if !copiedNames.isEmpty {
-            sentences.append("Text that could not be saved before Graphite last closed is in " + Self.quotedList(copiedNames)
-                + ", since the files it belonged to are gone.")
+        if !copyPaths.isEmpty { await refreshDirectory() }
+        if !uncopiedNames.isEmpty {
+            messages.tell("Graphite is keeping text that could not be saved in " + Self.quotedList(uncopiedNames)
+                + ". The files it belonged to are gone, and no copy could be written.", ofWrittenWork: true)
         }
-        if !waitingNames.isEmpty {
-            sentences.append("Graphite is keeping text that could not be saved in " + Self.quotedList(waitingNames) + ". Open the file to get it back.")
+        let offer = UnsavedTextOffer(waitingPaths: waitingPaths, copyPaths: copyPaths)
+        guard self.store === store else { // Another vault opened meanwhile, which has none of these files.
+            processServices.unsavedDrafts.tellAgain(about: waitingPaths, inVault: vaultIdentifier)
+            if !copyPaths.isEmpty { messages.tell(offer.copiesSentence, ofWrittenWork: true) }
+            return
         }
-        if !sentences.isEmpty { messages.tell(sentences.joined(separator: " "), ofWrittenWork: true) }
+        if !offer.paths.isEmpty { unsavedTextOffer = offer }
+    }
+
+    /// The draft becomes a copy where its file was.
+    private func copyOfGoneFile(from draft: UnsavedDocumentDraft, in store: VaultStore, vaultIdentifier: UUID) async throws -> VaultPath {
+        let copyPath = try await store.separateCopyPath(of: draft.path, fileExtension: draft.path.fileExtension)
+        _ = try await store.save(draft.contents, at: copyPath, expecting: .absent)
+        processServices.unsavedDrafts.remove(draft.path, inVault: vaultIdentifier)
+        refreshIndex(for: [copyPath])
+        return copyPath
+    }
+
+    /// The vault is left with the offer still on screen, as by a link to another vault: it is made again when the vault opens.
+    func withdrawUnsavedTextOffer() {
+        guard let unsavedTextOffer, let currentVaultIdentifier else { return }
+        processServices.unsavedDrafts.tellAgain(about: unsavedTextOffer.paths, inVault: currentVaultIdentifier)
+        self.unsavedTextOffer = nil
     }
 
     /// What taking `vault` off the list would lose, to be asked about first; nil when it keeps no unsaved text. The vault's
@@ -171,7 +200,7 @@ extension WorkspaceModel {
         }.value
     }
 
-    private static func quotedList(_ names: [String]) -> String {
+    nonisolated static func quotedList(_ names: [String]) -> String {
         names.map { name in "“\(name)”" }.joined(separator: ", ")
     }
 

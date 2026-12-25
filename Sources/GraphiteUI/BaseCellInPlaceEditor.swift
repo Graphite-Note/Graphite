@@ -7,8 +7,8 @@
  *              list), saved with a haptic when it closes, and undone with the base's Undo.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -117,6 +117,7 @@ struct BaseCellInPlaceEditor: View {
                            displayedComponents: request.kind == .date ? [.date] : [.date, .hourAndMinute])
                     .datePickerStyle(.graphical)
                     .labelsHidden()
+                    .environment(\.calendar, .vaultDays)
                     .disabled(!isWrittenValueRead)
                 Button("Clear Date", systemImage: "xmark.circle", role: .destructive) { draft.hasDate = false; commit() }
                     .frame(minHeight: 44)

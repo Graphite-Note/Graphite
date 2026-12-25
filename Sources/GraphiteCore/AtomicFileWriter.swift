@@ -8,8 +8,8 @@
  *              program may write meanwhile.
  *
  * Authors: Bahey Shalash
- * Version: 0.16
- * Date: 24/12/2026
+ * Version: 0.18
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -26,6 +26,7 @@ public struct FileRevision: Codable, Equatable, Sendable {
     /// in a pool of its own: left to the caller's pool, they all stayed until the read returned, as much memory as the
     /// file (97 MB more while a 97 MB PDF opened, Docs/Memory-and-speed-iPad-todo.md section 5).
     public static func read(_ url: URL) throws -> Self {
+        try SpecialFile.refuse(url)
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() } // Closing a file only read loses nothing.
         var hash = SHA256()
@@ -58,6 +59,7 @@ public enum SteadyFileBytes {
     }
 
     static func read(_ location: URL, cloningInto folder: URL) throws -> Data {
+        try SpecialFile.refuse(location)
         if let size = try location.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= largestFileRead {
             return try Data(contentsOf: location)
         }
@@ -78,25 +80,6 @@ public struct FileSnapshot: Sendable {
 }
 
 public enum WriteExpectation: Sendable { case absent, revision(FileRevision) }
-
-/// What a write left at a file, read from its metadata without its contents: the file's
-/// identifier, size and modification time. Another app's write changes at least one of them;
-/// a replacement gives the file a new identifier.
-public struct FileWriteFingerprint: Equatable, Sendable {
-    let deviceIdentifier: Int64
-    let fileIdentifier: UInt64
-    let size: Int64
-    let modificationSeconds: Int
-    let modificationNanoseconds: Int
-
-    /// The fingerprint of the file at `url` as it is now, or nil when nothing is there.
-    public static func read(_ url: URL) -> FileWriteFingerprint? {
-        var status = stat()
-        guard stat(url.path, &status) == 0 else { return nil }
-        return FileWriteFingerprint(deviceIdentifier: Int64(status.st_dev), fileIdentifier: UInt64(status.st_ino), size: Int64(status.st_size),
-                                    modificationSeconds: Int(status.st_mtimespec.tv_sec), modificationNanoseconds: Int(status.st_mtimespec.tv_nsec))
-    }
-}
 
 /// A presenter told of each write made through a coordinator that names it. macOS does not
 /// reliably keep a presenter's own coordinated writes from it: about a second later it may
@@ -121,16 +104,20 @@ public struct AtomicFileWriter: Sendable {
     /// Flushes the folder a replaced file is in (`flushToPermanentStorage(directoryOf:)`); a test looks at what is
     /// recorded by then.
     private let flushFolder: @Sendable (_ location: URL) -> Void
+    /// Reads what the file to be replaced holds; a test has another program write it right after.
+    private let readRevision: @Sendable (_ location: URL) throws -> FileRevision
 
     public init(filePresenter: (any NSFilePresenter & Sendable)? = nil) {
         self.init(filePresenter: filePresenter, readContents: { location in try Data(contentsOf: location) })
     }
 
     init(filePresenter: (any NSFilePresenter & Sendable)?, readContents: @escaping @Sendable (URL) throws -> Data,
-         flushFolder: @escaping @Sendable (_ location: URL) -> Void = { location in flushToPermanentStorage(directoryOf: location) }) {
+         flushFolder: @escaping @Sendable (_ location: URL) -> Void = { location in flushToPermanentStorage(directoryOf: location) },
+         readRevision: @escaping @Sendable (_ location: URL) throws -> FileRevision = { location in try FileRevision.read(location) }) {
         self.filePresenter = filePresenter
         self.readContents = readContents
         self.flushFolder = flushFolder
+        self.readRevision = readRevision
     }
 
     public func makeCoordinator() -> NSFileCoordinator { NSFileCoordinator(filePresenter: filePresenter) }
@@ -181,6 +168,10 @@ public struct AtomicFileWriter: Sendable {
     /// whole fails, each file is read under its own, so one file's failure costs only that file.
     public func readTogether(_ urls: [URL], maximumBytes: Int? = nil) async -> [Result<FileSnapshot, any Error>] {
         guard !urls.isEmpty else { return [] }
+        // The coordination would wait for a named pipe among them, and none of the files would be read.
+        guard !urls.contains(where: { url in SpecialFile.isAt(url) }) else {
+            return urls.map { url in Result { try read(url, maximumBytes: maximumBytes) } }
+        }
         let intents = urls.map { url in NSFileAccessIntent.readingIntent(with: url, options: []) }
         let queue = OperationQueue()
         queue.qualityOfService = .userInitiated
@@ -224,6 +215,7 @@ public struct AtomicFileWriter: Sendable {
 
     /// Runs `body` on `url` under a coordinated read.
     public func readingCoordinated<Value>(_ url: URL, _ body: (URL) throws -> Value) throws -> Value {
+        try SpecialFile.refuse(url)
         var coordinationError: NSError?
         var readResult: Result<Value, Error>?
         makeCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { location in
@@ -236,19 +228,33 @@ public struct AtomicFileWriter: Sendable {
 
     /// Adds `data` at the end of the file at `url`, made empty first when nothing is there, under a coordinated
     /// write. Unlike `write`, the file is changed in place, so a file larger than memory can be written piece by
-    /// piece: a reader may see it partly written, as with Obsidian's `appendBinary`.
+    /// piece: a reader may see it partly written, as with Obsidian's `appendBinary`. A write that fails part way, on a disk
+    /// that is full, leaves the file as it was: a part of the text would be taken for the whole.
     public func append(_ data: Data, to url: URL) throws {
+        try append(data, to: url) { file, data in try file.write(contentsOf: data) }
+    }
+
+    /// `append(_:to:)` with the write of the bytes; a test has the disk fill up part way.
+    func append(_ data: Data, to url: URL, writingBytes: (_ file: FileHandle, _ data: Data) throws -> Void) throws {
+        try SpecialFile.refuse(url)
         var coordinationError: NSError?
         var appendResult: Result<Void, Error>?
         makeCoordinator().coordinate(writingItemAt: url, options: [], error: &coordinationError) { destination in
             appendResult = Result {
-                if !FileManager.default.fileExists(atPath: destination.path) {
-                    try ComposedFileNames.createEmptyFile(at: destination)
-                }
+                let isNew = !FileManager.default.fileExists(atPath: destination.path)
+                if isNew { try ComposedFileNames.createEmptyFile(at: destination) }
                 let handle = try FileHandle(forWritingTo: destination)
                 defer { try? handle.close() } // Closed below after a write; a failed write is already reported.
-                try handle.seekToEnd()
-                try handle.write(contentsOf: data)
+                let earlierLength = try handle.seekToEnd()
+                do {
+                    try writingBytes(handle, data)
+                } catch {
+                    if isNew { unlink(destination.path) } else {
+                        try? handle.truncate(atOffset: earlierLength) // Shortening needs no space; the failed write is what is told.
+                        recordOwnWrite(at: destination)
+                    }
+                    throw error
+                }
                 try handle.close()
                 recordOwnWrite(at: destination)
             }
@@ -269,6 +275,7 @@ public struct AtomicFileWriter: Sendable {
     @discardableResult
     public func replace(_ url: URL, expecting: WriteExpectation, flushesDriveCache: Bool = true,
                         produce: (URL) throws -> Void) throws -> FileRevision {
+        try SpecialFile.refuse(url)
         let stagingDirectory = Self.stagingDirectory(for: url)
         let staging = (stagingDirectory ?? url.deletingLastPathComponent()).appendingPathComponent(".\(UUID().uuidString).tmp")
         defer { try? FileManager.default.removeItem(at: stagingDirectory ?? staging) }
@@ -285,7 +292,10 @@ public struct AtomicFileWriter: Sendable {
                 switch expecting {
                 case .absent: guard !exists else { throw GraphiteError.conflict }
                 case .revision(let previous):
-                    guard exists, try FileRevision.read(destination) == previous else { throw GraphiteError.conflict }
+                    let isExpected = try exists && FileWriteFingerprint.staysTheSame(at: destination) { location in
+                        try readRevision(location) == previous
+                    }
+                    guard isExpected else { throw GraphiteError.conflict }
                 }
                 if exists {
                     _ = try FileManager.default.replaceItemAt(destination, withItemAt: staging)
@@ -351,7 +361,8 @@ public extension AtomicFileWriter {
     /// Copies another file into place, reading the source under coordination too.
     @discardableResult
     func copy(from source: URL, to destination: URL, expecting: WriteExpectation) throws -> FileRevision {
-        try replace(destination, expecting: expecting) { staging in
+        try SpecialFile.refuse(source)
+        return try replace(destination, expecting: expecting) { staging in
             var coordinationError: NSError?
             var copyResult: Result<Void, Error>?
             makeCoordinator().coordinate(readingItemAt: source, options: [], error: &coordinationError) { coordinatedSource in
@@ -360,11 +371,31 @@ public extension AtomicFileWriter {
             if let coordinationError { throw coordinationError }
             guard let copyResult else { throw GraphiteError.unavailable("Cannot read the file to copy.") }
             try copyResult.get()
+            Self.makeMovable(staging)
         }
     }
 
+    /// A copy of a file locked in the Finder is locked too: it could not be put in its place, nor thrown away, and there
+    /// nobody could write in it. A folder without the right to write in it cannot be moved either. What the copy was made of
+    /// stays as it is.
+    private static func makeMovable(_ copy: URL) {
+        unlock(copy)
+        var status = stat()
+        guard lstat(copy.path, &status) == 0, status.st_mode & S_IFMT == S_IFDIR, status.st_mode & S_IWUSR == 0 else { return }
+        chmod(copy.path, status.st_mode & 0o7777 | S_IWUSR) // One refused is told by the move that follows.
+    }
+
+    private static func unlock(_ copy: URL) {
+        guard (try? copy.resourceValues(forKeys: [.isUserImmutableKey]))?.isUserImmutable == true else { return } // Not told: the move that follows says so.
+        var unlocked = URLResourceValues()
+        unlocked.isUserImmutable = false
+        var copy = copy
+        try? copy.setResourceValues(unlocked) // A lock that stays is told by the move that follows.
+    }
+
     /// Copies a folder with everything in it, or a file that is a folder on the disk, to a place where nothing is yet.
-    /// It has no `FileRevision`, which is of one file's bytes, so `copy(from:to:expecting:)` cannot copy it.
+    /// It has no `FileRevision`, which is of one file's bytes, so `copy(from:to:expecting:)` cannot copy it. Named pipes and
+    /// sockets in it are left out (`SpecialFile`).
     func copyFolder(from source: URL, to destination: URL) throws {
         let stagingDirectory = Self.stagingDirectory(for: destination)
         let staging = (stagingDirectory ?? destination.deletingLastPathComponent()).appendingPathComponent(".\(UUID().uuidString).tmp")
@@ -372,11 +403,12 @@ public extension AtomicFileWriter {
         var coordinationError: NSError?
         var copyResult: Result<Void, Error>?
         makeCoordinator().coordinate(readingItemAt: source, options: [], error: &coordinationError) { coordinatedSource in
-            copyResult = Result { try FileManager.default.copyItem(at: coordinatedSource, to: staging) }
+            copyResult = Result { try SpecialFile.copyItemLeavingOutSpecialFiles(at: coordinatedSource, to: staging) }
         }
         if let coordinationError { throw coordinationError }
         guard let copyResult else { throw GraphiteError.unavailable("Cannot read the folder to copy.") }
-        try copyResult.get()
+        try WriteFailure.naming(destination) { try copyResult.get() }
+        Self.makeMovable(staging)
         var moveResult: Result<Void, Error>?
         makeCoordinator().coordinate(writingItemAt: destination, options: .forReplacing, error: &coordinationError) { location in
             moveResult = Result {
@@ -388,7 +420,7 @@ public extension AtomicFileWriter {
         }
         if let coordinationError { throw coordinationError }
         guard let moveResult else { throw Self.writeAccessRefused }
-        try moveResult.get()
+        try WriteFailure.naming(destination) { try moveResult.get() }
     }
 
     func createDirectory(at url: URL) throws {
@@ -512,5 +544,23 @@ public enum ComposedFileNames {
     static func composeName(at location: URL) {
         guard hasComposableName(location) else { return }
         _ = renamex_np(location.path.decomposedStringWithCanonicalMapping, composedPath(of: location), UInt32(RENAME_EXCL))
+    }
+}
+
+extension SpecialFile {
+    /// Copies `source` as `FileManager` does, without the special files in a folder: a copy of one fails, and with it the copy
+    /// of the whole folder, as that of a project whose `.git` holds the socket of a running program.
+    static func copyItemLeavingOutSpecialFiles(at source: URL, to destination: URL) throws {
+        try refuse(source)
+        let fileManager = FileManager()
+        let choice = CopiedItems()
+        fileManager.delegate = choice // Held weakly: `choice` lives until the copy has ended.
+        try withExtendedLifetime(choice) { try fileManager.copyItem(at: source, to: destination) }
+    }
+
+    private final class CopiedItems: NSObject, FileManagerDelegate {
+        func fileManager(_ fileManager: FileManager, shouldCopyItemAt source: URL, to destination: URL) -> Bool {
+            !SpecialFile.isAt(source, followsLinks: false)
+        }
     }
 }

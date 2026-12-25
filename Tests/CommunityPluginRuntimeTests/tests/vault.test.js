@@ -110,6 +110,26 @@ test('property types a plugin sets without waiting are all written to types.json
     }
 });
 
+test('a property type given in Graphite or another app while plugins run is the one they read', async () => {
+    const harness = await startRuntime({ files: { 'Note.md': '---\ndue: 2026-01-01\n---\n', '.obsidian/types.json': '{"types": {"due": "text"}}' } });
+    try {
+        const typeManager = harness.app.metadataTypeManager;
+        assert.equal(typeManager.getAssignedType('due'), 'text');
+        harness.writeVaultFile('.obsidian/types.json', '{"types": {"due": "date"}}');
+        await harness.send({ operation: 'vault.changes', changes: [{ path: '.obsidian/types.json', isReloadNeeded: true }] });
+        assert.equal(typeManager.getAssignedType('due'), 'date');
+        assert.equal(typeManager.getPropertyInfo('due').type, 'date');
+        // A type a plugin gives as the report comes is kept with the file's.
+        harness.writeVaultFile('.obsidian/types.json', '{"types": {"due": "datetime"}}');
+        const save = typeManager.setType('stage', 'text');
+        await harness.send({ operation: 'vault.changes', changes: [{ path: '.obsidian/types.json', isReloadNeeded: true }] });
+        await save;
+        assert.deepEqual({ ...typeManager.types }, { due: 'datetime', stage: 'text' });
+    } finally {
+        harness.close();
+    }
+});
+
 test('create, rename, copy and delete keep the tree and its events in step', async () => {
     const harness = await startRuntime({ files: { 'Existing.md': 'x' } });
     try {

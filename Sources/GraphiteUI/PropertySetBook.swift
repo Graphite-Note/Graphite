@@ -6,8 +6,8 @@
  *              Property offers them with.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -33,8 +33,9 @@ final class PropertySetBook {
         show((try? await store.propertySets()) ?? PropertySetList(), of: store) // Unreadable: no sets, file left alone.
     }
 
-    func save(_ set: PropertySet, replacing replacedName: String?, in store: VaultStore) async throws {
-        show(try await store.updatePropertySets { list in try list.save(set, replacing: replacedName) }, of: store)
+    /// - Parameter opened: The set as the editor opened it, so that what another device changed in it since stays.
+    func save(_ set: PropertySet, replacing replacedName: String?, openedAs opened: PropertySet? = nil, in store: VaultStore) async throws {
+        show(try await store.updatePropertySets { list in try list.save(set, replacing: replacedName, openedAs: opened) }, of: store)
     }
 
     func remove(named name: String, in store: VaultStore) async throws {

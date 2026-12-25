@@ -407,7 +407,8 @@ final class OpenNotesDuringSlowMovesTests: XCTestCase {
         await workspace.followExternalMove(from: vault.appendingPathComponent("A.md"), to: vault.appendingPathComponent("B.md"))
         try await waitUntil("the other tab to go") { !workspace.tabDocuments.values.contains { document in document.markdownSession === stale } }
 
-        XCTAssertEqual(stale.text, "b saved", "It took none of the moved note's text.")
+        // The change of its file can reach it before the move does: then it has read the file, which is right with nothing to keep.
+        XCTAssertTrue(["b saved", "a saved"].contains(stale.text), "It took none of what was typed in the moved note: \(stale.text)")
         XCTAssertEqual(workspace.layout.allTabs.filter { tab in tab.path == moved.path }.count, 1)
         XCTAssertFalse(exists("B Graphite edits.md", in: vault))
         XCTAssertEqual(try text(of: "B.md", in: vault), "a typed")

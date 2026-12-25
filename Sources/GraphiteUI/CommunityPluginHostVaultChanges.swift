@@ -6,8 +6,8 @@
  *              paths in the vault, and how the notes open in Graphite follow what plugins write.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -37,13 +37,19 @@ extension CommunityPluginHost {
     /// Obsidian tells them, of one item renamed: as an item gone and another made, a plugin's open view of the file
     /// lost it, and with it the text not saved yet.
     func vaultItemDidMove(from oldLocation: URL, to newLocation: URL, root: URL) async {
-        guard isRuntimeRunning, let store = workspace?.store, store.root == root,
+        guard workspace?.store?.root == root,
               let oldPath = Self.pathsPluginsHearOf([oldLocation], root: root).first.flatMap({ path in try? VaultPath(path) }), // None: not followed.
-              let newPath = Self.pathsPluginsHearOf([newLocation], root: root).first.flatMap({ path in try? VaultPath(path) }), // The same.
-              oldPath != newPath,
+              let newPath = Self.pathsPluginsHearOf([newLocation], root: root).first.flatMap({ path in try? VaultPath(path) }) else { return } // The same.
+        await vaultItemDidMove(from: oldPath, to: newPath)
+    }
+
+    /// The same of a move in the vault open now. A location is read with the capitals its item has now, so the two of a
+    /// rename that changed only those are given as paths.
+    func vaultItemDidMove(from oldPath: VaultPath, to newPath: VaultPath) async {
+        guard isRuntimeRunning, let store = workspace?.store, oldPath != newPath,
               // A file put in the old place again is a save by replacing it, not a move.
               (try? await store.fileExists(newPath)) == true, // Cannot be checked: not followed.
-              (try? await store.fileExists(oldPath)) == false else { return } // The same.
+              (try? await store.hasLeft(oldPath, for: newPath)) == true else { return } // The same.
         // Plugins that stopped meanwhile hear nothing.
         let move = ["path": oldPath.rawValue, "destinationPath": newPath.rawValue]
         _ = try? await send(["operation": "vault.changes", "moves": [move]]) // Not answered: the vault's report of changes follows.

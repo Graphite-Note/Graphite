@@ -140,6 +140,70 @@ The README's table for the Mac, of main 5387b288 but for the app's size, in Rele
 - **Not established:** anything of the player seen on a screen; a real notebook with a recording, and how closely its writing follows the sound; the file's own player (`RecordingFileReplayAudio`), as tests may play nothing; frame times and memory while a replay plays on an iPad; VoiceOver on a device.
 - **Not built:** a page that holds ink of another group beside the imported one is shown as it is.
 
+## Mac bug hunt, round 29: files changed by another program while they are open, 2026-12-25
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 60: 9 faults written down (HUNT-1983 to 1991), 7 of them fixed.
+
+- **Built:** a file another program writes during a save is looked at once the save has ended and compared again before it is replaced; a note's places agree on an open question about two versions.
+- **Automated tests:** all of the package's silent tests ran on 2026-12-25 with rounds 22 to 27 (3,447 of the core, 6,243 of the interface, 404 of the notebook import), 154 hosted tests on an iPhone simulator and 369 on an iPad simulator; six failed, of which five were wrong tests, since repaired, and one passed alone. With rounds 28 and 29 and the next build joined, 3,364 tests of the core, 1,845 of the interface in the areas touched, and 68 on the iPad and 31 on the iPhone simulator ran, and all but one passed: `CommunityPluginBasesEmbedTests.testAPropertyChangeRedrawsTheEmbedByItself` waits for macOS to report a file and passed 30 of 30 times alone. Tests with sound were not run.
+- **Run on made-up vaults:** 450 random sequences of another program's writes, deletions and moves, in up to two windows.
+- **Not established:** a real sync service, an iPad or iPhone, anything by hand in the running app.
+
+## Mac bug hunt, round 28: properties and bases changed in random order, 2026-12-25
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 59: 4 faults written down (HUNT-1978 to 1981), 3 of them fixed.
+
+- **Built:** a template's properties go into a note as the template writes them, and into the note's own property where only the capitals differ.
+- **Automated tests:** all of the package's silent tests ran on 2026-12-25 with rounds 22 to 27 (3,447 of the core, 6,243 of the interface, 404 of the notebook import), 154 hosted tests on an iPhone simulator and 369 on an iPad simulator; six failed, of which five were wrong tests, since repaired, and one passed alone. With rounds 28 and 29 and the next build joined, 3,364 tests of the core, 1,845 of the interface in the areas touched, and 68 on the iPad and 31 on the iPhone simulator ran, and all but one passed: `CommunityPluginBasesEmbedTests.testAPropertyChangeRedrawsTheEmbedByItself` waits for macOS to report a file and passed 30 of 30 times alone. Tests with sound were not run.
+- **Run on made-up notes:** 330 random sequences in a workspace, before the repairs; 26,338 changes of properties, read back with PyYAML; 19,686 changes of `.base` files; 8,000 templates put into notes, with the repairs.
+- **Not established:** an iPad or iPhone, anything by hand in the running app.
+
+## Mac bug hunt, round 27: moves, renames, deletions and their Undo in random order, 2026-12-25
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 58: 7 faults written down (HUNT-1971 to 1977), 6 of them fixed.
+
+- **Built:** Undo of a move or rename gives the notes linking to the item their links back as they were written; a settings file two windows change at once keeps both changes; a rename of capitals only reaches the vault's other windows and the plugins.
+- **Automated tests:** all of the package's silent tests ran on 2026-12-25 with rounds 22 to 27 (3,447 of the core, 6,243 of the interface, 404 of the notebook import), 154 hosted tests on an iPhone simulator and 369 on an iPad simulator; six failed, of which five were wrong tests, since repaired, and one passed alone. With rounds 28 and 29 and the next build joined, 3,364 tests of the core, 1,845 of the interface in the areas touched, and 68 on the iPad and 31 on the iPhone simulator ran, and all but one passed: `CommunityPluginBasesEmbedTests.testAPropertyChangeRedrawsTheEmbedByItself` waits for macOS to report a file and passed 30 of 30 times alone. Tests with sound were not run.
+- **Run on made-up vaults:** 301 random sequences of 10 to 40 file operations, 299 without a difference; the two others asked for two operations at once, one of which was refused.
+- **Not established:** the system's Trash (the runs used the vault's own), an iPad or iPhone, anything by hand in the running app.
+
+## Mac bug hunt, round 25: other languages, regions, calendars and time zones, 2026-12-25
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 57: 6 faults written down and fixed (HUNT-1960 to 1965).
+
+- **Automated tests:** all of the package's silent tests ran on 2026-12-25 with rounds 22 to 27 (3,447 of the core, 6,243 of the interface, 404 of the notebook import), 154 hosted tests on an iPhone simulator and 369 on an iPad simulator; six failed, of which five were wrong tests, since repaired, and one passed alone. With rounds 28 and 29 and the next build joined, 3,364 tests of the core, 1,845 of the interface in the areas touched, and 68 on the iPad and 31 on the iPhone simulator ran, and all but one passed: `CommunityPluginBasesEmbedTests.testAPropertyChangeRedrawsTheEmbedByItself` waits for macOS to report a file and passed 30 of 30 times alone. Tests with sound were not run. The tests pin their own region and time zone.
+- **Run in small programs with the app's code:** daily note names written and read in 18 time zones over five years, seven Moment formats in twelve languages, month grids with the week starting on Sunday, Monday and Saturday, day arithmetic across summer time.
+- **Read only:** the text of numbers, colors and dates written into canvases, PDFs, drawings and JSON, which takes no region.
+- **Not established:** the app on a device that is really set to another region or calendar; a real Arabic keyboard. A Greek tag in capitals and in small letters are two tags here and one in Obsidian when the word ends in a sigma.
+
+## Mac bug hunt, round 24: changed in one place, old in another, 2026-12-25
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 56: 10 faults written down (HUNT-1950 to 1958 and 1970), 9 of them fixed.
+
+- **Built:** the vault's property types, choices and sets are followed like its other settings files; bases and community plugins hear of changed types, daily notes' and templates' settings; a window that writes a settings file tells the vault's other windows.
+- **Automated tests:** all of the package's silent tests ran on 2026-12-25 with rounds 22 to 27 (3,447 of the core, 6,243 of the interface, 404 of the notebook import), 154 hosted tests on an iPhone simulator and 369 on an iPad simulator; six failed, of which five were wrong tests, since repaired, and one passed alone. With rounds 28 and 29 and the next build joined, 3,364 tests of the core, 1,845 of the interface in the areas touched, and 68 on the iPad and 31 on the iPhone simulator ran, and all but one passed: `CommunityPluginBasesEmbedTests.testAPropertyChangeRedrawsTheEmbedByItself` waits for macOS to report a file and passed 30 of 30 times alone. Tests with sound were not run.
+- **Run on made-up vaults:** two windows on one vault, and files under `.obsidian` changed beside the running workspace.
+- **Not established:** a real iCloud sync, the Calendar plugin itself, anything by hand in the running app.
+
+## Mac bug hunt, round 23: when a save, a copy or a move fails, 2026-12-25
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 55: 20 faults written down (HUNT-1875 to 1894), all fixed.
+
+- **Built:** what holds a rename, a move or a copy up (`OpenDocumentsNotSaved`), the offer of text kept after a failed save (`UnsavedTextOffer`), named pipes and packages kept out of the vault's files (`SpecialFile`, `ClosedPackage`), the words for text that is not UTF-8 (`TextEncodingProblem`).
+- **Automated tests:** all of the package's silent tests ran on 2026-12-25 with rounds 22 to 27 (3,447 of the core, 6,243 of the interface, 404 of the notebook import), 154 hosted tests on an iPhone simulator and 369 on an iPad simulator; six failed, of which five were wrong tests, since repaired, and one passed alone. With rounds 28 and 29 and the next build joined, 3,364 tests of the core, 1,845 of the interface in the areas touched, and 68 on the iPad and 31 on the iPhone simulator ran, and all but one passed: `CommunityPluginBasesEmbedTests.testAPropertyChangeRedrawsTheEmbedByItself` waits for macOS to report a file and passed 30 of 30 times alone. Tests with sound were not run.
+- **Run on made-up files on the Mac:** locks, missing rights, a limit on the size of files, conflicts, copies and imports held open, a folder of 20,000 files.
+- **Not established:** anything by hand in the running app; a disk that is really full; a real export of another note app; an app that calls ".md" a package; the "Unsaved Text Kept" alert on screen.
+
+## Mac bug hunt, round 22: Undo and Redo, 2026-12-24
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 54: the fault left open in section 48 repaired (HUNT-1706), and 7 more written down (HUNT-1868 to 1874), 6 of them fixed. The one left open is that of HUNT-1706 on the iPad and the iPhone.
+
+- **Built:** one history for a note open in several places on the Mac (`NoteStepsMadeElsewhere`, `NativeMarkdownEditorMacSharedHistory`); the steps of a base and of what is changed while reading in the window's Undo (`StepsInWindowHistory`, `ReadingViewSteps`).
+- **Automated tests:** all of the package's silent tests ran on 2026-12-25 with rounds 22 to 27 (3,447 of the core, 6,243 of the interface, 404 of the notebook import), 154 hosted tests on an iPhone simulator and 369 on an iPad simulator; six failed, of which five were wrong tests, since repaired, and one passed alone. With rounds 28 and 29 and the next build joined, 3,364 tests of the core, 1,845 of the interface in the areas touched, and 68 on the iPad and 31 on the iPhone simulator ran, and all but one passed: `CommunityPluginBasesEmbedTests.testAPropertyChangeRedrawsTheEmbedByItself` waits for macOS to report a file and passed 30 of 30 times alone. Tests with sound were not run.
+- **Run at random, on made-up notes, in the real Mac editors:** about 480 walks with one editor, each taken back to the start and made again to the end; 158 with two and three places against a model of one history; 66 looking for lost or garbled words, with conflicts, renames, closed sides and words being composed; and 1,341 canvas boards.
+- **Measured, an unoptimised build on a busy Mac, a note of 1 MB:** a key takes 7.3 to 8.0 ms with the note in one place (7.9 to 10.8 before), 49 to 51 with two (52 to 55) and 93 to 103 with three (90 to 98). The work is the same with one place and 1 to 2% more with two and three.
+- **Not established:** anything by hand in the running app; a real input method; Undo after a tick on the iPad.
+
 ## Mac bug hunt, rounds 20 and 21: 2026-12-24
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) section 51: the nine open faults of section 49 repaired (HUNT-1772, 1774 to 1780, 1801), and 19 more written down (HUNT-1849 to 1867), 12 of them fixed. The 7 left open are of low severity.

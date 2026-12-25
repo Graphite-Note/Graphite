@@ -112,6 +112,23 @@ test('choosing a theme or snippets from a plugin goes through Graphite; the ligh
     }
 });
 
+test('snippets a plugin turns on and off in a row are all changed, and one not on this device stays on', async () => {
+    const harness = await startRuntime({});
+    try {
+        await harness.send({ operation: 'appearance.styles', styles: { ...styles, enabledSnippetNames: ['boxes', 'on another device'] }, appearanceConfiguration: {} });
+        const customCss = harness.app.customCss;
+        customCss.setCssEnabledStatus('wide', true);
+        customCss.setCssEnabledStatus('quiet', true);
+        customCss.setCssEnabledStatus('boxes', false);
+        await settle();
+        const changes = harness.host.notificationsOf('appearance.setConfig').map((message) => plain(message.value));
+        assert.deepEqual(changes.at(-1), ['on another device', 'wide', 'quiet']);
+        assert.ok(customCss.enabledSnippets.has('quiet'), 'the plugin reads what it has just set');
+    } finally {
+        harness.close();
+    }
+});
+
 test('a theme too large for every copy is left out of copies, not out of the page', async () => {
     const harness = await startRuntime({});
     try {

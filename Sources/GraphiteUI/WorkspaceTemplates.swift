@@ -5,8 +5,8 @@
  * Description: Obsidian's Templates and Daily notes core plugins, with the vault's own settings files.
  *
  * Authors: Bahey Shalash
- * Version: 0.15
- * Date: 24/12/2026
+ * Version: 0.16
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -76,11 +76,13 @@ extension WorkspaceModel {
     func templateFiles() -> [VaultPath] {
         guard let root = folderAccess?.root, let folder = templateSettingsReading.settings?.folderPath,
               let location = try? folder.url(in: root) else { return [] }
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
-        guard let enumerator = FileManager.default.enumerator(at: location, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey]
+        guard let enumerator = FileManager.default.enumerator(at: location, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) else { return [] }
         var templates: [VaultPath] = []
         while let fileLocation = enumerator.nextObject() as? URL, templates.count < Self.maximumTemplateCount {
-            guard let values = try? fileLocation.resourceValues(forKeys: Set(keys)), values.isSymbolicLink != true, values.isDirectory != true,
+            guard let values = try? fileLocation.resourceValues(forKeys: Set(keys)) else { continue } // Gone meanwhile.
+            if values.isDirectory == true, ClosedPackage.isAt(fileLocation) { enumerator.skipDescendants() }
+            guard values.isRegularFile == true, // Not a symbolic link or a named pipe.
                   fileLocation.pathExtension.lowercased() == "md", let path = vaultPath(for: fileLocation) else { continue }
             templates.append(path)
         }
@@ -105,7 +107,9 @@ extension WorkspaceModel {
         }
         do {
             let snapshot = try await store.read(template, maximumBytes: MarkdownSession.maximumEditableBytes)
-            guard let templateText = String(data: snapshot.data, encoding: .utf8) else { throw GraphiteError.invalidFile("“\(template.name)” is not UTF-8 text.") }
+            guard let templateText = NoteTextEncoding.decode(snapshot.data)?.text else {
+                throw NoteTextEncoding.unreadableText(of: "“\(template.name)”", snapshot.data)
+            }
             let rendered = await fillingCalendarEvents(
                 in: TemplateRenderer.render(templateText, title: session.path.stem, date: .now, dateFormat: settings.dateFormat, timeFormat: settings.timeFormat,
                                             language: preferences.dateNames.language),

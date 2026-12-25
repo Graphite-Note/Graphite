@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.103
- * Date: 24/12/2026
+ * Version: 0.104
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -388,6 +388,8 @@ struct GraphiteRootView: View {
         } message: { unfinished in
             Text(recoveryMessage(for: unfinished))
         }
+        .modifier(UnsavedTextOfferAlert(offer: { workspace.unsavedTextOfferToShow }, open: { offer in Task { await workspace.openFiles(of: offer) } },
+                                        close: { workspace.unsavedTextOffer = nil }))
         .onChange(of: workspace.recording.lastCompletedURL) { _, completedLocation in
             if let completedLocation { Task { await workspace.recordingDidFinish(at: completedLocation) } }
         }

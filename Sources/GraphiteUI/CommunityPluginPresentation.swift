@@ -268,6 +268,7 @@ struct CommunityPluginPresentation: ViewModifier {
             .onChange(of: workspace.markdownSession?.viewMode) { host.activeDocumentDidChange() }
             .onChange(of: host.isRuntimeRunning) { host.activeDocumentDidChange() }
             .onChange(of: colorScheme, initial: true) { _, scheme in host.appearanceDidChange(isDark: scheme == .dark) }
+            .onChange(of: workspace.corePluginDescriptions) { host.corePluginsDidChange(in: workspace) }
             // Themes derive their accent shades from Graphite's accent.
             .onChange(of: workspace.accentHex) { host.vaultStylesDidChange(); workspace.scheduleThemeRefresh() }
             // Style Settings and theme settings plugins change the theme notes take too.

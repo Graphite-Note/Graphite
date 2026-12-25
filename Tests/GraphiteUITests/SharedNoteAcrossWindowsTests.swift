@@ -61,6 +61,42 @@ final class SharedNoteAcrossWindowsTests: XCTestCase {
         XCTAssertNil(secondNote.errorMessage)
     }
 
+    /// A Properties panel already open in the other window showed the renamed property without its colours, and its old type.
+    func testAPropertysChoicesAndTypeChangedInOneWindowShowInTheOther() async throws {
+        try Data("---\nstatus: Open\n---\n".utf8).write(to: vault.appendingPathComponent("Task.md"))
+        let (firstWindow, _) = try await windowShowingTheNote()
+        let (secondWindow, secondNote) = try await windowShowingTheNote()
+        let status = PropertyChoiceSet.starting(style: .status, withValues: ["Open"])
+        await firstWindow.propertyChoiceAccess?.save("status", status)
+        try await waitUntil("the choices in the other window") { secondWindow.propertyChoiceAccess?.choices("status") == status }
+        try await waitUntil("the vault to be read") { firstWindow.hasCompletedIndexScan && !firstWindow.isIndexing }
+
+        await firstWindow.renameProperty("status", to: "stage")
+        try await waitUntil("the renamed property's choices in the other window") { secondWindow.propertyChoiceAccess?.choices("stage") == status }
+
+        await firstWindow.setPropertyType(.number, forKey: "stage")
+        try await waitUntil("the type in the other window's note") { secondNote.declaredPropertyTypes["stage"] == .number }
+        XCTAssertNil(firstWindow.errorMessage)
+    }
+
+    /// The other window went on saying in red that the note could not be saved.
+    func testTheMessageOfASaveThatFailedGoesFromEveryWindowOnceOneHasSaved() async throws {
+        let (_, firstNote) = try await windowShowingTheNote()
+        let (_, secondNote) = try await windowShowingTheNote()
+        firstNote.text += " More."
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: vault.path)
+        for note in [firstNote, secondNote] {
+            do { try await note.save(); XCTFail("No file can be written in this folder.") } catch { XCTAssertNotNil(note.errorMessage) }
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: vault.path)
+
+        try await firstNote.save()
+
+        XCTAssertNil(firstNote.errorMessage)
+        XCTAssertNil(secondNote.errorMessage)
+        XCTAssertEqual(textOnDisk, "Notes from the lecture. More.")
+    }
+
     func testAWindowOpeningTheNoteShowsTheEditsNotSavedYet() async throws {
         let (_, firstNote) = try await windowShowingTheNote()
         firstNote.text = "Not saved yet."

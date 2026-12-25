@@ -5,8 +5,8 @@
  * Description: Moves and renames that keep links working: plans the link changes, moves, then writes them.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 24/12/2026
+ * Version: 0.13
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -22,6 +22,8 @@ public struct LinkUpdate: Sendable {
     /// The whole new text, including a leading byte order mark when the note had one.
     public let updatedText: String
     public let changedLinkCount: Int
+    /// What the note loses, for taking the move back.
+    let textBefore: NoteTextBeforeMove
 }
 
 /// Why a note's links were left as they were.
@@ -89,6 +91,8 @@ public struct MoveReport: Sendable {
     public let failures: [VaultPath: LinkUpdateFailure]
     /// Notes in the cloud whose links could not be looked at (`LinkUpdatePlan.notesNotChecked`).
     public var notesNotChecked: [VaultPath] = []
+    /// The rewritten notes as they were before, by where they are now, for `linkUpdates(forMoving:to:givingBack:)`.
+    public var textsBeforeMove: [VaultPath: NoteTextBeforeMove] = [:]
     /// Notes whose links were not updated, in path order.
     public var notesNotUpdated: [VaultPath] { failures.keys.sorted() }
 }
@@ -125,12 +129,16 @@ public struct VaultFileOperations: Sendable {
     }
 
     /// The link changes that moving `path` (a file or a folder) to `destination` needs.
-    public func linkUpdates(forMoving path: VaultPath, to destination: VaultPath) async throws -> LinkUpdatePlan {
+    /// - Parameter textsBeforeMove: When the move takes another back, the notes that one rewrote (`MoveReport.textsBeforeMove`):
+    ///   their links are written again as they were. Nil for any other move.
+    public func linkUpdates(forMoving path: VaultPath, to destination: VaultPath,
+                            givingBack textsBeforeMove: [VaultPath: NoteTextBeforeMove]? = nil) async throws -> LinkUpdatePlan {
         let moves = try await movedFiles(forMoving: path, to: destination)
         var sources = try await index.linkingNotes(toAnyOf: Set(moves.keys))
         // A moved note's own relative links point somewhere else from its new folder, and
         // so do the links in a moved canvas's text cards.
         for movedPath in moves.keys where Self.holdsLinks(movedPath) { sources.insert(movedPath) }
+        if let textsBeforeMove { sources.formUnion(textsBeforeMove.keys) }
         // A file that takes a name other notes write for another file would take their links too.
         let filesSharingNewNames = try await index.files(sharingNamesOf: Set(moves.values), besides: Set(moves.keys))
         sources.formUnion(try await index.linkingNotes(toAnyOf: filesSharingNewNames))
@@ -143,13 +151,8 @@ public struct VaultFileOperations: Sendable {
         }
         let unreadNotes = try await unreadNotesLinkingTo(moves, besides: sources)
         sources.formUnion(unreadNotes.mayLink)
-        // Only a file whose own name changes alters how many files share a name: files
-        // carried along by a folder move keep theirs.
-        let canonicalRootPath = try? store.root.resourceValues(forKeys: [.canonicalPathKey]).canonicalPath // Unknown: spellings are kept.
-        let filesNamed = Array(moves.keys) + filesSharingNewNames
-        let movedFileNames = MovedFileNames(moving: filesNamed, foldedAliases: try await index.foldedAliases(ofAnyOf: Set(filesNamed)))
-        var planning = MovePlanning(moves: moves, renamedFiles: moves.filter { previousPath, newPath in previousPath.name != newPath.name },
-                                    canonicalRootPath: canonicalRootPath, movedFileNames: movedFileNames, filesAfterMoves: VaultFilesAfterMoves(moves: moves))
+        var planning = try await planning(forMoving: moves, filesSharingNewNames: filesSharingNewNames)
+        planning.textsBeforeMove = textsBeforeMove
         let linkingNotes = sources.sorted().filter(Self.holdsLinks)
         let notesLeftInTheCloud = downloadsLinkingNotes ? [] : linkingNotes.filter(isPlaceholder)
         let notesRead = notesLeftInTheCloud.isEmpty ? linkingNotes : linkingNotes.filter { note in !isPlaceholder(note) }
@@ -225,7 +228,7 @@ public struct VaultFileOperations: Sendable {
     }
 
     /// Whether a file's links are rewritten when what they name moves: notes, and canvases.
-    private static func holdsLinks(_ path: VaultPath) -> Bool {
+    static func holdsLinks(_ path: VaultPath) -> Bool {
         let kind = DocumentKind(path: path)
         return kind == .markdown || kind == .canvas
     }
@@ -241,6 +244,8 @@ public struct VaultFileOperations: Sendable {
         /// The names of the moved files, and of the files whose names they take.
         let movedFileNames: MovedFileNames
         let filesAfterMoves: VaultFilesAfterMoves
+        /// Whether the move takes an earlier one back.
+        let takesMoveBack: Bool
 
         /// Whether `link` must be resolved: every link of a file that moves, as its relative paths change; in a file that
         /// stays, only a link that may reach a moved file or one that shares a moved file's new name.
@@ -276,7 +281,7 @@ public struct VaultFileOperations: Sendable {
             let target = context.moves[previousTarget] ?? previousTarget
             var newPathPart = writtenPath
             let isNameUnique = try await nameCount(of: target.name, renamedFiles: context.renamedFiles, cache: &nameCounts) == 1
-            if target != previousTarget || context.newSource != context.source {
+            if try await !staysAsWritten(link, reaching: previousTarget, thenAt: target, isNameUnique: isNameUnique, context: context) {
                 newPathPart = LinkRewriter.pathPart(linkingTo: target, from: context.newSource, writtenPath: writtenPath, isWiki: link.isWiki,
                                                     previousTarget: previousTarget, previousSource: context.source, isNameUnique: isNameUnique)
             }
@@ -308,9 +313,9 @@ public struct VaultFileOperations: Sendable {
     /// following the moved files. A file card names its file by the whole path, so it
     /// changes exactly when that file moves. Only those values are rewritten; the rest of
     /// the canvas keeps its bytes.
-    func canvasUpdate(of snapshot: FileSnapshot, context: LinkRewritingContext, nameCounts: inout [String: Int]) async throws -> LinkRewrite {
+    func canvasUpdate(of data: Data, context: LinkRewritingContext, nameCounts: inout [String: Int]) async throws -> LinkRewrite {
         // A canvas that cannot be read is left alone rather than guessed at.
-        guard let canvas = try? CanvasFile(data: snapshot.data) else { return .failed(.linksNotLocated) }
+        guard let canvas = try? CanvasFile(data: data) else { return .failed(.linksNotLocated) }
         var replacements: [(source: CanvasLinkSource, newValue: String)] = []
         var changedLinkCount = 0
         for linkSource in canvas.linkSources {
@@ -346,6 +351,8 @@ public struct VaultFileOperations: Sendable {
         try await store.move(path, to: destination)
         didMove()
         var updatedNotes: [VaultPath] = []
+        var textsBeforeMove: [VaultPath: NoteTextBeforeMove] = [:]
+        var bytesKept = 0
         var failures = plan?.notesNotUpdated ?? [:]
         let updates = plan?.updates ?? []
         let results = await store.saveTogether(updates.map { update in
@@ -353,12 +360,16 @@ public struct VaultFileOperations: Sendable {
         })
         for (update, result) in zip(updates, results) {
             switch result {
-            case .success: updatedNotes.append(update.path)
+            case .success:
+                updatedNotes.append(update.path)
+                bytesKept += update.textBefore.size
+                if bytesKept <= Self.maximumBytesKeptBeforeMove { textsBeforeMove[update.path] = update.textBefore }
             case .failure(GraphiteError.conflict): failures[update.path] = .changedSincePlanning
             case .failure(let error): failures[update.path] = .saveFailed(error.localizedDescription)
             }
         }
-        return MoveReport(newPath: destination, moves: moves, updatedNotes: updatedNotes, failures: failures, notesNotChecked: plan?.notesNotChecked ?? [])
+        return MoveReport(newPath: destination, moves: moves, updatedNotes: updatedNotes, failures: failures, notesNotChecked: plan?.notesNotChecked ?? [],
+                          textsBeforeMove: textsBeforeMove)
     }
 
     /// Every file that moving `path` moves, from its old path to its new one. A folder's
@@ -381,13 +392,13 @@ public struct VaultFileOperations: Sendable {
     /// symbolic links as the index scan does. Items that cannot be listed are left to the
     /// index's list.
     private static func regularFiles(inside folder: VaultPath, at location: URL) -> [VaultPath] {
-        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey]
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey]
         guard let enumerator = FileManager.default.enumerator(at: location, includingPropertiesForKeys: keys,
-                                                              options: [.skipsHiddenFiles, .skipsPackageDescendants, .producesRelativePathURLs]) else { return [] }
+                                                              options: [.skipsHiddenFiles, .producesRelativePathURLs]) else { return [] }
         var files: [VaultPath] = []
         while let fileLocation = enumerator.nextObject() as? URL {
             guard let values = try? fileLocation.resourceValues(forKeys: Set(keys)) else { continue }
-            if values.isSymbolicLink == true { enumerator.skipDescendants(); continue }
+            if values.isSymbolicLink == true || (values.isDirectory == true && ClosedPackage.isAt(fileLocation)) { enumerator.skipDescendants(); continue }
             guard values.isRegularFile == true, let file = try? folder.appending(fileLocation.relativePath) else { continue }
             files.append(file)
         }
@@ -434,7 +445,7 @@ public struct VaultFileOperations: Sendable {
 
     /// Whether `pathPart` ends with a name that means `file` before any other: not an alias, nor a note's name without its
     /// extension that reads as another file's (`Report.pdf`).
-    private static func names(_ file: VaultPath, in pathPart: String) -> Bool {
+    static func names(_ file: VaultPath, in pathPart: String) -> Bool {
         let lastName = pathPart.split(separator: "/").last.map(String.init) ?? pathPart
         return WikiLinkResolver.fileNameVariants(for: lastName).first.map(WikiLinkResolver.caseFoldedKey) == WikiLinkResolver.caseFoldedKey(file.name)
     }

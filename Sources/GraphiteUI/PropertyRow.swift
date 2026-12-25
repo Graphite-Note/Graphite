@@ -6,8 +6,8 @@
  *              on Map after a place's value.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.11
- * Date: 24/12/2026
+ * Version: 0.12
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -494,6 +494,7 @@ struct PropertyRow: View {
                 commit(PropertyDraftCommit.value(picking: pickedDate, over: parsedDate, includesTime: includesTime))
             }), displayedComponents: includesTime ? [.date, .hourAndMinute] : [.date])
             .labelsHidden().disabled(!isEditable)
+            .environment(\.calendar, .vaultDays)
         } else {
             textField
         }

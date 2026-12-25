@@ -7,8 +7,8 @@
  *              and a note made from a pin.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.9
- * Date: 24/12/2026
+ * Version: 0.10
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -124,7 +124,7 @@ extension WorkspaceModel {
             let snapshot = try await store.read(path, maximumBytes: MarkdownSession.maximumEditableBytes)
             // Decoded and written back as a note is, keeping a byte order mark the file has.
             guard let decoded = NoteTextEncoding.decode(snapshot.data) else {
-                errorMessage = "“\(path.stem)” is not UTF-8 text, so Graphite can't \(purpose)."
+                errorMessage = "“\(path.stem)” \(TextEncodingProblem.description(of: snapshot.data)), so Graphite can't \(purpose)."
                 return false
             }
             guard let edit = try makeEdit(decoded.text, NSRange(location: 0, length: 0), [:]) else { return false }

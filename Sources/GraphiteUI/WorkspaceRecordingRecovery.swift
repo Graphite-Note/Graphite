@@ -5,8 +5,8 @@
  * Description: Recordings Graphite did not finish, offered back when their vault is open.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 23/12/2026
+ * Version: 0.6
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -47,7 +47,7 @@ extension WorkspaceModel {
         do {
             let intended = unfinished.destination
             let directory = intended?.parent ?? newFileDirectory(nil)
-            let stem = intended?.stem ?? "Recovered recording " + unfinished.startedAt.formatted(.iso8601.year().month().day().dateSeparator(.dash))
+            let stem = intended?.stem ?? "Recovered recording " + CalendarDay(unfinished.startedAt, in: .vaultDays).isoText
             try await store.createDirectory(directory)
             let path = try await store.uniquePath(directory: directory, stem: stem, extension: unfinished.kind.fileExtension)
             let location = try path.url(in: root)

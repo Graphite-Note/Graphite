@@ -5,8 +5,8 @@
  * Description: graphite attach: copies a file into the folder the vault keeps attachments in and embeds it in a note.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -141,7 +141,9 @@ struct AttachCommand: Sendable {
                            store: VaultStore) async throws -> (text: String, line: Int) {
         let snapshot = try await store.read(note)
         guard snapshot.revision == revision else { throw GraphiteError.conflict }
-        guard let text = String(data: snapshot.data, encoding: .utf8) else { throw CommandFailure("\(note.rawValue) is not UTF-8 text.") }
+        guard !TextEncodingProblem.isUTF16(snapshot.data), let text = String(data: snapshot.data, encoding: .utf8) else {
+            throw CommandFailure("\(note.rawValue) \(TextEncodingProblem.description(of: snapshot.data)).")
+        }
         return try Self.inserting(embed, before: requestedLine, in: text)
     }
 

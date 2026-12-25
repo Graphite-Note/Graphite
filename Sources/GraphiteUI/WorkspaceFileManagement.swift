@@ -5,8 +5,8 @@
  * Description: File explorer actions: new folders, moves with link updates, moves made elsewhere, and deletion.
  *
  * Authors: Bahey Shalash
- * Version: 0.41
- * Date: 24/12/2026
+ * Version: 0.44
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -165,25 +165,27 @@ extension WorkspaceModel {
 
     /// Saves the changes made while the move was planned, or its question was open. The plan holds those notes' text of before:
     /// applied, it would leave their links on the old name, so the links are read again.
-    /// - Returns: Nil once another vault is open.
-    private func planOnceAllIsSaved(_ firstPlan: LinkUpdatePlan, updatesLinks: Bool, for request: RequestedMove,
-                                    through fileOperations: VaultFileOperations) async throws -> LinkUpdatePlan? {
+    /// - Returns: Nil once another vault is open; with the plan, the open documents that could not be saved, none of the item's.
+    private func planOnceAllIsSaved(_ firstPlan: LinkUpdatePlan, updatesLinks: Bool, for request: RequestedMove, through fileOperations: VaultFileOperations)
+        async throws -> (plan: LinkUpdatePlan, unsavedDocuments: [UnsavedOpenDocument])? {
         var plan = firstPlan
+        var unsavedDocuments: [UnsavedOpenDocument] = []
         for _ in 0..<Self.maximumPlansForNotesTypedInMeanwhile {
-            try await saveOpenDocuments()
+            unsavedDocuments = try await saveOpenDocuments(beforeChanging: request.itemsToSaveFirst)
             await saveDocumentsOfOtherWindows()
             guard isVaultOpen(fileOperations) else { return nil }
             guard updatesLinks, !vaultChangesInTurn.filesWrittenSincePlan.isEmpty else { break }
             plan = try await linkPlan(for: request, through: fileOperations)
         }
-        return isVaultOpen(fileOperations) ? plan : nil
+        return isVaultOpen(fileOperations) ? (plan, unsavedDocuments) : nil
     }
 
     /// The plan for the notes as they are saved, with their saves held from then on.
     /// - Returns: Nil once another vault is open.
     private func planHoldingSaves(updating firstPlan: LinkUpdatePlan, updatesLinks: Bool, for request: RequestedMove,
                                   through fileOperations: VaultFileOperations) async throws -> PlannedMove? {
-        guard let plan = try await planOnceAllIsSaved(firstPlan, updatesLinks: updatesLinks, for: request, through: fileOperations) else { return nil }
+        guard let (plan, unsavedDocuments) = try await planOnceAllIsSaved(firstPlan, updatesLinks: updatesLinks, for: request, through: fileOperations)
+        else { return nil }
         // Before anything can suspend. The notes whose links change wait too: a save of theirs now would make another version
         // than the one the plan rewrites.
         let heldNotes = holdSavesOfOpenNotes(inside: request.path, and: updatesLinks ? Set(plan.updates.map(\.path)) : [])
@@ -200,9 +202,24 @@ extension WorkspaceModel {
         if updatesLinks, isVaultOpen(fileOperations), !vaultChangesInTurn.filesWrittenSincePlan.isEmpty {
             plannedMove.links = try await linkPlan(for: request, through: fileOperations)
         }
+        if updatesLinks, isVaultOpen(fileOperations) {
+            try await refuseMove(changingLinksBy: plannedMove.links, in: unsavedDocuments, through: fileOperations)
+        }
         guard isVaultOpen(fileOperations) else { return nil }
         isKept = true
         return plannedMove
+    }
+
+    /// Refuses a move that would leave links on the old name in open documents which could not be saved: a plan is made from
+    /// the files, and the links it changes there would be put back by the document's next save.
+    private func refuseMove(changingLinksBy plan: LinkUpdatePlan, in unsavedDocuments: [UnsavedOpenDocument],
+                            through fileOperations: VaultFileOperations) async throws {
+        var documentsInTheWay: [UnsavedOpenDocument] = []
+        for unsaved in unsavedDocuments {
+            guard let contents = unsaved.document.contentsWithLinks else { continue }
+            if try await fileOperations.plan(plan, changesLinksIn: contents, of: unsaved.path) { documentsInTheWay.append(unsaved) }
+        }
+        try Self.refuseChange(heldUpBy: documentsInTheWay)
     }
 
     /// The link changes the move needs, as the notes are now.
@@ -213,7 +230,7 @@ extension WorkspaceModel {
         // The index must know where the last move put things, or the notes it moved would
         // be looked for at their old paths and their links silently left broken.
         await vaultChangesInTurn.indexRefreshFollowingMoves?.value
-        return try await fileOperations.linkUpdates(forMoving: request.path, to: request.destination)
+        return try await fileOperations.linkUpdates(forMoving: request.path, to: request.destination, givingBack: request.textsBeforeMove)
     }
 
     private func completeMove(_ request: RequestedMove, plan firstPlan: LinkUpdatePlan, updatesLinks: Bool,
@@ -267,10 +284,10 @@ extension WorkspaceModel {
             // A base or a link can have written a note just before its file moved, and looked for its tab at the old place.
             await checkOpenNotes(changedByMove: Set(keptEditPaths + notesFollowing.compactMap(path(ofOpenNote:))), heldBy: plannedMove.heldNotes)
             await takeInMove(of: path, to: destination, on: plannedMove.heldCanvases)
-            await refreshDirectory()
+            await refreshDirectoryAndTellOthers(ofMoveFrom: path, to: destination)
             redrawEmbedsOfMovedFiles(Array(movedFiles.keys) + Array(movedFiles.values), in: fileOperations.store)
             tellAbout(report, problems: editProblems + pdfProblems + relinked.problems, movedItemName: destination.name, updatesLinks: updatesLinks)
-            fileUndo.present(.move(from: path, to: destination))
+            fileUndo.present(.move(from: path, to: destination, textsBefore: report.textsBeforeMove))
             await readAgainRelinkedPDFs(relinked.written)
             return .moved
         } catch {
@@ -317,7 +334,7 @@ extension WorkspaceModel {
             return refuse(with: .destinationTaken(destination))
         }
         do {
-            try await saveOpenDocuments()
+            try await saveOpenDocuments(beforeChanging: request.itemsToSaveFirst) // Whether another is in the way is known with the links.
             await saveDocumentsOfOtherWindows()
             // The item's PDFs of other windows too. One that cannot be saved does not hold up the move: its window keeps it.
             try? await saveEditsInEveryWindow(of: [path])
@@ -352,7 +369,7 @@ extension WorkspaceModel {
 
     private func refuse(for error: any Error) -> FileMoveOutcome {
         errorMessage.report(error)
-        return .refused(.failed(message: error.localizedDescription))
+        return .refused(.failed(message: error.messageForPerson))
     }
 
     /// Nothing has moved yet, so no link is broken.

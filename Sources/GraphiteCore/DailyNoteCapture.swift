@@ -7,8 +7,8 @@
  *              the day has none. Used by the Daily Notes tab's Capture field and by the Add to Today's Note shortcut.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -16,13 +16,14 @@ import Foundation
 /// Why a line could not be added to a daily note, in words the Capture field and a shortcut show.
 public enum DailyNoteCaptureError: Error, LocalizedError, Equatable, Sendable {
     case nothingToAdd
-    case noteNotUTF8Text(noteName: String)
+    /// - Parameter problem: What the note is instead (`TextEncodingProblem`).
+    case noteNotUTF8Text(noteName: String, problem: String)
     case templateMissing(templatePath: String)
 
     public var errorDescription: String? {
         switch self {
         case .nothingToAdd: "There is nothing to add: the text is empty."
-        case .noteNotUTF8Text(let noteName): "“\(noteName)” is not UTF-8 text, so nothing was added to it."
+        case .noteNotUTF8Text(let noteName, let problem): "“\(noteName)” \(problem), so nothing was added to it."
         case .templateMissing(let templatePath):
             "The daily note template “\(templatePath)” is not in this vault. Choose another in Settings › Daily Notes."
         }
@@ -54,7 +55,7 @@ public enum DailyNoteCapture {
                 if try await store.fileExists(path) {
                     let snapshot = try await store.read(path, maximumBytes: maximumNoteBytes)
                     guard let existing = String(data: snapshot.data, encoding: .utf8) else {
-                        throw DailyNoteCaptureError.noteNotUTF8Text(noteName: path.name)
+                        throw DailyNoteCaptureError.noteNotUTF8Text(noteName: path.name, problem: TextEncodingProblem.description(of: snapshot.data))
                     }
                     // Foundation's decoder drops a byte-order mark the file starts with; it stays.
                     let byteOrderMark = Data([0xEF, 0xBB, 0xBF])

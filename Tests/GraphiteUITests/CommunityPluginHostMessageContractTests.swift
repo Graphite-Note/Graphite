@@ -5,10 +5,11 @@
  * Description: The messages between CommunityPluginHost and the runtime, name by name.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 25/12/2026
  */
 
+import SwiftUI
 import XCTest
 import GraphiteCore
 @testable import GraphiteUI
@@ -79,6 +80,37 @@ final class CommunityPluginHostMessageContractTests: XCTestCase {
         let failure = answer?["failure"] as? [String: Any]
         XCTAssertEqual(failure?["kind"] as? String, "unknownOperation")
     }
+
+    #if os(macOS)
+    /// The core plugins were told to community plugins only as they started: with the daily notes' folder changed meanwhile, a
+    /// calendar plugin made the day's note in the old one.
+    func testCorePluginSettingsChangedWhilePluginsRunAreTheOnesTheyRead() async throws {
+        let workspace = try await testBed.workspaceWithRunningPlugins([("idle-plugin", Self.idlePluginSource)], files: [
+            "Note.md": "Note.\n", ".obsidian/daily-notes.json": #"{"folder": "Old", "format": "YYYY-MM-DD"}"#,
+        ])
+        let host = workspace.communityPlugins
+        await workspace.reloadVaultSettings()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Color.clear.modifier(CommunityPluginPresentation(workspace: workspace) {}))
+        window.showInvisibly()
+        defer { window.close() }
+        let shownSettings = workspace.dailyNoteSettings
+        var settings = shownSettings
+        settings.folder = "Journal"
+
+        await workspace.updateDailyNoteSettings(settings, in: try XCTUnwrap(workspace.store), changedFrom: shownSettings)
+        workspace.preferences.setEnabled(.templates, false)
+
+        try await waitUntil("the plugins read the folder and the switch") {
+            let told = try await self.testBed.evaluate("""
+                const plugins = app.internalPlugins;
+                return plugins.getPluginById('daily-notes').instance.options.folder + ' ' + (plugins.getEnabledPluginById('templates') === null);
+                """, in: host) as? String
+            return told == "Journal true"
+        }
+    }
+    #endif
 
     // MARK: What the host does for each message the runtime sends
 

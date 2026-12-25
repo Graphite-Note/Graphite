@@ -7,8 +7,8 @@
  *              newer file, and quitting is not refused for good.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.7
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -313,10 +313,12 @@ final class UnsavedDocumentDraftTests: XCTestCase {
         let vaultIdentifier = try XCTUnwrap(window.currentVaultIdentifier)
         let draftsAfterFailure = await processServices.unsavedDrafts.drafts(inVault: vaultIdentifier)
         XCTAssertEqual(draftsAfterFailure.count, 1)
+        XCTAssertNotNil(canvas.errorMessage)
 
         canvas.undoAvailability.undo()
         XCTAssertEqual(canvas.file.data, Data(original.utf8))
         try await canvas.save()
+        XCTAssertNil(canvas.errorMessage, "Nothing is left that could not be saved.")
         let draftsAfterUndo = await processServices.unsavedDrafts.drafts(inVault: vaultIdentifier)
         XCTAssertEqual(draftsAfterUndo.map(\.contents), [], "The group would come back the next time the canvas opens.")
     }
@@ -341,6 +343,26 @@ final class UnsavedDocumentDraftTests: XCTestCase {
         XCTAssertTrue(draftsAfterLeaving.isEmpty, "It came back at the next start as text that could not be saved.")
     }
 
+    /// Once what could not be saved is undone no save follows, and only a save took the message away.
+    func testUndoingWhatCouldNotBeSavedTakesTheNotesMessageAway() async throws {
+        let vault = try makeVault(["Folder/Lecture.md": "saved"])
+        let folder = vault.appendingPathComponent("Folder")
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) } // Clean-up of a folder that goes anyway.
+        let (_, note) = try await window(showing: "Folder/Lecture.md", in: vault)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        note.text = "typed"
+        do { try await note.save(); XCTFail("A read-only folder takes no save.") } catch {}
+        XCTAssertNotNil(note.errorMessage)
+
+        note.text = "saved"
+        try await note.save()
+        XCTAssertNil(note.errorMessage)
+
+        note.errorMessage = "The link could not be followed."
+        try await note.save()
+        XCTAssertNotNil(note.errorMessage, "A message about something else stays.")
+    }
+
     /// The note is gone when the app comes back: the draft becomes a copy where it was, with
     /// its folder made again, and the person is told.
     func testADraftOfAGoneNoteBecomesACopyInItsFolder() async throws {
@@ -355,7 +377,7 @@ final class UnsavedDocumentDraftTests: XCTestCase {
         let laterLaunch = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
         await laterLaunch.openVaultOfWindow(vaultIdentifier, tabs: .none, showing: nil)
         XCTAssertEqual(try text(of: "Course/Lecture Graphite edits.md", in: vault), "typed")
-        XCTAssertTrue(laterLaunch.errorMessage?.contains("Lecture Graphite edits.md") == true)
+        XCTAssertEqual(laterLaunch.unsavedTextOffer?.paths, [try VaultPath("Course/Lecture Graphite edits.md")])
         let drafts = await processServices.unsavedDrafts.drafts(inVault: vaultIdentifier)
         XCTAssertEqual(drafts, [])
     }
@@ -371,7 +393,7 @@ final class UnsavedDocumentDraftTests: XCTestCase {
 
         let laterLaunch = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
         await laterLaunch.openVaultOfWindow(vaultIdentifier, tabs: .none, showing: nil)
-        XCTAssertTrue(laterLaunch.errorMessage?.contains("Lecture.md") == true)
+        XCTAssertTrue(laterLaunch.unsavedTextOffer?.message.contains("“Lecture.md”") == true)
         XCTAssertEqual(try text(of: "Lecture.md", in: vault), "saved")
     }
 

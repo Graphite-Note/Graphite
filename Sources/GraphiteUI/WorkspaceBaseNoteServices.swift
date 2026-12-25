@@ -112,7 +112,8 @@ extension WorkspaceModel {
                 guard let self else { return "The vault is closed." }
                 return await self.makeBaseFile(fromBlockWithYAML: yaml, in: note)
             },
-            saveOpenNote: { [weak self] note in await self?.saveOpenNote(note) })
+            saveOpenNote: { [weak self] note in await self?.saveOpenNote(note) },
+            propertyTypesVersion: propertyTypesVersion)
     }
 
     /// Writes what is typed and not saved yet in the note, in whichever window it is open.

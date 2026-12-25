@@ -101,4 +101,45 @@ final class VaultStoreConfigurationReadingTests: XCTestCase {
         let templates = try await store.templateSettings()
         XCTAssertEqual(templates, TemplateSettings())
     }
+
+    private static func write(_ data: Data, to location: URL) {
+        do { try data.write(to: location) } catch { XCTFail("The settings file could not be written: \(error)") }
+    }
+
+    /// Two windows on the vault follow a rename in the same settings file at the same moment.
+    func testAChangeMadeWhileASettingsFileIsRewrittenIsKeptAndSoIsTheNewOne() async throws {
+        let store = VaultStore(root: vault), otherWindow = VaultStore(root: vault)
+        try await otherWindow.updateBookmarks { bookmarks in bookmarks.add(.search("first")) }
+        let location = vault.appendingPathComponent(".obsidian/bookmarks.json")
+        var changes = 0
+        let bookmarks = try await store.updateBookmarks { bookmarks in
+            changes += 1
+            if changes == 1 {
+                var changedElsewhere = bookmarks
+                changedElsewhere.add(.search("second"))
+                Self.write(changedElsewhere.configurationData(), to: location)
+            }
+            bookmarks.add(.search("third"))
+        }
+        XCTAssertEqual(changes, 2)
+        XCTAssertEqual(bookmarks.items.map(\.query), ["first", "second", "third"])
+        let kept = try BookmarkList(configurationData: Data(contentsOf: location))
+        XCTAssertEqual(kept.items.map(\.query), ["first", "second", "third"])
+    }
+
+    func testASettingsFileThatNeverStaysTheSameIsNotWrittenOver() async throws {
+        let store = VaultStore(root: vault)
+        let location = vault.appendingPathComponent(".obsidian/bookmarks.json")
+        var written = Data(#"{"items":[]}"#.utf8)
+        try written.write(to: location)
+        do {
+            _ = try await store.updateBookmarks { bookmarks in
+                written.append(0x20)
+                Self.write(written, to: location)
+                bookmarks.add(.search("lost"))
+            }
+            XCTFail("A change that could not be saved must be reported.")
+        } catch GraphiteError.conflict {}
+        XCTAssertEqual(try Data(contentsOf: location), written)
+    }
 }

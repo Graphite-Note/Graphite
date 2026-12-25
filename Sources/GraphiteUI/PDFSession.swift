@@ -5,7 +5,7 @@
  * Description: An open PDF: its pages, edits, saving and conflicts.
  *
  * Authors: Bahey Shalash
- * Version: 0.43
+ * Version: 0.44
  * Date: 24/12/2026
  */
 
@@ -825,7 +825,7 @@ final class PDFSession {
         // whenever any file of the vault changed.
         let stamp = PDFFileStamp(of: location)
         if let stamp, let unchangedStamp, unchangedStamp.stamp == stamp, unchangedStamp.revision == revisionBeforeRead {
-            if failedFileCheck.end(whileShowing: errorMessage) { errorMessage = nil }
+            fileWasFoundUnchanged()
             return false
         }
         let currentRevision: FileRevision
@@ -841,13 +841,23 @@ final class PDFSession {
         let changed = currentRevision != revision
         if !changed {
             if let stamp { unchangedStamp = (stamp, revisionBeforeRead) }
-            if failedFileCheck.end(whileShowing: errorMessage) { errorMessage = nil }
+            fileWasFoundUnchanged()
         }
         // Text being typed in a box or a note is an unsaved change too: without it the page typed on was taken from the
         // file and what was typed had nowhere to go.
         if changed && !hasExternalConflict { writePendingInkRecords() }
         if changed && hasUnsavedChanges { hasExternalConflict = true; errorMessage = GraphiteError.conflict.localizedDescription }
         return changed
+    }
+
+    /// The file is the version the edits here were made on, as when it was moved away and put back, or the other device's
+    /// version was taken back: a conflict with it is over and the edits are saved, as for a note and a canvas.
+    private func fileWasFoundUnchanged() {
+        if hasExternalConflict {
+            hasExternalConflict = false
+            errorMessage = nil
+            if hasUnsavedChanges { scheduleAutosave() }
+        } else if failedFileCheck.end(whileShowing: errorMessage) { errorMessage = nil }
     }
 
     /// The file could not be looked at or read again; the message goes once a check finds the file as it is here.

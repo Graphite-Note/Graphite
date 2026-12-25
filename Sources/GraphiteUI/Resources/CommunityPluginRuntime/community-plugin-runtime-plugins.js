@@ -838,10 +838,19 @@
             try {
                 if (!(await this.app.vault.adapter.exists(this.typesPath()))) return;
                 const configuration = JSON.parse(await this.app.vault.adapter.read(this.typesPath()));
-                this.types = configuration && typeof configuration.types === 'object' && configuration.types ? configuration.types : {};
+                const types = configuration && typeof configuration.types === 'object' && configuration.types ? configuration.types : {};
+                this.types = Object.assign({}, types, this.unsavedTypes);
             } catch (error) {
                 console.warn('Graphite could not read the vault\'s property types for plugins.', error);
             }
+        }
+        /// Graphite's Properties view, Obsidian or another device gave a property a type while the plugins run.
+        async loadTypesAfterChanges(changes) {
+            const typesPath = runtime.composedPath(this.typesPath());
+            if (!changes.some((change) => runtime.composedPath(change.path) === typesPath)) return;
+            // A save under way takes the types it writes out of `unsavedTypes` before the file has them.
+            await this.typesSave.catch(() => {});
+            await this.loadTypes();
         }
         getAllProperties() {
             const properties = this.app.metadataCache.getAllPropertyInfos();
@@ -1062,10 +1071,11 @@
         /// Chooses a theme the way Obsidian's setting does, through Graphite, which writes
         /// `cssTheme` and sends the theme's style sheet back.
         setTheme(themeName) { this.app.vault.setConfig('cssTheme', themeName || ''); }
+        /// Known at once, as in Obsidian: a plugin that turns several snippets on or off in a row does not wait for Graphite
+        /// to send the styles back, and each change went out from the list before all of them.
         setCssEnabledStatus(snippetName, isEnabled) {
-            const enabled = new Set(this.enabledSnippets);
-            if (isEnabled) enabled.add(snippetName); else enabled.delete(snippetName);
-            this.app.vault.setConfig('enabledCssSnippets', Array.from(enabled));
+            if (isEnabled) this.enabledSnippets.add(snippetName); else this.enabledSnippets.delete(snippetName);
+            this.app.vault.setConfig('enabledCssSnippets', Array.from(this.enabledSnippets));
         }
         readSnippets() {}
         readThemes() {}
@@ -1085,7 +1095,8 @@
                 body.style.setProperty('--accent-s', styles.accent.saturation + '%');
                 body.style.setProperty('--accent-l', styles.accent.lightness + '%');
             }
-            this.enabledSnippets = new Set((styles.snippets || []).map((snippet) => snippet.name));
+            // One whose file is not on this device yet has no style sheet, and stays turned on.
+            this.enabledSnippets = new Set(styles.enabledSnippetNames || (styles.snippets || []).map((snippet) => snippet.name));
             // The same theme and snippets sent again (after Graphite saved the file) change nothing.
             const signature = JSON.stringify([styles.theme || null, styles.snippets || []]);
             if (signature === this.appliedSignature) return;
@@ -1504,6 +1515,7 @@
                 app.vault.reconcileMovedPath(path, destinationPath);
             }
             await app.vault.reconcileChangedPaths(message.changes || []);
+            await app.metadataTypeManager.loadTypesAfterChanges(message.changes || []);
             notifyPluginsOfSettingsChanges(message.changes || []);
             return {};
         },
