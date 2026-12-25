@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-25 14:50
+
+- Changed [iPad, iPhone]: Coming back to writing from Reading in a very long note is quicker.
+- Fixed [iPad, iPhone]: A very long note keeps its place when you drag its scroll bar and then switch between writing and Reading.
+- Fixed [iPhone]: On a closed iPhone Duo, choosing Tags or Properties as soon as the search opens closes the search field, which stayed half open with the keyboard.
+
 ### 2026-12-25 11:05
 
 - Fixed: Files attached to a PDF page stay when you move, add, copy or delete pages. So do sounds, and replies to comments.
