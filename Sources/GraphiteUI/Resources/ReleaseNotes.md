@@ -2,8 +2,10 @@
 
 ## 1.0.3
 
-### 2026-12-25 09:45
+### 2026-12-25 09:35
 
+- Changed [iPad, iPhone]: Dragging through a base with many rows is smoother.
+- Changed [Mac]: Resizing a window over a note with many formulas is smoother.
 - Fixed: Moving, adding or deleting a page in a PDF no longer deletes words another app had only marked for redaction.
 - Fixed: A PDF embedded in a note shows what you mark in its own tab, and what other apps change.
 - Fixed: Marking a PDF right after another app changed it no longer asks about two versions.
