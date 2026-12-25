@@ -6176,4 +6176,44 @@ Tests: all of the package's silent tests ran on 2026-12-25 with rounds 22 to 27 
   Done 2026-12-25. Test: `FolderNamedAsANoteTests.testANoteAnotherAppReplacedWithAFolderLeavesTheIndex`.
 - [ ] **HUNT-1990** (low, data, measured) A version another program writes in the 1.5 ms or so in which a save replaces the file is still lost.
   Needs: the two files to change places (`renamex_np` with `RENAME_SWAP`) and the displaced one to be looked at, with tags, dates and rights carried over, and a try with iCloud Drive.
-- [ ] **HUNT-1991** (low, bug, traced) A PDF another program changes while Graphite saves it goes on showing Graphite's version until the file changes again. Its next save still refuses to write over the other version. `Sources/GraphiteUI/PDFSession.swift` (`hasChangedExternally`).
+- [x] **HUNT-1991** (low, bug, traced) A PDF another program changes while Graphite saves it goes on showing Graphite's version until the file changes again. Its next save still refuses to write over the other version. `Sources/GraphiteUI/PDFSession.swift` (`hasChangedExternally`).
+  Done 2026-12-25: a file reported while a save or a move runs is looked at once it has ended, in tabs, splits and embeds. Tests: `PDFChangedDuringSaveTests` (section 61).
+
+## 61. Mac bug hunt, round 31: PDFs marked in several places and by other programs (2026-12-25)
+
+Issue: [#572](https://github.com/Graphite-Note/Graphite/issues/572)
+
+This round marked, saved, moved and undid things in PDFs in random order: in a tab, on both sides of a split, in two windows and embedded in notes, while another program changed the same file, and with pages moved, added, duplicated and deleted. After each step the file read back, the pages shown and the question about two versions were compared with what they must be. The last 1250 random sequences found no fault that is not written down here. HUNT-1991 of section 60 is fixed by this round too.
+
+Tests: 2026-12-25, joined with main e9000e5c: core and index 3364 of 3364; Mac interface and PDF tests 2339 with 1 failed (`PixelEraserPassTests`' time limit, 8.7 ms for 8, without a connection to PDFs); iPad 174 of 175, the failed one (`PDFMarkColorPickerHostedTests`) passed twice alone; iPhone 20 of 20 of what the iPhone has. Nothing was looked at by hand in the running app, in Preview or in Acrobat.
+
+- [x] **HUNT-1992** (medium, bug, measured) A PDF embedded in a note never showed what was marked in the PDF's own tab. `Sources/GraphiteUI/EmbeddedPDFSessions.swift`, `WorkspaceModel.swift`, `PDFPane.swift`.
+  Cause: Graphite's own saves are not reported as changes, and nobody told the embeds.
+  Done 2026-12-25: a save has the other embeds of the file look at it. Tests: `EmbeddedPDFFollowsItsFileTests.testEmbedsShowWhatWasMarkedInTheTabOfThePDF`; that an embed still lets go of its PDF: `testAnEmbedThatIsGoneLetsGoOfItsPDF`, `testAnEmbedOfAClosedWindowLetsGoOfItsPDF`.
+- [x] **HUNT-1993** (medium, bug, measured) In the reading view, and in the notes on a canvas's cards, an embedded PDF stayed as it was when another program changed it. `PDFEmbed.swift`, `MarkdownPreview.swift`, `CanvasCardViews.swift`.
+  Cause: the reading view gave the embed the version 0 whatever happened to the file.
+  Done 2026-12-25. Test: `EmbeddedPDFFollowsItsFileTests.testAnEmbedInANoteThatIsReadShowsWhatAnotherProgramMarked`. A canvas card was not checked, and has the same call.
+- [x] **HUNT-1994** (medium, data, measured) A mark made just after another program's version of a PDF was shown brought the question about two versions, though there was one, and nothing was saved until it was answered. `PDFSessionArrivedVersion.swift`, `PDFSession.swift`, `EmbeddedPDFViewer.swift`.
+  Cause: two looks at the file ran at once, and the one that ended second took the mark for an edit of the older version.
+  Done 2026-12-25: a look counts only if the page still shows the version it began with. Test: `PDFChangedDuringSaveTests.testALookThatEndsLateLeavesTheVersionShownMeanwhile`.
+- [x] **HUNT-1995** (low, data, measured) A version that arrived while a stroke was drawn was shown after the stroke, although it had been taken back meanwhile. `PDFSession.swift`, `PDFSessionArrivedVersion.swift`.
+  Done 2026-12-25. Test: `PDFSessionArrivedVersionTests.testAVersionTakenBackMeanwhileIsNotShown`.
+- [x] **HUNT-1996** (high, data, measured) Words another program had only marked for redaction were deleted from the file for good when a page was moved, added, duplicated or deleted, and with them every highlight, shape and text box that touched the mark. A page exported from such a PDF had the same holes. `Sources/GraphiteApple/PDFAnnotationsSetAside.swift` (new), `PDFPageManager.swift`, `TextBoxRichTextPromotion.swift`.
+  Cause: PDFKit carries redactions out whenever it writes the pages anew.
+  Done 2026-12-25: such a mark is written under a kind PDFKit does not know, and the written file gives it back its own. Tests: `PDFAnnotationsSetAsideTests`. Encrypted files are HUNT-2004.
+- [x] **HUNT-1997** (low, bug, measured) A polygon or a polyline named no author, and one of another program lost its author when it was changed. `Sources/GraphiteApple/PDFAnnotationAuthor.swift`.
+  Cause: PDFKit ignores the author's name for these two kinds.
+  Done 2026-12-25. Tests: `PDFAnnotationAuthorTests`.
+- [x] **HUNT-1998** (medium, data, measured) The duplicate of a page with a sticky note lost its strokes, polygons, pictures and text boxes as things that can be changed, once saved and opened again. `Sources/GraphiteApple/PDFPageDuplication.swift`.
+  Cause: PDFKit's copy of a page has one annotation more for each note, and Graphite's own data went to none of them.
+  Done 2026-12-25. Test: `PDFPageDuplicationTests.testTheDuplicateOfAPageWithANoteKeepsWhatWasWrittenOnItWhenSaved`.
+- [x] **HUNT-1999** (low, data, measured) Another program's wavy underline or insertion mark could no longer be seen after a page was moved, added or deleted. `PDFAnnotationsSetAside.swift`.
+  Cause: PDFKit leaves out where the lines of these kinds are and writes an empty appearance.
+  Done 2026-12-25. Test: `PDFAnnotationsSetAsideTests.testAWavyUnderlineAndAnInsertionMarkKeepWhatReadersDrawThemFrom`.
+- [x] **HUNT-2000** (medium, data, measured) The question before a page change said that every annotation stays, though a file attached to a place on a page is lost by it. `PDFStructureInspection.swift`, `PDFAnnotationPages.swift`, `PDFFormFieldPages.swift`.
+  Done 2026-12-25: the question names "files attached to pages". Test: `PDFFormFieldPagesTests.testTheQuestionBeforeAPageChangeNamesFilesAttachedToPages`.
+- [ ] **HUNT-2001** (medium, data, measured) A page change still loses the file attached to a place on a page: the paper clip stays, without its file. Sounds and films in annotations are lost too and the question does not name them.
+  Needs: the file's stream read before the write and added to the written file as an object of its own.
+- [ ] **HUNT-2002** (low, data, read) A page change loses some of what other programs write in their annotations: opacity, which comment a reply answers, the overlay of a redaction, and keys PDFKit does not know.
+- [ ] **HUNT-2003** (low, bug, read) Undoing the deletion of a shape, text box or picture can leave it above another program's mark that lay over it.
+- [ ] **HUNT-2004** (low, data, traced) In an encrypted PDF, a redaction mark, wavy underline or insertion mark of another program keeps the unknown kind it was written under after a page change: the words stay, the mark is not seen as one by other programs.

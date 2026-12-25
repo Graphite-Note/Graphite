@@ -6,8 +6,8 @@
  *              ink goes on the page taken, beside the other device's; ink that never ends holds nothing back for good.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 25/12/2026
  */
 
 #if os(macOS)
@@ -217,6 +217,20 @@ final class PDFSessionArrivedVersionTests: XCTestCase {
         session.takeVersionWaitingForInk()
         XCTAssertEqual(try heights(onPage: 0, of: session), [200])
         XCTAssertEqual(try heights(onPage: 1, of: session), [300])
+    }
+
+    /// The version held back was taken out of the file again, as when the other device undoes its change: the page showed it
+    /// all the same once the ink had ended, and the next save asked about two versions.
+    func testAVersionTakenBackMeanwhileIsNotShown() async throws {
+        let original = try Data(contentsOf: location)
+        inkView.hasInkInHand = true
+        session.take(try await arrival { otherDevice in try self.ink([self.stroke(y: 200)], onPage: 0, of: otherDevice) })
+        try original.write(to: location, options: .atomic)
+        let hasChanged = try await session.hasChangedExternally()
+        XCTAssertFalse(hasChanged)
+        inkView.hasInkInHand = false
+        session.takeVersionWaitingForInk()
+        XCTAssertEqual(try heights(onPage: 0, of: session), [])
     }
 
     func testAViewThatWentAwayHoldsNothingBack() async throws {

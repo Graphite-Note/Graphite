@@ -5,8 +5,8 @@
  * Description: Which pages of a PDF file hold annotations of some kinds, from the pages' own dictionaries.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import CoreGraphics
@@ -30,12 +30,18 @@ enum PDFAnnotationPages {
     /// only with a password.
     /// - Parameter makeDocument: Opens the file again for each part.
     static func pageNumbers(withSubtypes subtypes: Set<String>, inFileOf fileBytes: Data, makeDocument: () -> CGPDFDocument?) -> Set<Int>? {
-        guard mayHold(subtypes, fileBytes) else { return makeDocument() == nil ? nil : [] }
+        subtypesByPageNumber(among: subtypes, inFileOf: fileBytes, makeDocument: makeDocument).map { subtypesByPageNumber in Set(subtypesByPageNumber.keys) }
+    }
+
+    /// Which of `subtypes` each page has, by its one-based number, without the pages that have none, for looking for several
+    /// at once; nil as for `pageNumbers`.
+    static func subtypesByPageNumber(among subtypes: Set<String>, inFileOf fileBytes: Data, makeDocument: () -> CGPDFDocument?) -> [Int: Set<String>]? {
+        guard mayHold(subtypes, fileBytes) else { return makeDocument() == nil ? nil : [:] }
         // A file that opens only with a password shows none of its pages here: read as having no fields, its fields took
         // typing that no save would write.
         guard let file = makeDocument(), file.isUnlocked else { return nil }
         let pageCount = file.numberOfPages
-        var pageNumbers = Set<Int>()
+        var subtypesByPageNumber: [Int: Set<String>] = [:]
         var firstPageNumber = 1
         while firstPageNumber <= pageCount {
             let lastPageNumber = min(pageCount, firstPageNumber + pagesReadPerDocument - 1)
@@ -43,14 +49,14 @@ enum PDFAnnotationPages {
             guard let pdfDocument = makeDocument() else { return nil }
             withExtendedLifetime(pdfDocument) {
                 for pageNumber in firstPageNumber...lastPageNumber {
-                    if let page = pdfDocument.page(at: pageNumber), let dictionary = page.dictionary, holds(subtypes, inPage: dictionary) {
-                        pageNumbers.insert(pageNumber)
-                    }
+                    guard let page = pdfDocument.page(at: pageNumber), let dictionary = page.dictionary else { continue }
+                    let subtypesFound = Self.subtypes(among: subtypes, inPage: dictionary)
+                    if !subtypesFound.isEmpty { subtypesByPageNumber[pageNumber] = subtypesFound }
                 }
             }
             firstPageNumber = lastPageNumber + 1
         }
-        return pageNumbers
+        return subtypesByPageNumber
     }
 
     /// Whether a file's bytes may hold such an annotation: a subtype's name written out, or objects packed in object
@@ -72,14 +78,22 @@ enum PDFAnnotationPages {
 
     /// Whether the page dictionary's `/Annots` holds an annotation of one of `subtypes`.
     static func holds(_ subtypes: Set<String>, inPage dictionary: CGPDFDictionaryRef) -> Bool {
+        !Self.subtypes(among: subtypes, inPage: dictionary).isEmpty
+    }
+
+    /// The kinds of `subtypes` that the page dictionary's `/Annots` holds; no annotation is read once each was found.
+    private static func subtypes(among subtypes: Set<String>, inPage dictionary: CGPDFDictionaryRef) -> Set<String> {
         var annotations: CGPDFArrayRef?
-        guard CGPDFDictionaryGetArray(dictionary, "Annots", &annotations), let annotations else { return false }
+        guard CGPDFDictionaryGetArray(dictionary, "Annots", &annotations), let annotations else { return [] }
+        var subtypesFound: Set<String> = []
         for annotationIndex in 0..<CGPDFArrayGetCount(annotations) {
             var annotation: CGPDFDictionaryRef?
             guard CGPDFArrayGetDictionary(annotations, annotationIndex, &annotation), let annotation else { continue }
             var subtype: UnsafePointer<CChar>?
-            if CGPDFDictionaryGetName(annotation, "Subtype", &subtype), let subtype, subtypes.contains(String(cString: subtype)) { return true }
+            guard CGPDFDictionaryGetName(annotation, "Subtype", &subtype), let subtype, subtypes.contains(String(cString: subtype)) else { continue }
+            subtypesFound.insert(String(cString: subtype))
+            if subtypesFound.count == subtypes.count { break }
         }
-        return false
+        return subtypesFound
     }
 }

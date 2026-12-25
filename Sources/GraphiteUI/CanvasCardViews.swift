@@ -5,7 +5,7 @@
  * Description: The cards of a canvas: text, notes, images, PDFs and bases.
  *
  * Authors: Bahey Shalash
- * Version: 0.13
+ * Version: 0.14
  * Date: 25/12/2026
  */
 
@@ -212,6 +212,7 @@ struct CanvasMarkdownContent: View {
             }
         }
         .laidOutFromTheRight(configuration.runsFromRightToLeft)
+        .followingEmbeddedFiles(of: configuration)
         .environment(\.baseEmbedContext, environment.baseContext?.context(ofNoteEmbeddedAt: sourcePath))
         .environment(\.communityPluginCodeBlocks, environment.pluginHost)
         .environment(\.communityPluginsTurnOnOffer, environment.pluginsTurnOnOffer)

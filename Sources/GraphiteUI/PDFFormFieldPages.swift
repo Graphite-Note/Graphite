@@ -7,8 +7,8 @@
  *              a file whose bytes name no widget is not read at all.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 25/12/2026
  */
 import Foundation
 import CoreGraphics
@@ -23,13 +23,25 @@ import PDFKit
 /// 27). The file's own page dictionaries say which pages have fields, read once as the PDF opens, off the main thread.
 enum PDFFormFieldPages {
     private static let subtypes: Set<String> = ["Widget"]
+    /// A file someone attached to a place on a page (`/FileAttachment`).
+    private static let attachedFileSubtype = "FileAttachment"
 
     /// The one-based numbers of the pages of the file at `fileLocation` with a form field; nil when the file cannot be
     /// read, or only with a password, so every page is looked at as before. Most PDFs have no field, which the file's bytes
     /// tell.
     static func pageNumbers(at fileLocation: URL) -> Set<Int>? {
-        guard let fileBytes = try? Data(contentsOf: fileLocation, options: .alwaysMapped) else { return nil } // Unreadable: every page looked at, as before.
-        return PDFAnnotationPages.pageNumbers(withSubtypes: subtypes, inFileOf: fileBytes) { CGPDFDocument(fileLocation as CFURL) }
+        pageNumbersAndAttachedFiles(at: fileLocation).fieldPageNumbers
+    }
+
+    /// The same, and whether a file is attached to a page, found in one reading of the pages: PDFKit leaves the attached file
+    /// out as it writes the pages anew, which the person is told before (`PDFStructureInspection`).
+    static func pageNumbersAndAttachedFiles(at fileLocation: URL) -> (fieldPageNumbers: Set<Int>?, hasAttachedFiles: Bool) {
+        guard let fileBytes = try? Data(contentsOf: fileLocation, options: .alwaysMapped), // Unreadable: every page looked at, as before.
+              let subtypesByPageNumber = PDFAnnotationPages.subtypesByPageNumber(
+                  among: subtypes.union([attachedFileSubtype]), inFileOf: fileBytes, makeDocument: { CGPDFDocument(fileLocation as CFURL) }
+              ) else { return (nil, false) }
+        let fieldPages = subtypesByPageNumber.filter { _, subtypesFound in !subtypesFound.isDisjoint(with: subtypes) }
+        return (Set(fieldPages.keys), subtypesByPageNumber.values.contains { subtypesFound in subtypesFound.contains(attachedFileSubtype) })
     }
 
     /// Whether a file's bytes may hold a widget annotation (`PDFAnnotationPages.mayHold`).

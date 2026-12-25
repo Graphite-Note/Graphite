@@ -186,7 +186,8 @@ final class CommunityPluginBasesEmbedTests: XCTestCase {
 
         try Data("---\nday: Friday\n---\n".utf8).write(to: root.appendingPathComponent("Algebra.md"))
 
-        try await waitUntil("the row shows Friday", timeoutSeconds: 20) { self.shownCopies(in: plugins).joined().contains("Algebra: Friday") }
+        // The system's report of another program's write was measured 17 seconds late on a busy Mac.
+        try await waitUntil("the row shows Friday", timeoutSeconds: 90) { self.shownCopies(in: plugins).joined().contains("Algebra: Friday") }
     }
 
     /// The plugin reads a view's options from the base when told they changed; a view kept off screen was told of new rows only.

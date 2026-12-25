@@ -6,7 +6,7 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.50
+ * Version: 0.51
  * Date: 25/12/2026
  */
 
@@ -271,7 +271,7 @@ private struct PDFPaneContent: View {
             // drawn from the file rather than from the live document.
             thumbnailRenderer.prepare(for: session)
             // An embed of this PDF that starts annotating saves this pane's edits first.
-            embeddedPDFSessions?.add(session)
+            embeddedPDFSessions?.add(session, isInTab: true)
         }
         .onDisappear {
             thumbnailRenderer.removeThumbnails()

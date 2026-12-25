@@ -5,8 +5,8 @@
  * Description: An open PDF whose file is moved or renamed: its saves wait for the move, and it goes on at the new place.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 24/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -29,6 +29,7 @@ extension PDFSession {
         moveHold = nil
         if errorMessage == Self.stillMovingMessage { errorMessage = nil }
         if hasUnsavedChanges { scheduleAutosave() }
+        lookAtFileReportedDuringSave()
     }
 
     /// As for a note (`MarkdownSession.waitForMove(holding:)`).

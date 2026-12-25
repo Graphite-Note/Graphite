@@ -140,6 +140,15 @@ The README's table for the Mac, of main 5387b288 but for the app's size, in Rele
 - **Not established:** anything of the player seen on a screen; a real notebook with a recording, and how closely its writing follows the sound; the file's own player (`RecordingFileReplayAudio`), as tests may play nothing; frame times and memory while a replay plays on an iPad; VoiceOver on a device.
 - **Not built:** a page that holds ink of another group beside the imported one is shown as it is.
 
+## Mac bug hunt, round 31: PDFs marked in several places and by other programs, 2026-12-25
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 61: 13 faults written down (HUNT-1992 to 2004), 9 of them fixed, and HUNT-1991 of section 60.
+
+- **Built:** embedded PDFs show what is marked in the PDF's tab and by other programs; page changes keep other programs' redaction marks, wavy underlines and insertion marks as they are.
+- **Automated tests:** 2026-12-25, joined with main e9000e5c: core and index 3364 of 3364; Mac interface and PDF tests 2339 with 1 failed (`PixelEraserPassTests`' time limit, 8.7 ms for 8, without a connection to PDFs); iPad 174 of 175, the failed one (`PDFMarkColorPickerHostedTests`) passed twice alone; iPhone 20 of 20 of what the iPhone has.
+- **Run on made-up PDFs:** 1250 random sequences of marks, page changes, Undo, moves and another program's writes.
+- **Not established:** how the files look in Preview or Acrobat, a PDF embedded on a canvas card, anything by hand in the running app.
+
 ## Mac bug hunt, round 29: files changed by another program while they are open, 2026-12-25
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) section 60: 9 faults written down (HUNT-1983 to 1991), 7 of them fixed.

@@ -2,6 +2,13 @@
 
 ## 1.0.3
 
+### 2026-12-25 09:45
+
+- Fixed: Moving, adding or deleting a page in a PDF no longer deletes words another app had only marked for redaction.
+- Fixed: A PDF embedded in a note shows what you mark in its own tab, and what other apps change.
+- Fixed: Marking a PDF right after another app changed it no longer asks about two versions.
+- Fixed: The duplicate of a PDF page with a note keeps its ink, shapes and text boxes editable.
+
 ### 2026-12-25 07:30
 
 - Changed [Mac]: After you open Graphite you can type in your note sooner, and the toolbar's buttons come once, together with the note.

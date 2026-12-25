@@ -15,6 +15,8 @@ import GraphiteCore
 ///   also rewrites the page tree, `/Contents` is a string, but the author, the titles of the
 ///   outline and the values of text fields are names. Each is written as the string it spells.
 ///
+/// - Another application's annotation written under another kind gets its own back (`PDFAnnotationsSetAside`).
+///
 /// Every other byte of the object is copied as it is.
 enum TextBoxRichTextPromotion {
     private static let richTextKey = PDFPageManager.textBoxRichTextKey.rawValue
@@ -28,11 +30,11 @@ enum TextBoxRichTextPromotion {
     /// The value and the default value, which are text in a text or choice field; a button's are names.
     private static let fieldValueKeys = ["V", "DV"]
 
-    /// Whether the dictionary is one this repair changes: a `/FreeText` with rich text, or an annotation, a form field or an
-    /// outline entry whose text is a name.
+    /// Whether the dictionary is one this repair changes: a `/FreeText` with rich text, an annotation, a form field or an
+    /// outline entry whose text is a name, or an annotation set aside for the write.
     static func needsRepair(_ dictionary: PDFSyntaxDictionary) -> Bool {
         isAnnotation(dictionary) && dictionary.entries["Subtype"] == .name(PDFTextBox.annotationTypeName) && holdsRichText(dictionary)
-            || hasTextWrittenAsName(dictionary)
+            || hasTextWrittenAsName(dictionary) || PDFAnnotationsSetAside.standardKind(of: dictionary) != nil
     }
 
     private static func isAnnotation(_ dictionary: PDFSyntaxDictionary) -> Bool {
@@ -77,7 +79,8 @@ enum TextBoxRichTextPromotion {
                   case .dictionary(let annotation)? = scanner.readValue(), scanner.streamDataStart(before: object.range.upperBound) == nil,
                   needsRepair(annotation) else { continue }
             let richTextCuts = richTextCuts(in: annotation, object: object.range, bytes: bytes)
-            let cuts = (richTextCuts + textCuts(in: annotation, object: object.range))
+            let kindCuts = PDFAnnotationsSetAside.restorations(of: annotation).map { change in Cut(range: change.range, insertion: change.insertion) }
+            let cuts = (richTextCuts + textCuts(in: annotation, object: object.range) + kindCuts)
                 .sorted { first, second in first.range.lowerBound < second.range.lowerBound }
             guard !cuts.isEmpty,
                   zip(cuts, cuts.dropFirst()).allSatisfy({ earlier, later in earlier.range.upperBound <= later.range.lowerBound }) else { continue }

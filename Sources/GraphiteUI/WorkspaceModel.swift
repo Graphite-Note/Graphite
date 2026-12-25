@@ -5,7 +5,7 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.180
+ * Version: 0.181
  * Date: 25/12/2026
  */
 
@@ -2142,10 +2142,14 @@ final class WorkspaceModel {
     func openPDFSession(at location: URL, password: String?) async throws -> PDFSession {
         let session = try await PDFSession.open(location, inVaultFolder: store?.root, password: password, writer: store?.writer ?? AtomicFileWriter(),
                                                 inkCopyTurns: processServices.pdfInkCopyTurns)
-        session.didSave = { [weak self] savedLocation in
+        session.didSave = { [weak self, weak session] savedLocation in
             guard let self, let savedPath = vaultPath(for: savedLocation) else { return }
             embeddedFileChanges.recordSave(of: savedPath)
+            if let session, savedLocation == session.location { embeddedPDFSessions.showSave(of: session) }
             refreshIndex(for: [savedPath])
+        }
+        session.lookAtFile = { [weak self, weak session] in
+            if let self, let session { Task { await self.checkExternalChange(of: session) } }
         }
         session.recordedWriting.follower = pdfWritingFollower
         session.writingGuides.place = writingGuidesPlace(ofPDFAt: vaultPath(for: location))
@@ -2213,16 +2217,7 @@ final class WorkspaceModel {
             await document.canvasSession?.checkExternalChange()
             guard let pdfSession = document.pdfSession, !reloadedPDFSessions.contains(ObjectIdentifier(pdfSession)) else { continue }
             reloadedPDFSessions.insert(ObjectIdentifier(pdfSession))
-            do {
-                guard try await pdfSession.hasChangedExternally(), !pdfSession.hasUnsavedChanges, document.pdfSession === pdfSession else { continue }
-                let password = document.loadedPath.flatMap { path in pdfPasswords[path] }
-                let reloadedSession = try await (openChangedPDF ?? openPDFSession(at:password:))(pdfSession.location, password)
-                let change = await pdfSession.change(toReadingOf: reloadedSession)
-                // Reading a large PDF takes a while, and the old session stays on screen.
-                // Another file may have opened in the tab by now, and it stays.
-                guard document.pdfSession === pdfSession else { continue }
-                takeVersion(reloadedSession, change: change, of: pdfSession)
-            } catch { pdfSession.reportFailedFileCheck(error) }
+            await checkExternalChange(of: pdfSession, openChangedPDF: openChangedPDF)
         }
         await openAgainNotesThatChangedSize(limitedTo: changedPaths)
     }

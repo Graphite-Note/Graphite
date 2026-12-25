@@ -6,8 +6,8 @@
  *              Settings, else the Mac owner's name, else none.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/11/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 import Foundation
 import PDFKit
@@ -60,7 +60,8 @@ public struct PDFAnnotationAuthor {
     /// PDFKit's own "Mobile User" is not left in the file.
     public static func write(_ authorName: String?, on annotation: PDFAnnotation) {
         if let authorName {
-            annotation.userName = authorName
+            // Not `userName`: PDFKit does not take that one for a polygon or a polyline, which then named nobody.
+            annotation.setValue(authorName, forAnnotationKey: .textLabel)
         } else {
             annotation.removeValue(forAnnotationKey: .textLabel)
         }

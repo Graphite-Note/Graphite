@@ -92,7 +92,8 @@ final class CommunityPluginBasesEmbedHostedTests: XCTestCase {
 
         // A property the views show changes in the file, and both redraw by themselves.
         try Data("---\nday: Friday\n---\n".utf8).write(to: vault.appendingPathComponent("Algebra.md"))
-        try await waitUntil(timeoutSeconds: 20) { self.copies(in: host).joined().contains("Algebra: Friday") }
+        // The system's report of another program's write was measured 17 seconds late on a busy Mac.
+        try await waitUntil(timeoutSeconds: 90) { self.copies(in: host).joined().contains("Algebra: Friday") }
 
         // A tap in one embed reaches its own plugin view.
         let firstBlock = try XCTUnwrap(host.shownCodeBlocks.values.first { block in
