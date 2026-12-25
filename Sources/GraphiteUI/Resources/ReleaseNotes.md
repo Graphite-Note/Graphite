@@ -4,6 +4,7 @@
 
 ### 2026-12-25 07:30
 
+- Changed [Mac]: After you open Graphite you can type in your note sooner, and the toolbar's buttons come once, together with the note.
 - Changed [Mac]: Scrolling a note in Reading is smoother, most of all with many formulas or tables.
 - Changed [Mac]: Typing in the Files filter is quicker in large vaults.
 - Fixed: What you type in a note while it is being deleted is saved in the note when you undo the deletion.
