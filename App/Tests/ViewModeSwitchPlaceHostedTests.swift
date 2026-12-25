@@ -7,7 +7,7 @@
  *              (ViewModeSwitchPlaceMacTests).
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 25/12/2026
  */
 #if os(iOS)
@@ -172,32 +172,65 @@ struct ViewModeSwitchHostedWindow {
             Self.pictureNumber += 1
             try picture.pngData()?.write(to: URL(fileURLWithPath: directory).appendingPathComponent("hosted-\(Self.pictureNumber).png"))
         }
+        // The line read stands in the strip under the top edge, which is read again on its own at twice the size: in the
+        // whole window's picture a line of one short word, a paragraph's last, was missed 7 times of 128, and the line
+        // below it taken for the one read; in the enlarged strip never (drawn pages, iOS 27.2 simulator, 2026-12-25).
+        let stripRows = try Self.markerRows(in: Self.enlargedStrip(of: picture, from: readTop))
+            .map { row in (markers: row.markers, middle: row.middle + readTop) }
+            .filter { row in row.middle < readTop + Self.stripHeight - Self.lineCutByStripMargin }
+        let windowRows = try Self.markerRows(in: picture).filter { row in
+            row.middle >= readTop && !stripRows.contains { stripRow in abs(stripRow.middle - row.middle) < Self.sameRowPoints }
+        }
+        var positions: [String: CGFloat] = [:]
+        for row in windowRows + stripRows {
+            for marker in row.markers { positions[marker] = row.middle }
+        }
+        return positions
+    }
+
+    /// The strip under the pane's top read on its own: four lines of text.
+    private static let stripHeight: CGFloat = 100
+    /// A line whose middle is this near the strip's bottom can be cut by it, and is read from the whole picture.
+    private static let lineCutByStripMargin: CGFloat = 14
+    /// Two readings of one line place its middle nearer than this. The next line is a line's height away.
+    private static let sameRowPoints: CGFloat = 8
+
+    /// The strip of `picture` that begins `top` points down, drawn at twice its size in pixels.
+    private static func enlargedStrip(of picture: UIImage, from top: CGFloat) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = picture.scale * 2
+        let size = CGSize(width: picture.size.width, height: stripHeight)
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            context.cgContext.interpolationQuality = .high
+            picture.draw(at: CGPoint(x: 0, y: -top))
+        }
+    }
+
+    /// The markers text recognition reads in `picture`, line by line, with the y of the line's middle in the picture's points.
+    private static func markerRows(in picture: UIImage) throws -> [(markers: [String], middle: CGFloat)] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = false
         try VNImageRequestHandler(cgImage: try XCTUnwrap(picture.cgImage)).perform([request])
         let ink = try XCTUnwrap(PictureInk(picture))
-        var positions: [String: CGFloat] = [:]
-        for observation in request.results ?? [] {
-            guard let candidate = observation.topCandidates(1).first else { continue }
+        return (request.results ?? []).compactMap { observation in
+            guard let candidate = observation.topCandidates(1).first else { return nil }
             let text = candidate.string
             var middles: [CGFloat] = []
-            var tokens: [String] = []
+            var markers: [String] = []
             var searchStart = text.startIndex
             while let range = text.range(of: #"\bK\d{3}[a-z]?\b|Part \d+"#, options: .regularExpression, range: searchStart..<text.endIndex) {
                 searchStart = range.upperBound
                 let box = (try? candidate.boundingBox(for: range)?.boundingBox) ?? observation.boundingBox
-                middles.append(ink.middle(ofTokenIn: box) ?? (1 - box.midY) * bounds.height)
-                tokens.append(String(text[range]))
+                middles.append(ink.middle(ofTokenIn: box) ?? (1 - box.midY) * picture.size.height)
+                markers.append(String(text[range]))
             }
-            // The boxes of the tokens of one line differ by up to 2 points: each token takes the line's median.
+            // The boxes of the markers of one line differ by up to 2 points: each marker takes the line's median.
             let sorted = middles.sorted()
-            guard !sorted.isEmpty else { continue }
-            let lineMiddle = sorted.count % 2 == 1 ? sorted[sorted.count / 2] : (sorted[sorted.count / 2 - 1] + sorted[sorted.count / 2]) / 2
-            guard lineMiddle >= readTop else { continue }
-            for token in tokens { positions[token] = lineMiddle }
+            guard !sorted.isEmpty else { return nil }
+            let middle = sorted.count % 2 == 1 ? sorted[sorted.count / 2] : (sorted[sorted.count / 2 - 1] + sorted[sorted.count / 2]) / 2
+            return (markers, middle)
         }
-        return positions
     }
 
     nonisolated(unsafe) static var pictureNumber = 0
