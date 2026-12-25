@@ -146,7 +146,7 @@ On the Mac, Graphite is a Mac app through and through: SwiftUI and AppKit, real 
 
 | Measured on the Mac | Result |
 | --- | --- |
-| App size | 54.9 MB installed, 25.4 MB to download |
+| App size | 55.1 MB installed, 25.5 MB to download |
 | Launch to first window, vault and note open | 0.35 s |
 | Memory at rest, vault and note open | 80 MB (49 MB with no vault) |
 | Processor time at rest | Under 0.01 s over 30 s |

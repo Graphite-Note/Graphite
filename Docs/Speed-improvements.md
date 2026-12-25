@@ -4,7 +4,7 @@ What got faster or lighter since 2026-12-21, with the figures from before and af
 
 A change that makes Graphite faster or lighter adds its row here in the commit that ticks its item, once it is on `main`. The README is changed with it when the change moves a figure the README shows.
 
-Last updated: 2026-12-25, for main 15e9bf76. The README's figures for the Mac, with their conditions, are in [Implementation coverage](Coverage.md).
+Last updated: 2026-12-25, for main ce6fe12d. The README's figures for the Mac, with their conditions, are in [Implementation coverage](Coverage.md).
 
 How to read the figures:
 
@@ -30,7 +30,7 @@ How to read the figures:
 | The same, iPad | 1,801 ms | 304 ms |
 | Zooming a canvas of 60 text cards, longest stop, iPhone ([section 8](Snappiness-iPhone-and-iPad-todo.md)) | 267 and 283 ms | 50 and 50 ms |
 | The same, iPad | 567 and 617 ms | 83 and 117 ms |
-| Installed size of the app for every iPhone and iPad, builds of 24 and 25 December ([App size](App-size-todo.md)) | 93.5 MB | 90.1 MB |
+| Installed size of the app for every iPhone and iPad, builds of 24 and 25 December ([App size](App-size-todo.md)) | 93.5 MB | 90.4 MB |
 | A key at the end of a long note with accents, iPad ([section 4](Vault-index-speed-todo.md)) | 51 to 76 ms | 9 to 13 ms |
 | A key in a long note scrolled through to its end and back, iPad ([section 7](Vault-index-speed-todo.md)) | 14.6 ms | 5.9 ms |
 
@@ -51,7 +51,7 @@ The start is counted from the app's own first step. The loading of the system's 
 | Memory at rest, a vault and a note open: menus made after the window ([section 4](Snappiness-Mac-todo.md)) | 104.0 MB | 95.6 MB |
 | The same: formulas without the graphics renderer ([section 6](Snappiness-Mac-todo.md)) | 92.8 MB | 79.5 MB |
 | Highest memory while starting with a note of formulas | 295.0 MB | 83.9 MB |
-| Installed size of the app ([App size](App-size-todo.md)) | 63 MB | 54.9 MB |
+| Installed size of the app ([App size](App-size-todo.md)) | 63 MB | 55.1 MB |
 | Program of the app, its interface code compiled for size ([section 3](App-size-todo.md)) | 53.2 MB | 49.6 MB |
 | Scrolling a note full of formulas in Reading, a frame, median ([section 7](Snappiness-Mac-todo.md)) | 36 ms | 6 ms |
 | The same, the longest frame | 66 ms | 11 ms |
