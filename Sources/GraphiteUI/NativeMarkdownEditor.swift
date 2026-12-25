@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.107
- * Date: 24/12/2026
+ * Version: 0.108
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -1446,7 +1446,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             }
         }
 
-        private static let maximumTopLinePlacements = 8
+        static let maximumTopLinePlacements = 8
 
         private func layoutFragment(at characterLocation: Int, in textView: UITextView) -> NSTextLayoutFragment? {
             guard let textLayoutManager = textView.textLayoutManager,

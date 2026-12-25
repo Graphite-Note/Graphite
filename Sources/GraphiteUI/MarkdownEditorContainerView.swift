@@ -6,8 +6,8 @@
  *              iPad it also hands VoiceOver the note's rendered blocks, which the text view, one element, hides.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -24,13 +24,25 @@ final class MarkdownEditorContainerView: UIView {
 
     func host(_ textView: MarkdownTextView) {
         textView.removeFromSuperview()
-        textView.frame = bounds
-        textView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(textView)
         hostedTextView = textView
+        fitTextView()
         let waitingUpdate = updateWhenTextViewArrives
         updateWhenTextViewArrives = nil
         waitingUpdate?(textView)
+    }
+
+    override var frame: CGRect { didSet { fitTextView() } }
+    override var bounds: CGRect { didSet { fitTextView() } }
+
+    /// The text view fills the container, but a kept one waits until the container is on screen. SwiftUI makes a container
+    /// without a size, and on the phone gives it another small one on the way: a text view that followed it to a width of 0
+    /// lost its whole layout, and a very long note was laid out again from its start each time it came back on screen
+    /// (Docs/Snappiness-iPhone-and-iPad-todo.md, section 13).
+    private func fitTextView() {
+        guard bounds.width > 0, let textView = textViewShownHere, textView.frame != bounds,
+              window != nil || textView.bounds.width == 0 else { return }
+        textView.frame = bounds
     }
 
     /// The text view, while this container shows it rather than another view of the note.
@@ -42,6 +54,7 @@ final class MarkdownEditorContainerView: UIView {
     /// The keyboard moves the view's bottom edge, which decides whether the phone's bottom bar covers the text.
     override func layoutSubviews() {
         super.layoutSubviews()
+        fitTextView()
         if let textView = textViewShownHere, textView.phoneBars.covered != .zero { textView.updatePhoneBarsBottomInset() }
     }
 

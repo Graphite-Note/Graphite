@@ -1843,6 +1843,9 @@ Requested 2026-12-21: find bugs on iOS. Read in the source of commit `9adc0267`,
   Cause: the lazy stack lets a row go as the note leaves it, and the reading view forgets the row's frame. The stack can keep the row's view meanwhile, and a view that comes back to the very place it had reports no frame, as nothing changed for it.
   Done 2026-12-24: what a row reported last is kept while it is let go, and holds again from the moment the row is shown until it reports (`ReadingPosition.takeBack`). None of 128 near jumps missed the heading with it. Test: `ReadingViewStartingPlaceTests.testABlockLetGoAndShownAgainWithoutAReportIsWhereItWas`; `ReadingHeadingJumpHostedTests` with Reduce Motion on the iPhone and iPad simulators.
 
+- [x] **HUNT-1192** (medium, bug, proven) In a note of thousands of paragraphs, changing the view after dragging the scroll bar could open the other view far from the text on screen: Reading was somewhere else for 16 of 72 passages on the iPad, iPhone and iPhone Duo simulators, and the note came back there too. TextKit holds the note in stretches laid out apart, with estimated places between them, and the switch asked for the place by those estimates, not by what is drawn. `Sources/GraphiteUI/EditorSwitchSpans.swift`, `Sources/GraphiteUI/NativeMarkdownEditorViewSwitch.swift`, `Sources/GraphiteUI/MarkdownEditorContainerView.swift`.
+  Done 2026-12-25: the first paragraph is the first one drawn, the screen is laid out again when the places have drifted from it, and the way back goes to a paragraph first and lines it up after. Tests: `LongNoteSwitchHostedTests` on the iPad, iPhone and iPhone Duo simulators. The figures are in [section 13](Snappiness-iPhone-and-iPad-todo.md) of the speed record.
+
 ## 25. Mac bug hunt, second round (2026-12-21)
 
 Issue: [#483](https://github.com/Graphite-Note/Graphite/issues/483)
