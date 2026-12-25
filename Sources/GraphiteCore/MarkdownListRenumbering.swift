@@ -5,8 +5,8 @@
  * Description: Numbered list items counted again after Tab, Shift-Tab, a moved line, a deleted item or pasted lines, as Obsidian's smart lists count them.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 24/12/2026
+ * Version: 0.8
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -93,12 +93,9 @@ extension MarkdownEditing {
     /// at the end. It never cuts an emoji in two.
     static func edit(turning text: NSString, into editedText: NSString, prefixLimit: Int, selectionAfter: NSRange) -> MarkdownTextEdit {
         let sharedLength = min(text.length, editedText.length)
-        var prefix = 0
-        while prefix < min(sharedLength, prefixLimit), text.character(at: prefix) == editedText.character(at: prefix) { prefix += 1 }
+        var prefix = SharedCharacters.prefixLength(of: text, and: editedText, limit: min(sharedLength, prefixLimit))
         if prefix > 0, UTF16.isLeadSurrogate(text.character(at: prefix - 1)) { prefix -= 1 }
-        var suffix = 0
-        while suffix < sharedLength - prefix,
-              text.character(at: text.length - 1 - suffix) == editedText.character(at: editedText.length - 1 - suffix) { suffix += 1 }
+        var suffix = SharedCharacters.suffixLength(of: text, and: editedText, limit: sharedLength - prefix)
         if suffix > 0, UTF16.isTrailSurrogate(text.character(at: text.length - suffix)) { suffix -= 1 }
         return MarkdownTextEdit(range: NSRange(location: prefix, length: text.length - prefix - suffix),
                                 replacement: editedText.substring(with: NSRange(location: prefix, length: editedText.length - prefix - suffix)),
