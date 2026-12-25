@@ -6245,3 +6245,13 @@ Tests: 2026-12-25: core and index 3364 with 1 test whose process ended without a
   Needs: each text and stream encrypted for its place in the new file, or at least a word to the person.
 - [ ] **HUNT-2008** (low, bug, measured) A new picture or stroke, or arranging objects, can lift another program's text box or shape above that program's own marks, and undoing Underline can put the mark on top of a tape that covered it.
 - [ ] **HUNT-2009** (low, data, measured) When a comment of another program is deleted without a page change, its answer still names the deleted comment.
+
+## 63. The iPad's toolbar background ended before the window's edge (2026-12-25)
+
+Issue: [#577](https://github.com/Graphite-Note/Graphite/issues/577)
+
+Seen on 2026-12-25 while pictures for the App Store were taken.
+
+- [x] **HUNT-2010** (medium, ui, seen) On the iPad, the background behind the toolbar and the line under it ended in the middle of the toolbar's own buttons: 191 points before the right edge over a note, 208 over a PDF and 131 over a base, in both orientations, with the sidebar open or closed. In dark appearance the background's end was a vertical seam. `Sources/GraphiteUI/WorkspacePanes.swift`, `GraphiteRootView.swift`, `ToolbarEdgeOverTabs.swift` (new).
+  Cause: neither was the toolbar's. The system draws them as the top scroll edge effect of the scroll view that touches the toolbar, only as wide as that scroll view, and there that is the row of tabs, which leaves room for Undo, Redo, Write and the tab buttons beside it.
+  Done 2026-12-25: the row of tabs hides its own effect, and one background and one line are drawn across the documents area, up to the inspector where it is open. Test: `IPadViewControlAndTabsHostedTests.testTheToolbarsBackgroundAndTheLineUnderItReachTheRightEdge`, which reads the window's pixels and fails without the repair. Seen in the iPad Pro 13-inch simulator (iPadOS 27.2) in light and dark, landscape and portrait: a note, a PDF, a base, a split, the inspector (landscape), a new tab and Library mode (portrait), whose home has no toolbar and so no line. Not looked at: iPhone Duo opened upright, which has the same row of tabs, and a physical iPad.

@@ -10,8 +10,8 @@
  *              Synthesized touches do not reach SwiftUI buttons, so the lift itself is not driven here.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 19/12/2026
+ * Version: 0.4
+ * Date: 25/12/2026
  */
 
 #if os(iOS)
@@ -151,6 +151,59 @@ final class IPadViewControlAndTabsHostedTests: SettingsHostedTestCase {
 
         XCTAssertTrue(first.accessibilityActivate(), "VoiceOver's and Full Keyboard Access's press choose the tab.")
         try await waitUntil("the first tab is in use") { workspace.layout.focusedGroup.activeTab.path?.rawValue == "Week 1.md" }
+    }
+
+    // MARK: The toolbar's edge
+
+    /// The toolbar's background and the line under it reach the window's right edge (HUNT-2010): they ended where the row of tabs
+    /// does, in the middle of the toolbar's buttons. Read from the window's pixels, beside the row's end and at the window's edge.
+    func testTheToolbarsBackgroundAndTheLineUnderItReachTheRightEdge() async throws {
+        guard !isPhone else { return }
+        let workspace = try await openNotes(["Week 1"])
+        for (size, situation) in [(Self.landscape, "in landscape"), (Self.portrait, "in portrait")] {
+            for style in [UIUserInterfaceStyle.light, .dark] {
+                let controller = try host(GraphiteRootView(workspace: workspace), size: size, horizontalSizeClass: .regular)
+                let window = try XCTUnwrap(self.window)
+                window.overrideUserInterfaceStyle = style
+                _ = try await element(in: controller, "the note's tab") { object in object.accessibilityLabel == "Week 1, tab, 1 of 1" }
+                let toolbar = try XCTUnwrap(allViews(in: window).compactMap { view in view as? UINavigationBar }
+                    .max { first, second in first.convert(first.bounds, to: window).maxX < second.convert(second.bounds, to: window).maxX })
+                let toolbarBottom = toolbar.convert(toolbar.bounds, to: window).maxY
+                // Left of the tab's end nothing but the row of tabs lies under the toolbar; at the right edge, the row's buttons.
+                let columns = [size.width * 0.6, size.width - 3]
+                var brightness: [[CGFloat]] = []
+                try await waitUntil("a line under the toolbar \(situation)", timeoutSeconds: 5) {
+                    brightness = self.brightness(ofColumns: columns, from: toolbarBottom - 4, to: toolbarBottom + 4, in: window)
+                    return brightness[0].max()! - brightness[0].min()! > 0.04
+                }
+                attachScreenshot(named: "Toolbar's edge \(situation), \(style == .dark ? "dark" : "light")")
+                for (besideTheRow, atTheEdge) in zip(brightness[0], brightness[1]) {
+                    XCTAssertEqual(besideTheRow, atTheEdge, accuracy: 0.012, "The toolbar's edge differs at the window's right edge \(situation).")
+                }
+            }
+        }
+    }
+
+    /// How bright the window's pixels are down each column of points, between two heights.
+    private func brightness(ofColumns columns: [CGFloat], from top: CGFloat, to bottom: CGFloat, in window: UIWindow) -> [[CGFloat]] {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = window.screen.scale
+        format.preferredRange = .standard
+        let picture = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        guard let image = picture.cgImage else { return columns.map { _ in [0] } }
+        let rows = Int(top * format.scale)..<Int(bottom * format.scale)
+        return columns.map { column in
+            rows.map { row in
+                var pixel: [UInt8] = [0, 0, 0, 0]
+                let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                context?.draw(image, in: CGRect(x: -(column * format.scale).rounded(), y: CGFloat(row + 1 - image.height),
+                                                width: CGFloat(image.width), height: CGFloat(image.height)))
+                return CGFloat(pixel[1]) / 255
+            }
+        }
     }
 
     // MARK: The pointer

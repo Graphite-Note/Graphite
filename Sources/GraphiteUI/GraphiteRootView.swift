@@ -824,6 +824,8 @@ struct GraphiteRootView: View {
         return (windowVault ?? vaultLibrary.list.mostRecentlyOpened)?.name
     }
 
+    private var showsTabBars: Bool { !focusMode.isActive && !isCompactWidth && !hidesChromeWhileTyping }
+
     @ViewBuilder private var documentArea: some View {
         // While the vault reopens and until its tabs are laid out: the vault manager, or one
         // empty tab that the vault's tabs then replace, would otherwise flash up first.
@@ -835,7 +837,10 @@ struct GraphiteRootView: View {
             WorkspacePanes(workspace: workspace, showsLinksInspector: $showsInspector,
                            create: { request in creation = workspace.creationSheet(for: request) },
                            showQuickSwitcher: { activePalette = .quickSwitcher },
-                           acceptsFocusTouches: activePalette == nil, showsTabBar: !focusMode.isActive && !isCompactWidth && !hidesChromeWhileTyping)
+                           acceptsFocusTouches: activePalette == nil, showsTabBar: showsTabBars)
+            #if canImport(UIKit)
+            .modifier(ToolbarEdgeOverTabs(isShown: showsTabBars && sideBarsEdge == nil && !libraryHomeDrawsNavigationControls))
+            #endif
             .modifier(WindowPaletteCommandsOffer(offersSplit: !isCompactWidth) { [workspace, windowActions] offersSplit in
                 WorkspaceCommandList.commands(for: workspace, window: windowActions, offersSplit: offersSplit) })
             #if canImport(UIKit)
