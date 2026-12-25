@@ -53,6 +53,10 @@ The start is counted from the app's own first step. The loading of the system's 
 | Highest memory while starting with a note of formulas | 295.0 MB | 83.9 MB |
 | Installed size of the app ([App size](App-size-todo.md)) | 63 MB | 54.9 MB |
 | Program of the app, its interface code compiled for size ([section 3](App-size-todo.md)) | 53.2 MB | 49.6 MB |
+| Scrolling a note full of formulas in Reading, a frame, median ([section 7](Snappiness-Mac-todo.md)) | 36 ms | 6 ms |
+| The same, the longest frame | 66 ms | 11 ms |
+| Scrolling Graphite's README in Reading, the longest frame | 277 ms | 167 ms |
+| Scrolling a long lecture in Reading, the main thread's processor time | 1,650 ms | 811 ms |
 
 ## Every device: the index, search and typing
 

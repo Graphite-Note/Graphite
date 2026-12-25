@@ -10,24 +10,21 @@
   // `NSView` that handles selection gestures and context menus. The modifier also manages cursor updates,
   // switching between I-beam and pointing hand based on hover position over text or links.
 
-  typealias PlatformTextSelectionInteraction = AppKitTextSelectionInteraction
-
   struct AppKitTextSelectionInteraction: ViewModifier {
     @State private var cursorPushed = false
 
-    private let model: TextSelectionModel
-
-    init(model: TextSelectionModel) {
-      self.model = model
-    }
+    let model: TextSelectionModel
+    let coordinator: TextSelectionCoordinator?
+    /// Graphite patch 60: what the text shows; its layouts are read again when it changes.
+    let contentMark: AnyHashable
 
     func body(content: Content) -> some View {
       content
         // We need the selection model at text fragment level for the
         // text selection background and selected attachment dimming
         .environment(model)
-        .overlayPreferenceValue(OverflowFrameKey.self) { frames in
-          AppKitTextInteractionOverlay(model: model, overflowFrames: frames)
+        .overlay {
+          AppKitTextInteractionOverlay(model: model, coordinator: coordinator, contentMark: contentMark)
             .onContinuousHover { phase in
               updateCursor(for: phase, model: model)
             }
@@ -37,6 +34,7 @@
     private func updateCursor(for phase: HoverPhase, model: TextSelectionModel) {
       switch phase {
       case .active(let location):
+        if !cursorPushed { model.readLayoutsAgain() }
         let cursor =
           model.url(for: location) != nil
           ? NSCursor.pointingHand

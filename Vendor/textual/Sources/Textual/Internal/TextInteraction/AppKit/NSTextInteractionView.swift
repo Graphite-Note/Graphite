@@ -6,13 +6,14 @@
   // `NSTextInteractionView` implements selection and link interaction on macOS.
   //
   // The view sits in an overlay above one or more rendered `Text` fragments. It uses
-  // `TextSelectionModel` for hit testing and range manipulation, and it respects `exclusionRects`
+  // `TextSelectionModel` for hit testing and range manipulation, and it respects the model's `exclusionRects`
   // so embedded scrollable regions continue to receive input events. Link taps are forwarded to
   // `openURL`.
 
   final class NSTextInteractionView: NSView {
     var model: TextSelectionModel
-    var exclusionRects: [CGRect]
+    /// Graphite patch 60: what the text shows, whose layouts the model has or is about to read.
+    var contentMark: AnyHashable?
     var openURL: OpenURLAction
     /// Graphite addition: told when the pointer comes onto a link and leaves it; while nil,
     /// the view does not track the pointer.
@@ -45,11 +46,9 @@
 
     init(
       model: TextSelectionModel,
-      exclusionRects: [CGRect],
       openURL: OpenURLAction
     ) {
       self.model = model
-      self.exclusionRects = exclusionRects
       self.openURL = openURL
 
       super.init(frame: .zero)
@@ -62,7 +61,7 @@
 
     override func hitTest(_ point: NSPoint) -> NSView? {
       let localPoint = convert(point, from: superview)
-      let isExcluded = exclusionRects.contains {
+      let isExcluded = model.exclusionRects.contains {
         $0.contains(localPoint)
       }
 
@@ -73,7 +72,15 @@
       }
     }
 
+    /// Graphite patch 60: the view is as large as its text, so a new size is a new layout.
+    override func setFrameSize(_ newSize: NSSize) {
+      let isNewSize = frame.size != .zero && frame.size != newSize
+      super.setFrameSize(newSize)
+      if isNewSize { model.readLayoutsOnceAtRest() }
+    }
+
     override func mouseDown(with event: NSEvent) {
+      model.readLayoutsAgain()
       window?.makeFirstResponder(self)
       let location = convert(event.locationInWindow, from: nil)
 

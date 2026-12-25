@@ -5,8 +5,8 @@
  * Description: Graphite patch 67: a big table that has views only for the rows near its visible part.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -96,7 +96,7 @@ extension StructuredText {
   private struct BuiltTableRows: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.layoutDirection) private var layoutDirection
-    #if TEXTUAL_ENABLE_TEXT_SELECTION && canImport(UIKit)
+    #if TEXTUAL_ENABLE_TEXT_SELECTION
       @Environment(\.textSelectionModel) private var selectionModel
     #endif
 
@@ -119,10 +119,15 @@ extension StructuredText {
           )
         )
       }
-      #if TEXTUAL_ENABLE_TEXT_SELECTION && canImport(UIKit)
+      #if TEXTUAL_ENABLE_TEXT_SELECTION
         // The rows that came are marked where their texts lie, as the others are.
         .onChange(of: rows.builtRows) {
-          if let selectionModel, selectionModel.hasSelection { selectionModel.readLayoutsAgain() }
+          #if canImport(UIKit)
+            if let selectionModel, selectionModel.hasSelection { selectionModel.readLayoutsAgain() }
+          #else
+            // The pointer may lie on a link of a row that came; a touch on iOS reads the texts itself.
+            selectionModel?.readLayoutsOnceAtRest()
+          #endif
         }
       #endif
     }
