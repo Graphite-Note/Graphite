@@ -57,6 +57,8 @@ The start is counted from the app's own first step. The loading of the system's 
 | The same, the longest frame | 66 ms | 11 ms |
 | Scrolling Graphite's README in Reading, the longest frame | 277 ms | 167 ms |
 | Scrolling a long lecture in Reading, the main thread's processor time | 1,650 ms | 811 ms |
+| A further letter in the Files filter that leaves the same rows, 30,000 files ([section 8](Snappiness-Mac-todo.md)) | 63 ms | 5 ms |
+| A letter there that leaves fewer rows | 36 ms | 29 ms |
 
 ## Every device: the index, search and typing
 
@@ -109,6 +111,7 @@ Notes, bases and diagrams leave memory when their tab is closed. Before, each no
 - An `OR` search with one word that every note has takes 10.9 ms, before 7.9.
 - A regular expression without a fixed run of letters, such as `/\d+/`, takes as long as before.
 - The Mac app was 53.4 MB on 2026-12-23 and has grown since with what was added.
+- The first letter in the Mac's Files filter, and clearing the field after a name nothing has, take 4 to 5 % more instructions, in no more time.
 
 ## Not established
 

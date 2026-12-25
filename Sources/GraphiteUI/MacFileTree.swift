@@ -5,8 +5,8 @@
  * Description: The Mac's file tree on AppKit's outline view, with its dragging and dropping.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.10
- * Date: 24/12/2026
+ * Version: 0.11
+ * Date: 25/12/2026
  */
 
 #if os(macOS)
@@ -418,14 +418,13 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
     /// Shows the filter's rows in place of the tree's while it filters, and the tree again, as it now is, once cleared.
     func showFilter(_ filter: FilteredFileTree.Filter) {
         guard filter != shownFilter, let outlineView else { return }
-        let previousFilter = shownFilter
         shownFilter = filter
         guard filter.isFiltering else { return showTreeAgain() }
         isApplyingState = true
         defer { isApplyingState = false }
-        let isNewResult = filteredTree == nil || filter.result != previousFilter.result
-        if isNewResult { filteredTree = FilteredFileTree(result: filter.result) }
-        filteredTree?.show(filter.expandedFolders, in: outlineView, reloading: isNewResult, previouslyExpanded: previousFilter.expandedFolders)
+        let filteredTree = filteredTree ?? FilteredFileTree()
+        self.filteredTree = filteredTree
+        filteredTree.show(filter, in: outlineView)
         showHighlight()
     }
 

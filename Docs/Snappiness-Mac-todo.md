@@ -2,7 +2,7 @@
 
 Created: 2026-12-22.
 
-Status: baseline measured 2026-12-22 on main 20deac15; the launch no longer waits for Photos and iCloud (section 1), a split keeps the side that was open (section 2), that side keeps its reading place (section 3), and the menus of the menu bar and of the toolbar are made later (sections 4 and 5), formulas need no graphics renderer (section 6), and scrolling in Reading lays no text out again (section 7). Each fix is a numbered section with its times before and after.
+Status: baseline measured 2026-12-22 on main 20deac15; the launch no longer waits for Photos and iCloud (section 1), a split keeps the side that was open (section 2), that side keeps its reading place (section 3), and the menus of the menu bar and of the toolbar are made later (sections 4 and 5), formulas need no graphics renderer (section 6), scrolling in Reading lays no text out again (section 7), and the Files filter keeps its rows from letter to letter (section 8). Each fix is a numbered section with its times before and after.
 
 ## Request
 
@@ -239,6 +239,28 @@ Scrolling a note full of formulas (`testMacANoteFullOfFormulas`, same builds, lo
 The first scroll down still has its longest frame where the formulas come in: 90.7 ms before, 96.6 after.
 
 Resizing the window over a note in Reading takes 6 % fewer instructions, and its frames as long as before (`testMacResizingTheWindow`: median 20.6 to 21.0 ms before, 19.6 to 22.2 ms after). The same over the note full of formulas, 65 ms a frame before and 64 after.
+
+## 8. The Files filter keeps its rows from letter to letter
+
+Issue: [#561](https://github.com/Graphite-Note/Graphite/issues/561)
+
+- [x] A letter that leaves the same files draws only their marked letters again, and an open folder stays open from one letter to the next. Done 2026-12-25: `MacFileTreeFiltering.swift`. Tests: `FileTreeFilterMacTests.testEachLetterShowsItsRowsAndKeepsTheFoldersOpen` and `testALetterThatKeepsTheRowsMarksMoreOfTheirNames`. Checked in the same runs as section 7, the Mac tests of the file tree among them; not looked at by hand in the app.
+
+Each letter gave the outline view new rows for every folder and file, so it opened each folder anew. Most letters after the first few leave the rows as they are.
+
+Measured with `testMacFilteringTheFileTree` over 30,000 files in 300 folders, the whole window, main 5738db74 without and with the change, three runs of each in turns (load average 12 to 29), medians with the range until the rows are shown:
+
+| Step | Before | After | Instructions, in millions |
+| --- | --- | --- | --- |
+| A letter that leaves the same rows | 62.5 ms (56 to 95) | 5 ms (5 to 6) | 1,320 to 153 |
+| A letter that leaves fewer | 35.5 ms (29 to 42) | 28.5 ms (27 to 32) | 711 to 666 |
+| A letter taken back | 63.5 ms (54 to 83) | 53 ms (49 to 62) | 1,285 to 1,207 |
+| A name that nothing has | 14.5 ms (10 to 22) | 10 ms (9 to 11) | 299 to 286 |
+| Clearing the field after it | 17 ms (12 to 21) | 13 ms (13 to 15) | 306 to 319 |
+| Clearing the field after a letter | 25.5 ms (20 to 31) | 20 ms (19 to 26) | 502 to 505 |
+| The first letter | 63 ms (51 to 73) | 60 ms (54 to 75) | 1,202 to 1,267 |
+
+The first letter and clearing the field gain nothing certain: their ranges lie over each other, and they take 4 to 5 % more instructions, clearing after a letter 1 %.
 
 ## Known and not repaired
 
