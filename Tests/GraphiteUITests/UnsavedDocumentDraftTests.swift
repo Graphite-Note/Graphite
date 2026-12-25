@@ -335,6 +335,7 @@ final class UnsavedDocumentDraftTests: XCTestCase {
         let vaultIdentifier = try XCTUnwrap(window.currentVaultIdentifier)
         let drafts = await processServices.unsavedDrafts.drafts(inVault: vaultIdentifier)
         XCTAssertEqual(drafts.map(\.contents), [canvas.file.data])
+        withExtendedLifetime(secondWindow) {} // Open until here, as the person has it.
     }
 
     /// A window with a card added to Board.canvas, which another app changed before the card was saved.
