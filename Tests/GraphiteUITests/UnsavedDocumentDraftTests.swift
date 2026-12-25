@@ -344,8 +344,9 @@ final class UnsavedDocumentDraftTests: XCTestCase {
         let (window, canvas) = try await windowWithACanvas(in: vault)
         XCTAssertNotNil(canvas.addTextCard())
         try writeAnotherVersion(ofCanvasIn: vault)
+        // On a slow Mac the canvas is saving itself by the time it looks: it then asks once that save has ended.
         await canvas.checkExternalChange()
-        XCTAssertTrue(canvas.hasExternalConflict)
+        try await waitUntil("the window asks about the two versions") { canvas.hasExternalConflict }
         return (window, canvas)
     }
 
