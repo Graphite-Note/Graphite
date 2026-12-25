@@ -7,8 +7,8 @@
  *              up in front.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -52,6 +52,30 @@ final class DocumentsOnTheirWayTests: XCTestCase {
 
         await relaunched.loadDocumentIfNeeded(for: tabID)
         XCTAssertNil(relaunched.documentsOnTheirWay.tabBeingRestored)
+    }
+
+    func testTheFirstFileIsAwaitedUntilItIsThereAndOnlyOnce() {
+        let documents = DocumentsOnTheirWay(clock: ManualClock())
+        let tabID = UUID()
+        XCTAssertTrue(documents.isFirstFileAwaited, "Before the vault's tabs are there.")
+        documents.waitForFile(ofRestoredTab: tabID)
+        documents.fileArrived(inTab: UUID())
+        XCTAssertTrue(documents.isFirstFileAwaited, "Another tab's file is not the one the window opens on.")
+        documents.fileArrived(inTab: tabID)
+        XCTAssertFalse(documents.isFirstFileAwaited)
+        documents.waitForFile(ofRestoredTab: tabID)
+        XCTAssertFalse(documents.isFirstFileAwaited, "Another vault opened in the window leaves its toolbar as it is.")
+    }
+
+    func testTheWaitForAFirstFileThatDoesNotComeEnds() async throws {
+        let clock = ManualClock()
+        let documents = DocumentsOnTheirWay(clock: clock)
+        documents.waitForFile(ofRestoredTab: UUID())
+        try await waitUntil("the wait has begun") { clock.pendingSleepCount == 1 }
+        XCTAssertTrue(documents.isFirstFileAwaited)
+        clock.advance(by: DocumentsOnTheirWay.longestWaitForFirstFile)
+        try await waitUntil("the wait is over") { !documents.isFirstFileAwaited }
+        XCTAssertNotNil(documents.tabBeingRestored, "The file itself is still waited for.")
     }
 
     func testALaterFileComesForwardInsteadOfATabThatCameForwardBeforeIt() throws {

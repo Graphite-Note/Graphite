@@ -7,8 +7,8 @@
  *              width that sets the window's.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 23/12/2026
+ * Version: 0.8
+ * Date: 25/12/2026
  */
 
 #if os(macOS)
@@ -163,6 +163,29 @@ final class MacWindowToolbarAndSidebarTests: XCTestCase {
         try await waitForTitle("Note")
     }
 
+    /// Seen 2026-12-25: a launch made New Note, Back, Forward and More, took all four out, made them again, and took More out
+    /// for the note's own controls. Each time AppKit laid the whole toolbar out, before the note's text could show.
+    func testALaunchMakesTheDocumentControlsOnce() async throws {
+        let vault = try TemporaryVault.make(prefix: "MacToolbarLaunch", files: ["Note.md": "# Note"], for: self).root
+        let device = try IsolatedWorkspaceDevice.make(for: self)
+        let before = device.makeWorkspace()
+        before.preferences.library.presentation = .list
+        try await before.openFolderAsVault(vault)
+        await before.open(try VaultPath("Note.md"), placement: .currentTab)
+
+        let changes = ToolbarChanges()
+        let workspace = device.makeWorkspace()
+        let window = try ReleaseVaultWindow.show(GraphiteRootView(workspace: workspace), for: self)
+        window.setContentSize(NSSize(width: 1_200, height: 820))
+        try await waitUntil("the note's controls are in the toolbar") {
+            window.layoutIfNeeded()
+            return Set(["New Note", "Back", "Forward", "Format", "More"]).isSubset(of: Self.labels(in: window))
+        }
+        XCTAssertEqual(changes.added.filter { label in ["New Note", "Back", "Forward", "More"].contains(label) }.sorted(),
+                       ["Back", "Forward", "More", "New Note"], "Each once.")
+        XCTAssertEqual(changes.removed, [], "Nothing is taken out again.")
+    }
+
     /// Seen 2026-12-14: an empty tab's More drew a ▾ beside its symbol, where the note's, the PDF's and the canvas's draw
     /// none (Docs/Mac-UX-todo.md section 14).
     func testAnEmptyTabsMoreMenuDrawsNoArrow() async throws {
@@ -216,6 +239,25 @@ final class MacWindowToolbarAndSidebarTests: XCTestCase {
         }
         window.layoutIfNeeded()
         XCTAssertNotNil(Self.minX(of: "More", in: window), "More stays in view: \(Self.labels(in: window))")
+    }
+
+    /// The names of the toolbar items that come and go while a test runs.
+    private final class ToolbarChanges: NSObject {
+        private(set) var added: [String] = []
+        private(set) var removed: [String] = []
+
+        override init() {
+            super.init()
+            NotificationCenter.default.addObserver(self, selector: #selector(itemComes(_:)), name: NSToolbar.willAddItemNotification, object: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(itemGoes(_:)), name: NSToolbar.didRemoveItemNotification, object: nil)
+        }
+
+        @objc @MainActor private func itemComes(_ notification: Notification) { added.append(Self.label(in: notification)) }
+        @objc @MainActor private func itemGoes(_ notification: Notification) { removed.append(Self.label(in: notification)) }
+
+        @MainActor private static func label(in notification: Notification) -> String {
+            (notification.userInfo?["item"] as? NSToolbarItem)?.label ?? ""
+        }
     }
 
     /// An item in the overflow menu has no view in the window, and the menu's button is there only while items overflow.

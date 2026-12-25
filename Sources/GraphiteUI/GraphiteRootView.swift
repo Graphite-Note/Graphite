@@ -567,7 +567,7 @@ struct GraphiteRootView: View {
         // width keeps Back and Forward here and puts the Quick Switcher, the command palette
         // and Focus in the document's More menu (`WorkspaceMoreMenuItems`), so the toolbar
         // stays short enough for the title; Exit Focus stays in view while Focus hides the rest.
-        if workspace.store != nil && !isCompactWidth {
+        if workspace.store != nil && !isCompactWidth && !holdsToolbarBackForFirstFile {
             workspace.documentsToolbarNewNoteButton(showsNewNote: !isLibraryHomeShown && !focusMode.isActive, creation: $creation)
             ToolbarItemGroup(placement: .navigation) {
                 if focusMode.isActive {
@@ -597,6 +597,15 @@ struct GraphiteRootView: View {
                     .tint(.primary)
             }
         }
+    }
+
+    /// A Mac window's toolbar is laid out anew with each control that comes or goes, so at a launch its controls come once.
+    private var holdsToolbarBackForFirstFile: Bool {
+        #if os(macOS)
+        workspace.documentsOnTheirWay.isFirstFileAwaited
+        #else
+        false
+        #endif
     }
 
     /// Whether the toolbar has the window's own More menu. On the iPhone and the iPad also over a document the library

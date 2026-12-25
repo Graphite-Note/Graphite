@@ -2,7 +2,7 @@
 
 Created: 2026-12-22.
 
-Status: baseline measured 2026-12-22 on main 20deac15; the launch no longer waits for Photos and iCloud (section 1), a split keeps the side that was open (section 2), that side keeps its reading place (section 3), and the menus of the menu bar and of the toolbar are made later (sections 4 and 5), formulas need no graphics renderer (section 6), scrolling in Reading lays no text out again (section 7), and the Files filter keeps its rows from letter to letter (section 8). Each fix is a numbered section with its times before and after.
+Status: baseline measured 2026-12-22 on main 20deac15; the launch no longer waits for Photos and iCloud (section 1), a split keeps the side that was open (section 2), that side keeps its reading place (section 3), and the menus of the menu bar and of the toolbar are made later (sections 4 and 5), formulas need no graphics renderer (section 6), scrolling in Reading lays no text out again (section 7), the Files filter keeps its rows from letter to letter (section 8), and a launch makes the toolbar's document buttons once (section 9). Each fix is a numbered section with its times before and after.
 
 ## Request
 
@@ -262,6 +262,26 @@ Measured with `testMacFilteringTheFileTree` over 30,000 files in 300 folders, th
 
 The first letter and clearing the field gain nothing certain: their ranges lie over each other, and they take 4 to 5 % more instructions, clearing after a letter 1 %.
 
+## 9. A launch makes the toolbar's document buttons once
+
+Issue: [#569](https://github.com/Graphite-Note/Graphite/issues/569)
+
+- [x] The document buttons of a window's toolbar come once in a launch, together with the first file's own. Done 2026-12-25: `DocumentsOnTheirWay.isFirstFileAwaited`, which `GraphiteRootView` asks on the Mac. Tests: `MacWindowToolbarAndSidebarTests.testALaunchMakesTheDocumentControlsOnce`, `DocumentsOnTheirWayTests.testTheFirstFileIsAwaitedUntilItIsThereAndOnlyOnce` and `testTheWaitForAFirstFileThatDoesNotComeEnds`. Checked in the same runs as section 7, and in a copy of the app with its files held from outside: the wheel shows under the note's name, and the buttons come before the file.
+
+A launch made New Note, Back, Forward and More as its vault opened, took all four out and made them again, and then exchanged More for the note's own buttons. Each time AppKit laid the whole toolbar out, before the note's text could show. The buttons now wait for the window's first file, or for half a second when it does not come.
+
+Measured in one build of main 5738db74 in which the change is switched on by an argument, 16 starts of each kind in turns with a generated vault of 28 files (load average 6 to 37; the service that reports changed files, `fseventsd`, took a whole core all along), medians with the range, from the start of the process:
+
+| Start with the last note | Before | After | Better in |
+| --- | --- | --- | --- |
+| The window | 354 ms (328 to 373) | 353 ms (337 to 403) | 8 of 16 |
+| The note's text, and a key can be typed | 779 ms (710 to 2,232) | 683 ms (634 to 1,497) | 13 of 16 |
+| Processor time until settled | 1,103 ms (1,048 to 1,163) | 990 ms (951 to 1,277) | 15 of 16 |
+| Instructions until settled, in millions | 11,918 | 10,938 | 16 of 16 |
+| Highest memory | 82.5 MB | 83.7 MB | 1 of 16 |
+
+These hold every start. In 5 of the 16 before and 3 of the 16 after, macOS handed out the vault's files late ("Known and not repaired"): their text came at 690 to 2,111 ms before and at 669 to 1,485 after. The measured build waited up to a second for the file; the half second came after pictures of such a late start, in which the toolbar stood without its buttons.
+
 ## Known and not repaired
 
 - **A note can come late while macOS hands out no files.** Every file is read under file coordination, which one system process grants to all programs. On 2026-12-25 at 04:10 it granted nothing to any program for 26 seconds, `xcodebuild` among those waiting. Between 01:00 and 04:16 that night 6,324 of 370,786 grants took over 100 ms; nearly all were asked for by Graphite's own test runs. With other work on the Mac a grant took 34 to 38 ms, with little about 1 ms, and the read itself 0.05 ms. Meanwhile the window shows the wheel under the note's name (seen in a copy of the app with its files held from outside: empty at 0.45 s, the wheel at 0.7 s). Reading a file without the grant would end the wait, and was not built: the files are to be read under coordination (`OBJECTIVE.md`, "Safety and interoperability"). To be opened again when such a wait is seen on a Mac that runs none of these tests.
@@ -271,3 +291,4 @@ The first letter and clearing the field gain nothing certain: their ranges lie o
 - **The vault read before the first window is made** (as on the iPhone and iPad), 2026-12-25, main 5738db74, 12 starts of each kind in turns, load average about 8: the window came 168 ms later (353.5 ms on main) and the text 18 ms later (741 ms).
 - **The document's buttons shown before the vault is open**, same runs: the window 60 ms and the text 75 ms later. Both together: 156 ms later and 12 ms sooner. The vault opened only after the window is on the screen: 47 and 422 ms later.
 - **Fewer updates of a base's bar, and no picture of a tab that is not looked at**, 2026-12-25, three runs of each build in turns, load average 10 to 20: opening a base takes 0 to 4 % fewer instructions, and its times lie over each other.
+- **The front note asked for beside the settings files**, instead of after them, so that a wait for macOS's file coordination is had once, 2026-12-25, 16 starts of each kind in turns, load average 6 to 37: the text 4 ms sooner in the median (775 ms on main), in 9 of 16 rounds, with the same instructions; with section 9's change 8 ms later than that alone. It can save at most the 150 ms the settings may take.
