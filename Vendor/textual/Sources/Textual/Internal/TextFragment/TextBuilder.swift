@@ -184,31 +184,20 @@ extension SwiftUI.Image {
   /// Graphite patch 62: a picture of `size` with nothing in it, the room an attachment takes in its line.
   ///
   /// `Image(size:renderer:)` is resolved through RenderBox, which starts a Metal device for the first one: about 200 MB
-  /// for a second in a note with one formula. On the Mac a mask of one bit for each pixel, none of them painted, takes the
-  /// same room, rounded up to half points as SwiftUI rounds it. One clear pixel does not: SwiftUI takes a picture's
-  /// proportions from its pixels.
+  /// for a second in a note with one formula. On the Mac a picture without any pixels takes the same room, rounded up to
+  /// half points as SwiftUI rounds it, and is not drawn at all; one of clear pixels was read and painted each time its text
+  /// was drawn, a fifth of the work of resizing a window over a text full of formulas. As a template it takes the text's
+  /// color, so the text is still drawn in one color, in a layer of one byte a pixel.
   static func emptyPlaceholder(size: CGSize) -> SwiftUI.Image {
     #if os(macOS)
-      if let mask = CGImage.clearMask(size: size, scale: 2) { return SwiftUI.Image(decorative: mask, scale: 2) }
+      let picture = NSImage(size: CGSize(width: (size.width * 2).rounded(.up) / 2, height: (size.height * 2).rounded(.up) / 2))
+      picture.isTemplate = true
+      return SwiftUI.Image(nsImage: picture)
+    #else
+      return SwiftUI.Image(size: size) { _ in }
     #endif
-    return SwiftUI.Image(size: size) { _ in }
   }
 }
-
-#if os(macOS)
-  extension CGImage {
-    /// A mask that paints nothing, `scale` pixels to a point; nil for an empty size.
-    fileprivate static func clearMask(size: CGSize, scale: CGFloat) -> CGImage? {
-      let width = Int((size.width * scale).rounded(.up))
-      let height = Int((size.height * scale).rounded(.up))
-      let bytesPerRow = (width + 7) / 8
-      guard width > 0, height > 0, let provider = CGDataProvider(data: Data(count: bytesPerRow * height) as CFData) else { return nil }
-      return CGImage(
-        maskWidth: width, height: height, bitsPerComponent: 1, bitsPerPixel: 1, bytesPerRow: bytesPerRow, provider: provider,
-        decode: [1, 0], shouldInterpolate: false)
-    }
-  }
-#endif
 
 extension AttributedStringProtocol {
   fileprivate func attachmentSizes(

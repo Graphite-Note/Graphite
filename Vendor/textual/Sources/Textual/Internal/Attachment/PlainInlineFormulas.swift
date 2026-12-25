@@ -5,8 +5,8 @@
  * Description: Graphite patch 61: the formulas in a text's lines that take the text's color, drawn as one shape.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 24/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -38,19 +38,19 @@ struct PlainInlineFormulas: View {
   @Environment(\.displayScale) private var displayScale
 
   var body: some View {
-    let font = MathAttachment.font(in: environment)
-    let outline = Path(outline(font: font))
-    let thickening = Math.outlineThickening(of: font)
-    outline.fill(.foreground)
+    let (outline, thickening) = outlines(font: MathAttachment.font(in: environment))
+    Path(outline).fill(.foreground)
       .overlay {
-        if thickening > 0 { outline.stroke(.foreground, lineWidth: thickening) }
+        // Filled, not stroked: SwiftUI finds the area of a stroked line again whenever the shape moves.
+        if !thickening.isEmpty { Path(thickening).fill(.foreground) }
       }
       .allowsHitTesting(false)
       .accessibilityHidden(true)
   }
 
-  private func outline(font: Math.Font) -> CGPath {
-    let outline = CGMutablePath()
+  /// The formulas' outlines, and the lines around them.
+  private func outlines(font: Math.Font) -> (outline: CGPath, thickening: CGPath) {
+    let outline = CGMutablePath(), thickening = CGMutablePath()
     for run in layout.lazy.joined() {
       guard let formula = run.attachment?.plainInlineFormula, let drawn = Math.outline(of: formula.latex, font: font, style: .text)
       else { continue }
@@ -60,8 +60,9 @@ struct PlainInlineFormulas: View {
         translationX: onWholePixels(origin.x + room.midX - drawn.size.width / 2),
         y: onWholePixels(origin.y + room.midY - drawn.size.height / 2))
       outline.addPath(drawn.path, transform: position)
+      if let line = drawn.thickening { thickening.addPath(line, transform: position) }
     }
-    return outline
+    return (outline, thickening)
   }
 
   /// As SwiftUI places a view, so the line of a fraction is as sharp as it is in one.

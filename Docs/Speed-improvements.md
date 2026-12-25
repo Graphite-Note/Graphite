@@ -57,6 +57,8 @@ The start is counted from the app's own first step. The loading of the system's 
 | Program of the app, its interface code compiled for size ([section 3](App-size-todo.md)) | 53.2 MB | 49.6 MB |
 | Scrolling a note full of formulas in Reading, a frame, median ([section 7](Snappiness-Mac-todo.md)) | 36 ms | 6 ms |
 | The same, the longest frame | 66 ms | 11 ms |
+| Resizing a window over that note, a frame, median ([section 10](Snappiness-Mac-todo.md)) | 66 ms | 24 ms |
+| Scrolling down that note for the first time, the longest frame | 88 ms | 46 ms |
 | Scrolling Graphite's README in Reading, the longest frame | 277 ms | 167 ms |
 | Scrolling a long lecture in Reading, the main thread's processor time | 1,650 ms | 811 ms |
 | A further letter in the Files filter that leaves the same rows, 30,000 files ([section 8](Snappiness-Mac-todo.md)) | 63 ms | 5 ms |

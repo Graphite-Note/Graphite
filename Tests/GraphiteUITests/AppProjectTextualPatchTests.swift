@@ -6,8 +6,8 @@
  *              SwiftUIMath.
  *
  * Authors: Bahey Shalash
- * Version: 0.17
- * Date: 24/12/2026
+ * Version: 0.18
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -15,7 +15,7 @@ import AppKit
 import SwiftUI
 import GraphiteCore
 @testable import Textual
-import SwiftUIMath
+@_spi(Textual) import SwiftUIMath
 
 /// Regression tests for the patches Graphite carries in its vendored Textual
 /// (Vendor/textual/GRAPHITE-PATCHES.md) and SwiftUIMath (Vendor/swiftui-math/GRAPHITE-PATCHES.md).
@@ -172,7 +172,7 @@ final class AppProjectTextualPatchTests: XCTestCase {
         return bytes
     }
 
-    /// The clear mask takes the room `Image(size:renderer:)` took in a line, to the half point, and paints nothing.
+    /// The picture without pixels takes the room `Image(size:renderer:)` took in a line, to the half point, and paints nothing.
     func testTheRoomOfAnAttachmentIsTheSameWithoutTheRenderer() throws {
         func line(_ image: SwiftUI.Image, offset: CGFloat) -> NSHostingView<some View> {
             let text = Text("\(Text(image).baselineOffset(offset))").font(.system(size: 17)).foregroundStyle(.red).fixedSize()
@@ -189,6 +189,18 @@ final class AppProjectTextualPatchTests: XCTestCase {
                 XCTAssertTrue(try premultipliedBytes(of: XCTUnwrap(bitmap.cgImage)).allSatisfy { byte in byte == 0 }, "\(size) paints nothing")
             }
         }
+    }
+
+    /// SwiftUIMath patch 32: the outline, and the line around it, are those `Math` draws, and are kept.
+    func testAFormulasOutlineIsMadeOnce() throws {
+        let font = Math.Font(name: .latinModern, size: 17), latex = #"\frac{a}{\sqrt{b}} + \sum_{i=0}^{n} x_i"#
+        let outline = try XCTUnwrap(Math.outline(of: latex, font: font, style: .text))
+        XCTAssertTrue(outline === Math.outline(of: latex, font: font, style: .text))
+        XCTAssertFalse(outline === Math.outline(of: latex, font: Math.Font(name: .latinModern, size: 18), style: .text), "Another size is another outline.")
+        let thickening = try XCTUnwrap(outline.thickening)
+        let reach = thickening.boundingBoxOfPath.insetBy(dx: 0.05, dy: 0.05)
+        XCTAssertTrue(reach.contains(outline.path.boundingBoxOfPath), "The line goes around the whole formula.")
+        XCTAssertNil(Math.outline(of: #"\begin{notanenvironment}x\end{notanenvironment}"#, font: font, style: .text))
     }
 
     // MARK: Patch 1, math keeps its natural width

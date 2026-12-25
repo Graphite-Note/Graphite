@@ -332,7 +332,7 @@ Numbers: `Docs/Snappiness-iPhone-and-iPad-todo.md`. Tests: `KeptTextLayoutHosted
 
 ## 62. Formulas and attachments start no graphics renderer
 
-`Sources/Textual/InlineMathRendering.swift`, `Internal/TextFragment/TextBuilder.swift`: SwiftUI resolves `ImageRenderer` and `Image(size:renderer:)` through RenderBox, which starts a Metal device for the first of them: on the Mac about 200 MB for a second when a note with one formula opened, and part of it stayed. `InlineMathRendering.image(for:fontSize:color:scale:)` draws with `Math.image` (patch 29 of SwiftUIMath) and takes a `CGColor`. The empty picture that keeps an attachment's room in its line is, on the Mac, a clear mask of one bit for each pixel (`Image.emptyPlaceholder(size:)`), of the same size to the half point.
+`Sources/Textual/InlineMathRendering.swift`, `Internal/TextFragment/TextBuilder.swift`: SwiftUI resolves `ImageRenderer` and `Image(size:renderer:)` through RenderBox, which starts a Metal device for the first of them: on the Mac about 200 MB for a second when a note with one formula opened, and part of it stayed. `InlineMathRendering.image(for:fontSize:color:scale:)` draws with `Math.image` (patch 29 of SwiftUIMath) and takes a `CGColor`. The empty picture that keeps an attachment's room in its line is, on the Mac, a template picture without pixels (`Image.emptyPlaceholder(size:)`), of the same size to the half point. It was a clear mask of one bit for each pixel, which Core Graphics read and painted whenever the text was drawn, and which gave the text a layer of two bytes a pixel instead of one.
 
 Tests: `AppProjectTextualPatchTests.testAFormulaDrawnOnTheProcessorIsThePictureSwiftUIMade`, `testTheRoomOfAnAttachmentIsTheSameWithoutTheRenderer`.
 

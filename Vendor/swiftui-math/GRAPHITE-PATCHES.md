@@ -235,10 +235,16 @@ Regression test: `AppProjectTextualPatchTests.testAFormulaDrawnOnTheProcessorIsT
 
 ## 30. A formula's outline for a host that draws several as one shape
 
-`Sources/SwiftUIMath/Math+Outline.swift` (new): `Math.outline(of:font:style:)` (`@_spi(Textual)`) gives the outline `Math` fills for a formula at its natural size, all in one color, and `outlineThickening(of:)` the line it strokes around it on the Mac. Textual draws a text's inline formulas with them (its patch 61).
+`Sources/SwiftUIMath/Math+Outline.swift` (new): `Math.outline(of:font:style:)` (`@_spi(Textual)`) gives the outline `Math` fills for a formula at its natural size, all in one color, and the area of the line it strokes around it on the Mac. Textual draws a text's inline formulas with them (its patch 61).
 
 ## 31. `\lmoustache` and `\rmoustache`
 
 `Internal/Display/Typesetter+Moustaches.swift` (new), `Internal/Display/Typesetter.swift` (`findGlyphForBoundary`), `Internal/Syntax/AtomFactory.swift`. The font has no glyph for either and MathJax has both. Each is built as TeX's own fonts build it: the lower hook of one brace, the straight piece that lengthens braces, and the upper hook of the other brace, joined by `constructGlyphWithParts` as a tall brace is. They grow with `\left`, `\right`, `\middle` and `\big` to `\Bigg`. The hooks are made for the tallest braces, so a moustache shorter than the two hooks together takes them from a smaller size of the font, and its line is thinner. Without one of those commands it is one em tall, and an opening or a closing bracket. `⎰` and `⎱` are read as the commands.
 
 Regression tests: `FormulasDrawnAsMathJaxTests.testMoustachesGrowAsOtherDelimitersDo`, `testAMoustacheHasTheUpperHookOfOneBraceAndTheLowerOfTheOther`.
+
+## 32. A formula's outline is made once
+
+`Sources/SwiftUIMath/Math+Outline.swift`, `Internal/Display/DisplayProvider.swift` (`outline(for:font:style:)`): the outlines of patch 30 are kept with the typeset formulas, for each formula, font and style, and with them the area of the line around a formula, which SwiftUI found again for every stroked shape it drew. The last 500 or so are kept.
+
+Regression test: `AppProjectTextualPatchTests.testAFormulasOutlineIsMadeOnce`.
