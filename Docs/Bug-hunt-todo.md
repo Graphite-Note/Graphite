@@ -6255,3 +6255,56 @@ Seen on 2026-12-25 while pictures for the App Store were taken.
 - [x] **HUNT-2010** (medium, ui, seen) On the iPad, the background behind the toolbar and the line under it ended in the middle of the toolbar's own buttons: 191 points before the right edge over a note, 208 over a PDF and 131 over a base, in both orientations, with the sidebar open or closed. In dark appearance the background's end was a vertical seam. `Sources/GraphiteUI/WorkspacePanes.swift`, `GraphiteRootView.swift`, `ToolbarEdgeOverTabs.swift` (new).
   Cause: neither was the toolbar's. The system draws them as the top scroll edge effect of the scroll view that touches the toolbar, only as wide as that scroll view, and there that is the row of tabs, which leaves room for Undo, Redo, Write and the tab buttons beside it.
   Done 2026-12-25: the row of tabs hides its own effect, and one background and one line are drawn across the documents area, up to the inspector where it is open. Test: `IPadViewControlAndTabsHostedTests.testTheToolbarsBackgroundAndTheLineUnderItReachTheRightEdge`, which reads the window's pixels and fails without the repair. Seen in the iPad Pro 13-inch simulator (iPadOS 27.2) in light and dark, landscape and portrait: a note, a PDF, a base, a split, the inspector (landscape), a new tab and Library mode (portrait), whose home has no toolbar and so no line. Not looked at: iPhone Duo opened upright, which has the same row of tabs, and a physical iPad.
+
+## 64. Mac bug hunt, round 33: canvases (2026-12-25)
+
+Issue: [#578](https://github.com/Graphite-Note/Graphite/issues/578)
+
+About 3000 random sequences of dragging, typing, naming, deleting, Undo, saving, renaming and changes by another program were run on made-up canvases, in one window and in two. Seven faults came out of them; six are repaired and one part is open.
+
+Tests: On the Mac 3,367 tests of the core and the index passed, and 2,776 of 2,779 of the interface in the areas touched. Of the three others one was wrong: on a slow Mac a canvas saved itself before the step it was meant to test; corrected, its class passes, and the test 60 of 60 times. Two of `VaultMonitorOwnWriteTests`, which this work does not touch, waited longer than three minutes for macOS to report a write, and passed 6 of 6 times alone. In simulators 69 hosted tests passed on an iPad and 13 on an iPhone, where 4 for the iPad only are skipped. Tests with sound were not run. Nothing was looked at by hand in the running app.
+
+- [x] **HUNT-2024** (high, rare, data, measured) A canvas with unsaved edits in one window, whose file another program had changed, showed those edits in a second window too. Choosing the file's version there removed the only copy kept outside the vault, and quitting then lost the edits without a word. The same happened when both windows had edits and one was answered. `Sources/GraphiteUI/WorkspaceUnsavedDrafts.swift`, `CanvasSessionDrafts.swift`.
+  Cause: a canvas has one copy of its unsaved edits, not one for each window.
+  Done 2026-12-25: a window leaves another one's edits to it, and quitting looks whether the copy is still there. Tests: `UnsavedDocumentDraftTests.testACanvasOpenedInASecondWindowLeavesTheFirstOnesEditsToIt`, `testAnAnswerInOneWindowLeavesTheEditsOfTheOtherToBeKept`. Two windows with edits, neither answered: HUNT-2016.
+- [x] **HUNT-2011** (medium, data, measured) A double click beside the words of a card being typed in put its older text back in the field, and the next letter wrote that over what had been typed. `CanvasSession.swift`.
+  Done 2026-12-25: a card being typed in stays as it is. Test: `CanvasSessionTests.testADoubleClickOnTheCardBeingTypedInKeepsWhatIsTyped`.
+- [x] **HUNT-2012** (medium, bug, measured) On the Mac, after a drag on the board had ended the typing in a card, the next double click on that card took no letters, and Delete deleted the card. A group's name had no field at all. `CanvasCardViews.swift`, `CanvasLabelField.swift`.
+  Cause: SwiftUI fades out a field that goes during a drag, and gave the same one to the next typing.
+  Done 2026-12-25: the fields go at once. Tests: `CanvasTypingAfterDragMacTests`. The label of a connection uses the same field and was not tried.
+- [x] **HUNT-2013** (low, bug, measured for cards, traced for connections) Far out on a canvas, overlapping cards of different colors, and at every zoom crossing connections, traded places from one drawing to the next. `CanvasPaintOrder.swift` (new), `CanvasBoardView.swift`.
+  Cause: they were painted in the order of a dictionary, which changes.
+  Done 2026-12-25: cards are painted in the file's order, up to 200 changes of color in view; beyond that, and for connections, by color in the order the colors first come. Tests: `CanvasPaintOrderTests`, `CanvasDistantCardsMacTests`. The time of a frame near 200 changes was not measured.
+- [x] **HUNT-2014** (low, bug, measured) Delete pressed while a group or several cards were held by the pointer gave an error when the button was let go. `CanvasInteraction.swift`.
+  Done 2026-12-25: Delete ends the drag first, as Undo does. Test: `CanvasSessionTests.testDeletingAGroupHeldByThePointerEndsTheDrag`.
+- [x] **HUNT-2015** (low, data, measured for canvases, traced for notes) A rename moments after another program had written a canvas or note could leave the old name in it: 12 times in about 4500 on a busy Mac. `WorkspaceDirectoryListing.swift`.
+  Cause: before a rename the index reads again what Graphite has just written, but not what others have.
+  Done 2026-12-25: it reads both; none in 3000 since. Test: `WorkspaceModelCanvasEditsDuringMoveTests.testARenameReadsACanvasAnotherAppHasJustWritten`. The time of a rename right after a very large sync was not measured.
+- [ ] **HUNT-2016** (medium, rare, data, traced) When two windows both have unsaved edits of one canvas whose file another program changed, and neither question is answered before quitting, only one window's edits are kept.
+  Needs: one shared document for each canvas in all windows, as HUNT-1841.
+
+## 65. Mac bug hunt, round 34: the index, search and tabs (2026-12-25)
+
+Issue: [#579](https://github.com/Graphite-Note/Graphite/issues/579)
+
+This round changed made-up vaults at random, by Graphite and by another program, and compared the index with a new one made from the files; asked about 27,000 made-up searches and compared them with a plain reading of the notes; and opened, closed, moved and restored tabs, splits and windows at random. Five faults are repaired and two are open. Much of it is code the iPad and the iPhone share.
+
+Decided: a note's name is found in the other notes as search finds it, so for a note STRASSE the word "Straße" is not an unlinked mention.
+
+Tests: On the Mac 3,367 tests of the core and the index passed, and 2,776 of 2,779 of the interface in the areas touched. Of the three others one was wrong: on a slow Mac a canvas saved itself before the step it was meant to test; corrected, its class passes, and the test 60 of 60 times. Two of `VaultMonitorOwnWriteTests`, which this work does not touch, waited longer than three minutes for macOS to report a write, and passed 6 of 6 times alone. In simulators 69 hosted tests passed on an iPad and 13 on an iPhone, where 4 for the iPad only are skipped. Tests with sound were not run. Nothing was looked at by hand in the running app, and no file was really waited for in iCloud.
+
+- [x] **HUNT-2017** (medium, speed, measured) Saves that changed only a note's text could count as a change of its properties, 3 of 20 in one run, and the graph, the lists of tags and properties and the map were read again. `Sources/GraphiteIndex/VaultIndexPreparedFile.swift`.
+  Cause: the values are kept as text whose names came in another order each time.
+  Done 2026-12-25: they are sorted. A note indexed before can count so once more. Test: `IndexRecoveryAndChangeTests.testTypingInANoteWithPropertiesChangesNoStructure`.
+- [x] **HUNT-2018** (low, bug, measured) With `#work` in many notes and `#Work` in one, the tag had the spelling of the note saved last, in the Tags view, the suggestions and bases. `VaultSearch.swift`, `VaultTagsAndPropertyNames.swift`.
+  Done 2026-12-25: it has the spelling most notes use, as property names do. Test: `IndexSearchFixTests.testATagIsWrittenAsMostNotesWriteIt`.
+- [x] **HUNT-2019** (medium, bug, measured) `task-todo:(tag:#work milk)` found open tasks about milk without the tag when it stood elsewhere in the note; the same in `line:`, `block:` and `section:`. `Sources/GraphiteCore/SearchQuery.swift`.
+  Done 2026-12-25. Test: `CoreSearchQueryFixTests.testATagInsideALineOrTaskMustBeWrittenThere`.
+- [x] **HUNT-2020** (low, bug, measured) `block:` cut a paragraph in two at a line that begins with a tag, as if it were a heading. `SearchQuery.swift`.
+  Done 2026-12-25. Test: `CoreSearchQueryFixTests.testALineOfTagsStaysInItsParagraphsBlock`.
+- [x] **HUNT-2021** (medium, bug, measured) A file that takes long to open, as one in iCloud, came over the note the person had meanwhile gone back to. The same after Back, which then stood one file too far back, and for a file asked for in a new tab. `Sources/GraphiteUI/DocumentsOnTheirWay.swift`, `WorkspaceModel.swift`.
+  Done 2026-12-25: the note chosen last stays; a file asked for in a new tab opens behind it. Tests: `WorkspaceModelLoadingTabsTests.testTheShownNoteChosenAgainWhileAnotherFileLoadsStays`, `testTheShownNoteChosenAgainWhileBackLoadsStaysAndBackGoesToTheFileBefore`.
+- [ ] **HUNT-2022** (low, bug, measured) A relative Markdown link such as `[a](../Note.md)` whose file is gone counts as a backlink, and as a line of the graph, of another `Note.md` deeper in the vault. A click leads nowhere, which is right.
+  Needs: the index to store such a link from the vault's root (`storedLinkTarget` in `VaultIndex.swift`), and the notes with one read again once.
+- [ ] **HUNT-2023** (low, bug, measured) Korean, Japanese, Cyrillic and Greek words with their marks written as characters of their own, as text copied from a PDF can have them, are not found by a search in the usual spelling, nor the reverse. Latin letters and Thai are.
+  Needs: a search for both spellings that does not read every note's text twice for Korean and Japanese.

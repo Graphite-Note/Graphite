@@ -530,6 +530,45 @@ final class CanvasSessionTests: XCTestCase {
         XCTAssertEqual(session.file.node(withIdentifier: "1000000000000001")?.frame, movedFrame)
     }
 
+    /// Delete pressed while the button is still down: letting go said "The card or connection is no longer in this canvas."
+    func testDeletingAGroupHeldByThePointerEndsTheDrag() async throws {
+        let session = try await openSession()
+        session.selectedNodeIdentifiers = ["9000000000000001"]
+        let group = try XCTUnwrap(session.file.node(withIdentifier: "9000000000000001"))
+        let frame = session.viewport.viewFrame(forBoardFrame: group.frame)
+        // On its edge, between the handles of its corner and its middle.
+        let place = CGPoint(x: frame.minX + frame.width / 4, y: frame.minY), translation = CGSize(width: 60, height: 60)
+        session.beginDrag(atViewPoint: place)
+        session.continueDrag(translation: translation, atViewPoint: CGPoint(x: place.x + 60, y: place.y + 60))
+        XCTAssertEqual(session.previewFrames.count, 3, "The group is held with the two cards inside it.")
+
+        session.deleteSelection()
+        XCTAssertTrue(session.previewFrames.isEmpty, "The cards inside are back in their places.")
+        session.continueDrag(translation: translation, atViewPoint: CGPoint(x: place.x + 60, y: place.y + 60))
+        session.endDrag()
+        XCTAssertNil(session.errorMessage)
+        XCTAssertNil(session.file.node(withIdentifier: "9000000000000001"))
+        XCTAssertEqual(session.file.node(withIdentifier: "1000000000000001")?.frame.origin, .zero)
+        session.undoManager.undo()
+        XCTAssertEqual(session.file.data, Data(board.utf8), "One step brings the group back.")
+    }
+
+    /// A double click beside the words of a card being typed in put its older text in the field, and the next letter wrote
+    /// that over what was typed.
+    func testADoubleClickOnTheCardBeingTypedInKeepsWhatIsTyped() async throws {
+        let session = try await openSession()
+        let place = try viewCenter(of: "1000000000000001", in: session)
+        session.doubleTap(atViewPoint: place)
+        session.updateTextEdit("First words")
+        session.doubleTap(atViewPoint: place)
+        XCTAssertEqual(session.textEdit?.text, "First words")
+        session.updateTextEdit("First words typed")
+        session.endEditing()
+        XCTAssertEqual(session.file.node(withIdentifier: "1000000000000001")?.content, .text("First words typed"))
+        session.undoManager.undo()
+        XCTAssertEqual(session.file.data, Data(board.utf8), "The typing is one step.")
+    }
+
     /// The Undo took the card away that was being dragged, and letting go said it is no longer in the canvas and moved none.
     func testUndoWhileANewCardIsDraggedEndsTheDrag() async throws {
         let session = try await openSession()

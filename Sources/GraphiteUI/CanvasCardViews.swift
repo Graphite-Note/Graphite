@@ -5,7 +5,7 @@
  * Description: The cards of a canvas: text, notes, images, PDFs and bases.
  *
  * Authors: Bahey Shalash
- * Version: 0.14
+ * Version: 0.15
  * Date: 25/12/2026
  */
 
@@ -112,6 +112,9 @@ struct CanvasCardView: View {
             if isEdited {
                 CanvasTextCardEditor(session: session, textSize: environment.configuration.textSize,
                                      runsFromRightToLeft: environment.configuration.runsFromRightToLeft)
+                    // SwiftUI fades out a field that goes while the mouse is dragged, and gives the same one to the next edit
+                    // without telling that it appeared, so nothing gave it the keyboard. This one goes at once.
+                    .transition(.identity)
             } else {
                 scrollingContent { CanvasMarkdownContent(source: text, sourcePath: environment.canvasPath, environment: environment).padding(.horizontal, 16).padding(.vertical, 12) }
             }

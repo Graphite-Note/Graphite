@@ -5,8 +5,8 @@
  * Description: Paging, cancellation, text matching and error reporting of search and the quick switcher.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 28/11/2026
+ * Version: 0.7
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -407,6 +407,21 @@ final class IndexSearchFixTests: XCTestCase {
         }
         let none = try await index.tags(matching: "", limit: -1)
         XCTAssertTrue(none.isEmpty)
+    }
+
+    /// The Tags view and the suggestions write a tag as most notes do, whichever note was saved last.
+    func testATagIsWrittenAsMostNotesWriteIt() async throws {
+        let notes = [try note("A.md", "#Work #été"), try note("B.md", "#work #Été"), try note("C.md", "#work #work #WORK"), try note("D.md", "#Work #work")]
+        for savedLast in notes {
+            try await index.update(notes, generation: "test")
+            try await index.update([savedLast], generation: "later")
+            for query in ["", "wor", "é"] {
+                let all = try await index.tags(matching: query)
+                XCTAssertEqual(all, [TagCount(tag: "work", fileCount: 4), TagCount(tag: "été", fileCount: 2)].filter { count in
+                    query.isEmpty || count.tag.contains(query)
+                }, "\(savedLast.path.rawValue), \(query)")
+            }
+        }
     }
 
     /// The tags read once and filtered in memory, as suggestions use them, are what the query answers for each query.

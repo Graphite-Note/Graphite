@@ -5,8 +5,8 @@
  * Description: The board of a canvas: its grid, groups, connections, cards in view and selection.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -222,8 +222,7 @@ private struct CanvasBackdropLayer: View {
     /// thousands in view. Returns where their labels are, on the board, by connection.
     private func drawEdges(of file: CanvasFile, previewFrames: [String: CGRect], in context: inout GraphicsContext, viewport: CanvasViewport, visibleFrame: CGRect,
                            namedLabel: CanvasNameRequest?) -> [String: CGRect] {
-        var curvesByColor: [CanvasColor?: Path] = [:]
-        var arrowheadsByColor: [CanvasColor?: Path] = [:]
+        var curves = CanvasPathsByColor(), arrowheads = CanvasPathsByColor()
         var labels: [(edgeIdentifier: String, text: String, position: CGPoint, color: CanvasColor?)] = []
         // A curve stays within this distance of the frame around its two cards.
         let reach = CanvasGeometry.maximumControlDistance + 24 / viewport.scale
@@ -234,32 +233,29 @@ private struct CanvasBackdropLayer: View {
             let fromFrame = previewFrames[fromNode.id] ?? fromNode.frame, toFrame = previewFrames[toNode.id] ?? toNode.frame
             guard fromFrame.union(toFrame).insetBy(dx: -reach, dy: -reach).intersects(visibleFrame) else { continue }
             let route = CanvasGeometry.route(from: fromFrame, to: toFrame, fromSide: edge.fromSide, toSide: edge.toSide)
-            var curve = curvesByColor[edge.color] ?? Path()
-            curve.move(to: viewport.viewPoint(forBoardPoint: route.start))
-            if drawsDetails {
+            curves.add(edge.color) { curve in
+                curve.move(to: viewport.viewPoint(forBoardPoint: route.start))
+                guard drawsDetails else { return curve.addLine(to: viewport.viewPoint(forBoardPoint: route.end)) }
                 curve.addCurve(to: viewport.viewPoint(forBoardPoint: route.end), control1: viewport.viewPoint(forBoardPoint: route.startControl),
                                control2: viewport.viewPoint(forBoardPoint: route.endControl))
-            } else {
-                curve.addLine(to: viewport.viewPoint(forBoardPoint: route.end))
             }
-            curvesByColor[edge.color] = curve
             guard drawsDetails else { continue }
             for (end, isAtStart) in [(edge.fromEnd, true), (edge.toEnd, false)] where end == .arrow {
-                var arrowheads = arrowheadsByColor[edge.color] ?? Path()
                 let corners = route.arrowhead(atStart: isAtStart, length: Self.arrowheadLength, halfWidth: Self.arrowheadHalfWidth).map(viewport.viewPoint(forBoardPoint:))
-                arrowheads.addLines(corners)
-                arrowheads.closeSubpath()
-                arrowheadsByColor[edge.color] = arrowheads
+                arrowheads.add(edge.color) { arrowhead in
+                    arrowhead.addLines(corners)
+                    arrowhead.closeSubpath()
+                }
             }
             if let label = edge.label, !label.isEmpty, namedLabel != .edgeLabel(edgeIdentifier: edge.id) {
                 labels.append((edge.id, label, viewport.viewPoint(forBoardPoint: route.midpoint), edge.color))
             }
         }
         let lineWidth = max(2.5 * viewport.scale, 0.75)
-        for (canvasColor, curve) in curvesByColor {
+        for (canvasColor, curve) in curves.inOrder {
             context.stroke(curve, with: .color(lineColor(canvasColor)), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
         }
-        for (canvasColor, arrowheads) in arrowheadsByColor { context.fill(arrowheads, with: .color(lineColor(canvasColor))) }
+        for (canvasColor, arrowhead) in arrowheads.inOrder { context.fill(arrowhead, with: .color(lineColor(canvasColor))) }
         let textSize = edgeLabelSize * viewport.scale
         guard textSize >= Self.smallestLegibleTextSize else { return [:] }
         var labelFrames: [String: CGRect] = [:]
@@ -282,28 +278,30 @@ private struct CanvasBackdropLayer: View {
         canvasColor.map { color in CanvasPalette.color(color, colorScheme: colorScheme) } ?? CanvasPalette.neutralLine
     }
 
-    /// Cards without their content, as Obsidian shows them from afar: shapes in the
-    /// cards' colors, filled and outlined together by color.
+    /// Cards without their content, as Obsidian shows them from afar: shapes in the cards' colors, filled and outlined
+    /// together where the file's order allows (`CanvasPaintOrder`).
     private func drawPlaceholders(for nodes: [CanvasNode], in context: inout GraphicsContext, viewport: CanvasViewport) {
         guard !nodes.isEmpty else { return }
-        var shapesByColor: [CanvasColor?: Path] = [:]
         let cornerRadius = CanvasPalette.cardCornerRadius * viewport.scale
         // Corners too small to see are left square, which is much cheaper to fill.
         let roundsCorners = cornerRadius >= 1
-        for node in nodes {
-            let viewFrame = viewport.viewFrame(forBoardFrame: node.frame)
-            if roundsCorners {
-                shapesByColor[node.color, default: Path()].addRoundedRect(in: viewFrame, cornerSize: CGSize(width: cornerRadius, height: cornerRadius))
-            } else {
-                shapesByColor[node.color, default: Path()].addRect(viewFrame)
-            }
-        }
         let borderWidth = max(CanvasPalette.cardBorderWidth * viewport.scale, 0.75)
-        for (canvasColor, shapes) in shapesByColor {
+        for batch in CanvasPaintOrder.batches(ofColors: nodes.map(\.color)) {
+            var shapes = Path()
+            for position in batch.positions {
+                let viewFrame = viewport.viewFrame(forBoardFrame: nodes[position].frame)
+                if roundsCorners {
+                    shapes.addRoundedRect(in: viewFrame, cornerSize: CGSize(width: cornerRadius, height: cornerRadius))
+                } else {
+                    shapes.addRect(viewFrame)
+                }
+            }
             // The tint is mixed into the card's color, so each group of shapes is filled once.
-            let fill = canvasColor.map { color in CanvasPalette.card.mix(with: CanvasPalette.color(color, colorScheme: colorScheme), by: CanvasPalette.cardTintOpacity) }
+            let fill = batch.color.map { color in
+                CanvasPalette.card.mix(with: CanvasPalette.color(color, colorScheme: colorScheme), by: CanvasPalette.cardTintOpacity)
+            }
             context.fill(shapes, with: .color(fill ?? CanvasPalette.card))
-            context.stroke(shapes, with: .color(lineColor(canvasColor)), lineWidth: borderWidth)
+            context.stroke(shapes, with: .color(lineColor(batch.color)), lineWidth: borderWidth)
         }
     }
 }

@@ -6,8 +6,8 @@
  *              an alert with a text field.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -104,6 +104,9 @@ struct CanvasLabelField: View {
             .frame(width: CanvasLabelFieldPlace.width)
             .position(center)
             .id(request.id)
+            // Goes at once, as a text card's editor does: faded out by a drag that ended the naming, it was still there for
+            // the next one of the same group or connection, which it ended.
+            .transition(.identity)
         }
     }
 

@@ -94,6 +94,7 @@ Measured on the Mac. The iPhone and the iPad run the same code.
 | Finding the letter just typed in a note of 186,000 characters open in a second place ([section 7](Vault-index-speed-todo.md)) | 2.4 ms, with accents 8.5 ms | 0.09 ms, with accents 0.2 ms |
 | The same for a list numbered anew, a block moved by its handle or a plugin's change | 1.6 to 7.8 ms | 0.03 to 0.2 ms |
 | Finding the downloaded videos among 70,000 files, at each return to the app with Offload Watched Videos on, not counting iCloud's answers ([section 8](Vault-index-speed-todo.md)) | 3.3 to 3.7 s | 0.4 s |
+| Saves of a note's text, with four properties in it, that made the graph and the lists of tags and properties load again ([section 65](Bug-hunt-todo.md)) | 3 of 20 | none of 20 |
 
 A sync that only marks files, without changing them, no longer has the sidebars, bases and search panels read again ([section 8](Vault-index-speed-todo.md)). The panels of a closed right sidebar no longer read the note at each letter ([section 6](Snappiness-iPhone-and-iPad-todo.md)).
 

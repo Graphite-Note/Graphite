@@ -83,4 +83,18 @@ final class WorkspaceModelCanvasEditsDuringMoveTests: XCTestCase {
         XCTAssertEqual(try cardText(atPath: "Sub/Boards/Board.canvas", in: vault), "Typed during the move")
         XCTAssertNil(workspace.errorMessage)
     }
+
+    /// On a busy device the index read what another app had written only after the rename, and the card kept the old name.
+    func testARenameReadsACanvasAnotherAppHasJustWritten() async throws {
+        let (workspace, vault) = try await makeWorkspace(canvasPath: "Board.canvas")
+        let board = "{\"nodes\":[{\"id\":\"1\",\"type\":\"file\",\"file\":\"Sub/Existing.md\",\"x\":0,\"y\":0,\"width\":250,\"height\":200}],\"edges\":[]}"
+        let location = vault.appendingPathComponent("Board.canvas")
+        try Data(board.utf8).write(to: location)
+        await workspace.applyExternalChanges(ExternalChangeRefresh(changedLocations: [location], root: vault, maximumFileCount: 200))
+        XCTAssertEqual(workspace.vaultChangesInTurn.filesWrittenSincePlan, [try VaultPath("Board.canvas")], "The next rename has the index read it first.")
+
+        await workspace.rename(try VaultPath("Sub/Existing.md"), to: "Renamed")
+        XCTAssertTrue(try String(contentsOf: location, encoding: .utf8).contains("\"Sub/Renamed.md\""))
+        XCTAssertNil(workspace.errorMessage)
+    }
 }

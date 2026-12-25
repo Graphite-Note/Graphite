@@ -2,6 +2,19 @@
 
 ## 1.0.3
 
+### 2026-12-25 18:15
+
+- Fixed: Unsaved edits of a canvas are kept when you open the same canvas in a second window and choose another version there.
+- Fixed: Double-clicking a canvas card while you type in it no longer brings back its older text.
+- Fixed: On the Mac, a canvas card or group takes your typing again after you drag something on the board.
+- Fixed: Overlapping canvas cards and crossing connections no longer flicker as you move the board.
+- Fixed: Renaming a note right after another app changed a canvas or note updates the link there too.
+- Fixed: A search such as task-todo:(tag:#work milk) finds only tasks that have the tag themselves.
+- Fixed: Searching with block: finds a paragraph whose next line begins with a tag.
+- Fixed: Tags are written the way most of your notes write them, not the way of the last saved note.
+- Fixed: A file that takes long to open no longer replaces the note you went back to.
+- Changed: Writing in a note with properties no longer makes the graph and the lists of tags and properties load again.
+
 ### 2026-12-25 16:05
 
 - Changed: Galleries in notes show their covers much sooner when the photos are only in iCloud, without downloading the photos.

@@ -6,8 +6,8 @@
  *              the excerpts of matching lines.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -843,6 +843,8 @@ public struct SearchMatcher {
             if case .contentPart(let part) = target {
                 return evaluate(operand, in: .tags(Self.tags(writtenIn: part)), isCaseSensitive: isCaseSensitive, context: &context)
             }
+            // `tag:#work` is a tag term inside `tag:`: it reads the tags already chosen, those of a task and not the file's.
+            if case .tags = target { return evaluate(operand, in: target, isCaseSensitive: isCaseSensitive, context: &context) }
             return evaluate(operand, in: .tags(context.file.tags), isCaseSensitive: isCaseSensitive, context: &context)
         case .matchCase: return evaluate(operand, in: target, isCaseSensitive: true, context: &context)
         case .ignoreCase: return evaluate(operand, in: target, isCaseSensitive: false, context: &context)
@@ -1103,7 +1105,8 @@ public enum SearchContentParts {
         for line in lines(of: content) {
             let trimmedLine = line.trimmingCharacters(in: .whitespaces)
             if trimmedLine.isEmpty { finish(); continue }
-            if isListItem(trimmedLine) || trimmedLine.hasPrefix("#") { finish() }
+            // A line that begins with a tag goes on with its paragraph.
+            if isListItem(trimmedLine) || MarkdownHeadingSyntax.level(of: line) != nil { finish() }
             current.append(line)
         }
         finish()

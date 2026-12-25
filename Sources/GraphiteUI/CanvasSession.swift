@@ -5,8 +5,8 @@
  * Description: An open canvas: its file, edits, undo, autosave, conflicts and what the board shows.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.16
- * Date: 24/12/2026
+ * Version: 0.17
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -298,7 +298,7 @@ final class CanvasSession {
             // Text being typed is set aside: the step may remove the card it is typed in.
             textEdit = nil
             // A card held by the pointer goes back to its place for the same reason.
-            if case .panning? = activeDrag {} else { endDrag(isCancelled: true) }
+            putBackHeldCards()
             let result = try linkHistory.applying(patch, madeIn: linkVersion, isRedo: undoManager.isRedoing, to: file)
             releaseItemsKnownByPlace()
             adopt(result.file)
@@ -352,7 +352,8 @@ final class CanvasSession {
 
     /// Starts editing a text card's Markdown in place.
     func beginEditingText(of nodeIdentifier: String) {
-        guard isWriting, case .text(let text)? = file.node(withIdentifier: nodeIdentifier)?.content else { return }
+        // Begun again, as by a double click beside the words, the card showed its text from before the typing.
+        guard isWriting, textEdit?.nodeIdentifier != nodeIdentifier, case .text(let text)? = file.node(withIdentifier: nodeIdentifier)?.content else { return }
         commitTextEdit()
         selectedNodeIdentifiers = [nodeIdentifier]; selectedEdgeIdentifiers = []
         textEdit = CanvasTextEdit(nodeIdentifier: nodeIdentifier, text: text)

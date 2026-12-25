@@ -7,8 +7,8 @@
  *              sorted by modified time, and what coming back to the front lists.
  *
  * Authors: Bahey Shalash
- * Version: 0.14
- * Date: 24/12/2026
+ * Version: 0.15
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -164,6 +164,8 @@ extension WorkspaceModel {
         case .nothingShown:
             break
         case .items(let files, let folders):
+            // The index reads them in its own time, and a rename until then would leave links to the old name in them.
+            vaultChangesInTurn.filesWereWritten(files)
             await followCapitalsChanged(in: files + folders)
             // Only the open documents another app is known to have changed are read again;
             // with a whole folder reported, any open document may be inside it.

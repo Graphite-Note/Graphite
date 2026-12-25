@@ -210,6 +210,13 @@ extension CanvasSession {
         }
     }
 
+    /// Ends a drag of cards, a connection or a selection as if it had not begun, before a change that may take away what is
+    /// held. A pan of the board goes on.
+    func putBackHeldCards() {
+        if case .panning? = activeDrag { return }
+        endDrag(isCancelled: true)
+    }
+
     /// The cards a dragged card can line up with: those on screen, which are the ones a
     /// guide line could be seen for.
     private func framesToSnapTo(excluding excludedIdentifiers: Set<String>) -> [CGRect] {
@@ -336,6 +343,7 @@ extension CanvasSession {
 
     func deleteSelection() {
         guard isWriting, hasSelection else { return }
+        putBackHeldCards() // Letting go of a card that is gone gave an error, and the others held with it did not move.
         // What is typed since the last save goes into the card first, as Undo brings the card back with the text it has here.
         endEditing()
         nameRequest = nil

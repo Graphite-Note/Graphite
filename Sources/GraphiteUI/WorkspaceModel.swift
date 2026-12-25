@@ -5,7 +5,7 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.181
+ * Version: 0.182
  * Date: 25/12/2026
  */
 
@@ -1119,9 +1119,14 @@ final class WorkspaceModel {
     /// Brings the tab that has the file to the front, or only into view, at the page asked for in a PDF.
     private func show(_ path: VaultPath, inTabAlreadyShowingIt tabID: UUID, pdfPageIndex: Int?, takesFocus: Bool) async {
         openDocumentChoiceCount += 1
-        if takesFocus { activateTab(tabID) } else { revealTab(tabID) }
+        if takesFocus {
+            activateTab(tabID)
+            // Chosen last: a file asked for before it stays behind.
+            _ = documentsOnTheirWay.beginFilling(tabID, whileInFront: tabID)
+        } else { revealTab(tabID) }
         let document = document(for: tabID)
         if document.loadedPath == path {
+            keepShownFile(inTab: tabID)
             if let pdfPageIndex, let pdfSession = document.pdfSession {
                 pdfSession.go(to: min(max(pdfPageIndex, 0), max(pdfSession.pageCount - 1, 0)), in: document.pdfViewer)
             }

@@ -6,8 +6,8 @@
  *              with its file, and a failure shows where the person looks.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -272,6 +272,43 @@ final class WorkspaceModelLoadingTabsTests: XCTestCase {
         XCTAssertEqual(workspace.selection?.rawValue, "Third.md")
         XCTAssertEqual(workspace.history.entries.map(\.rawValue), ["First.md", "Second.md", "Third.md"])
         XCTAssertEqual(workspace.history.current?.rawValue, "Third.md")
+    }
+
+    /// A file in iCloud can take seconds: gone back to the note still shown, the person had it taken away by the slow file.
+    func testTheShownNoteChosenAgainWhileAnotherFileLoadsStays() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["First.md": "First.", "Shown.md": "Shown.", "Slow.md": "Slow."])
+        for path in ["First.md", "Shown.md"] { try await testBed.open(path, in: workspace) }
+        let shownPath = try VaultPath("Shown.md"), slowPath = try VaultPath("Slow.md"), shownTabID = workspace.layout.activeTab.id
+
+        for placement in [TabPlacement.currentTab, .newTab] {
+            let opening = Task.immediate { @MainActor in await workspace.open(slowPath, placement: placement) }
+            let choosingAgain = Task.immediate { @MainActor in await workspace.open(shownPath) }
+            _ = await opening.value
+            _ = await choosingAgain.value
+
+            XCTAssertEqual(workspace.layout.activeTab.id, shownTabID, "\(placement)")
+            XCTAssertEqual(workspace.selection, shownPath, "\(placement)")
+            XCTAssertEqual(workspace.markdownSession?.path, shownPath, "\(placement)")
+            XCTAssertEqual(workspace.history.entries.map(\.rawValue), ["First.md", "Shown.md"], "\(placement)")
+            XCTAssertFalse(workspace.activeDocument.isOpening, "\(placement)")
+        }
+        XCTAssertNotNil(workspace.layout.tabID(showing: slowPath), "Asked for in a new tab, the file is there behind the note.")
+    }
+
+    func testTheShownNoteChosenAgainWhileBackLoadsStaysAndBackGoesToTheFileBefore() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["First.md": "First.", "Second.md": "Second.", "Third.md": "Third."])
+        for path in ["First.md", "Second.md", "Third.md"] { try await testBed.open(path, in: workspace) }
+        let thirdPath = try VaultPath("Third.md")
+
+        let press = Task.immediate { @MainActor in await workspace.goBack() }
+        let choosingAgain = Task.immediate { @MainActor in await workspace.open(thirdPath) }
+        await press.value
+        _ = await choosingAgain.value
+
+        XCTAssertEqual(workspace.selection, thirdPath)
+        XCTAssertEqual(workspace.history.current, thirdPath)
+        await workspace.goBack()
+        XCTAssertEqual(workspace.selection?.rawValue, "Second.md")
     }
 
     func testAFileThatCannotBeOpenedRaisesAnAlertAndTheTabShowsTheFailure() async throws {

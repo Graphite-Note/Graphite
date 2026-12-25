@@ -5,8 +5,8 @@
  * Description: A file's text read into what the index's rows hold, before the transaction that writes them.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -90,6 +90,8 @@ extension VaultIndex {
             }
             let properties = semantics?.frontmatter.flatMap(BaseFrontmatter.entries(fromYAML:)) ?? []
             let encoder = JSONEncoder()
+            // The names in an encoded value come in another order at each encoding unless sorted, and `facts(of:)` compares the text.
+            encoder.outputFormatting = .sortedKeys
             let encodedProperties = try properties.map { entry in (key: entry.key, encodedNode: String(decoding: try encoder.encode(entry.node), as: UTF8.self)) }
             let propertyLinkTargets = BaseFrontmatter.writtenLinks(in: properties).map { link, isWrittenAsWikilink in
                 Self.storedLinkTarget(link.target, isWiki: isWrittenAsWikilink, source: file.path)

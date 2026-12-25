@@ -5,8 +5,8 @@
  * Description: A damaged index is made again, and a refresh says what it changed.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.6
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -163,6 +163,22 @@ final class IndexRecoveryAndChangeTests: XCTestCase {
         }, paths: ["Note.md"])
 
         XCTAssertEqual(change, IndexRefreshChange(changedStructure: false, changedNames: false, changedRows: true))
+    }
+
+    /// The graph, the lists of tags and properties and the map are read again when the structure changes, so a note with
+    /// properties must not count as changed at each save of its text.
+    func testTypingInANoteWithPropertiesChangesNoStructure() async throws {
+        let properties = "---\ntitle: Week 1\ndue: 2026-01-05\ngrade: 5.5\ntopics: [math, \"[[Other]]\", { part: 2 }]\n---\n"
+        let note = vault.appendingPathComponent("Note.md")
+        try Data(properties.utf8).write(to: note)
+        let index = try VaultIndex(databaseURL: caches.appendingPathComponent("properties.sqlite"))
+        _ = try await index.reconcile(root: vault)
+
+        for wordCount in 1...20 {
+            try Data((properties + String(repeating: "word ", count: wordCount)).utf8).write(to: note)
+            let change = try await index.refreshReportingChange(paths: [try VaultPath("Note.md")], root: vault)
+            XCTAssertEqual(change, IndexRefreshChange(changedStructure: false, changedNames: false, changedRows: true), "\(wordCount)")
+        }
     }
 
     /// A sync reports each file it uploads, downloads or sets an attribute of; the index holds them as they are.

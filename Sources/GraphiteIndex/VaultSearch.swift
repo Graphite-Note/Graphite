@@ -5,8 +5,8 @@
  * Description: Places in the note that matched, in order. Empty when only the name matched.
  *
  * Authors: Bahey Shalash
- * Version: 0.16
- * Date: 23/12/2026
+ * Version: 0.17
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -822,25 +822,31 @@ extension VaultIndex {
         return try await readOnAReader { database in
             // SQLite groups spellings that differ in ASCII capitals; other capitals, such
             // as `#Été` and `#été`, are grouped here.
-            let rows = try Row.fetchAll(database, sql: "SELECT tag, COUNT(DISTINCT path) AS fileCount FROM tags WHERE tag LIKE ? ESCAPE '\\' GROUP BY tag COLLATE NOCASE",
-                                        arguments: [pattern])
-            var spellingsByKey: [String: [TagCount]] = [:]
+            let rows = try Row.fetchAll(database, sql: """
+                SELECT MIN(tag) AS tag, MAX(tag) AS greatestSpelling, COUNT(DISTINCT path) AS fileCount, MIN(path) AS firstPath
+                FROM tags WHERE tag LIKE ? ESCAPE '\\' GROUP BY tag COLLATE NOCASE
+                """, arguments: [pattern])
+            var groupsByKey: [String: [(names: TagCount, spellings: [NameSpelling])]] = [:]
             for row in rows {
-                let tag: String = row["tag"]
+                let tag: String = row["tag"], greatestSpelling: String = row["greatestSpelling"]
                 let key = tag.lowercased()
                 guard foldedQuery.isEmpty || key.contains(foldedQuery) else { continue }
-                spellingsByKey[key, default: []].append(TagCount(tag: tag, fileCount: row["fileCount"]))
+                // Compared by their bytes, as SQLite does: `é` in one character or in two is equal in Swift.
+                let spellings = tag.utf8.elementsEqual(greatestSpelling.utf8)
+                    ? [NameSpelling(name: tag, fileCount: row["fileCount"], firstPath: row["firstPath"])]
+                    : try NameSpelling.spellings(ofTag: tag, in: database)
+                groupsByKey[key, default: []].append((TagCount(tag: tag, fileCount: row["fileCount"]), spellings))
             }
             var counts: [TagCount] = []
-            for spellings in spellingsByKey.values {
-                // The most used spelling names the tag.
-                guard let mostUsed = spellings.max(by: { leftSpelling, rightSpelling in leftSpelling.fileCount < rightSpelling.fileCount }) else { continue }
-                guard spellings.count > 1 else { counts.append(mostUsed); continue }
+            for groups in groupsByKey.values {
+                // The most used spelling names the tag, whichever note was saved last.
+                guard let mostUsed = groups.flatMap(\.spellings).min(by: { left, right in left.isPreferred(to: right) }) else { continue }
+                guard groups.count > 1 else { counts.append(TagCount(tag: mostUsed.name, fileCount: groups[0].names.fileCount)); continue }
                 // One file may use several spellings, so their counts cannot be added.
-                let placeholders = spellings.map { _ in "?" }.joined(separator: ", ")
+                let placeholders = groups.map { _ in "?" }.joined(separator: ", ")
                 let fileCount = try Int.fetchOne(database, sql: "SELECT COUNT(DISTINCT path) FROM tags WHERE tag COLLATE NOCASE IN (\(placeholders))",
-                                                 arguments: StatementArguments(spellings.map(\.tag))) ?? mostUsed.fileCount
-                counts.append(TagCount(tag: mostUsed.tag, fileCount: fileCount))
+                                                 arguments: StatementArguments(groups.map(\.names.tag))) ?? mostUsed.fileCount
+                counts.append(TagCount(tag: mostUsed.name, fileCount: fileCount))
             }
             return Array(counts.sorted { leftCount, rightCount in
                 if leftCount.fileCount != rightCount.fileCount { return leftCount.fileCount > rightCount.fileCount }

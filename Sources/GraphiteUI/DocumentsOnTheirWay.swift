@@ -7,7 +7,7 @@
  *              in front, the one asked for last ends up in front.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 25/12/2026
  */
 
@@ -113,5 +113,19 @@ final class DocumentsOnTheirWay {
         let delay = Duration.seconds(DelayedAppearance.delaySeconds)
         guard let waitBegan else { return delay }
         return max(.zero, delay - (clock.now - waitBegan))
+    }
+}
+
+extension WorkspaceModel {
+    /// The file the tab still shows was chosen again while another one loads in its place: that one, asked for before, does not
+    /// come any more. A slow file, as one in iCloud, took the place of the note the person had gone back to.
+    func keepShownFile(inTab tabID: UUID) {
+        guard let document = tabDocuments[tabID], document.isOpening, document.requestedPath != document.loadedPath else { return }
+        document.requestIdentifier = UUID()
+        document.requestedPath = document.loadedPath
+        document.isOpening = false
+        guard let replacedMove = document.historyMoveUnderWay else { return }
+        document.historyMoveUnderWay = nil
+        _ = layout.moveInHistory(ofTab: tabID, steps: -replacedMove.steps)
     }
 }

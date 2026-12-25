@@ -140,6 +140,24 @@ The README's table for the Mac, of main 5387b288 but for the app's size, in Rele
 - **Not established:** anything of the player seen on a screen; a real notebook with a recording, and how closely its writing follows the sound; the file's own player (`RecordingFileReplayAudio`), as tests may play nothing; frame times and memory while a replay plays on an iPad; VoiceOver on a device.
 - **Not built:** a page that holds ink of another group beside the imported one is shown as it is.
 
+## Mac bug hunt, round 34: the index, search and tabs, 2026-12-25
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 65: five faults fixed, two open (HUNT-2022, 2023).
+
+- **Built:** a save of a note's text leaves its properties as they were for the index; tags have the spelling most notes use; `tag:` inside `line:`, `block:`, `section:` and task searches reads that part; a slow file stays behind the note chosen after it.
+- **Automated tests:** On the Mac 3,367 tests of the core and the index passed, and 2,776 of 2,779 of the interface in the areas touched. Of the three others one was wrong: on a slow Mac a canvas saved itself before the step it was meant to test; corrected, its class passes, and the test 60 of 60 times. Two of `VaultMonitorOwnWriteTests`, which this work does not touch, waited longer than three minutes for macOS to report a write, and passed 6 of 6 times alone. In simulators 69 hosted tests passed on an iPad and 13 on an iPhone, where 4 for the iPad only are skipped. Tests with sound were not run.
+- **Run on made-up vaults:** about 240 random sequences of changes against a new index, 27,000 searches against a plain reader, and 260 sequences of tabs, splits and windows.
+- **Not established:** a real wait for iCloud, dragging a tab between windows, the time of the tag list in a very large vault, the order of link suggestions by a run.
+
+## Mac bug hunt, round 33: canvases, 2026-12-25
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 64: six faults fixed, one open (HUNT-2016).
+
+- **Built:** each window keeps its own unsaved edits of a canvas; typing survives a second double click and a drag; distant cards and crossing connections keep their order; Delete during a drag; a rename reads what another program has just written.
+- **Automated tests:** On the Mac 3,367 tests of the core and the index passed, and 2,776 of 2,779 of the interface in the areas touched. Of the three others one was wrong: on a slow Mac a canvas saved itself before the step it was meant to test; corrected, its class passes, and the test 60 of 60 times. Two of `VaultMonitorOwnWriteTests`, which this work does not touch, waited longer than three minutes for macOS to report a write, and passed 6 of 6 times alone. In simulators 69 hosted tests passed on an iPad and 13 on an iPhone, where 4 for the iPad only are skipped. Tests with sound were not run.
+- **Run on made-up canvases:** about 3000 random sequences, in one window and in two.
+- **Not established:** anything by hand in the running app, a connection's label after a drag, the time of a frame near 200 changes of color, a rename right after a very large sync.
+
 ## Mac bug hunt, round 32: what other programs write in a PDF, 2026-12-25
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) section 62: HUNT-2001 to 2004 of section 61 and two more faults fixed, three open (HUNT-2007 to 2009).

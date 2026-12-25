@@ -5,8 +5,8 @@
  * Description: The vault's nested tags and its property names, each with the number of notes that have it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -19,6 +19,36 @@ public struct PropertyUsage: Sendable {
     public let key: String
     public let fileCount: Int
     public let sampleValues: [BaseFrontmatterNode]
+}
+
+/// One way the vault writes a tag or a property's name.
+struct NameSpelling {
+    let name: String
+    let fileCount: Int
+    let firstPath: String
+
+    /// The ways the vault writes the tag, spellings that differ in ASCII capitals.
+    static func spellings(ofTag tag: String, in database: Database) throws -> [NameSpelling] {
+        try spellings(of: tag, counted: "SELECT tag, COUNT(DISTINCT path), MIN(path) FROM tags WHERE tag = ? COLLATE NOCASE GROUP BY tag", in: database)
+    }
+
+    /// The ways the vault writes the property's name, spellings that differ in ASCII capitals. A note has a spelling once.
+    static func spellings(ofProperty key: String, in database: Database) throws -> [NameSpelling] {
+        try spellings(of: key, counted: "SELECT key, COUNT(*), MIN(path) FROM properties WHERE key = ? COLLATE NOCASE GROUP BY key", in: database)
+    }
+
+    private static func spellings(of name: String, counted statement: String, in database: Database) throws -> [NameSpelling] {
+        try Row.fetchAll(database.cachedStatement(sql: statement), arguments: [name]).map { row in
+            NameSpelling(name: row[0], fileCount: row[1], firstPath: row[2])
+        }
+    }
+
+    /// The spelling most notes have; of two in as many notes, the first note's by path.
+    func isPreferred(to other: NameSpelling) -> Bool {
+        if fileCount != other.fileCount { return fileCount > other.fileCount }
+        if firstPath != other.firstPath { return firstPath < other.firstPath }
+        return name < other.name
+    }
 }
 
 extension VaultIndex {
@@ -67,7 +97,7 @@ extension VaultIndex {
             // SQLite groups spellings that differ in ASCII capitals; `Étude` and `étude` are grouped here.
             var foldedKeys: [String] = []
             var namesByKey: [String: [(key: String, fileCount: Int)]] = [:]
-            var spellingsByKey: [String: [PropertySpelling]] = [:]
+            var spellingsByKey: [String: [NameSpelling]] = [:]
             var samplesByKey: [String: [BaseFrontmatterNode]] = [:]
             for name in names {
                 let key: String = name[0], greatestSpelling: String = name[1], rowCount: Int = name[2]
@@ -76,11 +106,11 @@ extension VaultIndex {
                 if namesByKey[foldedKey] == nil { foldedKeys.append(foldedKey) }
                 // Compared by their bytes, as SQLite does: `é` in one character or in two is equal in Swift.
                 if key.utf8.elementsEqual(greatestSpelling.utf8) {
-                    spellingsByKey[foldedKey, default: []].append(PropertySpelling(key: key, fileCount: rowCount, firstPath: rows.first?[0] ?? ""))
+                    spellingsByKey[foldedKey, default: []].append(NameSpelling(name: key, fileCount: rowCount, firstPath: rows.first?[0] ?? ""))
                     namesByKey[foldedKey, default: []].append((key, rowCount))
                 } else {
                     namesByKey[foldedKey, default: []].append((key, try Int.fetchOne(noteCount, arguments: [key]) ?? rowCount))
-                    spellingsByKey[foldedKey, default: []] += try PropertySpelling.spellings(of: key, in: database)
+                    spellingsByKey[foldedKey, default: []] += try NameSpelling.spellings(ofProperty: key, in: database)
                 }
                 for row in rows.prefix(sampleCount) {
                     let encodedNode: String = row[1]
@@ -94,31 +124,8 @@ extension VaultIndex {
                 // One note may use several spellings, so their counts cannot be added.
                 let fileCount = names.count == 1 ? names[0].fileCount
                     : try Self.paths(withPropertyKeysSpelled: names.map(\.key), in: database).count
-                return PropertyUsage(key: mostUsed.key, fileCount: fileCount, sampleValues: Array((samplesByKey[foldedKey] ?? []).prefix(sampleCount)))
+                return PropertyUsage(key: mostUsed.name, fileCount: fileCount, sampleValues: Array((samplesByKey[foldedKey] ?? []).prefix(sampleCount)))
             }
-        }
-    }
-
-    /// One way the vault writes a property's name.
-    private struct PropertySpelling {
-        let key: String
-        let fileCount: Int
-        let firstPath: String
-
-        /// The ways the vault writes the name, spellings that differ in ASCII capitals.
-        static func spellings(of key: String, in database: Database) throws -> [PropertySpelling] {
-            let counts = try database.cachedStatement(sql: """
-                SELECT key, COUNT(*), MIN(path) FROM properties WHERE key = ? COLLATE NOCASE GROUP BY key
-                """)
-            return try Row.fetchAll(counts, arguments: [key]).map { row in
-                PropertySpelling(key: row[0], fileCount: row[1], firstPath: row[2])
-            }
-        }
-
-        func isPreferred(to other: PropertySpelling) -> Bool {
-            if fileCount != other.fileCount { return fileCount > other.fileCount }
-            if firstPath != other.firstPath { return firstPath < other.firstPath }
-            return key < other.key
         }
     }
 

@@ -7,7 +7,7 @@
  *              newer file, and quitting is not refused for good.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
+ * Version: 0.8
  * Date: 25/12/2026
  */
 
@@ -288,6 +288,7 @@ final class UnsavedDocumentDraftTests: XCTestCase {
         try? await canvas.save()
         let vaultIdentifier = try XCTUnwrap(window.currentVaultIdentifier)
 
+        processServices = device.makeServices()
         let laterLaunch = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
         await laterLaunch.openVaultOfWindow(vaultIdentifier, tabs: .none, showing: nil)
         await laterLaunch.open(try VaultPath("Board.canvas"))
@@ -295,6 +296,67 @@ final class UnsavedDocumentDraftTests: XCTestCase {
         XCTAssertEqual(laterCanvas.file.data, editedBytes)
         XCTAssertTrue(laterCanvas.hasExternalConflict)
         XCTAssertEqual(try text(of: "Board.canvas", in: vault), other, "The newer file is not touched.")
+    }
+
+    /// The second window took the first one's edits and asked about them too, and its answer removed their only copy.
+    func testACanvasOpenedInASecondWindowLeavesTheFirstOnesEditsToIt() async throws {
+        let vault = try makeVault(["Board.canvas": #"{"nodes":[],"edges":[]}"#])
+        let (window, canvas) = try await windowWithACanvasInConflict(in: vault)
+        let secondWindow = try await openWindow(on: vault)
+        await secondWindow.open(try VaultPath("Board.canvas"))
+        let secondCanvas = try XCTUnwrap(secondWindow.tabDocuments.values.compactMap(\.canvasSession).first)
+        XCTAssertFalse(secondCanvas.hasExternalConflict, "Nothing was edited here.")
+        XCTAssertEqual(secondCanvas.file.data, try Data(contentsOf: vault.appendingPathComponent("Board.canvas")))
+        XCTAssertNil(secondWindow.errorMessage)
+
+        let vaultIdentifier = try XCTUnwrap(window.currentVaultIdentifier)
+        let drafts = await processServices.unsavedDrafts.drafts(inVault: vaultIdentifier)
+        XCTAssertEqual(drafts.map(\.contents), [canvas.file.data])
+        XCTAssertTrue(canvas.hasExternalConflict)
+    }
+
+    /// Both windows edited the canvas; the file's version is chosen in the second. The edits of the first are still only there,
+    /// so quitting must keep them.
+    func testAnAnswerInOneWindowLeavesTheEditsOfTheOtherToBeKept() async throws {
+        let vault = try makeVault(["Board.canvas": #"{"nodes":[],"edges":[]}"#])
+        let (window, canvas) = try await windowWithACanvas(in: vault), (secondWindow, secondCanvas) = try await windowWithACanvas(in: vault)
+        XCTAssertNotNil(canvas.addTextCard())
+        XCTAssertNotNil(secondCanvas.addGroup())
+        // At once, with no wait after the edits: neither canvas has saved its own by then.
+        try writeAnotherVersion(ofCanvasIn: vault)
+        await canvas.checkExternalChange()
+        XCTAssertTrue(canvas.hasExternalConflict)
+        await secondCanvas.checkExternalChange()
+        XCTAssertTrue(secondCanvas.hasExternalConflict)
+        try await secondCanvas.reload()
+
+        let isSafe = await window.keepUnsavedTextInDrafts()
+        XCTAssertTrue(isSafe)
+        let vaultIdentifier = try XCTUnwrap(window.currentVaultIdentifier)
+        let drafts = await processServices.unsavedDrafts.drafts(inVault: vaultIdentifier)
+        XCTAssertEqual(drafts.map(\.contents), [canvas.file.data])
+    }
+
+    /// A window with a card added to Board.canvas, which another app changed before the card was saved.
+    private func windowWithACanvasInConflict(in vault: URL) async throws -> (WorkspaceModel, CanvasSession) {
+        let (window, canvas) = try await windowWithACanvas(in: vault)
+        XCTAssertNotNil(canvas.addTextCard())
+        try writeAnotherVersion(ofCanvasIn: vault)
+        await canvas.checkExternalChange()
+        XCTAssertTrue(canvas.hasExternalConflict)
+        return (window, canvas)
+    }
+
+    private func windowWithACanvas(in vault: URL) async throws -> (WorkspaceModel, CanvasSession) {
+        let window = try await openWindow(on: vault)
+        await window.open(try VaultPath("Board.canvas"))
+        let canvas = try XCTUnwrap(window.tabDocuments.values.compactMap(\.canvasSession).first)
+        canvas.isWriting = true
+        return (window, canvas)
+    }
+
+    private func writeAnotherVersion(ofCanvasIn vault: URL) throws {
+        try Data(#"{"nodes":[],"edges":[]} "#.utf8).write(to: vault.appendingPathComponent("Board.canvas"))
     }
 
     /// A save that failed left a draft; the edit was then undone, so there is nothing for the draft to bring back.

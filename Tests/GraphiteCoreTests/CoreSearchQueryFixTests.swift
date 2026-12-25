@@ -138,8 +138,22 @@ final class CoreSearchQueryFixTests: XCTestCase {
         XCTAssertFalse(try matches("line:(#urgent nothing)", content: frontmatterTagged, tags: ["urgent"]))
         XCTAssertTrue(try matches("line:(#urgent nothing)", content: "#urgent nothing today", tags: ["urgent"]))
         XCTAssertTrue(try matches("#urgent", content: frontmatterTagged, tags: ["urgent"]), "Outside a line, the file's tags count.")
+        // `tag:#work` reads the same tags as `#work`: those written in the part.
+        for query in ["task-todo:tag:#work", "task-todo:(tag:#work milk)", "line:(tag:#work milk)", "block:(tag:#work milk)"] {
+            XCTAssertFalse(try matches(query, content: tasks, tags: ["work"]), query)
+        }
+        for query in ["task-done:tag:#work", "task-done:(tag:#work report)", "line:(tag:#work report)", "tag:#work", "tag:(#work)"] {
+            XCTAssertTrue(try matches(query, content: tasks, tags: ["work"]), query)
+        }
         let tagsProperty = [BaseFrontmatterEntry(key: "tags", node: .sequence([.scalar(text: "work", isPlain: true)]))]
         XCTAssertTrue(try matches("[tags:#work]", content: "", tags: ["work"], properties: tagsProperty))
+    }
+
+    func testALineOfTagsStaysInItsParagraphsBlock() throws {
+        let content = "Sampling at twice the rate\n#exam #signals\n\n# Filters\nother"
+        XCTAssertTrue(try matches("block:(sampling #exam)", content: content, tags: ["exam", "signals"]))
+        XCTAssertFalse(try matches("block:(sampling filters)", content: content))
+        XCTAssertFalse(try matches("block:(sampling filters)", content: "Sampling at twice the rate\n# Filters"))
     }
 
     func testAnOperatorInsideALineOrSectionReadsThatPart() throws {

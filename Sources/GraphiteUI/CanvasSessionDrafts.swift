@@ -5,8 +5,8 @@
  * Description: A canvas's edits kept in a draft outside the vault while they cannot reach the file.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -19,8 +19,9 @@ extension CanvasSession {
     func keepUnsavedEditsInDraft() async -> Bool {
         commitTextEdit()
         guard hasUnsavedChanges else { return true }
-        guard draftChangeVersion != changeVersion else { return true }
         guard let draftKeeper else { return false }
+        // A canvas has one draft for all its windows: the choice made in another one may have removed what was kept from here.
+        if draftChangeVersion == changeVersion, await draftKeeper.storedDraft()?.contents == file.data { return true }
         let versionToKeep = changeVersion
         guard await draftKeeper.keep(file.data, madeOver: revision) else { return false }
         draftChangeVersion = versionToKeep

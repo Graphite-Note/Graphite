@@ -7,7 +7,7 @@
  *              tells what an ended app left, and what a vault taken off the list would lose.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
+ * Version: 0.12
  * Date: 25/12/2026
  */
 
@@ -44,10 +44,12 @@ extension WorkspaceModel {
             + (note.canEditAnyway ? "Choose Edit Anyway to get it back." : "It comes back when the note is small enough to edit here."), ofWrittenWork: true)
     }
 
-    /// Gives a canvas that just opened its draft, as for a note.
+    /// Gives a canvas that just opened its draft, as for a note. One kept by another window that shows the canvas stays that
+    /// window's: its edits are still open there, with the question about them.
     func restoreUnsavedDraft(into session: CanvasSession) async {
         guard let keeper = draftKeeper(for: session.path) else { return }
         session.draftKeeper = keeper
+        guard !canvasesOfEveryWindow.contains(where: { canvas in canvas.path == session.path && canvas.draftChangeVersion != nil }) else { return }
         guard let draft = await keeper.storedDraft(), session.restore(draft) else { return }
         tellAboutRestoredDraft(of: session.path, isConflict: session.hasExternalConflict)
     }
