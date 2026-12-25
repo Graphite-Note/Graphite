@@ -6,8 +6,9 @@ import CoreGraphics
 /// PDFKit rewrites the document catalog whenever pages are inserted, deleted, reordered,
 /// or the outline changes, and the rewritten catalog keeps only the page tree, outline
 /// and XMP metadata. Anything else, such as page numbering labels, viewer settings or the
-/// PDF version the catalog declares, disappears from the saved file, and so do the files
-/// attached to places on the pages. The user is told before that happens.
+/// PDF version the catalog declares, disappears from the saved file. The files, sounds and
+/// films of the pages' annotations go too when they cannot be read, and so not carried over
+/// (`PDFCarriedAnnotationEntries`). The user is told before that happens.
 public enum PDFStructureInspection {
     private static let catalogKeysKeptByRewrite: Set<String> = ["Type", "Pages", "Outlines", "Metadata"]
     /// Bounds the form fields read while looking for a signature, since a file can nest
@@ -16,9 +17,9 @@ public enum PDFStructureInspection {
 
     /// Readable names of the entries a page change would remove from this PDF, empty when
     /// nothing would be lost. Reads only the catalog, which CoreGraphics loads lazily.
-    /// - Parameter hasFilesAttachedToPages: Whether a page has a file attached to a place on it (`/FileAttachment`), which
-    ///   the pages say and not the catalog. PDFKit writes such an annotation without its file.
-    public static func entriesLostByPageChanges(in fileLocation: URL, hasFilesAttachedToPages: Bool = false) -> [String] {
+    /// - Parameter annotationKindsLosingContent: The kinds of annotations that lose a file, a sound or a film
+    ///   (`losesContent`), which the pages say and not the catalog.
+    public static func entriesLostByPageChanges(in fileLocation: URL, annotationKindsLosingContent: Set<String> = []) -> [String] {
         guard let document = CGPDFDocument(fileLocation as CFURL), let catalog = document.catalog else { return [] }
         var keys: [String] = []
         CGPDFDictionaryApplyBlock(catalog, { key, _, _ in
@@ -27,8 +28,22 @@ public enum PDFStructureInspection {
         }, nil)
         var descriptions = Set(keys.filter { key in !catalogKeysKeptByRewrite.contains(key) }.map(description(ofCatalogKey:)))
         if hasDigitalSignature(catalog: catalog) { descriptions.insert("digital signatures") }
-        if hasFilesAttachedToPages { descriptions.insert("files attached to pages") }
+        descriptions.formUnion(annotationKindsLosingContent.compactMap { kind in descriptionsByAnnotationKind[kind] })
         return descriptions.sorted()
+    }
+
+    private static let descriptionsByAnnotationKind = [
+        "FileAttachment": "files attached to pages", "Sound": "sounds and films on pages", "Movie": "sounds and films on pages",
+        "Screen": "sounds and films on pages", "RichMedia": "sounds and films on pages"
+    ]
+
+    /// The kinds of annotations to ask `losesContent` about.
+    public static let annotationKindsWithContent = Set(descriptionsByAnnotationKind.keys)
+
+    /// Whether a page change takes the file, sound or film from an annotation of a file. The file is not an encrypted one,
+    /// which Graphite does not change.
+    public static func losesContent(_ annotation: CGPDFDictionaryRef) -> Bool {
+        PDFCarriedAnnotationEntries.losesContent(of: annotation)
     }
 
     /// Whether the PDF is digitally signed. Graphite writes every change as a new file,

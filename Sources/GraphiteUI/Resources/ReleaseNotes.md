@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-25 11:05
+
+- Fixed: Files attached to a PDF page stay when you move, add, copy or delete pages. So do sounds, and replies to comments.
+- Fixed: See-through highlights and shapes from other apps stay see-through when you change a PDF's pages.
+- Fixed: Undoing the deletion of a picture, shape or text box in a PDF puts it back under another app's marks, where it was.
+
 ### 2026-12-25 09:35
 
 - Changed [iPad, iPhone]: Dragging through a base with many rows is smoother.

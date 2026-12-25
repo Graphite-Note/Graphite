@@ -7,8 +7,8 @@
  *              strokes and pictures go.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 25/12/2026
  */
 import Foundation
 import PDFKit
@@ -29,10 +29,27 @@ public enum PDFStackingError: Error, LocalizedError, Equatable {
     }
 }
 
+/// Where a deleted object was on its page, for Undo to put it back there (`PDFEdit.putBack`).
+public struct PDFObjectPlace: Equatable, Sendable {
+    enum Neighbour: Equatable, Sendable {
+        /// The page's ink, of which the shown document and the written one can have other annotations.
+        case ink
+        /// `position` tells it from those lower on the page that are alike: other applications often name none.
+        case annotation(PDFAnnotationReference, position: Int)
+    }
+
+    /// Its place among the page's layers (`PDFStackingOrder.layers`).
+    let layerPosition: Int
+    /// What lay right over it; nil when nothing did.
+    let neighbourOver: Neighbour?
+}
+
 /// A page's stacking order is its annotation order, which every reader follows, so the order is
 /// kept in the ordinary file. PDFKit only appends annotations: a change takes the page's last
-/// layers off and adds them back (`PDFStackingOrder.change(to:)`), and never takes off another
-/// application's annotations other than the shapes and text boxes Graphite arranges.
+/// layers off and adds them back (`PDFStackingOrder.change(to:)`). Arranging never takes off another
+/// application's annotations other than the shapes and text boxes Graphite arranges; an object that is
+/// changed, or put back by Undo, goes under what lay over it, so those are taken off and added back
+/// too, which leaves everything they hold as it was.
 extension PDFPageManager {
     /// What an annotation is to the stacking order.
     static func stackingEntry(of annotation: PDFAnnotation) -> PDFStackingEntry {
@@ -66,7 +83,7 @@ extension PDFPageManager {
     static func reorder(_ page: PDFPage, annotations: [PDFAnnotation], from order: PDFStackingOrder, to newOrder: [PDFStackingOrder.Layer]) {
         let addedBack = order.change(to: newOrder).annotationIndicesAddedBack.map { index in annotations[index] }
         for annotation in addedBack { page.removeAnnotation(annotation) }
-        for annotation in addedBack { page.addAnnotation(annotation) }
+        for annotation in addedBack { page.addBack(annotation) }
     }
 
     /// Arranges a picture, text box or shape (`PDFEdit.arrange`).
@@ -183,16 +200,72 @@ extension PDFPageManager {
         }
     }
 
+    /// Whether the annotation covers what is under it. Links, form fields and the windows of comments do not, and keep
+    /// their places.
+    private static func isDrawnOnThePage(_ annotation: PDFAnnotation) -> Bool {
+        if case .fixed = stackingEntry(of: annotation) { return !["Link", "Widget", "Popup"].contains(annotation.type) }
+        return true
+    }
+
+    /// An object and the links over its text.
+    private static func objectWithItsLinks(_ object: PDFAnnotation, among annotations: [PDFAnnotation]) -> [PDFAnnotation] {
+        guard let name = object.persistentName else { return [object] }
+        return [object] + annotations.filter { annotation in stackingEntry(of: annotation) == .attached(ownerName: name) }
+    }
+
+    /// What is drawn over an object: every annotation after it but its own links, the lowest first.
+    private static func annotationsOver(_ object: PDFAnnotation, on page: PDFPage) -> [PDFAnnotation] {
+        let annotations = page.annotations
+        guard let index = annotations.firstIndex(where: { candidate in candidate === object }) else { return [] }
+        let annotationsAfter = annotations[(index + 1)...]
+        let links = objectWithItsLinks(object, among: Array(annotationsAfter)).dropFirst()
+        return annotationsAfter.filter { annotation in isDrawnOnThePage(annotation) && !links.contains { link in link === annotation } }
+    }
+
     /// Takes an object off the page, with `removeFormer`, and adds what replaces it, with
-    /// `addReplacement`, which adds it on top; the replacement goes where the former was.
+    /// `addReplacement`, which adds it on top; the replacement goes where the former was, under
+    /// everything that lay over it, another application's marks among them.
     static func replaceKeepingItsPlace(_ former: PDFAnnotation, on page: PDFPage, removeFormer: () -> Void, addReplacement: () throws -> Void) rethrows {
-        let formerPosition = stackingPosition(of: former, on: page)
+        let annotationsOver = annotationsOver(former, on: page)
         removeFormer()
         try addReplacement()
-        guard let formerPosition else { return }
-        let (annotations, order) = stacking(of: page)
-        guard let newOrder = order.placingTopLayer(at: formerPosition) else { return }
-        reorder(page, annotations: annotations, from: order, to: newOrder)
+        for annotation in annotationsOver { page.removeAnnotation(annotation) }
+        for annotation in annotationsOver { page.addBack(annotation) }
+    }
+
+    /// Where an object is on its page, or nil when the annotation is not one.
+    public static func place(of object: PDFAnnotation, on page: PDFPage) -> PDFObjectPlace? {
+        guard let layerPosition = stackingPosition(of: object, on: page) else { return nil }
+        let neighbour = annotationsOver(object, on: page).first.map { annotation -> PDFObjectPlace.Neighbour in
+            if stackingEntry(of: annotation) == .ink { return .ink }
+            let reference = PDFAnnotationReference(annotation: annotation, pageIndex: 0)
+            let annotationsUnder = page.annotations.prefix { candidate in candidate !== annotation }
+            return .annotation(reference, position: annotationsUnder.count { candidate in candidate !== object && reference.matches(candidate) })
+        }
+        return PDFObjectPlace(layerPosition: layerPosition, neighbourOver: neighbour)
+    }
+
+    /// Where the object a reference names is on its page.
+    public static func place(of reference: PDFAnnotationReference, on page: PDFPage) -> PDFObjectPlace? {
+        referencedAnnotation(reference, on: page).flatMap { annotation in place(of: annotation, on: page) }
+    }
+
+    /// Puts an object just added back to a page where it was before it was deleted (`PDFEdit.putBack`). When what lay over
+    /// it is not on the page, it goes to its place among the page's layers.
+    static func putBack(_ reference: PDFAnnotationReference, at place: PDFObjectPlace, on page: PDFPage) throws {
+        guard let object = referencedAnnotation(reference, on: page) else { throw PDFStackingError.objectMissing }
+        let annotations = page.annotations
+        let objectWithItsLinks = objectWithItsLinks(object, among: annotations)
+        let others = annotations.filter { annotation in !objectWithItsLinks.contains { member in member === annotation } }
+        let neighbourIndex: Int? = switch place.neighbourOver {
+        case nil: nil
+        case .ink: others.firstIndex { annotation in stackingEntry(of: annotation) == .ink }
+        case .annotation(let neighbour, let position): others.indices.filter { index in neighbour.matches(others[index]) }.dropFirst(position).first
+        }
+        guard let neighbourIndex else { return try arrange(reference, .position(place.layerPosition), on: page) }
+        let addedBack = objectWithItsLinks + others[neighbourIndex...].filter(isDrawnOnThePage)
+        for annotation in addedBack { page.removeAnnotation(annotation) }
+        for annotation in addedBack { page.addBack(annotation) }
     }
 
     /// Adds an annotation on top of the page and puts it right under the ink, where a new picture goes.

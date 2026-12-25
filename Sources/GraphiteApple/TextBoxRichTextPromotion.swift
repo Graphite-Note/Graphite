@@ -67,7 +67,9 @@ enum TextBoxRichTextPromotion {
     }
 
     /// The objects' new bytes, by object number, and how many had their rich text named `/RC`.
-    static func find(in candidates: Set<Int>, objects: (Int) -> (generation: Int, range: Range<Int>)?,
+    /// - Parameter isEncrypted: Whether the file is: a text written as a name then stays one, as the string would have to be
+    ///   encrypted.
+    static func find(in candidates: Set<Int>, isEncrypted: Bool, objects: (Int) -> (generation: Int, range: Range<Int>)?,
                      bytes: UnsafeRawBufferPointer) -> (replacements: [Int: Data], richTextsNamed: Int) {
         var replacements: [Int: Data] = [:]
         var richTextsNamed = 0
@@ -79,8 +81,8 @@ enum TextBoxRichTextPromotion {
                   case .dictionary(let annotation)? = scanner.readValue(), scanner.streamDataStart(before: object.range.upperBound) == nil,
                   needsRepair(annotation) else { continue }
             let richTextCuts = richTextCuts(in: annotation, object: object.range, bytes: bytes)
-            let kindCuts = PDFAnnotationsSetAside.restorations(of: annotation).map { change in Cut(range: change.range, insertion: change.insertion) }
-            let cuts = (richTextCuts + textCuts(in: annotation, object: object.range) + kindCuts)
+            let kindCut = PDFAnnotationsSetAside.restoration(of: annotation).map { change in Cut(range: change.range, insertion: change.insertion) }
+            let cuts = (richTextCuts + (isEncrypted ? [] : textCuts(in: annotation, object: object.range)) + [kindCut].compactMap(\.self))
                 .sorted { first, second in first.range.lowerBound < second.range.lowerBound }
             guard !cuts.isEmpty,
                   zip(cuts, cuts.dropFirst()).allSatisfy({ earlier, later in earlier.range.upperBound <= later.range.lowerBound }) else { continue }

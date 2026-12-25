@@ -140,6 +140,15 @@ The README's table for the Mac, of main 5387b288 but for the app's size, in Rele
 - **Not established:** anything of the player seen on a screen; a real notebook with a recording, and how closely its writing follows the sound; the file's own player (`RecordingFileReplayAudio`), as tests may play nothing; frame times and memory while a replay plays on an iPad; VoiceOver on a device.
 - **Not built:** a page that holds ink of another group beside the imported one is shown as it is.
 
+## Mac bug hunt, round 32: what other programs write in a PDF, 2026-12-25
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 62: HUNT-2001 to 2004 of section 61 and two more faults fixed, three open (HUNT-2007 to 2009).
+
+- **Built:** attached files, sounds, films, opacity, answers and unknown keys of other programs' annotations survive page changes; an object put back by Undo stays under what lay over it.
+- **Automated tests:** 2026-12-25: core and index 3364 with 1 test whose process ended without a word (`testUnindexableNotesAreNotRewrittenOnEveryScan`, 420 of 420 alone), Mac interface and PDF tests 2353 of 2353, iPad 203 of 203 and iPhone 37 of 37, the tests of the written files among them. Joined with main a84c1d10 afterwards, which was compiled and not run.
+- **Run on made-up PDFs:** about 1300 random sequences; the files were read by PDFKit, Core Graphics, Ghostscript and Poppler.
+- **Not established:** real files of other programs, how they look in Preview or Acrobat, pictures in fax or JBIG2 form inside annotations, anything by hand in the running app.
+
 ## Mac bug hunt, round 31: PDFs marked in several places and by other programs, 2026-12-25
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) section 61: 13 faults written down (HUNT-1992 to 2004), 9 of them fixed, and HUNT-1991 of section 60.

@@ -6211,9 +6211,34 @@ Tests: 2026-12-25, joined with main e9000e5c: core and index 3364 of 3364; Mac i
   Cause: PDFKit leaves out where the lines of these kinds are and writes an empty appearance.
   Done 2026-12-25. Test: `PDFAnnotationsSetAsideTests.testAWavyUnderlineAndAnInsertionMarkKeepWhatReadersDrawThemFrom`.
 - [x] **HUNT-2000** (medium, data, measured) The question before a page change said that every annotation stays, though a file attached to a place on a page is lost by it. `PDFStructureInspection.swift`, `PDFAnnotationPages.swift`, `PDFFormFieldPages.swift`.
-  Done 2026-12-25: the question names "files attached to pages". Test: `PDFFormFieldPagesTests.testTheQuestionBeforeAPageChangeNamesFilesAttachedToPages`.
-- [ ] **HUNT-2001** (medium, data, measured) A page change still loses the file attached to a place on a page: the paper clip stays, without its file. Sounds and films in annotations are lost too and the question does not name them.
+  Done 2026-12-25: the question names "files attached to pages". Test: `PDFFormFieldPagesTests.testTheQuestionBeforeAPageChangeNamesOnlyFilesAndSoundsThatAreLost`.
+- [x] **HUNT-2001** (medium, data, measured) A page change still loses the file attached to a place on a page: the paper clip stays, without its file. Sounds and films in annotations are lost too and the question does not name them.
   Needs: the file's stream read before the write and added to the written file as an object of its own.
-- [ ] **HUNT-2002** (low, data, read) A page change loses some of what other programs write in their annotations: opacity, which comment a reply answers, the overlay of a redaction, and keys PDFKit does not know.
-- [ ] **HUNT-2003** (low, bug, read) Undoing the deletion of a shape, text box or picture can leave it above another program's mark that lay over it.
-- [ ] **HUNT-2004** (low, data, traced) In an encrypted PDF, a redaction mark, wavy underline or insertion mark of another program keeps the unknown kind it was written under after a page change: the words stay, the mark is not seen as one by other programs.
+  Done 2026-12-25: attached files, sounds, films and links to other files are read from the file before the change and written into the new one, and the question names only what cannot be read. `Sources/GraphiteApple/PDFAnnotationInFile.swift`, `PDFCarriedAnnotationEntries.swift`, `PDFCopiedObjectWriter.swift` (new), `PDFObjectCompaction.swift`. Tests: `PDFCarriedAnnotationEntriesTests`, `PDFFormFieldPagesTests.testTheQuestionBeforeAPageChangeNamesOnlyFilesAndSoundsThatAreLost`. Pages exported from an encrypted PDF: HUNT-2007 (section 62).
+- [x] **HUNT-2002** (low, data, read) A page change loses some of what other programs write in their annotations: opacity, which comment a reply answers, the overlay of a redaction, and keys PDFKit does not know.
+  Done 2026-12-25: every entry PDFKit leaves out is put back, and an answer leads to its comment in the written file; entries that name layers, form fields or accessibility tags are not, as a page change drops those. Tests: `PDFCarriedAnnotationEntriesTests`.
+- [x] **HUNT-2003** (low, bug, read) Undoing the deletion of a shape, text box or picture can leave it above another program's mark that lay over it.
+  Done 2026-12-25: an object put back by Undo, or changed, goes under everything that lay over it (rule M-15 of `Docs/solid/invariants.md`). `PDFPageStacking.swift`. Tests: `PDFStackingOrderSessionTests.testAnObjectDeletedAndPutBackOrMovedStaysUnderAnotherApplicationsMarks`, `PDFCarriedAnnotationEntriesTests.testAMarkOverAChangedShapeIsWrittenAsItWas`.
+- [x] **HUNT-2004** (low, data, traced) In an encrypted PDF, a redaction mark, wavy underline or insertion mark of another program keeps the unknown kind it was written under after a page change: the words stay, the mark is not seen as one by other programs.
+  Done 2026-12-25: kinds and numbers are not encrypted in a PDF, so the mark gets its kind back. Test: `PDFCarriedAnnotationEntriesTests.testAnEncryptedFileKeepsItsWordsMarksAndNumbers`.
+
+## 62. Mac bug hunt, round 32: what other programs write in a PDF (2026-12-25)
+
+Issue: [#574](https://github.com/Graphite-Note/Graphite/issues/574)
+
+This round repaired HUNT-2001 to 2004 of section 61: PDFKit writes every page anew when one is moved, added, duplicated or deleted, and leaves out most of what other programs keep in their annotations. Each annotation of the file is now remembered before the edits, and the written file gets back what PDFKit left out. When the result does not open with every page and annotation, the file PDFKit wrote is used, as before. The random sequences of round 31 were run again on PDFs with comments and answers, attached files, sounds and redaction marks: about 1300, the last 400 with the finished code and no fault in a file. The written files were also read by Ghostscript and Poppler.
+
+Cost, for moving one page: none that could be measured in PDFs without such annotations; 11.3 s for 8.8 s with 30,000 strokes of another program; an attached file of 200 MB takes about 260 MB of memory while it is written.
+
+Tests: 2026-12-25: core and index 3364 with 1 test whose process ended without a word (`testUnindexableNotesAreNotRewrittenOnEveryScan`, 420 of 420 alone), Mac interface and PDF tests 2353 of 2353, iPad 203 of 203 and iPhone 37 of 37, the tests of the written files among them. Joined with main a84c1d10 afterwards, which was compiled and not run. Nothing was looked at by hand in the running app, in Preview or in Acrobat, and every PDF was made up.
+
+- [x] **HUNT-2005** (medium, data, measured) Another program's half-transparent highlight, underline or strikethrough became opaque with the second page change, and one without corners was gone. `Sources/GraphiteApple/PDFCarriedAnnotationEntries.swift`.
+  Cause: PDFKit draws these kinds from their colour alone in a file it wrote itself.
+  Done 2026-12-25: a mark whose colour is the same gets back the appearance it had. On screen PDFKit still draws it its own way. Test: `PDFCarriedAnnotationEntriesTests.testAHalfTransparentMarkLooksTheSameAfterEveryChange`.
+- [x] **HUNT-2006** (low, data, measured) On a duplicated page the copy of a mark forgot its opacity once the original was deleted, and became opaque when it was given another colour. `PDFPageDuplication.swift`, `PDFAnnotationFileEntries.swift`.
+  Cause: the copy was read through the original's page.
+  Done 2026-12-25. Test: `PDFCarriedAnnotationEntriesTests.testTheCopyOfAMarkOnADuplicatedPageKnowsItsOpacityWithoutTheOriginal`.
+- [ ] **HUNT-2007** (low, data, measured) A page exported from an encrypted PDF comes without its attached files, sounds, films and formatted comments, and nothing says so. The original keeps them.
+  Needs: each text and stream encrypted for its place in the new file, or at least a word to the person.
+- [ ] **HUNT-2008** (low, bug, measured) A new picture or stroke, or arranging objects, can lift another program's text box or shape above that program's own marks, and undoing Underline can put the mark on top of a tape that covered it.
+- [ ] **HUNT-2009** (low, data, measured) When a comment of another program is deleted without a page change, its answer still names the deleted comment.

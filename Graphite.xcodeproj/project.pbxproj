@@ -155,6 +155,7 @@
 				GraphiteTestSupport/TextRecognitionCapability.swift,
 				GraphiteTestSupport/ViewModeSwitchDemoVault.swift,
 				GraphiteTestSupport/WaitUntil.swift,
+				GraphiteTestSupport/WriteAsAnotherProgram.swift,
 				GraphiteUITests/AddToNoteActivityTypeTests.swift,
 				GraphiteUITests/DrawingCanvasControllerNewPictureWidthTests.swift,
 				GraphiteUITests/FakeInkReplay.swift,

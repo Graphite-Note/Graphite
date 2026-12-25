@@ -6,8 +6,8 @@
  *              that lead to them and the links on them; and the pages of a PDF read to go into another.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 import Foundation
 import PDFKit
@@ -47,11 +47,14 @@ extension PDFPageManager {
     /// had on the page replaced. Nothing is replaced when one of the pages cannot be read.
     static func replacePages(data pagesData: [Int: Data], in document: PDFDocument, isForWrittenDocument: Bool) throws {
         var pages: [(replaced: PDFPage, index: Int, replacement: PDFPage)] = []
+        // A page copied out of its PDF names the file it is from only while the PDF is there.
+        var incomingDocuments: [PDFDocument] = []
         for (pageIndex, pageData) in pagesData.sorted(by: { first, second in first.key < second.key }) {
             let replacedPage = try existingPage(at: pageIndex, in: document)
             let incoming = try importedDocument(from: pageData, isForWrittenDocument: isForWrittenDocument)
             guard let replacement = incoming.page(at: 0)?.copy() as? PDFPage else { throw unreadablePages }
             pages.append((replacedPage, pageIndex, replacement))
+            incomingDocuments.append(incoming)
         }
         let destinations = ResolvedDestinations(in: document, includesOutline: true, includesLinks: true)
         let replacedLinks = pages.map { page in links(on: page.replaced) }
@@ -60,6 +63,7 @@ extension PDFPageManager {
             document.insert(page.replacement, at: page.index + 1)
             document.removePage(at: page.index)
         }
+        if isForWrittenDocument { withExtendedLifetime(incomingDocuments) { PDFAnnotationInFile.remember(on: pages.map(\.replacement)) } }
         let replacements = Dictionary(uniqueKeysWithValues: pages.map { page in (ObjectIdentifier(page.replaced), page.replacement) })
         destinations.restore(in: document, replacements: replacements)
         for (page, linksReplaced) in zip(pages, replacedLinks) {

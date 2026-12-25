@@ -5,8 +5,8 @@
  * Description: Several plugin-drawn base embeds in the app's own panes on the simulator.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 15/12/2026
+ * Version: 0.8
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -91,9 +91,8 @@ final class CommunityPluginBasesEmbedHostedTests: XCTestCase {
         attachPicture(of: controller, named: "embeds in the reading view")
 
         // A property the views show changes in the file, and both redraw by themselves.
-        try Data("---\nday: Friday\n---\n".utf8).write(to: vault.appendingPathComponent("Algebra.md"))
-        // The system's report of another program's write was measured 17 seconds late on a busy Mac.
-        try await waitUntil(timeoutSeconds: 90) { self.copies(in: host).joined().contains("Algebra: Friday") }
+        try await writeAsAnotherProgram("---\nday: Friday\n---\n", toFile: "Algebra.md", in: vault)
+        try await waitUntil("both embeds show Friday", timeoutSeconds: 30) { self.copies(in: host).joined().contains("Algebra: Friday") }
 
         // A tap in one embed reaches its own plugin view.
         let firstBlock = try XCTUnwrap(host.shownCodeBlocks.values.first { block in

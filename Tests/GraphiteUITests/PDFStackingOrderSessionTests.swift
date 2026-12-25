@@ -7,8 +7,8 @@
  *              saved file keeps the order.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 import XCTest
 import PDFKit
@@ -117,6 +117,57 @@ final class PDFStackingOrderSessionTests: XCTestCase {
         session.undoAvailability.undo()
         XCTAssertEqual(names(on: page), [pictureName, box.name, shape.name], "One undo takes back the one move.")
         XCTAssertEqual(session.undoAvailability.undoActionName, "Add Oval")
+    }
+
+    /// Marks another application put over a picture, a text box and a shape lay under them once a deletion was undone, or the
+    /// object was moved: PDFKit only adds on top, and only Graphite's own objects were put back over it.
+    func testAnObjectDeletedAndPutBackOrMovedStaysUnderAnotherApplicationsMarks() async throws {
+        let (firstSession, location) = try await openSession()
+        let (firstPage, pictureName, box, shape) = try await pageWithThreeObjects(in: firstSession)
+        // Another application's stamp under the first object, and one over each.
+        let objects = firstPage.annotations
+        for annotation in objects { firstPage.removeAnnotation(annotation) }
+        func addStamp(_ name: String) {
+            let stamp = PDFAnnotation(bounds: CGRect(x: 160, y: 300, width: 40, height: 20), forType: .stamp, withProperties: nil)
+            stamp.userName = name
+            firstPage.addAnnotation(stamp)
+        }
+        addStamp("stamp 0")
+        for (index, object) in objects.enumerated() {
+            firstPage.addAnnotation(object)
+            addStamp("stamp \(index + 1)")
+        }
+        XCTAssertTrue(firstSession.document.write(to: location))
+        let session = try await PDFSession.open(location)
+        session.undoManager.groupsByEvent = false
+        let page = try XCTUnwrap(session.document.page(at: 0))
+        let order = { (page: PDFPage) in page.annotations.filter { $0.type != "Popup" }.map { $0.persistentName ?? $0.userName ?? "" } }
+        let formerOrder = ["stamp 0", pictureName, "stamp 1", box.name, "stamp 2", shape.name, "stamp 3"]
+        XCTAssertEqual(order(page), formerOrder)
+        let picture = PDFPictureSelection(pictureName: pictureName, page: session.historyPage(for: page))
+
+        try await step(in: session) { try session.removePicture(picture) }
+        XCTAssertFalse(order(page).contains(pictureName))
+        session.undoAvailability.undo()
+        XCTAssertEqual(order(page), formerOrder, "The picture put back")
+
+        let readBox = try XCTUnwrap(session.textBoxes(on: page).first)
+        try await step(in: session) { try session.changeTextBox(from: readBox, to: nil, on: session.historyPage(for: page), actionName: "Delete Text Box") }
+        session.undoAvailability.undo()
+        XCTAssertEqual(order(page), formerOrder, "The text box put back")
+
+        let shapeAnnotation = try XCTUnwrap(session.shapeAnnotation(named: shape.name, on: page))
+        try await step(in: session) { try session.changeShape(shapeAnnotation, on: page, to: nil, actionName: "Delete Oval") }
+        session.undoAvailability.undo()
+        XCTAssertEqual(order(page), formerOrder, "The shape put back")
+
+        var movedBox = readBox
+        movedBox.origin.x += 20
+        try await step(in: session) { try session.changeTextBox(from: readBox, to: movedBox, on: session.historyPage(for: page), actionName: "Move Text Box") }
+        XCTAssertEqual(order(page), formerOrder, "The text box moved")
+
+        try await session.save()
+        XCTAssertEqual(order(try XCTUnwrap(PDFDocument(url: location)?.page(at: 0))), formerOrder, "The saved file")
     }
 
     /// Boxes of another application without names, told apart only by lying topmost: the other box was the selected one once this

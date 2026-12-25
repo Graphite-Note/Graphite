@@ -6,8 +6,8 @@
  *              begin at zero, so a place on a page has the same coordinates before and after a save.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 import Foundation
 import PDFKit
@@ -229,7 +229,7 @@ struct PDFPageOriginRestoration {
 }
 
 /// The bytes of one object whose value is a dictionary, with entries of it changed.
-private struct EditedObject {
+struct EditedObject {
     private(set) var bytes: Data
     private(set) var dictionary: PDFSyntaxDictionary
 
@@ -272,6 +272,29 @@ private struct EditedObject {
         replace(firstEntry..<firstEntry, with: text + " ")
     }
 
+    /// Gives the entry this value, a new entry when the dictionary has none of the key.
+    mutating func setEntry(_ key: String, to text: String) {
+        if dictionary.entries[key] != nil { replaceValue(of: key, with: text) } else { addEntry(key.withCString(PDFCopiedObjectWriter.nameText) + " " + text) }
+    }
+
+    mutating func removeEntry(_ key: String) {
+        guard let range = dictionary.entryRanges[key] else { return }
+        replace(range, with: "")
+    }
+
+    /// Removes the entry from every dictionary within the value of `outerKey`.
+    mutating func removeEntry(_ key: String, inDictionariesUnder outerKey: String) {
+        func range(in value: PDFSyntaxValue?) -> Range<Int>? {
+            guard case .dictionary(let nested)? = value else { return nil }
+            return nested.entryRanges[key] ?? nested.entries.values.lazy.compactMap(range(in:)).first
+        }
+        while let range = range(in: dictionary.entries[outerKey]) {
+            let byteCount = bytes.count
+            replace(range, with: "")
+            guard bytes.count < byteCount else { return }
+        }
+    }
+
     private mutating func replace(_ range: Range<Int>, with text: String) {
         bytes.replaceSubrange((bytes.startIndex + range.lowerBound)..<(bytes.startIndex + range.upperBound), with: Data(text.utf8))
         // The places of the entries after it moved.
@@ -280,7 +303,7 @@ private struct EditedObject {
 }
 
 /// A number as a PDF writes it: digits and a point, never an exponent.
-private enum PDFNumberText {
+enum PDFNumberText {
     static func text(_ number: Double) -> String {
         var text = String(format: "%.5f", number)
         while text.hasSuffix("0") { text.removeLast() }

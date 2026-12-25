@@ -5,8 +5,8 @@
  * Description: The picture of a PDF page that is selected for moving, resizing or removing.
  *
  * Authors: Bahey Shalash
- * Version: 0.14
- * Date: 24/12/2026
+ * Version: 0.15
+ * Date: 25/12/2026
  */
 import Foundation
 import PDFKit
@@ -129,12 +129,12 @@ extension PDFSession {
             throw GraphiteError.invalidFile("This image no longer exists.")
         }
         let historyPage = selection.page
-        let formerPosition = stackingPosition(ofObjectNamed: picture.name, annotationType: PDFPicture.annotationTypeName, on: page)
+        let formerPlace = place(ofObjectNamed: picture.name, annotationType: PDFPicture.annotationTypeName, on: page)
         try removePictureWithoutHistory(picture, on: historyPage)
         registerStep(named: "Delete Image") { session in
             let pageIndex = try session.currentIndex(of: historyPage)
             try session.apply(.addPicture(page: pageIndex, picture: picture))
-            try session.putBack(picture.reference(onPageAt: pageIndex), at: formerPosition)
+            try session.putBack(picture.reference(onPageAt: pageIndex), at: formerPlace)
         } redo: { session in
             try session.removePictureWithoutHistory(picture, on: historyPage)
         }

@@ -105,8 +105,9 @@ private actor PDFLoader {
                     // A group whose one annotation cannot draw it would show a single stroke: the page is shown whole.
                     (document, shownCopy) = (try Self.openShown(baseline.location), nil)
                 }
-                let (formFieldPageNumbers, hasAttachedFiles) = PDFFormFieldPages.pageNumbersAndAttachedFiles(at: baseline.location)
-                let entriesLostByPageChanges = PDFStructureInspection.entriesLostByPageChanges(in: baseline.location, hasFilesAttachedToPages: hasAttachedFiles)
+                let (formFieldPageNumbers, kindsLosingContent) = PDFFormFieldPages.pageNumbersAndKindsLosingContent(at: baseline.location)
+                let entriesLostByPageChanges = PDFStructureInspection.entriesLostByPageChanges(in: baseline.location,
+                                                                                               annotationKindsLosingContent: kindsLosingContent)
                 return LoadedPDF(document: document, revision: try FileRevision.read(baseline.location), baseline: baseline,
                                  structureEntriesLostByPageChanges: entriesLostByPageChanges,
                                  hasDigitalSignatures: PDFSignatureDetection.hasDigitalSignatures(at: baseline.location),

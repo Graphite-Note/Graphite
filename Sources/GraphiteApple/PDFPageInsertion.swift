@@ -6,8 +6,8 @@
  *              and tells which pages hold links without reading a page's annotations.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 import CoreGraphics
 import Foundation
@@ -37,6 +37,7 @@ extension PDFPageManager {
             copies = try copiesOfPages(of: importedDocument(from: dataWithoutLinks, isForWrittenDocument: isForWrittenDocument))
         }
         for (offset, copy) in copies.enumerated() { document.insert(copy, at: insertionIndex + offset) }
+        if isForWrittenDocument { PDFAnnotationInFile.remember(on: copies) }
         for (pageIndex, copy) in copies.enumerated() {
             linkTargets.leadLinks(on: copy, copiedFromPageAt: pageIndex) { targetIndex in copies[targetIndex] }
         }

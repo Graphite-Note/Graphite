@@ -7,8 +7,8 @@
  *              inserting their pages as one undo step; a page of the list dragged to another place in it moves there.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -215,6 +215,7 @@ enum PDFPageListDropReader {
             return document
         }
         guard documents.count > 1, let combined = documents.first else { return droppedPDFs.first ?? Data() }
+        PDFPageManager.rememberAnnotationsOfFile(in: combined)
         for pdfData in droppedPDFs.dropFirst() {
             do {
                 try PDFPageManager.insertPages(from: pdfData, at: combined.pageCount, into: combined, isForWrittenDocument: true)

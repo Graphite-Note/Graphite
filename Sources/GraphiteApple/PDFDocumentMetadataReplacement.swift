@@ -5,8 +5,8 @@
  * Description: Writes a PDF again with other document metadata and every other object as it is, byte for byte.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -22,7 +22,7 @@ enum PDFDocumentMetadataReplacement {
     static func replacingMetadata(of pdfData: Data, with metadata: Data) -> Data? {
         guard let compressedMetadata = zlibStream(of: metadata) else { return nil }
         let plan = pdfData.withUnsafeBytes { buffer in
-            CompactionPlanner(bytes: buffer, pageOrigins: nil).planReplacingDocumentMetadata(with: compressedMetadata)
+            CompactionPlanner(bytes: buffer, pageOrigins: nil, carriedEntries: nil).planReplacingDocumentMetadata(with: compressedMetadata)
         }
         guard let plan else { return nil }
         var sink = DataSink()
@@ -32,7 +32,7 @@ enum PDFDocumentMetadataReplacement {
     }
 
     /// The bytes as a FlateDecode stream holds them (RFC 1950).
-    private static func zlibStream(of bytes: Data) -> Data? {
+    static func zlibStream(of bytes: Data) -> Data? {
         var compressedByteCount = compressBound(uLong(bytes.count))
         var compressed = Data(count: Int(compressedByteCount))
         let status = compressed.withUnsafeMutableBytes { output in
@@ -54,6 +54,7 @@ extension CompactionPlanner {
         var object = Data("\(metadataNumber) \(metadataEntry.generation) obj\n<< /Type /Metadata /Subtype /XML /Length \(compressedMetadata.count) /Filter /FlateDecode >>\nstream\n".utf8)
         object.append(compressedMetadata)
         object.append(Data("\nendstream\nendobj\n".utf8))
+        let metadataObject = object
         let inUseNumbers = structure.entries.filter { _, entry in entry.inUse }
             .sorted { first, second in first.value.offset < second.value.offset }.map(\.key)
         var keptObjects: [CompactionPlan.KeptObject] = []
@@ -63,7 +64,7 @@ extension CompactionPlanner {
             let end = nextNumber.flatMap { nextNumber in structure.entries[nextNumber]?.offset } ?? structure.crossReferenceOffset
             guard entry.offset < end else { return nil }
             keptObjects.append(CompactionPlan.KeptObject(number: number, generation: entry.generation, sourceRange: entry.offset..<end,
-                                                         replacement: number == metadataNumber ? object : nil))
+                                                         replacement: number == metadataNumber ? { metadataObject } : nil))
         }
         guard let firstObject = keptObjects.first else { return nil }
         let freeGenerations = structure.entries.filter { _, entry in !entry.inUse }.mapValues(\.generation)

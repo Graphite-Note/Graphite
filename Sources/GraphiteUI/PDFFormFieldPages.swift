@@ -7,12 +7,13 @@
  *              a file whose bytes name no widget is not read at all.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 25/12/2026
  */
 import Foundation
 import CoreGraphics
 import PDFKit
+import GraphiteApple
 
 /// The pages of a PDF file with a form field (a `/Widget` annotation), by page number.
 ///
@@ -23,25 +24,25 @@ import PDFKit
 /// 27). The file's own page dictionaries say which pages have fields, read once as the PDF opens, off the main thread.
 enum PDFFormFieldPages {
     private static let subtypes: Set<String> = ["Widget"]
-    /// A file someone attached to a place on a page (`/FileAttachment`).
-    private static let attachedFileSubtype = "FileAttachment"
 
     /// The one-based numbers of the pages of the file at `fileLocation` with a form field; nil when the file cannot be
     /// read, or only with a password, so every page is looked at as before. Most PDFs have no field, which the file's bytes
     /// tell.
     static func pageNumbers(at fileLocation: URL) -> Set<Int>? {
-        pageNumbersAndAttachedFiles(at: fileLocation).fieldPageNumbers
+        pageNumbersAndKindsLosingContent(at: fileLocation).fieldPageNumbers
     }
 
-    /// The same, and whether a file is attached to a page, found in one reading of the pages: PDFKit leaves the attached file
-    /// out as it writes the pages anew, which the person is told before (`PDFStructureInspection`).
-    static func pageNumbersAndAttachedFiles(at fileLocation: URL) -> (fieldPageNumbers: Set<Int>?, hasAttachedFiles: Bool) {
+    /// The same, and which kinds of annotations lose the file, the sound or the film they have with a page change, found in
+    /// one reading of the pages, for the question the person is asked before (`PDFStructureInspection`).
+    static func pageNumbersAndKindsLosingContent(at fileLocation: URL) -> (fieldPageNumbers: Set<Int>?, kindsLosingContent: Set<String>) {
+        let kindsWithContent = PDFStructureInspection.annotationKindsWithContent
         guard let fileBytes = try? Data(contentsOf: fileLocation, options: .alwaysMapped), // Unreadable: every page looked at, as before.
               let subtypesByPageNumber = PDFAnnotationPages.subtypesByPageNumber(
-                  among: subtypes.union([attachedFileSubtype]), inFileOf: fileBytes, makeDocument: { CGPDFDocument(fileLocation as CFURL) }
-              ) else { return (nil, false) }
+                  among: subtypes.union(kindsWithContent), inFileOf: fileBytes, makeDocument: { CGPDFDocument(fileLocation as CFURL) },
+                  isCounted: { kind, annotation in !kindsWithContent.contains(kind) || PDFStructureInspection.losesContent(annotation) }
+              ) else { return (nil, []) }
         let fieldPages = subtypesByPageNumber.filter { _, subtypesFound in !subtypesFound.isDisjoint(with: subtypes) }
-        return (Set(fieldPages.keys), subtypesByPageNumber.values.contains { subtypesFound in subtypesFound.contains(attachedFileSubtype) })
+        return (Set(fieldPages.keys), subtypesByPageNumber.values.reduce(into: []) { kinds, found in kinds.formUnion(found.intersection(kindsWithContent)) })
     }
 
     /// Whether a file's bytes may hold a widget annotation (`PDFAnnotationPages.mayHold`).

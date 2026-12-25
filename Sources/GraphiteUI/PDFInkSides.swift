@@ -6,8 +6,8 @@
  *              to tell when a page's ink changes, and whether any of them shows a page's ink.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 25/12/2026
  */
 
 #if canImport(UIKit)
@@ -87,7 +87,7 @@ extension PDFEdit {
         case .updateInk(let update): !update.changesOnlyEditableRecord
         case .arrangeInk: true
         case .insert, .duplicate, .delete, .move, .replacePages, .rotate, .addMarkup, .recolorMarkup, .restoreMarkupColor, .removeAnnotation, .addPicture,
-             .movePicture, .replacePicture, .arrange, .arrangeTogether, .placeObjects, .addTextBox, .replaceTextBox, .nameTextBox, .removeTextBox,
+             .movePicture, .replacePicture, .arrange, .putBack, .arrangeTogether, .placeObjects, .addTextBox, .replaceTextBox, .nameTextBox, .removeTextBox,
              .addShape, .replaceShape, .bookmark, .removeOutlineItem, .restoreDestinations, .addNote, .replaceNote, .addInkRecording,
              .relinkInkRecordings: false
         }

@@ -7,8 +7,8 @@
  *              a point.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -215,16 +215,16 @@ extension PDFSession {
         }
     }
 
-    /// Where an object is among its page's layers, to put it back there when a removal is undone.
-    func stackingPosition(ofObjectNamed name: String, annotationType: String, on page: PDFPage) -> Int? {
+    /// Where an object is on its page, to put it back there when a removal is undone.
+    func place(ofObjectNamed name: String, annotationType: String, on page: PDFPage) -> PDFObjectPlace? {
         page.annotations.first { annotation in annotation.type == annotationType && annotation.persistentName == name }
-            .flatMap { annotation in PDFPageManager.stackingPosition(of: annotation, on: page) }
+            .flatMap { annotation in PDFPageManager.place(of: annotation, on: page) }
     }
 
-    /// Puts an object added back by Undo at the place it had among its page's layers.
-    func putBack(_ reference: PDFAnnotationReference, at position: Int?) throws {
-        guard let position else { return }
-        try apply(.arrange(reference, .position(position)))
+    /// Puts an object added back by Undo where it was on its page, under what lay over it.
+    func putBack(_ reference: PDFAnnotationReference, at place: PDFObjectPlace?) throws {
+        guard let place else { return }
+        try apply(.putBack(reference, place))
     }
 
     /// Tells the views that show the selection's frame and the Mac's text box tool.

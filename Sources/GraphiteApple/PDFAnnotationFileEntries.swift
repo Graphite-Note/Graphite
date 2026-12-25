@@ -43,8 +43,10 @@ struct PDFAnnotationFileEntries {
         }
     }
 
-    /// What `reading` takes from the dictionary `init(of:)` reads, while the file it is in is open; nil without one.
+    /// What `reading` takes from the dictionary `init(of:)` reads, while the file it is in is open; nil without one. The copy
+    /// of an annotation on a duplicated page has its own, as both pages lose the original's when that is removed or replaced.
     static func withFileDictionary<Reading>(of annotation: PDFAnnotation, _ reading: (CGPDFDictionaryRef) -> Reading?) -> Reading? {
+        if let inFile = annotation.inFile { return withExtendedLifetime(inFile) { reading(inFile.dictionary) } }
         guard let page = annotation.page, let pageDictionary = page.pageRef?.dictionary else { return nil }
         return withExtendedLifetime(page) { fileDictionary(of: annotation, in: pageDictionary).flatMap(reading) }
     }
@@ -63,16 +65,25 @@ struct PDFAnnotationFileEntries {
                 if text("NM", in: dictionary) == name || text(PDFPageManager.annotationNameKey.rawValue, in: dictionary) == name { return dictionary }
                 continue
             }
-            var subtypeName: UnsafePointer<CChar>?
-            guard CGPDFDictionaryGetName(dictionary, "Subtype", &subtypeName), let subtypeName, String(cString: subtypeName) == subtype,
-                  let rectangle = rectangle(in: dictionary), abs(rectangle.minX - bounds.minX) < 0.5, abs(rectangle.minY - bounds.minY) < 0.5,
-                  abs(rectangle.width - bounds.width) < 0.5, abs(rectangle.height - bounds.height) < 0.5 else { continue }
+            guard Self.name("Subtype", in: dictionary) == subtype, hasRectangle(bounds, dictionary) else { continue }
             candidates.append(dictionary)
         }
         return candidates.count == 1 ? candidates[0] : nil
     }
 
-    private static func rectangle(in dictionary: CGPDFDictionaryRef) -> CGRect? {
+    static func hasRectangle(_ bounds: CGRect, _ dictionary: CGPDFDictionaryRef) -> Bool {
+        guard let rectangle = rectangle(in: dictionary) else { return false }
+        return abs(rectangle.minX - bounds.minX) < 0.5 && abs(rectangle.minY - bounds.minY) < 0.5
+            && abs(rectangle.width - bounds.width) < 0.5 && abs(rectangle.height - bounds.height) < 0.5
+    }
+
+    static func name(_ key: String, in dictionary: CGPDFDictionaryRef) -> String? {
+        var name: UnsafePointer<CChar>?
+        guard CGPDFDictionaryGetName(dictionary, key, &name), let name else { return nil }
+        return String(cString: name)
+    }
+
+    static func rectangle(in dictionary: CGPDFDictionaryRef) -> CGRect? {
         var array: CGPDFArrayRef?
         guard CGPDFDictionaryGetArray(dictionary, "Rect", &array), let array, CGPDFArrayGetCount(array) == 4 else { return nil }
         var numbers = [CGPDFReal](repeating: 0, count: 4)

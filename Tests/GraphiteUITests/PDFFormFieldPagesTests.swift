@@ -7,7 +7,7 @@
  *              whose bytes name no widget is not read page by page, and a long one is read a part at a time.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 25/12/2026
  */
 import XCTest
@@ -119,22 +119,27 @@ final class PDFFormFieldPagesTests: XCTestCase {
         XCTAssertEqual(view.pageIndicesInView?.contains(0), false)
     }
 
-    /// PDFKit leaves out a file attached to a place on a page as it writes the pages anew; the question before a page change
-    /// said that every annotation stays.
-    func testTheQuestionBeforeAPageChangeNamesFilesAttachedToPages() async throws {
-        let worksheet = try writeWorksheet(named: "Worksheet.pdf", fieldPageIndices: [1], inkPageIndices: [0])
-        let entriesWithoutFile = try await PDFSession.open(worksheet).structureEntriesLostByPageChanges
-        XCTAssertFalse(entriesWithoutFile.contains("files attached to pages"))
-        let document = try XCTUnwrap(PDFDocument(url: worksheet))
-        try XCTUnwrap(document.page(at: 2)).addAnnotation(PDFAnnotation(bounds: CGRect(x: 40, y: 40, width: 20, height: 20),
-                                                                        forType: PDFAnnotationSubtype(rawValue: "/FileAttachment"), withProperties: nil))
-        let withFile = temporaryDirectory.appendingPathComponent("With a file.pdf")
-        XCTAssertTrue(document.write(to: withFile))
-
-        let session = try await PDFSession.open(withFile)
-
-        XCTAssertEqual(session.structureEntriesLostByPageChanges, (entriesWithoutFile + ["files attached to pages"]).sorted())
-        XCTAssertEqual(session.formFieldPageNumbers, [2], "The page with the file has no field.")
+    /// A file attached to a place on a page, a sound and a film go into the file a page change writes, unless they are packed
+    /// in a way that cannot be read. The question before the change names only what is lost.
+    func testTheQuestionBeforeAPageChangeNamesOnlyFilesAndSoundsThatAreLost() async throws {
+        let annotations = [
+            "/Subtype /FileAttachment /Rect [400 300 420 320] /FS << /Type /Filespec /F (notes.txt) /EF << /F \(AnnotatedPDF.object(0)) >> >>",
+            "/Subtype /Sound /Rect [10 10 30 30] /Sound \(AnnotatedPDF.object(1))"
+        ]
+        let file = AnnotatedPDF.stream("/Type /EmbeddedFile", "a file"), sound = AnnotatedPDF.stream("/Type /Sound /R 8000", "samples")
+        let unreadableFile = AnnotatedPDF.stream("/Type /EmbeddedFile /Filter /Crypt", "a file")
+        let unreadableSound = AnnotatedPDF.stream("/Filter /Crypt", "samples")
+        let cases: [(objects: [String], lost: [String])] = [
+            ([file, sound], []), ([unreadableFile, sound], ["files attached to pages"]),
+            ([unreadableFile, unreadableSound], ["files attached to pages", "sounds and films on pages"])
+        ]
+        for (index, (objects, lost)) in cases.enumerated() {
+            let location = temporaryDirectory.appendingPathComponent("With a file \(index).pdf")
+            try AnnotatedPDF.file(annotations: annotations, objects: objects).write(to: location)
+            let session = try await PDFSession.open(location)
+            XCTAssertEqual(session.structureEntriesLostByPageChanges, lost)
+            XCTAssertEqual(session.formFieldPageNumbers, [], "The page with the file has no field.")
+        }
     }
 
     /// `pageCount` pages, a text field on each of `fieldPageIndices` and forty ink strokes on each of `inkPageIndices`.

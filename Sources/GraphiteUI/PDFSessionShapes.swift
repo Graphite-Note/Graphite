@@ -6,8 +6,8 @@
  *              each change an ordinary edit that saving replays and one step of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 24/12/2026
+ * Version: 0.7
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -58,9 +58,9 @@ extension PDFSession {
 
     private func transitionShape(from previous: PDFShape?, to next: PDFShape?, on page: PDFHistoryPage, firstReference: PDFAnnotationReference?,
                                  actionName: String, joining run: PDFHistoryStepRun? = nil) throws {
-        // A deleted shape goes back where it was among the page's layers.
-        let formerPosition: Int? = if next == nil, let pageOfShape = page.page, let firstReference {
-            PDFPageManager.stackingPosition(of: firstReference, on: pageOfShape)
+        // A deleted shape goes back where it was on the page.
+        let formerPlace: PDFObjectPlace? = if next == nil, let pageOfShape = page.page, let firstReference {
+            PDFPageManager.place(of: firstReference, on: pageOfShape)
         } else {
             nil
         }
@@ -70,7 +70,7 @@ extension PDFSession {
             if let previous, next == nil {
                 let pageIndex = try session.currentIndex(of: page)
                 try session.putBack(PDFAnnotationReference(pageIndex: pageIndex, name: previous.name, annotationType: previous.kind.annotationTypeName,
-                                                           bounds: previous.bounds), at: formerPosition)
+                                                           bounds: previous.bounds), at: formerPlace)
             }
         } redo: { session in
             try session.applyShapeTransition(from: previous, to: next, on: page, reference: nil)

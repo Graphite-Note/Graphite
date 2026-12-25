@@ -5,8 +5,8 @@
  * Description: Text boxes on PDF pages: adding, typing in, arranging and removing them as steps of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 24/12/2026
+ * Version: 0.9
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -78,9 +78,9 @@ final class PDFTextBoxEditStep {
     fileprivate(set) var after: PDFTextBox?
     let page: PDFHistoryPage
     fileprivate var isRegistered = false
-    /// Where the box was among its page's layers when typing began, for Undo to put a box
+    /// Where the box was on its page when typing began, for Undo to put a box
     /// emptied, and so deleted, back there.
-    fileprivate var formerStackingPosition: Int?
+    fileprivate var formerPlace: PDFObjectPlace?
 
     init(before: PDFTextBox?, page: PDFHistoryPage) {
         self.before = before
@@ -123,12 +123,12 @@ extension PDFSession {
     func changeTextBox(from previous: PDFTextBox?, to next: PDFTextBox?, on page: PDFHistoryPage, actionName: String,
                        joining run: PDFHistoryStepRun? = nil) throws {
         guard previous != next else { return }
-        let formerPosition = next == nil ? previous.flatMap { box in stackingPosition(of: box, on: page) } : nil
+        let formerPlace = next == nil ? previous.flatMap { box in place(of: box, on: page) } : nil
         try transitionTextBox(from: previous, to: next, on: page)
         let moveCount = followedNoteMoves.count
         registerStep(named: actionName, joining: run) { session in
             try session.transitionTextBox(from: session.linkingNow(next, asOf: moveCount), to: session.linkingNow(previous, asOf: moveCount), on: page,
-                                          putBackAt: formerPosition)
+                                          putBackAt: formerPlace)
         } redo: { session in
             try session.transitionTextBox(from: session.linkingNow(previous, asOf: moveCount), to: session.linkingNow(next, asOf: moveCount), on: page)
         }
@@ -155,7 +155,7 @@ extension PDFSession {
         guard next != step.after else { return }
         // The name a box without one is given for typing is no change of it.
         if let after = step.after, after.name.isEmpty, next?.renamed("") == after { return }
-        if !step.isRegistered, let before = step.before { step.formerStackingPosition = stackingPosition(of: before, on: step.page) }
+        if !step.isRegistered, let before = step.before { step.formerPlace = place(of: before, on: step.page) }
         try transitionTextBox(from: step.after, to: next, on: step.page)
         step.after = next
         guard !step.isRegistered else { return }
@@ -165,7 +165,7 @@ extension PDFSession {
         registerStep(named: actionName) { session in
             try session.transitionTextBox(from: session.linkingNow(step.after, asOf: moveCount),
                                           to: session.linkingNow(step.before, asOf: moveCount), on: step.page,
-                                          putBackAt: step.after == nil ? step.formerStackingPosition : nil)
+                                          putBackAt: step.after == nil ? step.formerPlace : nil)
         } redo: { session in
             try session.transitionTextBox(from: session.linkingNow(step.before, asOf: moveCount),
                                           to: session.linkingNow(step.after, asOf: moveCount), on: step.page)
@@ -190,14 +190,15 @@ extension PDFSession {
         return followed
     }
 
-    /// - Parameter position: For a box added back by Undo, where it was among its page's layers.
-    private func transitionTextBox(from previous: PDFTextBox?, to next: PDFTextBox?, on historyPage: PDFHistoryPage, putBackAt position: Int? = nil) throws {
+    /// - Parameter place: For a box added back by Undo, where it was on its page.
+    private func transitionTextBox(from previous: PDFTextBox?, to next: PDFTextBox?, on historyPage: PDFHistoryPage,
+                                   putBackAt place: PDFObjectPlace? = nil) throws {
         let pageIndex = try currentIndex(of: historyPage)
         switch (previous, next) {
         case (nil, nil): return
         case (nil, let added?):
             try apply(.addTextBox(page: pageIndex, textBox: added))
-            try putBack(added.reference(onPageAt: pageIndex), at: position)
+            try putBack(added.reference(onPageAt: pageIndex), at: place)
         case (let removed?, nil): try apply(.removeTextBox(removed.reference(onPageAt: pageIndex)))
         case (let replaced?, let replacement?): try apply(.replaceTextBox(replaced.reference(onPageAt: pageIndex), with: replacement))
         }
@@ -224,9 +225,9 @@ extension PDFSession {
         textBoxActivity = .selected(PDFTextBoxSelection(box: changed, page: selection.page))
     }
 
-    private func stackingPosition(of box: PDFTextBox, on historyPage: PDFHistoryPage) -> Int? {
+    private func place(of box: PDFTextBox, on historyPage: PDFHistoryPage) -> PDFObjectPlace? {
         guard let page = historyPage.page, let annotation = box.reference(onPageAt: 0).annotation(among: page.annotations) else { return nil }
-        return PDFPageManager.stackingPosition(of: annotation, on: page)
+        return PDFPageManager.place(of: annotation, on: page)
     }
 
     /// Brings the selected box forward or sends it back among its page's objects (`PDFSessionStacking`).

@@ -6,8 +6,8 @@
  *              page's ink, markup, links and text boxes stay where they are from its top-left corner.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -72,6 +72,7 @@ public enum PDFPaperChange {
     public static func pageData(changingPaperOf pageData: Data, to requestedSize: CGSize? = nil,
                                 paper: (CGSize) throws -> Data) throws -> PDFPaperChangeResult {
         guard let document = PDFDocument(data: pageData), let page = document.page(at: 0) else { throw MyPaperTemplateError.notAPDF }
+        PDFAnnotationInFile.remember(on: [page])
         let cropBox = page.bounds(for: .cropBox)
         // The page as it is shown; what lies outside its crop box was never seen.
         var pageBox = cropBox

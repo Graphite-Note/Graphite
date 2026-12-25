@@ -5,7 +5,7 @@
  * Description: Which pages of a PDF file hold annotations of some kinds, from the pages' own dictionaries.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 25/12/2026
  */
 
@@ -35,7 +35,9 @@ enum PDFAnnotationPages {
 
     /// Which of `subtypes` each page has, by its one-based number, without the pages that have none, for looking for several
     /// at once; nil as for `pageNumbers`.
-    static func subtypesByPageNumber(among subtypes: Set<String>, inFileOf fileBytes: Data, makeDocument: () -> CGPDFDocument?) -> [Int: Set<String>]? {
+    /// - Parameter isCounted: Whether an annotation of one of the kinds counts.
+    static func subtypesByPageNumber(among subtypes: Set<String>, inFileOf fileBytes: Data, makeDocument: () -> CGPDFDocument?,
+                                     isCounted: (String, CGPDFDictionaryRef) -> Bool = { _, _ in true }) -> [Int: Set<String>]? {
         guard mayHold(subtypes, fileBytes) else { return makeDocument() == nil ? nil : [:] }
         // A file that opens only with a password shows none of its pages here: read as having no fields, its fields took
         // typing that no save would write.
@@ -50,7 +52,7 @@ enum PDFAnnotationPages {
             withExtendedLifetime(pdfDocument) {
                 for pageNumber in firstPageNumber...lastPageNumber {
                     guard let page = pdfDocument.page(at: pageNumber), let dictionary = page.dictionary else { continue }
-                    let subtypesFound = Self.subtypes(among: subtypes, inPage: dictionary)
+                    let subtypesFound = Self.subtypes(among: subtypes, inPage: dictionary, isCounted: isCounted)
                     if !subtypesFound.isEmpty { subtypesByPageNumber[pageNumber] = subtypesFound }
                 }
             }
@@ -78,11 +80,12 @@ enum PDFAnnotationPages {
 
     /// Whether the page dictionary's `/Annots` holds an annotation of one of `subtypes`.
     static func holds(_ subtypes: Set<String>, inPage dictionary: CGPDFDictionaryRef) -> Bool {
-        !Self.subtypes(among: subtypes, inPage: dictionary).isEmpty
+        !Self.subtypes(among: subtypes, inPage: dictionary, isCounted: { _, _ in true }).isEmpty
     }
 
     /// The kinds of `subtypes` that the page dictionary's `/Annots` holds; no annotation is read once each was found.
-    private static func subtypes(among subtypes: Set<String>, inPage dictionary: CGPDFDictionaryRef) -> Set<String> {
+    private static func subtypes(among subtypes: Set<String>, inPage dictionary: CGPDFDictionaryRef,
+                                 isCounted: (String, CGPDFDictionaryRef) -> Bool) -> Set<String> {
         var annotations: CGPDFArrayRef?
         guard CGPDFDictionaryGetArray(dictionary, "Annots", &annotations), let annotations else { return [] }
         var subtypesFound: Set<String> = []
@@ -90,8 +93,9 @@ enum PDFAnnotationPages {
             var annotation: CGPDFDictionaryRef?
             guard CGPDFArrayGetDictionary(annotations, annotationIndex, &annotation), let annotation else { continue }
             var subtype: UnsafePointer<CChar>?
-            guard CGPDFDictionaryGetName(annotation, "Subtype", &subtype), let subtype, subtypes.contains(String(cString: subtype)) else { continue }
-            subtypesFound.insert(String(cString: subtype))
+            guard CGPDFDictionaryGetName(annotation, "Subtype", &subtype), let kind = subtype.map({ name in String(cString: name) }),
+                  subtypes.contains(kind), !subtypesFound.contains(kind), isCounted(kind, annotation) else { continue }
+            subtypesFound.insert(kind)
             if subtypesFound.count == subtypes.count { break }
         }
         return subtypesFound

@@ -5,8 +5,8 @@
  * Description: Rewrites a PDF as PDFKit wrote it without the objects nothing refers to, and with its pictures as the JPEG they are.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -49,11 +49,14 @@ import ImageIO
 /// then draw the text in another font. Such a stream is given its length
 /// (`StreamLengthRepair`).
 ///
-/// Pages PDFKit moved to begin at zero are given their beginning back (`PDFPageOriginRestoration`).
+/// Pages PDFKit moved to begin at zero are given their beginning back (`PDFPageOriginRestoration`), and the annotations of
+/// other applications what PDFKit left out of them (`PDFCarriedAnnotationEntries`).
 ///
 /// Only the single-section, uncompressed cross-reference table PDFKit writes is
-/// understood. Anything else (an incremental update, a cross-reference stream, an
-/// encrypted file, a syntax error) leaves the file as PDFKit wrote it.
+/// understood. Anything else (an incremental update, a cross-reference stream, a
+/// syntax error) leaves the file as PDFKit wrote it. In an encrypted file, whose text and
+/// streams each have a key of their object, only annotations get their kinds and the
+/// entries without either back, and every other object stays as it is.
 public enum PDFObjectCompaction {
     public struct Report: Sendable, Equatable {
         public let removedObjectCount: Int
@@ -75,10 +78,16 @@ public enum PDFObjectCompaction {
     /// Writes the compacted PDF to `destination` and reports what changed. Returns nil, and
     /// creates nothing, when nothing would change or the file is not in the form PDFKit
     /// writes.
-    /// - Parameter pageOrigins: Where the pages of the document written begin; nil leaves them where PDFKit put them.
-    public static func compact(fileAt source: URL, writingTo destination: URL, pageOrigins: PDFPageOrigins? = nil) throws -> Report? {
+    /// - Parameters:
+    ///   - pageOrigins: Where the pages of the document written begin; nil leaves them where PDFKit put them.
+    ///   - carriedEntries: What the document's annotations had in the file they were read from; nil leaves them as written.
+    public static func compact(fileAt source: URL, writingTo destination: URL, pageOrigins: PDFPageOrigins? = nil,
+                               carriedEntries: PDFCarriedAnnotationEntries? = nil) throws -> Report? {
         let fileBytes = try Data(contentsOf: source, options: .alwaysMapped)
-        guard let plan = fileBytes.withUnsafeBytes({ buffer in CompactionPlanner(bytes: buffer, pageOrigins: pageOrigins).plan() }) else { return nil }
+        let plan = fileBytes.withUnsafeBytes { buffer in
+            CompactionPlanner(bytes: buffer, pageOrigins: pageOrigins, carriedEntries: carriedEntries).plan()
+        }
+        guard let plan else { return nil }
         FileManager.default.createFile(atPath: destination.path, contents: nil)
         let handle = try FileHandle(forWritingTo: destination)
         defer { try? handle.close() }
@@ -90,9 +99,13 @@ public enum PDFObjectCompaction {
 
     /// The compacted PDF, or nil when nothing would change or the data is not in the form
     /// PDFKit writes.
-    /// - Parameter pageOrigins: See `compact(fileAt:writingTo:pageOrigins:)`.
-    public static func compacted(_ pdfData: Data, pageOrigins: PDFPageOrigins? = nil) -> (data: Data, report: Report)? {
-        guard let plan = pdfData.withUnsafeBytes({ buffer in CompactionPlanner(bytes: buffer, pageOrigins: pageOrigins).plan() }) else { return nil }
+    /// The parameters are those of `compact(fileAt:writingTo:pageOrigins:carriedEntries:)`.
+    public static func compacted(_ pdfData: Data, pageOrigins: PDFPageOrigins? = nil,
+                                 carriedEntries: PDFCarriedAnnotationEntries? = nil) -> (data: Data, report: Report)? {
+        let plan = pdfData.withUnsafeBytes { buffer in
+            CompactionPlanner(bytes: buffer, pageOrigins: pageOrigins, carriedEntries: carriedEntries).plan()
+        }
+        guard let plan else { return nil }
         var sink = DataSink()
         // A data sink cannot fail.
         try? plan.write(from: pdfData, into: &sink)
@@ -139,7 +152,8 @@ struct CompactionPlan {
         /// The object's bytes in the source, from its header to the next object.
         let sourceRange: Range<Int>
         /// The object's new bytes, for a picture image written as its JPEG and the like; an added object has only these.
-        let replacement: Data?
+        /// They are asked for as the object is written, so the files carried over are in memory one at a time.
+        let replacement: (() -> Data)?
     }
 
     /// The bytes before the first object: the header and its binary comment.
@@ -172,7 +186,7 @@ struct CompactionPlan {
             if let replacement = object.replacement {
                 try writePendingRun()
                 offsets[object.number] = (writtenByteCount, object.generation)
-                try write(replacement)
+                try write(replacement())
             } else if let run = pendingRun, run.upperBound == object.sourceRange.lowerBound {
                 offsets[object.number] = (writtenByteCount + run.count, object.generation)
                 pendingRun = run.lowerBound..<object.sourceRange.upperBound
@@ -239,6 +253,9 @@ struct CompactionPlanner {
         static let inkWithMarkupCopy = Candidacy(rawValue: 1 << 3)
         /// A form whose own resources name a colour profile.
         static let formWithProfiles = Candidacy(rawValue: 1 << 4)
+        /// An annotation marked for the entries it gets back.
+        static let markedAnnotation = Candidacy(rawValue: 1 << 5)
+        static let page = Candidacy(rawValue: 1 << 6)
     }
 
     private static func candidacy(of value: PDFSyntaxValue, isStream: Bool) -> Candidacy {
@@ -249,6 +266,8 @@ struct CompactionPlanner {
         if isStream, dictionary.entries["Length"] == nil { candidacy.insert(.streamWithoutLength) }
         if !isStream, InkMarkupCopyRemoval.holdsMarkupCopy(dictionary) { candidacy.insert(.inkWithMarkupCopy) }
         if isStream, ColorProfileSharing.namesProfiles(dictionary) { candidacy.insert(.formWithProfiles) }
+        if case .integer? = dictionary.entries[PDFCarriedAnnotationEntries.markKey] { candidacy.insert(.markedAnnotation) }
+        if dictionary.entries["Type"] == .name("Page") { candidacy.insert(.page) }
         return candidacy
     }
 
@@ -259,6 +278,7 @@ struct CompactionPlanner {
 
     let bytes: UnsafeRawBufferPointer
     let pageOrigins: PDFPageOrigins?
+    let carriedEntries: PDFCarriedAnnotationEntries?
 
     /// What a file with one uncompressed cross-reference table says of its objects.
     struct SingleSectionStructure {
@@ -268,10 +288,13 @@ struct CompactionPlanner {
         let trailer: PDFSyntaxDictionary
         let trailerRange: Range<Int>
         let trailerSizeRange: Range<Int>
+        var isEncrypted: Bool { trailer.entries["Encrypt"] != nil }
     }
 
     /// The table and the trailer; nil for a file of another form.
-    func singleSectionStructure() -> SingleSectionStructure? {
+    /// - Parameter allowsEncrypted: Whether the caller leaves every text and stream of an encrypted file as it is, in the
+    ///   object it is in.
+    func singleSectionStructure(allowsEncrypted: Bool = false) -> SingleSectionStructure? {
         var scanner = PDFSyntaxScanner(bytes: bytes)
         guard let crossReferenceOffset = findCrossReferenceOffset(), crossReferenceOffset < bytes.count else { return nil }
         scanner.position = crossReferenceOffset
@@ -281,7 +304,7 @@ struct CompactionPlanner {
         guard case .dictionary(let trailer)? = scanner.readValue() else { return nil }
         let trailerRange = trailerStart..<scanner.position
         // An incremental update, a hybrid file or an encrypted one is left as it is.
-        guard trailer.entries["Prev"] == nil, trailer.entries["XRefStm"] == nil, trailer.entries["Encrypt"] == nil,
+        guard trailer.entries["Prev"] == nil, trailer.entries["XRefStm"] == nil, allowsEncrypted || trailer.entries["Encrypt"] == nil,
               case .integer(let crossReferenceSize)? = trailer.entries["Size"], let trailerSizeRange = trailer.sourceRanges["Size"],
               crossReferenceSize > 0, crossReferenceSize <= Self.maximumObjectCount,
               entries.keys.allSatisfy({ number in number < crossReferenceSize }) else { return nil }
@@ -290,9 +313,9 @@ struct CompactionPlanner {
     }
 
     func plan() -> CompactionPlan? {
-        guard let structure = singleSectionStructure() else { return nil }
+        guard let structure = singleSectionStructure(allowsEncrypted: true) else { return nil }
         let entries = structure.entries, crossReferenceOffset = structure.crossReferenceOffset, crossReferenceSize = structure.crossReferenceSize
-        let trailer = structure.trailer
+        let trailer = structure.trailer, isEncrypted = structure.isEncrypted
         var scanner = PDFSyntaxScanner(bytes: bytes)
         let inUseEntries = entries.filter { _, entry in entry.inUse && entry.offset < crossReferenceOffset }
         guard inUseEntries.count == entries.filter({ _, entry in entry.inUse }).count else { return nil }
@@ -317,31 +340,45 @@ struct CompactionPlanner {
         var trailerReferences: [Int] = []
         PDFSyntaxValue.dictionary(trailer).collectReferences(into: &trailerReferences)
         var reachable = Self.reachableNumbers(from: trailerReferences) { number in objects[number]?.references ?? [] }
-        let candidates = { (candidacy: Candidacy) in reachable.filter { number in objects[number]?.candidacy.contains(candidacy) == true } }
+        let candidates = { (candidacy: Candidacy) -> Set<Int> in
+            if isEncrypted, candidacy != .annotationText { return [] }
+            return reachable.filter { number in objects[number]?.candidacy.contains(candidacy) == true }
+        }
         let objectLocations = { (number: Int) in objects[number].map { object in (generation: object.generation, range: object.range) } }
         let pictureImages = PictureImageReplacement.find(in: candidates(.picture), objects: objectLocations, bytes: bytes)
         let picturesWithoutMarkupCopy = PictureMarkupCopyRemoval.find(in: candidates(.picture), objects: objectLocations, bytes: bytes)
-        let textBoxes = TextBoxRichTextPromotion.find(in: candidates(.annotationText), objects: objectLocations, bytes: bytes)
+        let textBoxes = TextBoxRichTextPromotion.find(in: candidates(.annotationText), isEncrypted: isEncrypted, objects: objectLocations, bytes: bytes)
         let repairedStreams = StreamLengthRepair.find(in: candidates(.streamWithoutLength), objects: objectLocations, bytes: bytes)
         let inkWithoutMarkupCopy = InkMarkupCopyRemoval.find(in: candidates(.inkWithMarkupCopy), objects: objectLocations, bytes: bytes)
         let profiles = ColorProfileSharing.find(in: candidates(.formWithProfiles), objects: objectLocations, bytes: bytes)
-        if !pictureImages.isEmpty || !profiles.keptCopyByDuplicate.isEmpty {
-            // A picture image written as its JPEG no longer refers to its soft mask, nor a rewritten form to a profile's
-            // copy; what is not rewritten, such as a page that names the same copy, still refers to it.
-            reachable = Self.reachableNumbers(from: trailerReferences) { number in
-                pictureImages[number]?.references ?? profiles.references[number] ?? objects[number]?.references ?? []
-            }
-        }
-        let removedNumbers = objects.keys.filter { number in !reachable.contains(number) }
-        let replacement = { (number: Int) -> Data? in
+        let ownReplacement = { (number: Int) -> Data? in
             pictureImages[number]?.objectBytes ?? picturesWithoutMarkupCopy[number] ?? textBoxes.replacements[number]
                 ?? repairedStreams[number] ?? inkWithoutMarkupCopy[number] ?? profiles.replacements[number]
         }
+        let bytesInSource = { (number: Int) in objects[number].map { object in Data(UnsafeRawBufferPointer(rebasing: bytes[object.range])) } }
         let movedPages = restoredPages(catalog: trailer.entries["Root"], firstFreeNumber: crossReferenceSize) { number in
-            replacement(number) ?? objects[number].map { object in Data(UnsafeRawBufferPointer(rebasing: bytes[object.range])) }
+            ownReplacement(number) ?? bytesInSource(number)
         }
-        guard !removedNumbers.isEmpty || !pictureImages.isEmpty || !picturesWithoutMarkupCopy.isEmpty || !textBoxes.replacements.isEmpty
-                || !repairedStreams.isEmpty || !inkWithoutMarkupCopy.isEmpty || !profiles.replacements.isEmpty || movedPages != nil else {
+        // The shift of a page moved back is a stream of its own, which would have to be encrypted.
+        if isEncrypted, movedPages != nil { return nil }
+        // Last, as these entries have the places the file read has: they are not to be moved with the page.
+        let marked = carriedAnnotations(in: objects, reachable: reachable, isEncrypted: isEncrypted,
+                                        firstFreeNumber: crossReferenceSize + (movedPages?.addedObjects.count ?? 0)) { number in
+            movedPages?.replacements[number] ?? ownReplacement(number) ?? bytesInSource(number)
+        }
+        if !pictureImages.isEmpty || !profiles.keptCopyByDuplicate.isEmpty || marked?.replacements.isEmpty == false {
+            // A picture image written as its JPEG no longer refers to its soft mask, nor a rewritten form to a profile's
+            // copy; what is not rewritten, such as a page that names the same copy, still refers to it. An annotation that
+            // had no appearance no longer refers to the one PDFKit drew.
+            reachable = Self.reachableNumbers(from: trailerReferences) { number in
+                marked?.references[number] ?? pictureImages[number]?.references ?? profiles.references[number] ?? objects[number]?.references ?? []
+            }
+        }
+        let removedNumbers = objects.keys.filter { number in !reachable.contains(number) }
+        let changesAnnotations = !textBoxes.replacements.isEmpty || marked?.replacements.isEmpty == false
+        // An encrypted file is written again only for its annotations.
+        guard changesAnnotations || !isEncrypted && (!removedNumbers.isEmpty || !pictureImages.isEmpty || !picturesWithoutMarkupCopy.isEmpty
+                || !repairedStreams.isEmpty || !inkWithoutMarkupCopy.isEmpty || !profiles.replacements.isEmpty || movedPages != nil) else {
             return nil
         }
 
@@ -350,10 +387,12 @@ struct CompactionPlanner {
         for number in removedNumbers { freeGenerations[number] = min((objects[number]?.generation ?? 0) + 1, 65_535) }
         let keptObjects = orderedNumbers.filter(reachable.contains).compactMap { number -> CompactionPlan.KeptObject? in
             guard let object = objects[number] else { return nil }
+            let replacement = marked?.replacements[number] ?? movedPages?.replacements[number] ?? ownReplacement(number)
             return CompactionPlan.KeptObject(number: number, generation: object.generation, sourceRange: object.range,
-                                             replacement: movedPages?.replacements[number] ?? replacement(number))
+                                             replacement: replacement.map { bytes in { bytes } })
         }
-        let addedObjects = (movedPages?.addedObjects ?? []).map { added in
+        let addedBytes = (movedPages?.addedObjects ?? []).map { added in (number: added.number, bytes: { added.bytes }) } + (marked?.addedObjects ?? [])
+        let addedObjects = addedBytes.map { added in
             CompactionPlan.KeptObject(number: added.number, generation: 0, sourceRange: 0..<0, replacement: added.bytes)
         }
         let removedByteCount = removedNumbers.reduce(0) { total, number in total + (objects[number]?.range.count ?? 0) }
@@ -393,6 +432,22 @@ struct CompactionPlanner {
     private func restoredPages(catalog: PDFSyntaxValue?, firstFreeNumber: Int, currentBytes: @escaping (Int) -> Data?) -> PDFPageOriginRestoration? {
         guard let pageOrigins, case .reference(let catalogNumber)? = catalog else { return nil }
         return PDFPageOriginRestoration(origins: pageOrigins, catalogNumber: catalogNumber, firstFreeNumber: firstFreeNumber, currentBytes: currentBytes)
+    }
+
+    /// The marked annotations with the entries PDFKit left out; nil when nothing is carried.
+    private func carriedAnnotations(in objects: [Int: SourceObject], reachable: Set<Int>, isEncrypted: Bool, firstFreeNumber: Int,
+                                    currentBytes: (Int) -> Data?) -> PDFCarriedAnnotationEntries.Placement? {
+        guard let carriedEntries else { return nil }
+        func numbers(_ candidacy: Candidacy) -> [Int] { reachable.filter { number in objects[number]?.candidacy.contains(candidacy) == true } }
+        var pageNumbersByAnnotation: [Int: Int] = [:]
+        for pageNumber in numbers(.page) {
+            var annotations = currentBytes(pageNumber).flatMap(EditedObject.init(bytes:))?.dictionary.entries["Annots"]
+            if case .reference(let number)? = annotations { annotations = currentBytes(number).flatMap(EditedObject.value(in:)) }
+            guard case .array(let elements)? = annotations else { continue }
+            for case .reference(let number) in elements { pageNumbersByAnnotation[number] = pageNumber }
+        }
+        return carriedEntries.placement(annotationNumbers: numbers(.markedAnnotation), pageNumbersByAnnotation: pageNumbersByAnnotation,
+                                        firstFreeNumber: firstFreeNumber, isEncrypted: isEncrypted, currentBytes: currentBytes)
     }
 
     private static func reachableNumbers(from roots: [Int], references: (Int) -> [Int]) -> Set<Int> {

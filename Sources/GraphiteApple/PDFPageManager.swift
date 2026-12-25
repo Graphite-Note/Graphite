@@ -5,7 +5,7 @@
  * Description: The edits of a PDF (`PDFEdit`) and how each is applied to a document.
  *
  * Authors: Bahey Shalash
- * Version: 0.32
+ * Version: 0.34
  * Date: 25/12/2026
  */
 import Foundation
@@ -47,6 +47,8 @@ public enum PDFEdit: Sendable {
     /// Brings a picture, text box or shape forward or sends it back among the page's objects
     /// (`PDFStackingOrder`).
     case arrange(PDFAnnotationReference, PDFArrangement)
+    /// Puts an object Undo just added back where it was before it was deleted, under what lay over it.
+    case putBack(PDFAnnotationReference, PDFObjectPlace)
     /// Puts the page's Pencil ink, as one layer, over or under its objects.
     case arrangeInk(page: Int, PDFArrangement)
     /// Brings several pictures, text boxes and shapes of a page forward or sends them back
@@ -112,7 +114,7 @@ public enum PDFEdit: Sendable {
     /// shapes, which a view laid over the page may draw over the ink.
     public var changesPageObjects: Bool {
         switch self {
-        case .addPicture, .movePicture, .replacePicture, .arrange, .arrangeInk, .arrangeTogether, .placeObjects, .addTextBox, .replaceTextBox,
+        case .addPicture, .movePicture, .replacePicture, .arrange, .putBack, .arrangeInk, .arrangeTogether, .placeObjects, .addTextBox, .replaceTextBox,
              .nameTextBox, .removeTextBox, .addShape, .replaceShape, .removeAnnotation: true
         case .insert, .duplicate, .delete, .move, .replacePages, .rotate, .updateInk, .addMarkup, .recolorMarkup, .restoreMarkupColor, .bookmark,
              .removeOutlineItem, .restoreDestinations, .addNote, .replaceNote, .addInkRecording, .relinkInkRecordings: false
@@ -138,7 +140,7 @@ public enum PDFEdit: Sendable {
         case .recolorMarkup(let reference, _), .restoreMarkupColor(let reference, _), .removeAnnotation(let reference),
              .movePicture(let reference, _), .replacePicture(let reference, _), .replaceTextBox(let reference, _),
              .nameTextBox(let reference, _), .removeTextBox(let reference), .replaceShape(let reference, _), .arrange(let reference, _),
-             .replaceNote(let reference, _): reference.pageIndex
+             .putBack(let reference, _), .replaceNote(let reference, _): reference.pageIndex
         default: nil
         }
     }
@@ -283,6 +285,7 @@ public enum PDFPageManager {
             }
             try replacePicture(annotation, with: picture, on: targetPage, isForWrittenDocument: drawsInkOutlines, authorName: annotation.userName)
         case .arrange(let reference, let arrangement): try arrange(reference, arrangement, on: page(at: reference.pageIndex))
+        case .putBack(let reference, let place): try putBack(reference, at: place, on: page(at: reference.pageIndex))
         case .arrangeInk(let pageIndex, let arrangement): try arrangeInk(arrangement, on: page(at: pageIndex))
         case .arrangeTogether(let pageIndex, let references, let arrangement): try arrangeTogether(references, arrangement, on: page(at: pageIndex))
         case .placeObjects(let pageIndex, let references, let positions): try place(references, at: positions, on: page(at: pageIndex))
@@ -291,8 +294,7 @@ public enum PDFPageManager {
         case .replaceTextBox(let reference, let textBox):
             try replaceTextBox(reference, with: textBox, in: document, isForWrittenDocument: drawsInkOutlines)
         case .nameTextBox(let reference, let name): try nameTextBox(reference, name, in: document)
-        case .removeTextBox(let reference):
-            try removeTextBox(reference, from: document)
+        case .removeTextBox(let reference): try removeTextBox(reference, from: document)
         case .addShape(let pageIndex, let shape):
             try page(at: pageIndex).addAnnotation(shape.makeAnnotation(authorName: author.name, isForWrittenDocument: drawsInkOutlines))
         case .replaceShape(let reference, let shape):
@@ -335,7 +337,7 @@ public enum PDFPageManager {
     }
 
     /// Puts another picture in the place of one, at its place in the page's stacking order. Only
-    /// the layers over it are taken off and put back; the page's other annotations stay as they are.
+    /// what lies over it is taken off and put back; the page's other annotations stay as they are.
     private static func replacePicture(_ annotation: PDFAnnotation, with picture: PDFPicture, on page: PDFPage, isForWrittenDocument: Bool,
                                        authorName: String?) throws {
         let replacement = try picture.makeAnnotation(isForWrittenDocument: isForWrittenDocument, authorName: authorName)
@@ -423,7 +425,7 @@ public enum PDFPageManager {
                 else { continue }
             page.addAnnotation(annotation)
         }
-        for annotation in objectsOverInk { page.addAnnotation(annotation) }
+        for annotation in objectsOverInk { page.addBack(annotation) }
     }
 
     private static func applyInkUpdate(_ update: PDFInkUpdate, to page: PDFPage, drawsInkOutlines: Bool, authorName: String?) throws {
@@ -479,7 +481,8 @@ public enum PDFPageManager {
     /// in `annotationNameKey`; another application's named markup gets the same backup
     /// here, so edits recorded against its name still find it in the written file.
     ///
-    /// The rewrite also carries out the redactions another application only marked, so those marks are set aside for it.
+    /// The rewrite also carries out the redactions another application only marked, so those marks are set aside for it, and
+    /// each annotation read from the file is marked, to get back what the rewrite leaves out (`PDFCarriedAnnotationEntries`).
     public static func preserveGraphiteKeysThroughPageTreeRewrite(in document: PDFDocument) {
         for pageIndex in 0..<document.pageCount {
             for annotation in document.page(at: pageIndex)?.annotations ?? [] {
@@ -495,6 +498,7 @@ public enum PDFPageManager {
                 PDFAnnotationsSetAside.setAside(annotation)
             }
         }
+        PDFCarriedAnnotationEntries.mark(document, onPages: 0..<document.pageCount)
     }
 
     /// Replays edits on a document that will be written, and returns whether PDFKit then writes every page anew.
@@ -502,6 +506,10 @@ public enum PDFPageManager {
     static func replay(_ edits: [PDFEdit], on document: PDFDocument) throws -> Bool {
         var rewritesPageTree = edits.contains(where: \.changesPageTree)
         let changesOutline = edits.contains(where: \.changesOutline)
+        // Without a page change only an edited page can have annotations taken off and added back.
+        let editedPageIndices = rewritesPageTree || changesOutline ? [] : Set(edits.compactMap(\.changedPageIndex))
+        if rewritesPageTree || changesOutline { rememberAnnotationsOfFile(in: document) }
+        PDFAnnotationInFile.remember(on: editedPageIndices.compactMap(document.page(at:)))
         // Resolving every page's links reads all annotations, so only documents that will
         // be written do it; the displayed document reads those of pages with links when a page
         // moves. Outline entries are resolved by each page removal, as in the displayed document,
@@ -536,7 +544,11 @@ public enum PDFPageManager {
             rewritesPageTree = true
         }
         linkDestinations?.restore(in: document)
-        if rewritesPageTree { preserveGraphiteKeysThroughPageTreeRewrite(in: document) }
+        if rewritesPageTree {
+            preserveGraphiteKeysThroughPageTreeRewrite(in: document)
+        } else {
+            PDFCarriedAnnotationEntries.mark(document, onPages: editedPageIndices.sorted(), onlyAddedBack: true)
+        }
         return rewritesPageTree
     }
 
@@ -551,6 +563,7 @@ public enum PDFPageManager {
             throw GraphiteError.invalidFile("Could not prepare the pages for export.")
         }
         prepareForWriting(exported)
+        rememberAnnotationsOfFile(in: exported)
         // Outline entries and links to pages that are not exported are removed rather than
         // written as destinations to the first page.
         let destinations = ResolvedDestinations(in: exported, includesOutline: true, includesLinks: true)
@@ -570,11 +583,11 @@ public enum PDFPageManager {
     /// slash is empty as soon as the bytes are read. As PDFKit wrote them when the compacted PDF does not open with every page;
     /// nil when neither has every page beginning where it does in `document` (`PDFPageOrigins`).
     public static func writtenData(of document: PDFDocument) -> Data? {
-        let pageOrigins = PDFPageOrigins(of: document)
+        let pageOrigins = PDFPageOrigins(of: document), carriedEntries = document.carriedAnnotationEntries
         guard let writtenData = document.dataRepresentation() else { return nil }
-        if let compacted = PDFObjectCompaction.compacted(writtenData, pageOrigins: pageOrigins)?.data,
+        if let compacted = PDFObjectCompaction.compacted(writtenData, pageOrigins: pageOrigins, carriedEntries: carriedEntries)?.data,
            let compactedDocument = PDFDocument(data: compacted), compactedDocument.pageCount == document.pageCount,
-           pageOrigins.areKept(in: compactedDocument) { return compacted }
+           pageOrigins.areKept(in: compactedDocument), carriedEntries?.areKept(in: compactedDocument) != false { return compacted }
         return pageOrigins.isEmpty || PDFDocument(data: writtenData).map(pageOrigins.areKept) == true ? writtenData : nil
     }
 }
@@ -637,15 +650,18 @@ public actor PDFFileService {
     ///   page begin elsewhere in the file, and only then is each page of the document looked at.
     static func write(_ document: PDFDocument, to destination: URL, writesPagesAnew: Bool = true) -> Bool {
         let pageOrigins = writesPagesAnew ? PDFPageOrigins(of: document) : nil
-        func isComplete(_ location: URL) -> Bool {
+        let carriedEntries = document.carriedAnnotationEntries
+        func isComplete(_ location: URL, withCarriedEntries: Bool = false) -> Bool {
             guard let written = PDFDocument(url: location), written.pageCount == document.pageCount else { return false }
+            if withCarriedEntries, carriedEntries?.areKept(in: written) == false { return false }
             return pageOrigins?.areKept(in: written) ?? true
         }
         guard document.write(to: destination) else { return false }
         let compactedLocation = destination.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString)-compacted.pdf")
         defer { try? FileManager.default.removeItem(at: compactedLocation) }
-        if (try? PDFObjectCompaction.compact(fileAt: destination, writingTo: compactedLocation, pageOrigins: pageOrigins)) != nil,
-           isComplete(compactedLocation),
+        if (try? PDFObjectCompaction.compact(fileAt: destination, writingTo: compactedLocation, pageOrigins: pageOrigins,
+                                             carriedEntries: carriedEntries)) != nil,
+           isComplete(compactedLocation, withCarriedEntries: true),
            (try? FileManager.default.replaceItemAt(destination, withItemAt: compactedLocation)) != nil {
             return true
         }
