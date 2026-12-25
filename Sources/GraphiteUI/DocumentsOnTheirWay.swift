@@ -7,8 +7,8 @@
  *              in front, the one asked for last ends up in front.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 import Foundation
@@ -22,6 +22,10 @@ final class DocumentsOnTheirWay {
     /// The tab in front as the vault's tabs came back, until its file has loaded: a phone's bar does not name the file over
     /// an empty page meanwhile.
     private(set) var tabBeingRestored: UUID?
+    /// Until the window's first file is there, or it opens on none, or half a second has passed. A Mac window's document controls
+    /// come then, in one piece with the file's own: built before it, they were taken out and built again twice in each launch.
+    private(set) var isFirstFileAwaited = true
+    static let longestWaitForFirstFile = Duration.milliseconds(500)
     /// A file being loaded into a tab behind the one in front.
     private struct Filling {
         let identifier: UUID
@@ -84,7 +88,19 @@ final class DocumentsOnTheirWay {
     /// The vault's tabs are there: the wait goes on for the file of `tabID`, or ends with nil, when none is open.
     func waitForFile(ofRestoredTab tabID: UUID?) {
         tabBeingRestored = tabID
-        if tabID == nil { waitBegan = nil }
+        if tabID == nil {
+            waitBegan = nil
+            endWaitForFirstFile()
+        } else if isFirstFileAwaited {
+            Task { [weak self, clock] in
+                try? await clock.sleep(for: Self.longestWaitForFirstFile) // never cancelled: ending early is harmless
+                self?.endWaitForFirstFile()
+            }
+        }
+    }
+
+    private func endWaitForFirstFile() {
+        if isFirstFileAwaited { isFirstFileAwaited = false }
     }
 
     /// The file a tab was given is there, or cannot be.
