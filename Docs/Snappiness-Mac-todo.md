@@ -2,7 +2,7 @@
 
 Created: 2026-12-22.
 
-Status: baseline measured 2026-12-22 on main 20deac15; the launch no longer waits for Photos and iCloud (section 1), a split keeps the side that was open (section 2), that side keeps its reading place (section 3), and the menus of the menu bar and of the toolbar are made later (sections 4 and 5), formulas need no graphics renderer (section 6), scrolling in Reading lays no text out again (section 7), the Files filter keeps its rows from letter to letter (section 8), and a launch makes the toolbar's document buttons once (section 9). Each fix is a numbered section with its times before and after.
+Status: baseline measured 2026-12-22 on main 20deac15; the launch no longer waits for Photos and iCloud (section 1), a split keeps the side that was open (section 2), that side keeps its reading place (section 3), and the menus of the menu bar and of the toolbar are made later (sections 4 and 5), formulas need no graphics renderer (section 6), scrolling in Reading lays no text out again (section 7), the Files filter keeps its rows from letter to letter (section 8), a launch makes the toolbar's document buttons once (section 9), and a window is resized over formulas without painting their empty places (section 10). Each fix is a numbered section with its times before and after.
 
 ## Request
 
@@ -282,9 +282,32 @@ Measured in one build of main 5738db74 in which the change is switched on by an 
 
 These hold every start. In 5 of the 16 before and 3 of the 16 after, macOS handed out the vault's files late ("Known and not repaired"): their text came at 690 to 2,111 ms before and at 669 to 1,485 after. The measured build waited up to a second for the file; the half second came after pictures of such a late start, in which the toolbar stood without its buttons.
 
+## 10. A window is resized over formulas without painting their empty places
+
+Issue: [#571](https://github.com/Graphite-Note/Graphite/issues/571)
+
+- [x] The empty picture that keeps a formula's room in its line is not read and painted when the text is drawn. Done 2026-12-25: Textual patch 62, `Image.emptyPlaceholder(size:)`. Test: `AppProjectTextualPatchTests.testTheRoomOfAnAttachmentIsTheSameWithoutTheRenderer`.
+- [x] The line around a formula is found once, not in every frame. Done 2026-12-25: SwiftUIMath patch 32, `Math.outline(of:font:style:)`. Test: `AppProjectTextualPatchTests.testAFormulasOutlineIsMadeOnce`.
+
+Checked: 480 package tests of formulas, tables, callouts, selection and the reading view, `KeptTextLayoutHostedTests` and `MathSnippetHostedTests` (17 tests on the iPad simulator), the Mac build and the iOS build with the hosted tests. In pictures of a note full of formulas at one and two pixels a point, before and after, the words and the places of the formulas are the same. The edges of the formulas are smoothed a little differently, as the line's area is filled, not stroked: drawn by Core Graphics it has the same ink, and drawn by Core Animation, as on the screen, 4 % more, in a test drawing of one line. VoiceOver reads the same text with the new room as with the old one (a test program). A window on a Mac's own screen was not looked at.
+
+A profile of a window resized in Reading over a note with eight formulas a paragraph gave a fifth of the main thread's time to the empty pictures: masks of one bit a pixel (section 6), which Core Graphics unpacked, turned over and painted for each formula in each frame, to show nothing. A tenth went to the area of the thin line around each formula, which SwiftUI finds again whenever the shape changes. The room is now kept by a template picture without pixels, and the line's area is kept with the formula's outline, for the last 500 formulas or so. A text with formulas is also drawn in a layer of one byte a pixel, as a text without them is, where it took two.
+
+Measured on b13d3ead without and with the change, six runs of each in turns, load average 6 to 40, medians with the range:
+
+| A window resized over a note full of formulas, 60 steps | Before | After | Better in |
+| --- | --- | --- | --- |
+| A frame, median | 66 ms (59 to 125) | 23.5 ms (21 to 57) | 6 of 6 |
+| 95 % of the frames within | 80 ms (64 to 142) | 28 ms (26 to 92) | |
+| The longest frame | 112 ms (90 to 196) | 62 ms (58 to 135) | 5 of 6 |
+| Main thread, processor time | 4,813 ms | 2,318 ms | 6 of 6 |
+| Instructions, in millions | 86,060 | 34,971 | 6 of 6 |
+
+Scrolling down that note for the first time takes 3,869 million instructions instead of 6,173, and its longest frame 46 ms instead of 88 (five of six runs). Scrolling it again, and opening three ordinary notes with formulas (five runs of four openings each), stay as they were.
+
 ## Known and not repaired
 
-- **A note can come late while macOS hands out no files.** Every file is read under file coordination, which one system process grants to all programs. On 2026-12-25 at 04:10 it granted nothing to any program for 26 seconds, `xcodebuild` among those waiting. Between 01:00 and 04:16 that night 6,324 of 370,786 grants took over 100 ms; nearly all were asked for by Graphite's own test runs. With other work on the Mac a grant took 34 to 38 ms, with little about 1 ms, and the read itself 0.05 ms. Meanwhile the window shows the wheel under the note's name (seen in a copy of the app with its files held from outside: empty at 0.45 s, the wheel at 0.7 s). Reading a file without the grant would end the wait, and was not built: the files are to be read under coordination (`OBJECTIVE.md`, "Safety and interoperability"). To be opened again when such a wait is seen on a Mac that runs none of these tests.
+- **A note can come late while macOS hands out no files.** Every file is read under file coordination, which one system process grants to all programs. On 2026-12-25 at 04:10 it granted nothing to any program for 26 seconds, `xcodebuild` among those waiting. Between 01:00 and 04:16 that night 6,324 of 370,786 grants took over 100 ms; nearly all were asked for by Graphite's own test runs. With other work on the Mac a grant took 34 to 38 ms, with little about 1 ms, and the read itself 0.05 ms. Meanwhile the window shows the wheel under the note's name (seen in a copy of the app with its files held from outside: empty at 0.45 s, the wheel at 0.7 s). Reading a file without the grant would end the wait, and was not built: the files are to be read under coordination (`OBJECTIVE.md`, "Safety and interoperability"). At 07:46 the same day, with the load average at up to 75, a note of one line in a test's vault came after 17.8 seconds. To be opened again when such a wait is seen on a Mac that runs none of these tests.
 
 ## Measured and dropped
 

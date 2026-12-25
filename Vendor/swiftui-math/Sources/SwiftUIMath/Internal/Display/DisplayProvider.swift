@@ -12,6 +12,13 @@ extension Math {
 
       let atomList = NSCache<NSString, AtomList>()
       let displayNode = NSCache<KeyBox<Key>, DisplayNode>()
+      /// Graphite patch 32: the formulas drawn as outlines (`Math.outline(of:font:style:)`), at their natural size: as many as
+      /// several screens show, so a long note does not keep them all.
+      let outline: NSCache<KeyBox<Key>, Outline> = {
+        let outlines = NSCache<KeyBox<Key>, Outline>()
+        outlines.countLimit = 500
+        return outlines
+      }()
     }
 
     static let shared = DisplayProvider()
@@ -54,6 +61,16 @@ extension Math {
         naturalDisplay.width > proposedWidth + Self.lineBreakTolerance
       else { return naturalDisplay }
       return typesetDisplay(for: latex, font: font, style: style, proposedWidth: proposedWidth)
+    }
+
+    /// Graphite patch 32: the formula's outline, made the first time it is asked for.
+    func outline(for latex: String, font: Font, style: TypesettingStyle) -> Outline? {
+      let key = KeyBox(Cache.Key(latex: latex, font: font, style: style, proposedWidth: 0))
+      if let outline = cache.withValue({ cache in cache.outline.object(forKey: key) }) { return outline }
+      guard let displayNode = display(for: latex, font: font, style: style, proposedWidth: 0) else { return nil }
+      let outline = Outline(displayNode, font: font)
+      cache.withValue { cache in cache.outline.setObject(outline, forKey: key) }
+      return outline
     }
 
     private func typesetDisplay(
