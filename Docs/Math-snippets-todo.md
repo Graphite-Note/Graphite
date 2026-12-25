@@ -140,8 +140,8 @@ Issue: [#319](https://github.com/Graphite-Note/Graphite/issues/319)
 
 - [ ] A table of strokes and expected text, taken from LaTeX Suite's own behaviour in Obsidian for the same snippets (at least the defaults, the real vault's regular-expression and function snippets, matrices, tabout and auto-fraction), run as a test against Graphite's engine.
   Partly 2026-12-21: the table is `MathSnippetStrokeTests` and passes, with LaTeX Suite's default snippets and made-up regular-expression and function snippets. Its expected texts come from LaTeX Suite's source and the cases of its own test suite (1.14.0). Still to do: the same strokes typed in Obsidian with the plugin.
-- [ ] Checked in a separate Debug copy of the Mac app with a demo vault holding LaTeX Suite's default snippets.
-  Not done 2026-12-21: the Mac's editor was checked by tests in an unseen window only.
+- [x] Checked in a separate Debug copy of the Mac app with a demo vault holding LaTeX Suite's default snippets.
+  Done 2026-12-25, typed in the app on macOS 27.2: `mk` starts a formula with its preview, Tab leaves it, `x/2` becomes a fraction with the matching braces marked, `@a` becomes `\alpha`, and the note then shows the formulas.
 - [x] Checked in an iPad simulator with a hardware keyboard and with the on-screen keyboard, and in an iPhone simulator with the keyboard bar.
   Partly 2026-12-21: `MathSnippetHostedTests` pass in the app on an iPad and an iPhone simulator; no walk by hand with a hardware or an on-screen keyboard. 2026-12-22: the hardware keyboard is checked on the iPad (section 5); keys of the on-screen keyboard and of the iPhone's bar were not tapped.
   Done 2026-12-25: the keys of the on-screen keyboard were tapped on an iPhone and an iPad simulator (iOS 27.2). `mk` and `x/2` give a formula with its preview, the Tab of the bar and the iPad keyboard's own Tab go on and leave the formula, and on the iPhone `@a` gives `\alpha`. `mk` at the start of a line stayed `Mk`, which was corrected (HUNT-1912).
