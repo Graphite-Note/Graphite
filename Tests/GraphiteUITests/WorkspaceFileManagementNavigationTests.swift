@@ -5,8 +5,8 @@
  * Description: What renaming, moving and deleting files does to the tabs, selection and unlocked PDFs.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -66,7 +66,9 @@ final class WorkspaceFileManagementNavigationTests: XCTestCase {
         try? await note.save() // Refused: the file is gone.
         XCTAssertTrue(note.hasExternalConflict, "The tab offers to save a copy.")
         await workspace.undoLastFileAction()
-        try await waitUntil { try self.testBed.text(of: "Lecture.md", in: vault) == "Saved. Typed." }
+        // At once: the watch of the folder reports a file that went and came back only most of the time.
+        XCTAssertEqual(try testBed.text(of: "Lecture.md", in: vault), "Saved. Typed.")
+        XCTAssertFalse(note.hasExternalConflict)
     }
 
     /// The setting read was that of the vault open by then, which deleted for good, and that vault's note of the name lost its tab.

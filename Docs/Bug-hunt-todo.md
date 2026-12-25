@@ -5929,6 +5929,10 @@ Tests: the package suite without the classes that record, speak or play sound ra
 - [ ] **HUNT-1866** (low, data, traced) On an iPhone, the cell of a list edited in a base's table itself still writes its whole list, so an item added elsewhere in that moment is lost. `Sources/GraphiteUI/BaseCellInPlaceEditor.swift`.
 - [ ] **HUNT-1867** (low, ui, traced) Notes, bases and canvases say "changed in another app" also when it was another window of Graphite. `Sources/GraphiteUI/BaseDocumentModel.swift`.
 
+- [x] **HUNT-1982** (medium, bug, seen) Text typed in a note while the note was being deleted was not always saved once the deletion was undone: the tab went on offering a copy, and the file held the text from before. On a crowded Mac in 8 of 60 runs of a test. On the Mac and on iOS. `Sources/GraphiteUI/WorkspaceFileUndo.swift`.
+  Cause: undoing a deletion refreshed the lists and the index and told no open tab. The tab learned of its file from the folder's watch, whose report did not always come (none within 20 s). The text stayed in the tab and its draft.
+  Done 2026-12-25: Undo has the open notes of every window read their file again, and the canvases and PDFs open in its own window. The text is in the file when Undo ends. Tests: `WorkspaceFileManagementNavigationTests.testWhatIsTypedWhileItsNoteIsBeingDeletedStaysInItsTab` (0 of 132 runs failed, as crowded), and 65 classes with 643 tests of the workspace, its tabs, deletion and Undo. Not looked at in the app.
+
 ## 52. The sidebar beside the library on an iPad (2026-12-23)
 
 Issue: [#537](https://github.com/Graphite-Note/Graphite/issues/537)
