@@ -7,8 +7,8 @@
  *              pictures are downloaded and can be removed.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 17/11/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 import XCTest
@@ -62,6 +62,23 @@ final class AddOnIncludedCopiesTests: XCTestCase {
 
     private func waitForState(_ state: AddOnPackState, of pack: AddOnPack, in library: AddOnLibrary) async throws {
         try await waitUntil("the pack is \(state)") { library.state(of: pack) == state }
+    }
+
+    /// The guides' lists of files are long, and a start shows no pack: the lists are put together when a pack is asked about.
+    func testALaunchPutsNoListOfPacksTogether() throws {
+        let pack = try pack(delivery: .downloadOnly)
+        var listCount = 0
+        func packs() -> [AddOnPack] {
+            listCount += 1
+            return [pack]
+        }
+        let library = AddOnLibrary(packs: packs(), applicationFolders: .temporary(below: folders), session: URLSession(configuration: .ephemeral),
+                                   includedCopies: AddOnIncludedCopies(defaults: device.preferences, makeTagAccess: nil))
+        XCTAssertEqual(listCount, 0, "Making the library, as a launch does, puts no list together.")
+
+        XCTAssertEqual(library.state(of: pack), .notDownloaded)
+        XCTAssertEqual(library.packs, [pack])
+        XCTAssertEqual(listCount, 1, "The list is put together once.")
     }
 
     func testATagInstalledWithTheAppIsUsedWithoutADownload() async throws {

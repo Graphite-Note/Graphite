@@ -398,6 +398,29 @@ Scrolled on in Reading, the text read is not laid out in the editor, and the way
 
 A sweep of 24 passages on each of the iPad, the iPhone and iPhone Duo, dragged to and then scrolled on by 0 to 31 points, to Reading and back: `main` lost 16 of the 72, in Reading and in the editor after it, and the change none. Where the top edge cuts a line, the text can still settle up to a line higher or lower, 9 times on the way back and 4 times in Reading on the iPhone, as the views space their paragraphs differently.
 
+## 14. Starting Graphite: what the first frame does not need waits
+
+Issue: [#580](https://github.com/Graphite-Note/Graphite/issues/580)
+
+Two things were made before a start's first frame that the frame does not show. UIKit asks for the menu bar while the first window is made, on an iPhone too, where only a keyboard shows it, and every one of its items was made, dimmed, before a window was there for it to act on. And the list of the add-ons, with every file of the guides, was put together and looked for on disk, though only the tour, Settings and the Guide ask about it.
+
+- [x] The menu bar's items wait until a window has something for them to act on.
+  Done 2026-12-25: `GraphiteCommands` and `FirstWindowActions`. UIKit builds the menu bar again as the window gets its actions, as it did before, and from then on the items stay, dimmed while no window is in front. Tests: `MenuBarShortcutsHostedTests` (every group and its shortcuts are there once the window has its actions) and `MenuBarRefusedGroupsHostedTests`, on the iPad and iPhone simulators. The Mac's menus are as they were (`MacMenuBarItems`).
+- [x] The list of the add-ons' files is put together when a pack is asked about.
+  Done 2026-12-25: `AddOnLibrary`. Tests: `AddOnIncludedCopiesTests` (making the library puts no list together) and, on the simulators, `WelcomeTourPicturesHostedTests`.
+
+Cold starts before and now in turns in one build, 31 or 32 of each on each device, on a made-up vault of 1,000 notes with a long note in front of two others, load 6 to 27 (2026-12-25), milliseconds after `GraphiteApp.init`, median (middle half of the starts):
+
+| Start | iPhone | iPad |
+| --- | --- | --- |
+| What the windows share is made | 19 (18 to 20); now 12 (11 to 12) | 18 (18 to 19); now 11 (11 to 11) |
+| The menu bar is built the first time | 128 (123 to 133); now 86 (81 to 95) | 126 (118 to 162); now 84 (80 to 91) |
+| First frame | 634 (599 to 671); now 606 (569 to 665) | 716 (685 to 791); now 683 (655 to 752) |
+| The note is there | 915 (874 to 947); now 876 (830 to 952) | 1,129 (1,106 to 1,231); now 1,115 (1,082 to 1,233) |
+| Instructions up to the first frame, millions | 12,150 (11,884 to 12,511); now 11,440 (11,080 to 11,672) | 14,233 (14,022 to 14,494); now 13,460 (13,065 to 13,579) |
+
+The first two rows and the instructions are firm. The first frame comes about 30 ms sooner by the medians, which a round of 14 starts of each before it had too (586 and 566 on the iPhone, 758 and 708 on the iPad), but the starts differ by more than that. When the note is there is not clearly sooner. The test that measured ran in the app from its start, so the times are longer than a person's launch. Not measured: a device.
+
 ## Measured without a gain, not kept
 
 - 2026-12-22, opening a note and going back on the iPhone: the list without its selection; the note without its toolbar, its bottom bar, its search field and suggestions; the More menu's actions compared before they are made again; the menu bar's second build left out; plain rows in the list. Each moved the main thread's time by less than the runs differ.
@@ -424,3 +447,4 @@ A sweep of 24 passages on each of the iPad, the iPhone and iPhone Duo, dragged t
 - 2026-12-24, not built: the quick switcher's first opening on the iPad (230 ms for its longest frame, 33 to 50 later). Nearly half of the work that shows it is the system making the keyboard. Showing the palette before the keyboard would lose the first letters typed.
 - 2026-12-24, scrolling the reading view: a long stretch of text made over several frames instead of one. Every step cost about as much as the whole stretch, since the row is laid out again each time: 29 and 30 of 300 frames came late on the iPhone before and 27 and 33 after, 35 and 38 and then 39 and 44 on the iPad.
 - 2026-12-24, not built: the text of the reading view parsed away from the main thread. Parsing is about 6 % of what a new stretch costs (0.85 of 15 ms). What is left of a late frame is SwiftUI's making and layout of the new paragraphs, 17 ms of work scrolling down and 24 up. The late frames in which no text is made mostly wait: 10 ms of work, most of it drawing the text made before.
+- 2026-12-25, starting Graphite on the iPad: the toolbar held back until the first file is there, as on the Mac. Windows opened over their last vault, in turns, two rounds of 24: 422 and 413 ms of the main thread without and with it, then 307 and 290, and neither the first frame nor the note came clearly sooner.

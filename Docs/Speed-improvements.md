@@ -18,6 +18,10 @@ How to read the figures:
 | --- | --- | --- |
 | Starting Graphite until the last note is there, iPhone ([section 5](Snappiness-iPhone-and-iPad-todo.md)) | 1,607 ms | 1,236 ms |
 | The same, iPad | 2,092 ms | 1,670 ms |
+| From the app's first step to the first menu bar, iPhone ([section 14](Snappiness-iPhone-and-iPad-todo.md)) | 128 ms | 86 ms |
+| The same, iPad | 126 ms | 84 ms |
+| From the app's first step to the first frame, processor instructions, iPhone | 12.2 billion | 11.4 billion |
+| The same, iPad | 14.2 billion | 13.5 billion |
 | Opening a short note until everything rests, iPhone ([section 1](Snappiness-iPhone-and-iPad-todo.md)) | 867 to 1,043 ms | 311 to 342 ms |
 | Scrolling tables in the reading view, main thread per frame, iPhone ([section 3](Snappiness-iPhone-and-iPad-todo.md)) | 13.6 to 19.2 ms | 2.2 to 2.5 ms |
 | The same, iPad | 16.9 to 20.2 ms | 2.4 to 2.5 ms |

@@ -5,8 +5,8 @@
  * Description: The menu bar's commands and their shortcuts.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.30
- * Date: 23/12/2026
+ * Version: 0.31
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -52,6 +52,11 @@ public struct GraphiteCommands: Commands {
     /// The Mac's preferences, which say what core plugins are on while no window with a workspace is in front.
     private let preferencesOutsideFocus: GraphitePreferences?
 
+    #if canImport(UIKit)
+    /// Whether a window has had its actions since the start, from when on the menus have their items.
+    @State private var firstWindowActions = FirstWindowActions()
+    #endif
+
     /// Whether the menus offer their items yet (`MacMenuBarItems`). Always outside the Mac.
     private let offersItems: Bool
 
@@ -93,20 +98,14 @@ public struct GraphiteCommands: Commands {
                 openingItems
             }
         }
-        CommandGroup(replacing: .saveItem) { saveItems }
+        CommandGroup(replacing: .saveItem) { onceAWindowActs { saveItems } }
         CommandGroup(replacing: .printItem) {
-            Button("Export as PDF…") { notePDFExport?.start(nil, .save) }
-                .keyboardShortcut(shortcut(.exportToPDF))
-                .disabled(notePDFExport == nil || workspace?.noteInFront == nil)
-            Button("Print…") { notePDFExport?.start(nil, .print) }
-                .keyboardShortcut(shortcut(.printNote))
-                .disabled(notePDFExport == nil || workspace?.noteInFront == nil)
+            onceAWindowActs { PrintMenuItems(export: notePDFExport, hasNote: workspace?.noteInFront != nil, shortcut: shortcut) }
         }
         #if canImport(UIKit)
         // The Mac's Settings scene puts "Settings…" and ⌘, in the app menu itself.
         CommandGroup(replacing: .appSettings) {
-            Button("Settings…") { actions?.window.showSettings() }
-                .keyboardShortcut(shortcut(.openSettings))
+            onceAWindowActs { SettingsMenuItem(show: { actions?.window.showSettings() }, shortcut: shortcut(.openSettings)) }
         }
         #endif
         CommandGroup(after: .textEditing) { onceOffered { textEditingItems } }
@@ -397,7 +396,19 @@ extension GraphiteCommands {
             Button("Opening Graphite…") {}.disabled(true)
         }
         #else
+        onceAWindowActs(items)
+        #endif
+    }
+
+    /// `items`, on the iPhone and the iPad from the moment a window has something for them to act on. UIKit builds the menu bar
+    /// while the first window is made, on an iPhone too, where only a keyboard shows it, and builds it again once the window has
+    /// its actions: the items in the first build took 34 to 44 ms of a start and did nothing yet. From then on they stay, dimmed
+    /// while no window is in front.
+    @ViewBuilder private func onceAWindowActs(@ViewBuilder _ items: () -> some View) -> some View {
+        #if os(macOS)
         items()
+        #else
+        if firstWindowActions.haveCome(with: actions) { items() }
         #endif
     }
 }
