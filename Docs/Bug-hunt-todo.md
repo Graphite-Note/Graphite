@@ -3886,6 +3886,7 @@ Found in the simulators and by the tests of other work.
 - [x] **HUNT-1255** (low, visual, seen) On the iPad, Split Right took Draw, the view control and Inspector out of the bar for about a fifth of a second. `Sources/GraphiteUI/WorkspacePanes.swift`.
   Cause: only the focused side fills the bar, and the new side has no document until it has read its file.
   Done 2026-12-24: the side in front keeps its buttons until the new one is ready. Seen in a recording from the iPad simulator, frame by frame. Test: `ToolbarAcrossSplitHostedTests`.
+  2026-12-25: the test failed 2 times in 10 and was wrong: it read the bar's items, which are empty for a moment as the note arrives, while a film of 10 splits shows every button in every frame. It now compares pictures of the bar while the note's file is held back: 11 of 11 splits pass on an iPad simulator (iOS 27.2), and without the repair 11 of 11 fail.
 - [x] **HUNT-1256** (low, bug, seen) On an iPad held upright, Graph View opened from the sidebar stayed under the sidebar, dimmed; the note already open, chosen again in the list, a search or the bookmarks, did too. `Sources/GraphiteUI/GraphiteRootView.swift`.
   Cause: only a change of the selected file put the sidebar away, and neither of these changes it.
   Done 2026-12-24: each of them puts the sidebar away. Test: `LibraryModeSidebarHostedTests.testTheGraphAndTheOpenNoteChosenAgainPutTheUprightSidebarAway`.
