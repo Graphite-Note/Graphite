@@ -6,8 +6,8 @@
  *              tab's spine, a map's pins, the notes of a base, a canvas card, a cover's and a heading's buttons, a picture and the Emoji button.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 #if os(macOS)
@@ -121,6 +121,19 @@ final class AccessibilityPressesMacTests: XCTestCase {
         let shownDrawing = show(try picture(edit: { opened.append("edit") }, view: { opened.append("zoom") }))
         try await element("the drawing", in: shownDrawing) { element in element.isButton && element.hint == "Opens the drawing to edit" }.press()
         XCTAssertEqual(opened, ["zoom", "edit"])
+    }
+
+    /// Asks for nothing on the network: the test refuses every address, and a playlist's card asks for no picture then.
+    func testAPressOnAYouTubeCardOpensItsAddress() async throws {
+        URLProtocol.registerClass(RefusedAddress.self)
+        addTeardownBlock { URLProtocol.unregisterClass(RefusedAddress.self) }
+        let address = try XCTUnwrap(URL(string: "https://www.youtube.com/playlist?list=PLmadeUpForThisTest"))
+        var opened: [URL] = []
+        let view = show(WebVideoCard(video: try XCTUnwrap(WebVideo(address: address)), writtenTitle: "Lab videos")
+            .environment(\.openURL, OpenURLAction { location in opened.append(location); return .handled }))
+        let card = try await element("the card", in: view) { element in element.label == "YouTube playlist: Lab videos" }
+        card.press()
+        XCTAssertEqual(opened, [address])
     }
 
     func testAPressOnTheEmojiButtonOpensTheCharacterViewer() async throws {
@@ -273,5 +286,13 @@ final class AccessibilityPressesMacTests: XCTestCase {
             XCTAssertEqual(openedPaths.count, 1, "Open in the \(viewType)")
         }
     }
+}
+
+/// Refuses every address, so that a card shown by a test reaches no server.
+private final class RefusedAddress: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() { client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet)) }
+    override func stopLoading() {}
 }
 #endif

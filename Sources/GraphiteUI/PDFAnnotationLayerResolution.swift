@@ -6,8 +6,8 @@
  *              boxes) at the screen's resolution, within a memory bound, on the Mac and the iPad.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 16/11/2026
+ * Version: 0.7
+ * Date: 25/12/2026
  */
 import PDFKit
 import SwiftUI
@@ -159,7 +159,7 @@ final class PDFAnnotationLayerResolution: NSObject {
     }
 
     /// Looks at the layers now and for about a second.
-    @objc private func somethingShownChanged() {
+    @objc func somethingShownChanged() {
         guard isStarted else { return }
         looksLeft = Self.looksAfterAChange
         looksSinceAChange = 0
@@ -318,7 +318,7 @@ final class PDFAnnotationLayerResolution: NSObject {
     private static let annotationSelector = NSSelectorFromString("annotation")
 
     /// The annotation a layer draws, which PDFKit's layer class answers by a selector of the same name.
-    private static func annotation(drawnBy layer: CALayer) -> PDFAnnotation? {
+    static func annotation(drawnBy layer: CALayer) -> PDFAnnotation? {
         guard layer.responds(to: annotationSelector) else { return nil }
         return layer.perform(annotationSelector)?.takeUnretainedValue() as? PDFAnnotation
     }
@@ -349,13 +349,13 @@ final class PDFAnnotationLayerResolution: NSObject {
     /// 6,000 of them. Drawing those again at the screen's resolution drew nothing anyone sees, on
     /// the main thread, from each stroke's appearance: about a second at each step of a zoom on
     /// such a notebook, and looking at them took 20 to 50 ms at every frame of a scroll.
-    static func annotationLayers(under layer: CALayer, annotationLayerClass: AnyClass) -> [CALayer] {
+    static func annotationLayers(under layer: CALayer, annotationLayerClass: AnyClass, includingEmptyStrokes: Bool = false) -> [CALayer] {
         var found: [CALayer] = []
         func look(under layer: CALayer) {
             for sublayer in layer.sublayers ?? [] where !sublayer.isHidden {
                 if type(of: sublayer) == annotationLayerClass {
                     // A stroke whose page's ink layer draws it draws nothing in its own (`MacPDFPageInkLayers`).
-                    if annotation(drawnBy: sublayer)?.isDrawnByPageInkLayer != true { found.append(sublayer) }
+                    if includingEmptyStrokes || annotation(drawnBy: sublayer)?.isDrawnByPageInkLayer != true { found.append(sublayer) }
                 } else if !isGraphitesOwnOverlay(sublayer) {
                     look(under: sublayer)
                 }
@@ -363,6 +363,13 @@ final class PDFAnnotationLayerResolution: NSObject {
         }
         look(under: layer)
         return found
+    }
+
+    /// The layers shown of the annotations `isWanted` takes, also of strokes that draw nothing in theirs.
+    func layers(where isWanted: (PDFAnnotation) -> Bool) -> [CALayer] {
+        guard let documentLayer = view?.documentView?.layer, let annotationLayerClass = Self.annotationLayerClass else { return [] }
+        return Self.annotationLayers(under: documentLayer, annotationLayerClass: annotationLayerClass, includingEmptyStrokes: true)
+            .filter { layer in Self.annotation(drawnBy: layer).map(isWanted) ?? false }
     }
 
     private static func isGraphitesOwnOverlay(_ layer: CALayer) -> Bool {

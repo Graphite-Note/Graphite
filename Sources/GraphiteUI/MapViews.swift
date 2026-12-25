@@ -7,8 +7,8 @@
  *              note, Show on Map, and a marker dragged to another place with Undo.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.15
- * Date: 22/12/2026
+ * Version: 0.16
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -263,12 +263,16 @@ struct VaultMapScreen: View {
         if isInWindowOfItsOwn { workspace.openWindow.bringToFront?() } else { dismiss() }
     }
 
+    /// Apple's Maps mark and its Legal link stand in the map's lower left corner, where the count covered them.
+    private static let roomAboveTheMapsMark: CGFloat = 20
+
     /// How many notes the map shows; a place's card takes the bottom of the map instead while it is shown.
     @ViewBuilder private func notesCount(_ count: Int) -> some View {
         if placeCardPaths == nil {
             Text(count == 1 ? "1 note" : "\(count.formatted()) notes")
                 .font(.caption).foregroundStyle(.secondary)
-                .padding(8).background(.thinMaterial, in: Capsule()).padding(12)
+                .padding(8).background(.thinMaterial, in: Capsule())
+                .padding(12).padding(.bottom, Self.roomAboveTheMapsMark)
         }
     }
 }

@@ -6,8 +6,8 @@
  *              More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.28
- * Date: 24/12/2026
+ * Version: 0.29
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -56,7 +56,7 @@ struct CanvasPane: View {
             }
         }
         #endif
-        .toolbar { if isFocused || keepsToolbarForSideStillLoading { toolbarContent } }
+        .modifier(DocumentToolbar { if isFocused || keepsToolbarForSideStillLoading { toolbarContent } })
         .confirmationDialog("Replace your unsaved changes with the version saved by the other app?", isPresented: $showsReloadConfirmation, titleVisibility: .visible) {
             Button("Use Other Version", role: .destructive) { Task { do { try await session.reload() } catch { workspace.errorMessage.report(error) } } }
         }

@@ -5,8 +5,8 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 1.9
- * Date: 24/12/2026
+ * Version: 1.10
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -167,7 +167,7 @@ struct MarkdownPane: View {
                                        // iPhone Duo open and upright cut the characters off: "201 words · 1,077 ch…".
                                        isCompactWidth: isCompactWidth || (foldsSecondaryToolbarActions && PencilToolbarStyle.isPhone)))
         .gettingStartedSideCard(mode: isFocused ? viewMode : nil)
-        .toolbar { if isFocused || keepsToolbarForSideStillLoading { toolbarContent } }
+        .modifier(DocumentToolbar { if isFocused || keepsToolbarForSideStillLoading { toolbarContent } })
         #if os(macOS)
         .onChange(of: editorMenuRegistrationKey, initial: true) { _, key in updateEditorMenuRegistration(key) }
         .onDisappear {

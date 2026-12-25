@@ -48,5 +48,28 @@ final class GraphiteMacScenesTests: XCTestCase {
         let first = holder.workspace { device.makeWorkspace() }
         XCTAssertTrue(holder.workspace { XCTFail("The window has its workspace."); return device.makeWorkspace() } === first)
     }
+
+    /// Drawn once, before anything asynchronous runs, the window shows Graphite rather than an empty view.
+    func testAWindowsFirstFrameIsNotBlank() throws {
+        let device = try IsolatedWorkspaceDevice.make(for: self)
+        let size = CGSize(width: 900, height: 600)
+        let scene = GraphiteWindowScene(processServices: device.makeServices(), launchMode: .hostedTests, windowContent: .constant(nil))
+        let hostingView = NSHostingView(rootView: scene.frame(width: size.width, height: size.height))
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = hostingView
+        defer { window.close() }
+        window.showInvisibly()
+        window.displayIfNeeded()
+        let picture = try XCTUnwrap(hostingView.bitmapImageRepForCachingDisplay(in: hostingView.bounds))
+        hostingView.cacheDisplay(in: hostingView.bounds, to: picture)
+        var colors = Set<NSColor>()
+        for column in stride(from: 0, to: picture.pixelsWide, by: 3) {
+            for line in stride(from: 0, to: picture.pixelsHigh, by: 3) {
+                if let color = picture.colorAt(x: column, y: line) { colors.insert(color) }
+            }
+        }
+        XCTAssertGreaterThan(colors.count, 5, "Text and controls are drawn, not one plain colour.")
+    }
 }
 #endif

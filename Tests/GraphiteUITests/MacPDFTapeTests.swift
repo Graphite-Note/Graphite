@@ -6,8 +6,8 @@
  *              tool is in use uncovers a strip and covers it again, and its right-click menu does the same.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 25/12/2026
  */
 
 #if os(macOS)
@@ -127,6 +127,26 @@ final class MacPDFTapeTests: XCTestCase {
                 XCTAssertEqual(try tape(fixture).isUncoveredTape, isUncoveredAfterwards)
             }
             XCTAssertNil(fixture.interaction.menu(for: try fixture.event(.rightMouseDown, at: CGPoint(x: 170, y: 100)), defaultMenu: nil)?.item(withTitle: "Uncover Tape"))
+        }
+    }
+
+    /// The strip stood over its words until its page was scrolled away and back: PDFKit draws its layer again only when one of
+    /// the strip's own values is set.
+    func testAStripIsDrawnAgainAtOnceWhenItIsUncoveredAndCovered() async throws {
+        let fixture = try fixtureWithTape()
+        fixture.choose(.textSelection)
+        let strip = try tape(fixture)
+        var stripsLayer: CALayer?
+        try await waitUntil("PDFKit has made the strip's layer") {
+            stripsLayer = fixture.view.annotationLayerResolution.layers { annotation in annotation === strip }.first
+            return stripsLayer != nil
+        }
+        let layer = try XCTUnwrap(stripsLayer)
+        for isUncovered in [true, false] {
+            layer.displayIfNeeded()
+            XCTAssertFalse(layer.needsDisplay())
+            fixture.session.setTapeUncovered(isUncovered, [strip], on: fixture.page)
+            XCTAssertTrue(layer.needsDisplay(), "Drawn again once \(isUncovered ? "uncovered" : "covered").")
         }
     }
 }

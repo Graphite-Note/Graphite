@@ -8,8 +8,8 @@
  *              tiles is for all of them.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 #if os(macOS)
 import AppKit
@@ -80,6 +80,21 @@ final class LibraryTileClickMacTests: XCTestCase {
         try click(hosting, clickCount: 2)
         try await waitUntil("the double-click opens the file") { asked.opens == 1 }
         XCTAssertEqual(asked.opens, 1)
+    }
+
+    /// A tile has no double-click for VoiceOver, so its press opens the file.
+    func testVoiceOversPressOpensTheTilesFile() async throws {
+        HostedAccessibility.turnOn(for: self)
+        let asked = Asked()
+        let hosting = try await showTile(asked)
+        var tile: HostedAccessibilityElement?
+        try await waitUntil("VoiceOver finds the tile") {
+            tile = HostedAccessibility.elements(in: hosting).first { element in element.isButton && element.label.contains("Lecture") }
+            return tile != nil
+        }
+        try XCTUnwrap(tile).press()
+        XCTAssertEqual(asked.opens, 1)
+        XCTAssertEqual(asked.choices, [])
     }
 
     /// The grid's keyboard and the choosing row beside a text field, as the library sits beside the sidebar's search.

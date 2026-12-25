@@ -7,8 +7,8 @@
  *              location control.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 14/12/2026
+ * Version: 0.6
+ * Date: 25/12/2026
  */
 
 import SwiftUI
@@ -305,7 +305,7 @@ struct BaseTiledMapView {
             if let newNotePin = annotation as? NewNotePinAnnotation { return newNotePinController.pinView(on: mapView, for: newNotePin) }
             guard let marker = annotation as? BaseMapMarkerAnnotation else { return nil }
             let reuseIdentifier = "BaseMapMarker"
-            let annotationView = mapView.dequeueReusableAnnotationView(withIdentifier: reuseIdentifier) ?? MKAnnotationView(annotation: marker, reuseIdentifier: reuseIdentifier)
+            let annotationView = mapView.dequeueReusableAnnotationView(withIdentifier: reuseIdentifier) ?? BaseTiledMapPinView(annotation: marker, reuseIdentifier: reuseIdentifier)
             annotationView.annotation = marker
             annotationView.canShowCallout = false
             setPin(of: annotationView, for: marker, isSelected: marker.stands(for: parent.selectedPath))
@@ -463,5 +463,44 @@ extension BaseTiledMapView: UIViewRepresentable {
 extension BaseTiledMapView: NSViewRepresentable {
     func makeNSView(context: Context) -> BaseLaidOutMapView { makeMapView(context: context) }
     func updateNSView(_ mapView: BaseLaidOutMapView, context: Context) { update(mapView, context: context) }
+}
+#endif
+
+// MARK: VoiceOver's press on the Mac
+
+// MapKit answers it on the iPad and the iPhone; on the Mac its markers have no action (HUNT-1917).
+
+/// The numbered marker of a group of notes.
+final class MapGroupMarkerView: MKMarkerAnnotationView {
+    #if os(macOS)
+    override func accessibilityRole() -> NSAccessibility.Role? { .button }
+    override func accessibilityPerformPress() -> Bool { chooseOnItsMap() }
+    #endif
+}
+
+/// The pin of a note on a base's map with tiles of its own.
+final class BaseTiledMapPinView: MKAnnotationView {
+    #if os(macOS)
+    override func accessibilityRole() -> NSAccessibility.Role? { .button }
+    override func accessibilityPerformPress() -> Bool { chooseOnItsMap() }
+    #endif
+}
+
+#if os(macOS)
+extension MKAnnotationView {
+    /// Chooses the marker on the map it is on, as a click does.
+    /// - Returns: False while it is on no map.
+    func chooseOnItsMap() -> Bool {
+        guard let annotation else { return false }
+        var ancestor = superview
+        while let view = ancestor {
+            if let mapView = view as? MKMapView {
+                mapView.selectAnnotation(annotation, animated: false)
+                return true
+            }
+            ancestor = view.superview
+        }
+        return false
+    }
 }
 #endif

@@ -6,8 +6,8 @@
  *              file and off the main thread, instead of PDFKit drawing every stroke in a layer of its own.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 23/12/2026
+ * Version: 0.8
+ * Date: 25/12/2026
  */
 #if os(macOS)
 import AppKit
@@ -134,15 +134,15 @@ final class MacPDFPageInkLayers: NSObject, @preconcurrency PDFPageOverlayViewPro
         if forZoom { pagesGivenForZoom.insert(identifier) } else { pagesGivenForZoom.remove(identifier) }
         guard document.pageInkLayers.drawsInk(of: page, in: document) else { return }
         document.pageInkLayers.letPDFKitDraw(page)
-        // The strokes' layers drew nothing until now: PDFKit draws them again.
-        view?.annotationsChanged(on: page)
+        // The strokes' layers drew nothing until now.
+        view?.shownAnnotationLayers?.pagesInkChangedHands(on: page)
     }
 
     /// The page's layer draws its ink again after a zoom too deep for it; the strokes' own layers draw nothing again.
     private func takeBackFromPDFKit(_ page: PDFPage) {
         guard pagesGivenForZoom.remove(ObjectIdentifier(page)) != nil else { return }
         document.pageInkLayers.takeBack(page)
-        view?.annotationsChanged(on: page)
+        view?.shownAnnotationLayers?.pagesInkChangedHands(on: page)
     }
 
     // MARK: Replays
@@ -154,7 +154,7 @@ final class MacPDFPageInkLayers: NSObject, @preconcurrency PDFPageOverlayViewPro
         if isHidden { pagesWithHiddenInk.insert(identifier) } else { pagesWithHiddenInk.remove(identifier) }
         shownPages[identifier]?.overlay?.alphaValue = isHidden ? 0 : 1
         document.pageInkLayers.setHiddenForReplay(isHidden, page)
-        if !document.pageInkLayers.drawsInk(of: page, in: document) { view?.annotationsChanged(on: page) }
+        if !document.pageInkLayers.drawsInk(of: page, in: document) { view?.shownAnnotationLayers?.pagesInkChangedHands(on: page) }
     }
 
     // MARK: Drawing

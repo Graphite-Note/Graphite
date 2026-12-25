@@ -7,8 +7,8 @@
  *              Insert menu; and the kind a new property is added with.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 25/12/2026
  */
 
 #if os(macOS)
@@ -91,6 +91,22 @@ final class MacNoteAddPropertyRowTests: XCTestCase {
         editor.textView.updateAddPropertyRow(session: editor.session, addProperty: nil)
         XCTAssertNil(editor.textView.addPropertyRowHost)
         XCTAssertEqual(editor.textView.textContainerInset.height, insetWithoutRow, accuracy: 0.5)
+    }
+
+    /// AppKit's text view leaves its subviews out of what VoiceOver finds.
+    func testVoiceOverFindsTheTitleAndAddPropertyInTheNotesText() async throws {
+        HostedAccessibility.turnOn(for: self)
+        let editor = try await editor(text: "Hello\n")
+        var presses = 0
+        editor.textView.updateAddPropertyRow(session: editor.session, addProperty: { presses += 1 })
+        var addProperty: HostedAccessibilityElement?
+        try await waitUntil("VoiceOver finds Add Property") {
+            addProperty = HostedAccessibility.elements(in: editor.textView).first { element in element.isButton && element.label.contains("Add Property") }
+            return addProperty != nil
+        }
+        try XCTUnwrap(addProperty).press()
+        XCTAssertEqual(presses, 1)
+        XCTAssertTrue(HostedAccessibility.elements(in: editor.textView).contains { element in element.value == "Note" }, "The title")
     }
 
     func testTheInsertMenuOffersAddPropertyWhenThePaneDoes() throws {
