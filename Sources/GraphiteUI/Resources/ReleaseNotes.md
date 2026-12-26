@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-26 21:49
+
+- Changed [iPad, iPhone]: The short stutter about a second after a note or a PDF opens is about half as long.
+
 ### 2026-12-26 21:02
 
 - Fixed: The library comes back where you had scrolled to after you close a file or go back from a folder inside it.
