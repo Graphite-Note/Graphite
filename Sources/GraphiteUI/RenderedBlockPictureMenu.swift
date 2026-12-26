@@ -7,8 +7,8 @@
  *              the iPad lifts only that picture under the menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 26/12/2026
  */
 
 import SwiftUI
@@ -38,7 +38,12 @@ struct RenderedBlockPictureMenu: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onPreferenceChange(ZoomablePictureFrame.Key.self) { frames in pictures.frames = frames }
+            // Kept while the view updates, not in `onPreferenceChange`: SwiftUI drops that action when the value changes several
+            // times in one frame, as it does when a row's photos load together, and never runs it for the last value (HUNT-2025).
+            .backgroundPreferenceValue(ZoomablePictureFrame.Key.self) { frames in
+                let _ = pictures.frames = frames
+                Color.clear
+            }
             .onChange(of: imageActions, initial: true) { _, newActions in install(newActions) }
     }
 
