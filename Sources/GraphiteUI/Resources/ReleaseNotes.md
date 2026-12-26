@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-26 02:41
+
+- Changed [Mac]: Scrolling back to a long table in Reading is smoother.
+
 ### 2026-12-25 19:30
 
 - Changed [iPad, iPhone]: Graphite starts a little sooner.
