@@ -6,8 +6,8 @@
  *              menu its text link gives, a rendered block's menu, and the buttons shown while the pointer rests on it.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 26/12/2026
  */
 
 #if os(macOS)
@@ -184,6 +184,61 @@ final class PictureActionsTests: XCTestCase {
         context.items(at: CGPoint(x: 20, y: 20))[1].action?()
         XCTAssertEqual(openedPictures.map(\.0), [try VaultPath("A.png")])
     }
+
+    #if os(macOS)
+    @Observable
+    @MainActor
+    final class RowLoading {
+        var loadedPhotoCount = 0
+    }
+
+    /// Photos one under another that stand on the block's bottom, so each that loads moves those above it.
+    private struct LoadingPhotos: View {
+        let image: CGImage
+        let paths: [VaultPath]
+        let loading: RowLoading
+
+        var body: some View {
+            VStack(spacing: 0) {
+                ForEach(paths.prefix(loading.loadedPhotoCount), id: \.self) { path in
+                    InlinePictureView(image: image, description: "Photo", path: path, isDrawing: false).frame(width: 40, height: 40)
+                }
+            }
+            .frame(width: 200, height: 400, alignment: .bottomLeading)
+        }
+    }
+
+    /// HUNT-2025: SwiftUI drops preference actions when a view changes several times in one frame, as a row does whose photos
+    /// load together: the block's menu knew five or six of seven, at places they had left.
+    func testABlocksMenuKnowsEveryPhotoOfARowThatLoadsInOneFrame() throws {
+        let menuContext = RenderedBlockMenuContext()
+        let loading = RowLoading()
+        let paths = try (1...7).map { number in try VaultPath("Photo \(number).png") }
+        let bitmap = try XCTUnwrap(CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let block = LoadingPhotos(image: try XCTUnwrap(bitmap.makeImage()), paths: paths, loading: loading)
+            .modifier(RenderedBlockPictureMenu())
+            .coordinateSpace(.named(LivePreviewTableEditor.blockCoordinateSpaceName))
+            .environment(\.renderedBlockMenuContext, menuContext)
+        let hosting = NSHostingView(rootView: block)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = hosting
+        window.showInvisibly()
+        defer { window.close() }
+        hosting.layoutSubtreeIfNeeded()
+
+        // An animation of its own makes each photo's arrival a separate update, all of them in one frame.
+        for count in 1...paths.count {
+            withAnimation(.linear(duration: 0.01 * Double(count))) { loading.loadedPhotoCount = count }
+        }
+        hosting.layoutSubtreeIfNeeded()
+        let drawnPictures = try XCTUnwrap(menuContext.drawnPictures)
+        XCTAssertEqual(drawnPictures.frames.map(\.path), paths)
+        XCTAssertEqual(drawnPictures.frames.map(\.frame.minY), (0..<7).map { index in 120 + CGFloat(index) * 40 })
+        XCTAssertEqual(drawnPictures.picture(at: CGPoint(x: 20, y: 140))?.path, paths[0], "A press on the first photo finds it.")
+    }
+    #endif
 
     // MARK: Buttons while the pointer rests on a picture
 

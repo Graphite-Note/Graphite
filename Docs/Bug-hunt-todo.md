@@ -6308,3 +6308,13 @@ Tests: On the Mac 3,367 tests of the core and the index passed, and 2,776 of 2,7
   Needs: the index to store such a link from the vault's root (`storedLinkTarget` in `VaultIndex.swift`), and the notes with one read again once.
 - [ ] **HUNT-2023** (low, bug, measured) Korean, Japanese, Cyrillic and Greek words with their marks written as characters of their own, as text copied from a PDF can have them, are not found by a search in the usual spelling, nor the reverse. Latin letters and Thai are.
   Needs: a search for both spellings that does not read every note's text twice for Korean and Japanese.
+
+## 66. A long press on a photo of a row took the whole line (2026-12-26)
+
+Issue: [#583](https://github.com/Graphite-Note/Graphite/issues/583)
+
+Found on 2026-12-25 through `EmbedMovingHostedTests.testAPhotoOfARowOfSevenMovesToTheGapNearestTheFinger`, which failed about 3 of 40 times on the iPhone 27.2 simulator.
+
+- [x] **HUNT-2025** (medium, bug, measured) In Live Preview, when the photos of one line loaded together, the block could know only some of them, at places they had left: 5 or 6 of 7 in two failures looked into, up to 128 points off. A drag then lifted the whole line instead of the photo, and the menu of a photo it did not know has only the block's own commands, until the row was drawn again. `Sources/GraphiteUI/RenderedBlockPictureMenu.swift`.
+  Cause: the places were kept in `onPreferenceChange`. SwiftUI drops that action when the value changes several times in one frame and does not run it for the last value ("Bound preference Key tried to update multiple times per frame"). In both failures the row worked out all 7 places and the action never got them. `BUG-READING-06` was the same limit of `onChange`.
+  Done 2026-12-26: the places are kept while the view updates (`backgroundPreferenceValue`), which gets every value. Test: `PictureActionsTests.testABlocksMenuKnowsEveryPhotoOfARowThatLoadsInOneFrame`, where the menu knows 2 of 7 photos without the repair. On the iPhone 27.2 simulator the hosted test failed 4 of 60 times before and passed 80 of 80 after; `EmbedMovingHostedTests` (19) and `EmbedMovingInputHostedTests` (6) pass on the iPhone and the iPad, `NoteMotionPhoneHostedTests` (4) on the iPhone, and 73 related tests on the Mac. Not tried by hand in the running app.
