@@ -174,7 +174,6 @@ final class BigTableRowsTests: XCTestCase {
         XCTAssertLessThan(Set(recorder.styledRows).count, 300, "A jump makes none of the rows it goes over.")
     }
 
-    /// The widths depend on every cell, and the heights on the widths.
     /// Without a turn of the main thread in between, in which the platform view behind the table tells what can be seen.
     func testTheFirstPictureHasEveryRowThatCanBeSeenAndFewOthers() throws {
         for heightAbove in [0.0, 570] {
@@ -233,6 +232,7 @@ final class BigTableRowsTests: XCTestCase {
         XCTAssertEqual(second.placed?.size, first.placed?.size)
     }
 
+    /// The widths depend on every cell, and the heights on the widths.
     func testColumnsAndRowsLieAsInATableWithAllItsViews() throws {
         let markdown = Self.markdown(rows: 120)
         for width: CGFloat in [180, 260, 420, 700] {
