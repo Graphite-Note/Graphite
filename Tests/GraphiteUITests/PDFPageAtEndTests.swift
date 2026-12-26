@@ -6,8 +6,8 @@
  *              it adds, its one undo step, and the zoom saved for writing.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 26/12/2026
  */
 
 import XCTest
@@ -50,6 +50,22 @@ final class PDFPageAtEndTests: XCTestCase {
         XCTAssertFalse(pull(to: 2_060).addsPage)
         XCTAssertTrue(pull(to: 2_060, addingDistance: PDFPullPastEnd.addingDistanceFromEnd).addsPage)
         XCTAssertEqual(pull(to: 2_060, addingDistance: PDFPullPastEnd.addingDistanceFromEnd).progress, 1)
+    }
+
+    /// Two fingers that pull nearly always pinch a little too (issue #403).
+    func testAPullOfTwoFingersMayChangeTheZoomALittle() {
+        XCTAssertTrue(PDFPullPastEnd.isPull(scale: 1.1, scaleAtBeginning: 1))
+        XCTAssertTrue(PDFPullPastEnd.isPull(scale: 0.9, scaleAtBeginning: 1))
+        XCTAssertFalse(PDFPullPastEnd.isPull(scale: 1.3, scaleAtBeginning: 1), "A pinch.")
+        XCTAssertFalse(PDFPullPastEnd.isPull(scale: 0.7, scaleAtBeginning: 1))
+        XCTAssertFalse(PDFPullPastEnd.isPull(scale: 1, scaleAtBeginning: 0))
+        // The end came 100 points past the edge, most of them from the zoom.
+        let pull = PDFPullPastEnd(contentOffset: 2_100, contentHeight: 3_000, viewHeight: 1_000, topInset: 0, bottomInset: 0)
+        XCTAssertTrue(pull.addsPage)
+        XCTAssertFalse(pull.limited(to: 20).addsPage, "The fingers moved up only 20 points.")
+        XCTAssertEqual(pull.limited(to: 20).distance, 20)
+        XCTAssertEqual(pull.limited(to: -40).distance, 0)
+        XCTAssertEqual(pull.limited(to: 400), pull)
     }
 
     func testPagesShorterThanTheViewArePulledFromItsTop() {

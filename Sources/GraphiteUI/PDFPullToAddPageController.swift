@@ -6,8 +6,8 @@
  *              the page.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 26/12/2026
  */
 
 #if canImport(UIKit)
@@ -32,8 +32,34 @@ final class PDFPullToAddPageController: NSObject {
     /// The last page as it was last asked whether it is paper, and the answer: it is asked once for each last page.
     private weak var askedPage: PDFPage?
     private var askedPageIsPaper = false
-    /// Whether the finger's pan began with the pages at their end, so it can only be a pull.
-    private var beganAtEnd = false
+    /// The fingers on the pages now; nil while none move them.
+    private var fingers: FingersOnPages?
+
+    /// The fingers that move the pages, from the first gesture they make until they lift.
+    private struct FingersOnPages {
+        /// Whether they began with the pages at their end, so they can only be pulling.
+        let beganAtEnd: Bool
+        /// The pages' zoom as they began.
+        let scaleAtBeginning: CGFloat
+        /// How far up they have moved.
+        private(set) var travel: CGFloat = 0
+        private var lastHeight: CGFloat
+        private var count: Int
+
+        init(beganAtEnd: Bool, scaleAtBeginning: CGFloat, height: CGFloat, count: Int) {
+            self.beganAtEnd = beganAtEnd
+            self.scaleAtBeginning = scaleAtBeginning
+            lastHeight = height
+            self.count = count
+        }
+
+        /// The middle of the fingers is at another height; one that lands or lifts moves the middle and not the pages.
+        mutating func move(to height: CGFloat, count: Int) {
+            if count == self.count { travel += lastHeight - height }
+            lastHeight = height
+            self.count = count
+        }
+    }
 
     /// Adds the page; nil where a pull does nothing, as in a protected PDF.
     var addPage: (() -> Void)? {
@@ -46,46 +72,67 @@ final class PDFPullToAddPageController: NSObject {
 
     private func follow(_ scrollView: UIScrollView?) {
         guard scrollView !== followedScrollView else { return }
-        followedScrollView?.panGestureRecognizer.removeTarget(self, action: #selector(pagesWerePanned(_:)))
+        for recognizer in Self.recognizers(of: followedScrollView) { recognizer.removeTarget(self, action: #selector(pagesWereMoved(_:))) }
         followedScrollView?.alwaysBounceVertical = bouncedVerticallyBefore
         followedScrollView = scrollView
+        fingers = nil
         show(nil)
         guard let scrollView else { return }
         bouncedVerticallyBefore = scrollView.alwaysBounceVertical
         // One page zoomed out is shorter than the view, and is pulled up all the same.
         scrollView.alwaysBounceVertical = true
-        scrollView.panGestureRecognizer.addTarget(self, action: #selector(pagesWerePanned(_:)))
+        for recognizer in Self.recognizers(of: scrollView) { recognizer.addTarget(self, action: #selector(pagesWereMoved(_:))) }
     }
 
-    @objc private func pagesWerePanned(_ recognizer: UIPanGestureRecognizer) {
+    /// The pan and the pinch: two fingers that pull are nearly always taken for a pinch on the way, and from then on hardly
+    /// a step of the pan is told, and its travel begins again at 0.
+    private static func recognizers(of scrollView: UIScrollView?) -> [UIGestureRecognizer] {
+        [scrollView?.panGestureRecognizer, scrollView?.pinchGestureRecognizer].compactMap(\.self)
+    }
+
+    @objc private func pagesWereMoved(_ recognizer: UIGestureRecognizer) {
         guard let scrollView = followedScrollView else { return }
-        panDidChange(to: recognizer.state, in: scrollView)
-    }
-
-    /// Follows the finger's pan of the pages from `state` to `state`.
-    func panDidChange(to state: UIGestureRecognizer.State, in scrollView: UIScrollView) {
-        switch state {
+        switch recognizer.state {
         case .began, .changed:
-            if state == .began { beganAtEnd = pull(of: scrollView).isAtEnd }
-            // A pinch moves the end of the pages past the view's edge by itself.
-            let currentPull = scrollView.isZooming ? nil : pull(of: scrollView)
+            followFingers(of: recognizer, moving: scrollView)
+            let currentPull = scrollView.isZooming ? pullWhilePinching(scrollView) : pull(of: scrollView)
             show(currentPull?.isShown == true && !addsAfterLastPage ? nil : currentPull)
-        case .ended:
-            let addsPage = pull?.addsPage ?? false
+        case .ended, .cancelled, .failed:
+            // One of the two gestures may go on without the other.
+            let isMoved = Self.recognizers(of: scrollView).contains { $0.state == .began || $0.state == .changed }
+            guard fingers != nil, !isMoved else { return }
+            // The pages may be back at their end already, so the pull is the one shown last.
+            let addsPage = recognizer.state == .ended && pull?.addsPage == true
+            fingers = nil
             show(nil)
             if addsPage { addPage?() }
-        case .possible, .cancelled, .failed:
-            show(nil)
-        @unknown default:
-            show(nil)
+        case .possible: break
+        @unknown default: break
         }
     }
 
+    private func followFingers(of recognizer: UIGestureRecognizer, moving scrollView: UIScrollView) {
+        let height = recognizer.location(in: pdfView).y, count = recognizer.numberOfTouches
+        if fingers == nil {
+            fingers = FingersOnPages(beganAtEnd: pull(of: scrollView).isAtEnd, scaleAtBeginning: pdfView?.scaleFactor ?? 1, height: height, count: count)
+        } else {
+            fingers?.move(to: height, count: count)
+        }
+    }
+
+    /// A pinch moves the end of the pages past the view's edge by itself: only what the fingers moved up themselves counts,
+    /// and only while they hardly change the zoom (issue #403).
+    private func pullWhilePinching(_ scrollView: UIScrollView) -> PDFPullPastEnd? {
+        guard let fingers, let scale = pdfView?.scaleFactor, PDFPullPastEnd.isPull(scale: scale, scaleAtBeginning: fingers.scaleAtBeginning) else { return nil }
+        return pull(of: scrollView).limited(to: fingers.travel)
+    }
+
     private func pull(of scrollView: UIScrollView) -> PDFPullPastEnd {
-        PDFPullPastEnd(contentOffset: scrollView.contentOffset.y, contentHeight: scrollView.contentSize.height, viewHeight: scrollView.bounds.height,
-                       topInset: scrollView.adjustedContentInset.top, bottomInset: scrollView.adjustedContentInset.bottom,
-                       // Someone reading scrolls to the end more often than they want a page there.
-                       addingDistance: beganAtEnd && isWriting ? PDFPullPastEnd.addingDistanceFromEnd : PDFPullPastEnd.addingDistanceAfterScroll)
+        // Someone reading scrolls to the end more often than they want a page there.
+        let isMeant = isWriting && fingers?.beganAtEnd == true
+        return PDFPullPastEnd(contentOffset: scrollView.contentOffset.y, contentHeight: scrollView.contentSize.height, viewHeight: scrollView.bounds.height,
+                              topInset: scrollView.adjustedContentInset.top, bottomInset: scrollView.adjustedContentInset.bottom,
+                              addingDistance: isMeant ? PDFPullPastEnd.addingDistanceFromEnd : PDFPullPastEnd.addingDistanceAfterScroll)
     }
 
     /// Whether a pull adds a page after the last one: always while writing, and while reading when that page is paper.
@@ -108,56 +155,21 @@ final class PDFPullToAddPageController: NSObject {
         }
         if hint.superview !== pdfView { pdfView.addSubview(hint) }
         hint.show(newPull)
-        let size = hint.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+        let size = hint.fittingSize
         // Halfway into the gap the pull opens under the last page, above whatever covers the bottom of the pages.
         let bottomEdge = pdfView.bounds.maxY - followedScrollView.adjustedContentInset.bottom
         let center = CGPoint(x: pdfView.bounds.midX, y: bottomEdge - max(newPull.distance / 2, size.height / 2 + 8))
-        hint.frame = CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height).integral
+        hint.place(at: center, size: size)
         if newPull.addsPage, !addedPageBefore { haptics.play(.snap, at: CGPoint(x: hint.bounds.midX, y: hint.bounds.midY)) }
     }
 }
 
 /// "Pull to Add a Page", then "Release to Add a Page", under the last page.
-final class PDFPullToAddPageHint: UIVisualEffectView {
-    private let symbolView = UIImageView()
-    private let label = UILabel()
-
-    init() {
-        super.init(effect: UIBlurEffect(style: .systemThickMaterial))
-        isUserInteractionEnabled = false
-        clipsToBounds = true
-        symbolView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .callout)
-        symbolView.tintColor = .label
-        label.font = .preferredFont(forTextStyle: .callout)
-        label.adjustsFontForContentSizeCategory = true
-        label.textColor = .label
-        let row = UIStackView(arrangedSubviews: [symbolView, label])
-        row.spacing = 8
-        row.alignment = .center
-        row.translatesAutoresizingMaskIntoConstraints = false
-        contentView.addSubview(row)
-        NSLayoutConstraint.activate([
-            row.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
-            row.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
-            row.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 8),
-            row.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -8)
-        ])
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-    var title: String? { label.text }
-
+final class PDFPullToAddPageHint: PDFCapsuleHint {
     func show(_ pull: PDFPullPastEnd) {
         label.text = pull.addsPage ? "Release to Add a Page" : "Pull to Add a Page"
         symbolView.image = UIImage(systemName: pull.addsPage ? "plus.circle.fill" : "plus.circle")
         alpha = pull.addsPage ? 1 : 0.35 + 0.65 * pull.progress
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        layer.cornerRadius = bounds.height / 2
     }
 }
 #endif

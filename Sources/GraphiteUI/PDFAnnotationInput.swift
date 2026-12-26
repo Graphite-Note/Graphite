@@ -5,8 +5,8 @@
  * Description: What a PDF view is told about writing on it: the tools, the finger and the pages' state.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 26/12/2026
  */
 
 import SwiftUI
@@ -30,6 +30,8 @@ struct PDFAnnotationInput: Equatable {
     var fixedTool: PencilToolSelection?
     /// Lines or dots shown under the ink while writing, never saved into the PDF.
     var writingGuides: DrawingPaper = .plain
+    /// Fingers scroll the pages and do not zoom them (`PDFZoomMenu`).
+    var locksZoom = false
     /// The Mac's markup row: its tool. The iPad marks text from its selection menu, and with
     /// the fixed bar's text highlighter (`fixedTool`).
     var markupTool = PDFMarkupTool.textSelection

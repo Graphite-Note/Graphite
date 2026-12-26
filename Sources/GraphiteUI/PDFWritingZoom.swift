@@ -6,8 +6,8 @@
  *              and shows it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 26/12/2026
  */
 
 import SwiftUI
@@ -18,6 +18,9 @@ import PDFKit
 struct PDFWritingZoom {
     static let scaleKey = "GraphitePDFWritingZoom"
     static let showsWhenWritingStartsKey = "GraphitePDFShowsWritingZoomWhenWritingStarts"
+
+    /// Two zooms this near, as a fraction, show as the same percentage.
+    private static let sameZoomTolerance: CGFloat = 0.004
 
     private let defaults: UserDefaults
 
@@ -38,6 +41,15 @@ struct PDFWritingZoom {
         defaults.set(Double(validScale), forKey: Self.scaleKey)
     }
 
+    /// Whether pages shown at `shownScale` are at the saved zoom.
+    func isShown(at shownScale: CGFloat) -> Bool {
+        scale.map { scale in Self.isSameZoom(shownScale, scale) } ?? false
+    }
+
+    static func isSameZoom(_ scale: CGFloat, _ otherScale: CGFloat) -> Bool {
+        otherScale > 0 && abs(scale / otherScale - 1) <= sameZoomTolerance
+    }
+
     /// Whether the Write button also shows the saved zoom.
     var showsWhenWritingStarts: Bool { defaults.bool(forKey: Self.showsWhenWritingStartsKey) && scale != nil }
 
@@ -53,6 +65,13 @@ extension GraphitePDFDisplayView {
     func showWritingZoom(_ writingZoom: PDFWritingZoom = PDFWritingZoom()) {
         guard let scale = writingZoom.scale else { return }
         PDFViewZoom(scaleFactor: scale, fitsWidth: false).apply(to: self)
+        zoomPercentage.show()
+    }
+
+    /// Fits the pages to the width.
+    func fitWidth() {
+        autoScales = true
+        zoomPercentage.show()
     }
 }
 
@@ -65,29 +84,48 @@ extension PDFSession {
     }
 }
 
-/// Zoom in the PDF's More menu: fitting the width, and the zoom saved for writing.
+extension PDFSession {
+    /// The zoom a new view of the PDF begins at: an iPad opens a PDF for writing, and nothing starts writing later.
+    func zoomOfNewView(isEmbedded: Bool, writingZoom: PDFWritingZoom = PDFWritingZoom()) -> PDFViewZoom? {
+        guard isWriting, !isEmbedded, !isProtected, writingZoom.showsWhenWritingStarts, let scale = writingZoom.scale else { return nil }
+        return PDFViewZoom(scaleFactor: scale, fitsWidth: false)
+    }
+}
+
+/// Zoom in the PDF's More menu: fitting the width, the zoom saved for writing, and a zoom fingers cannot change.
 struct PDFZoomMenu: View {
     let session: PDFSession
+    /// The side the menu belongs to, which knows how far its pages are zoomed.
+    let viewer: PDFSessionViewer
     @AppStorage(PDFWritingZoom.scaleKey) private var storedScale = 0.0
     @AppStorage(PDFWritingZoom.showsWhenWritingStartsKey) private var showsWhenWritingStarts = false
+    @AppStorage(PDFAnnotationPreferenceKey.locksZoom) private var locksZoom = false
+
+    private var pdfView: GraphitePDFDisplayView? { viewer.view as? GraphitePDFDisplayView }
 
     var body: some View {
         Menu("Zoom", systemImage: "plus.magnifyingglass") {
-            Button("Fit Width", systemImage: "arrow.left.and.right") { session.pdfView?.autoScales = true }
+            Button("Fit Width", systemImage: "arrow.left.and.right") { pdfView?.fitWidth() }
             if let scale = PDFWritingZoom.validScale(storedScale) {
                 Button("Writing Zoom (\(PDFWritingZoom.title(of: scale)))", systemImage: "pencil.and.scribble") {
-                    (session.pdfView as? GraphitePDFDisplayView)?.showWritingZoom()
+                    pdfView?.showWritingZoom()
                 }
             }
+            Toggle("Lock Zoom", systemImage: "lock", isOn: $locksZoom)
             Divider()
-            Button("Save This Zoom for Writing", systemImage: "square.and.arrow.down") {
-                guard let pdfView = session.pdfView else { return }
+            Button(saveTitle, systemImage: "square.and.arrow.down") {
+                guard let pdfView else { return }
                 PDFWritingZoom().save(pdfView.scaleFactor)
             }
             if PDFWritingZoom.validScale(storedScale) != nil {
                 Toggle("Zoom When Writing Starts", isOn: $showsWhenWritingStarts)
             }
         }
+    }
+
+    /// The zoom that would be saved, to see before it is.
+    private var saveTitle: String {
+        viewer.zoomTitle.map { zoomTitle in "Save This Zoom for Writing (\(zoomTitle))" } ?? "Save This Zoom for Writing"
     }
 }
 #endif

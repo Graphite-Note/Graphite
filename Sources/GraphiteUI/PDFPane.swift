@@ -6,8 +6,8 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.51
- * Date: 25/12/2026
+ * Version: 0.52
+ * Date: 26/12/2026
  */
 
 import SwiftUI
@@ -20,6 +20,8 @@ import GraphiteApple
 enum PDFAnnotationPreferenceKey {
     static let drawsWithFinger = "GraphitePDFDrawsWithFinger"
     static let showsToolPicker = "GraphitePDFShowsToolPicker"
+    /// Whether fingers scroll the pages and never zoom them (`PDFZoomMenu`), kept on each device.
+    static let locksZoom = "GraphitePDFLocksZoom"
     /// Shared with the drawing editor: the shape tool is on or off for every canvas.
     static let drawsShapes = "GraphiteDrawsShapes"
     /// The mark the Mac's highlight button and the iPad's text highlighter make (`PDFMarkupStyle`), kept on each device.
@@ -75,6 +77,9 @@ private struct PDFPaneContent: View {
     @State private var replay = InkReplayModel()
     @AppStorage(PDFAnnotationPreferenceKey.drawsWithFinger) private var drawsWithFinger = PageWritingInput.current.drawsWithFingerByDefault
     @AppStorage(PDFAnnotationPreferenceKey.showsToolPicker) private var showsToolPicker = true
+    #if canImport(UIKit)
+    @AppStorage(PDFAnnotationPreferenceKey.locksZoom) private var locksZoom = false
+    #endif
     @Environment(\.keepsToolbarForSideStillLoading) private var keepsToolbarForSideStillLoading
     @Environment(\.renameDocument) private var renameDocument
     /// The window's registry of embedded PDFs; nil outside a window's workspace.
@@ -329,7 +334,7 @@ private struct PDFPaneContent: View {
                                       && session.textBoxActivity == .idle,
                                   drawsShapes: drawsShapes, isFocused: isFocused && isAnnotating,
                                   fixedTool: usesFixedToolbar ? toolbox.selection : nil,
-                                  writingGuides: session.writingGuides.chosen.paper,
+                                  writingGuides: session.writingGuides.chosen.paper, locksZoom: locksZoom,
                                   markupStyle: markupStyle)
         #else
         return PDFAnnotationInput(isEnabled: isAnnotating, drawsWithFinger: drawsWithFinger, showsToolPicker: false,
@@ -469,7 +474,7 @@ private struct PDFPaneContent: View {
                 }
                 PDFTapeToolToggle(session: session, toolbox: toolbox, usesFixedToolbar: usesFixedToolbar)
             }
-            PDFZoomMenu(session: session)
+            PDFZoomMenu(session: session, viewer: viewer)
             Divider()
             #endif
             PDFPageInkArrangeMenuItems(session: session)
