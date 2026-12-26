@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-26 09:11
+
+- Changed [iPad]: A note with a PDF in it opens a little sooner.
+- Fixed [iPad, iPhone]: Typing in a note goes on when a PDF further down comes on screen. Tap the PDF to use the keyboard's arrow keys and ⌘+ in it.
+
 ### 2026-12-26 06:26
 
 - Changed [iPad, iPhone]: Moving and zooming the graph of a large vault is smoother.
