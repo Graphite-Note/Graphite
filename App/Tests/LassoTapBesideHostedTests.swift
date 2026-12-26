@@ -68,7 +68,8 @@ final class LassoTapBesideHostedTests: XCTestCase {
         canvas.selectsInk = true
         let lasso = canvas.inkSelection
         let besideTheInk = CGPoint(x: pageRect.midX + 60, y: pageRect.minY + pageRect.height * 0.6)
-        let besideThePage = CGPoint(x: pageRect.minX - 24, y: pageRect.midY)
+        // Far below the ink: on an iPhone the selection's bar is as wide as the page and reaches past its edge.
+        let besideThePage = CGPoint(x: pageRect.minX - 24, y: pageRect.minY + pageRect.height * 0.85)
         XCTAssertGreaterThan(besideThePage.x, view.convert(view.bounds, to: window).minX)
         let blankArea = [CGPoint(x: 40, y: 500), CGPoint(x: 180, y: 500), CGPoint(x: 180, y: 600), CGPoint(x: 40, y: 600)]
         for (touchName, touchType, point) in [("Pencil on the page", UITouch.TouchType.pencil, besideTheInk), ("finger on the page", .direct, besideTheInk),
@@ -76,6 +77,7 @@ final class LassoTapBesideHostedTests: XCTestCase {
             lasso.select([0])
             try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 300)
             XCTAssertTrue(lasso.hasSelection)
+            XCTAssertFalse(FloatingSelectionToolbar.contains(window.hitTest(point, with: nil)), "The selection's bar is not in the way, \(touchName).")
             try await tap(point, in: window, touchType: touchType)
             XCTAssertFalse(lasso.hasSelection, "Ink, \(touchName).")
             lasso.clearSelection()
