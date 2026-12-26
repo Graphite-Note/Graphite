@@ -6,8 +6,8 @@
  *              a two-finger tap undoes and a three-finger tap redoes in the PDF's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.80
- * Date: 24/12/2026
+ * Version: 0.81
+ * Date: 26/12/2026
  */
 
 #if canImport(UIKit)
@@ -120,6 +120,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     }
     /// The page's text boxes: drawn over the ink, placed, selected and typed in.
     private var textBoxInteraction: PDFTextBoxInteraction?
+    /// A finger's double tap goes to the zoom saved for writing and back, and two dots of the Pencil zoom nothing.
+    private(set) var doubleTapZoom: PDFDoubleTapZoom?
     /// Takes pictures dropped onto the pages; a PDF embedded in a note leaves drops to the note.
     private(set) var pictureDrops: PDFPictureDropInteraction?
     /// Drags what is selected on the pages out to a note; a PDF embedded in a note leaves drags to the note.
@@ -263,6 +265,9 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         viewer.visiblePageCenter = { [weak pictureSelection] in pictureSelection?.visiblePageCenter() }
         textBoxInteraction = PDFTextBoxInteraction(session: session, pdfView: view)
         if !isEmbedded { installDragsAndDrops(on: view) }
+        let doubleTapZoom = PDFDoubleTapZoom(pdfView: view) { [weak self] touch, viewPoint in self?.doubleTapAction(of: touch, at: viewPoint) ?? .leaveToPDFKit }
+        self.doubleTapZoom = doubleTapZoom
+        makeWaitForPalmRejection([doubleTapZoom.recognizer])
         textHighlighter = PDFTextHighlighterInteraction(session: session, pdfView: view)
         pageEraser = PDFPageEraser(session: session, pdfView: view) { [weak self] canvas in self?.recordErasingPass(of: canvas) }
         followInkOfOtherSides()
@@ -288,6 +293,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         zoomObserver = NotificationCenter.default.addObserver(forName: .PDFViewScaleChanged, object: view, queue: nil) { [weak self] _ in
             MainActor.assumeIsolated { self?.scheduleRenderingScaleUpdate() }
         }
+        view.zoomPercentage.follow(view.pagesScrollView?.pinchGestureRecognizer)
         pagesScrollObservation = view.pagesScrollView?.observe(\.contentOffset) { [weak self] _, _ in
             // Reported on the main thread that scrolls; the canvases move on the main actor.
             Task { @MainActor [weak self] in self?.pagesDidScroll() }
@@ -352,6 +358,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     /// laying the canvas out again changes its bounds and zoom under PencilKit's live stroke.
     private func updateRenderingScale() {
         guard !isDetached, let pdfView else { return }
+        viewer.zoomDidSettle(at: pdfView.scaleFactor)
         if isStrokeUnderWay {
             scheduleRenderingScaleUpdate()
             return
@@ -608,7 +615,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         for scrollView in scrollViews(in: view) {
             scrollView.panGestureRecognizer.allowedTouchTypes = input.isEnabled ? withoutPencil : allTouchTypes
             scrollView.panGestureRecognizer.minimumNumberOfTouches = input.isEnabled && input.drawsWithFinger ? 2 : 1
-            scrollView.pinchGestureRecognizer?.allowedTouchTypes = input.isEnabled ? withoutPencil : allTouchTypes
+            // None while the zoom is locked: turned off instead, a recognizer the health monitor resets would come back on.
+            scrollView.pinchGestureRecognizer?.allowedTouchTypes = input.locksZoom ? [] : input.isEnabled ? withoutPencil : allTouchTypes
             for recognizer in [scrollView.panGestureRecognizer, scrollView.pinchGestureRecognizer].compactMap({ recognizer in recognizer })
             where !observedScrollRecognizers.contains(recognizer) {
                 recognizer.addTarget(self, action: #selector(scrollGestureChanged(_:)))
@@ -617,7 +625,13 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
             makeWaitForPalmRejection([scrollView.panGestureRecognizer, scrollView.pinchGestureRecognizer].compactMap { recognizer in recognizer })
         }
         // PDFKit's own taps and long presses on its pages, which it adds as pages are shown.
-        makeWaitForPalmRejection(pageTapsAndPresses(in: view))
+        makeWait(pageTapsAndPresses(in: view))
+    }
+
+    /// PDFKit's own taps wait for palm rejection, and its double taps for Graphite's (`PDFDoubleTapZoom`).
+    private func makeWait(_ pageTaps: [UIGestureRecognizer]) {
+        makeWaitForPalmRejection(pageTaps)
+        doubleTapZoom?.comeBefore(pageTaps)
     }
 
     /// Makes recognizers wait for palm rejection to fail, each once. It fails at once for a
@@ -774,7 +788,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
 
     func pdfView(_ pdfView: PDFView, willDisplayOverlayView overlayView: UIView, for page: PDFPage) {
         // PDFKit makes a page's view, with its taps and long presses, as the page is shown.
-        makeWaitForPalmRejection(pageTapsAndPresses(in: overlayView.superview ?? overlayView))
+        makeWait(pageTapsAndPresses(in: overlayView.superview ?? overlayView))
         guard let canvas = (overlayView as? PDFPageOverlayView)?.canvas else { return }
         let identifier = ObjectIdentifier(page)
         if canvasesByPage[identifier] !== canvas, canvas.page === page { adoptCanvasShownAgain(canvas, on: page) }
@@ -1149,6 +1163,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         for canvas in canvasesByPage.values { recordUnrecordedInk(of: canvas) }
         writeDeferredInkRecords()
         PencilActivity.forgetPencil()
+        viewer.keptZoom = pdfView.map(PDFViewZoom.init(of:))
         // SwiftUI makes the new view before it takes this one down, which is when a view keeps its place: kept now,
         // or the new view opened at the first page (seen 2026-12-18 after the health monitor rebuilt a 330-page PDF).
         _ = viewer.placeToRemember()
@@ -1358,9 +1373,11 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     /// any other tap clears the text selection.
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
         guard let pdfView else { return }
+        let viewPoint = recognizer.location(in: pdfView)
+        // Beside the pages there is no canvas whose lasso could take the tap.
+        if endsLassoSelection(at: viewPoint, in: pdfView) { return InkSelectionController.endSelection() }
         // A tap outside a crop frame ends the crop and does nothing else: the picture stays selected.
         if pictureSelection?.keepCropUnderWay() == true { return }
-        let viewPoint = recognizer.location(in: pdfView)
         guard presentMarkupMenu(at: viewPoint) else {
             pdfView.clearSelection()
             // A tap on a shape that is the topmost object there selects it and shows its menu.
@@ -1443,11 +1460,32 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     /// arranging a picture; any other tap is left to the pen. While reading, only a mark takes one.
     private func takesTap(at viewPoint: CGPoint, in pdfView: PDFView) -> Bool {
         guard input.isEnabled else { return offersMarkMenuWhileReading(at: viewPoint) }
+        if endsLassoSelection(at: viewPoint, in: pdfView) { return true }
         // The Tape tool uncovers the strip there itself, or covers it again; selecting it too would put its frame in the tool's way.
         if fingerLaysTape, tapeInteraction?.tape(at: viewPoint) != nil { return false }
         return markup(at: viewPoint) != nil || pdfView.currentSelection != nil || session.selectedPicture != nil
             || pictureSelection?.picture(at: viewPoint) != nil || madeShapeSelection?.isShapeSelected == true || shapeSelection?.shape(at: viewPoint) != nil
             || (!placesTextBoxes && textBoxInteraction?.takesTap(at: viewPoint) == true)
+    }
+
+    /// What a double tap that begins with `touch` does.
+    private func doubleTapAction(of touch: UITouch, at viewPoint: CGPoint) -> PDFDoubleTapAction {
+        guard let pdfView else { return .leaveToPDFKit }
+        return PDFDoubleTapAction.of(drawsDots: input.isEnabled && (touch.type == .pencil || input.drawsWithFinger),
+                                     isTaken: answersTaps(at: viewPoint, in: pdfView),
+                                     locksZoom: input.locksZoom, hasWritingZoom: !isEmbedded && PDFWritingZoom().scale != nil)
+    }
+
+    /// Whether what is there answers taps itself: a mark, a picture, a box or, while reading, a word, which PDFKit selects.
+    private func answersTaps(at viewPoint: CGPoint, in pdfView: PDFView) -> Bool {
+        if takesTap(at: viewPoint, in: pdfView), !endsLassoSelection(at: viewPoint, in: pdfView) { return true }
+        guard !input.isEnabled, let page = pdfView.page(for: viewPoint, nearest: false) else { return false }
+        return !(page.selectionForWord(at: pdfView.convert(viewPoint, to: page))?.string ?? "").isEmpty
+    }
+
+    /// Whether a tap there is beside the pages while the lasso holds something on one of them.
+    private func endsLassoSelection(at viewPoint: CGPoint, in pdfView: PDFView) -> Bool {
+        input.isEnabled && InkSelectionController.hasSelection(inside: pdfView) && canvas(at: viewPoint, in: pdfView) == nil
     }
 
     /// Whether a tap there while reading opens a mark's menu, as marks are made while reading too (`textMarkingItems`). A link

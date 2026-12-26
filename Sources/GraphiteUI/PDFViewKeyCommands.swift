@@ -6,8 +6,8 @@
  *              arrow goes to the first or last one, as in Preview.
  *
  * Authors: Bahey Shalash
- * Version: 0.02
- * Date: 22/12/2026
+ * Version: 0.03
+ * Date: 26/12/2026
  */
 
 #if canImport(UIKit)
@@ -92,7 +92,7 @@ extension GraphitePDFDisplayView {
         switch keyAction {
         case .zoomIn: zoom(to: scaleFactor * PDFKeyAction.zoomStep)
         case .zoomOut: zoom(to: scaleFactor / PDFKeyAction.zoomStep)
-        case .fitWidth: autoScales = true
+        case .fitWidth: fitWidth()
         case .writingZoom: showWritingZoom()
         case .nextPage: if canGoToNextPage { goToNextPage(nil) }
         case .previousPage: if canGoToPreviousPage { goToPreviousPage(nil) }
@@ -105,6 +105,7 @@ extension GraphitePDFDisplayView {
         // A zoom of the person's own: PDFKit no longer fits the pages by itself, as after a pinch.
         autoScales = false
         scaleFactor = min(max(scale, minScaleFactor), maxScaleFactor)
+        zoomPercentage.show()
     }
 }
 #endif

@@ -5,8 +5,8 @@
  * Description: The zoom of a PDF when its view's width began to change, and the zoom it takes after.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/11/2026
+ * Version: 0.3
+ * Date: 26/12/2026
  */
 
 import CoreGraphics
@@ -20,10 +20,14 @@ struct PDFResizeZoom: Equatable {
     /// The zoom past fitting the old width, 1 when the pages fitted it.
     let zoomPastFitting: CGFloat
     let fittedWidth: Bool
+    /// The scale shown at every width: the zoom saved for writing, so a line written stays as large (`PDFWritingZoom`).
+    let keptScale: CGFloat?
 
-    init(isScaledByPDFKit: Bool, scale: CGFloat, fittingScale: CGFloat) {
+    /// - Parameter keepsScale: Whether the pages are shown at a zoom that stays the same at every width.
+    init(isScaledByPDFKit: Bool, scale: CGFloat, fittingScale: CGFloat, keepsScale: Bool = false) {
         let zoomPastFitting = fittingScale > 0 && scale.isFinite ? scale / fittingScale : 1
-        fittedWidth = isScaledByPDFKit || abs(zoomPastFitting - 1) <= Self.fittingTolerance
+        keptScale = keepsScale && !isScaledByPDFKit && scale.isFinite ? scale : nil
+        fittedWidth = keptScale == nil && (isScaledByPDFKit || abs(zoomPastFitting - 1) <= Self.fittingTolerance)
         self.zoomPastFitting = fittedWidth ? 1 : zoomPastFitting
     }
 
@@ -34,7 +38,7 @@ struct PDFResizeZoom: Equatable {
     }
 
     func scaleAfterResize(fittingScale: CGFloat) -> ScaleAfterResize {
-        fittedWidth ? .fitsByPDFKit : .scale(fittingScale * zoomPastFitting)
+        fittedWidth ? .fitsByPDFKit : .scale(keptScale ?? fittingScale * zoomPastFitting)
     }
 
     /// The width, in the pages' own points, that the zoom fitting the pages spreads across

@@ -6,8 +6,8 @@
  *              show on both sides of a split, each side on a page of its own.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 24/12/2026
+ * Version: 0.10
+ * Date: 26/12/2026
  */
 
 import Foundation
@@ -37,6 +37,14 @@ final class PDFSessionViewer {
     /// The view showing the PDF here, while there is one.
     weak var view: PDFView? {
         didSet { handLinkedPlaceToView() }
+    }
+    /// The zoom of the pages here, as the Zoom menu names it ("142%"), once it has settled; nil before.
+    private(set) var zoomTitle: String?
+
+    /// Takes the zoom shown. Assigned only when its percentage changes: the menu would otherwise be made again.
+    func zoomDidSettle(at scale: CGFloat) {
+        let title = PDFWritingZoom.title(of: scale)
+        if zoomTitle != title { zoomTitle = title }
     }
     /// A place a link asked for, shown by the view of its PDF once there is one (`PDFLinkedPlacePresenter`).
     @ObservationIgnored var linkedPlaceRequest: LinkedPlaceRequest?
@@ -82,6 +90,7 @@ final class PDFSessionViewer {
         showsPagesList = false
         keptPlace = place
         keptZoom = nil
+        zoomTitle = nil
         view = nil
         livePlace = nil
         visiblePageCenter = nil

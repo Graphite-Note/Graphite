@@ -7,8 +7,8 @@
  *              floating toolbar `LassoSelectionToolbar`.
  *
  * Authors: Bahey Shalash
- * Version: 0.23
- * Date: 24/12/2026
+ * Version: 0.24
+ * Date: 26/12/2026
  */
 import Foundation
 import Observation
@@ -107,6 +107,8 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
 
     private lazy var loopRecognizer = UIPanGestureRecognizer(target: self, action: #selector(handleLoop(_:)))
     private lazy var tapRecognizer = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
+    /// A tap of what does not draw here: a finger, while only the Pencil draws.
+    private lazy var tapBesideRecognizer = UITapGestureRecognizer(target: self, action: #selector(handleTapBeside(_:)))
     private lazy var selectionTapRecognizer = UITapGestureRecognizer(target: self, action: #selector(handleSelectionTap(_:)))
     /// The floating toolbar beside the selection (`LassoSelectionToolbar`), in place of an edit
     /// menu, to which iOS adds Ask Siri.
@@ -174,6 +176,7 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
             }
             loopRecognizer.isEnabled = isActive
             tapRecognizer.isEnabled = isActive
+            tapBesideRecognizer.isEnabled = isActive
         }
     }
 
@@ -185,8 +188,10 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
         loopRecognizer.maximumNumberOfTouches = 1
         loopRecognizer.delegate = self
         tapRecognizer.delegate = self
+        tapBesideRecognizer.delegate = self
         canvas.addGestureRecognizer(loopRecognizer)
         canvas.addGestureRecognizer(tapRecognizer)
+        canvas.addGestureRecognizer(tapBesideRecognizer)
         canvas.addInteraction(canvasMenu)
     }
 
@@ -218,8 +223,13 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
     /// fingers draw, but not a hand resting while Apple Pencil writes (`CanvasToolTouches`). A
     /// touch on the selection's frame moves or resizes it and starts no loop.
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard !canvas.refusesTools, canvas.drawingGestureRecognizer.allowedTouchTypes.contains(NSNumber(value: touch.type.rawValue)),
-              !CanvasToolTouches.isHandResting(touch) else { return false }
+        guard !canvas.refusesTools, !CanvasToolTouches.isHandResting(touch) else { return false }
+        let drawsHere = canvas.drawingGestureRecognizer.allowedTouchTypes.contains(NSNumber(value: touch.type.rawValue))
+        if gestureRecognizer === tapBesideRecognizer {
+            guard !drawsHere, Self.controllerWithSelection != nil else { return false }
+        } else if !drawsHere {
+            return false
+        }
         if let selectionView, let touchedView = touch.view, touchedView.isDescendant(of: selectionView) { return false }
         // A touch on the selection's bar is the bar's: it neither ends the selection nor starts a loop.
         if FloatingSelectionToolbar.contains(touch.view) { return false }
@@ -356,6 +366,25 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
             pastePoint = point
             canvasMenu.presentEditMenu(with: UIEditMenuConfiguration(identifier: MenuIdentifier.paste as NSString, sourcePoint: point))
         }
+    }
+
+    /// A finger beside what the lasso took lets go of it, as the Pencil's tap does. While only the Pencil draws, the lasso
+    /// is the Pencil's, and such a tap did nothing: the selection stayed until one of its commands was used (issue #403).
+    @objc private func handleTapBeside(_ recognizer: UITapGestureRecognizer) {
+        guard recognizer.state == .ended else { return }
+        Self.endSelection()
+    }
+
+    /// Whether the lasso holds a selection or a marked area on a canvas inside `view`.
+    static func hasSelection(inside view: UIView) -> Bool {
+        controllerWithSelection?.canvas.isDescendant(of: view) == true
+    }
+
+    /// Ends the lasso's selection or marked area, on whichever canvas it is. The tap that does is not the first of two, which
+    /// zoomed the page.
+    static func endSelection() {
+        controllerWithSelection?.endWaitForSecondTap()
+        controllerWithSelection?.clearSelection()
     }
 
     /// Ends the wait for a second tap of the views around the canvas. PDFKit's double tap waits a third of a second for one,

@@ -7,6 +7,7 @@ final class PDFAnnotationPreferenceKeyTests: XCTestCase {
     func testThePDFSettingsAreKeptUnderTheseNames() {
         XCTAssertEqual(PDFAnnotationPreferenceKey.drawsWithFinger, "GraphitePDFDrawsWithFinger")
         XCTAssertEqual(PDFAnnotationPreferenceKey.showsToolPicker, "GraphitePDFShowsToolPicker")
+        XCTAssertEqual(PDFAnnotationPreferenceKey.locksZoom, "GraphitePDFLocksZoom")
         XCTAssertEqual(PDFAnnotationPreferenceKey.drawsShapes, "GraphiteDrawsShapes")
     }
 

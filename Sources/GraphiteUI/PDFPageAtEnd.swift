@@ -6,8 +6,8 @@
  *              page it adds.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 26/12/2026
  */
 
 import CoreGraphics
@@ -31,8 +31,10 @@ struct PDFPullPastEnd: Equatable {
     static let showingDistance: CGFloat = 16
     /// How far from their end the pages still count as at it: a finger moves a little before it is known to scroll.
     private static let endTolerance: CGFloat = 12
+    /// How far two fingers that pull may change the zoom, as a fraction, before they are pinching instead.
+    private static let zoomChangeOfPull: CGFloat = 0.15
 
-    let distance: CGFloat
+    private(set) var distance: CGFloat
     /// Whether the pages are at their end or past it.
     let isAtEnd: Bool
     /// The distance from which letting go adds a page.
@@ -47,6 +49,18 @@ struct PDFPullPastEnd: Equatable {
         distance = max(0, contentOffset - restingOffset)
         isAtEnd = contentOffset >= restingOffset - Self.endTolerance
         self.addingDistance = addingDistance
+    }
+
+    /// Whether two fingers that changed the zoom this much are pulling the pages, not pinching them.
+    static func isPull(scale: CGFloat, scaleAtBeginning: CGFloat) -> Bool {
+        scaleAtBeginning > 0 && abs(scale / scaleAtBeginning - 1) <= zoomChangeOfPull
+    }
+
+    /// The same pull, no longer than the fingers moved up.
+    func limited(to fingerTravel: CGFloat) -> PDFPullPastEnd {
+        var limitedPull = self
+        limitedPull.distance = min(distance, max(fingerTravel, 0))
+        return limitedPull
     }
 
     var isShown: Bool { distance >= Self.showingDistance }

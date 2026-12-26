@@ -2,7 +2,16 @@
 
 What Graphite does today, how each part is verified, and what is still missing. `OBJECTIVE.md` describes the complete product; this file tracks progress toward it. Update it with every change that adds, removes, or re-verifies behavior.
 
-Last updated: 2026-12-25.
+Last updated: 2026-12-26.
+
+## A zoom that stays put, and a page pulled up with two fingers: 2026-12-26
+
+[PDF-annotation-todo.md](PDF-annotation-todo.md) section 12 ([#582](https://github.com/Graphite-Note/Graphite/issues/582)).
+
+- **Built:** two fingers that pull a page up may draw apart or together a little (`PDFPullToAddPageController`). A finger's tap beside what the lasso holds lets go of it (`InkSelectionController.handleTapBeside`). The zoom saved for writing stays when the window changes width (`PDFResizeZoom.keptScale`) and is the first zoom of a PDF opened for writing when that is chosen. A finger's double tap goes to it and back to the width, and two dots of the Pencil zoom nothing (`PDFDoubleTapZoom`). A capsule shows the percentage while the zoom changes (`PDFZoomPercentage`), and the Zoom menu has Lock Zoom and names the zoom it would save (`PDFZoomMenu`).
+- **Automated:** 71 hosted iPad tests with synthesized touches of fingers and a Pencil (iPad Pro 11-inch simulator, iOS 27.2): the pull, the zoom, the lasso, resizing, ink choices, live-view drags, taps that undo, and Pencil touches while reading and writing. Mac package tests of the pull's distances, the zoom across widths and the preference keys.
+- **Seen in the simulator:** the percentage during a pinch and after a double tap, and the hint of the pull, in the pictures those tests take.
+- **Not established:** the Zoom menu as it looks, a real iPad with Apple Pencil, and the lag reported in #403 after the fountain pen is chosen, which was not found again.
 
 ## No blink as a note changes its view: 2026-12-25
 

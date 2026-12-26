@@ -6,8 +6,8 @@
  *              being read; a short pull and a pull past slides being read add none; the zoom saved for writing comes back.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 26/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -68,12 +68,16 @@ final class PDFPullToAddPageHostedTests: XCTestCase {
 
     /// Pulls the pages up by `distance` with two fingers, which scroll whether or not a finger draws, or with one, and looks
     /// midway.
-    private func pull(_ view: GraphitePDFDisplayView, in window: UIWindow, by distance: CGFloat, fingerCount: Int = 2, beforeRelease: () -> Void = {}) async {
+    /// - Parameter spread: How much further apart two fingers end than they began.
+    private func pull(_ view: GraphitePDFDisplayView, in window: UIWindow, by distance: CGFloat, fingerCount: Int = 2, spread: CGFloat = 0,
+                      beforeRelease: () -> Void = {}) async {
         let middle = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY + 100), to: window)
         let starts = fingerCount == 1 ? [middle] : [CGPoint(x: middle.x - 60, y: middle.y), CGPoint(x: middle.x + 60, y: middle.y)]
         let touches = SynthesizedTouches(window: window)
         touches.begin(at: starts)
-        await touches.slide(to: starts.map { start in CGPoint(x: start.x, y: start.y - distance) }, steps: 30)
+        await touches.slide(to: starts.map { start in
+            CGPoint(x: start.x + (start.x < middle.x ? -spread : start.x > middle.x ? spread : 0) / 2, y: start.y - distance)
+        }, steps: 30)
         await touches.hold(seconds: 0.2)
         beforeRelease()
         touches.end()
@@ -129,6 +133,27 @@ final class PDFPullToAddPageHostedTests: XCTestCase {
         try await scrollToEnd(of: view)
         await pull(view, in: window, by: 170, fingerCount: 1) { XCTAssertEqual(self.hint(in: view)?.title, "Release to Add a Page") }
         try await waitUntil("the page is added") { session.pageCount == 3 }
+    }
+
+    /// Fingers never move quite in step: the least change between them was a pinch, which took the pull (issue #403).
+    func testTwoFingersThatDrawApartALittleStillAddAPage() async throws {
+        XCTAssertNil(SynthesizedTouches.unavailableReason)
+        guard SynthesizedTouches.unavailableReason == nil else { return }
+        let restoreFingers = SynthesizedStrokes.letFingersDraw()
+        defer { restoreFingers() }
+        let (session, view, window) = try await showNotebook(pageCount: 2, isWriting: true)
+        for (pullIndex, spread) in ([12, -12, 20] as [CGFloat]).enumerated() {
+            view.autoScales = true
+            try await scrollToEnd(of: view)
+            await pull(view, in: window, by: 260, spread: spread) { XCTAssertEqual(self.hint(in: view)?.title, "Release to Add a Page", "Apart by \(spread).") }
+            try await waitUntil("page \(pullIndex + 3) is added") { session.pageCount == pullIndex + 3 }
+            try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 700)
+        }
+        // Fingers that zoom at the end of the pages add none.
+        try await scrollToEnd(of: view)
+        await pull(view, in: window, by: 0, spread: -70)
+        try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 700)
+        XCTAssertEqual(session.pageCount, 5)
     }
 
     /// At the end of a notebook, writing starts and a page is pulled up: the palette a phone docks there took the pull.
