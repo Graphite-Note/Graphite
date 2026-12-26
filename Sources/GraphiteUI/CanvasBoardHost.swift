@@ -8,8 +8,8 @@
  *              board input is CanvasBoardMacInput.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 26/12/2026
  */
 
 import SwiftUI
@@ -32,6 +32,10 @@ struct CanvasBoardHost: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: CanvasBoardViewController, context: Context) {
         controller.show(board(in: context), for: session)
+    }
+
+    static func dismantleUIViewController(_ controller: CanvasBoardViewController, coordinator: ()) {
+        controller.letGoOfBoard()
     }
 
     /// The board fills what it is offered. Asked by SwiftUI instead, the hosting controller laid out every card for the answer.
@@ -92,6 +96,13 @@ final class CanvasBoardViewController: UIViewController, UIGestureRecognizerDele
         self.session = session
         prepareSession()
         hostingController.rootView = board
+    }
+
+    /// Takes the cards out as the board leaves for good. SwiftUI drops them itself then, but it made every card once more
+    /// for an update of the board that was still to come: about 70 ms of the main thread for forty cards on the iPad,
+    /// while the next file opened.
+    func letGoOfBoard() {
+        hostingController.rootView = AnyView(EmptyView())
     }
 
     override func viewDidLoad() {

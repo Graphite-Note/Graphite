@@ -6,8 +6,8 @@
  *              kind of file, coming back to the list, tabs, view modes, search and the sidebar's panels.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 26/12/2026
  */
 
 #if os(iOS)
@@ -336,8 +336,8 @@ final class SnappinessBenchmarkHostedTests: XCTestCase {
         for panel in [SidebarPanel.tags, .properties, .bookmarks, .calendar] {
             var shown: [InteractionFrameWatch.Measurement] = [], left: [InteractionFrameWatch.Measurement] = []
             for _ in 0..<Self.repetitions {
-                shown.append(await watch.measure(until: []) { workspace.deviceDefaults.set(panel.rawValue, forKey: SidebarPanelSettingKey.panel) })
-                left.append(await watch.measure(until: []) { workspace.deviceDefaults.set(SidebarPanel.files.rawValue, forKey: SidebarPanelSettingKey.panel) })
+                shown.append(await watch.measure(until: []) { workspace.sidePanels.show(panel) })
+                left.append(await watch.measure(until: []) { workspace.sidePanels.show(.files) })
             }
             Self.report("panel-\(panel.rawValue)", shown)
             Self.report("panel-files-from-\(panel.rawValue)", left)

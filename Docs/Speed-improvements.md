@@ -59,6 +59,8 @@ How to read the figures:
 | The same, iPhone | 74 ms | 4 ms |
 | The longest stroke of the eraser there, iPad | 483 ms | 45 ms |
 | The same, iPhone | 300 ms | 35 ms |
+| Opening a PDF from a canvas of 40 cards, the longest frame, iPad ([section 20](Snappiness-iPhone-and-iPad-todo.md)) | 214 ms | 114 ms |
+| Opening a note from it, iPad | 175 ms | 124 ms |
 
 The start is counted from the app's own first step. The loading of the system's libraries comes before it, and in a simulator that says nothing about a device.
 

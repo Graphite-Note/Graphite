@@ -5,13 +5,12 @@
  * Description: The board of a canvas: its grid, groups, connections, cards in view and selection.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 25/12/2026
+ * Version: 0.9
+ * Date: 26/12/2026
  */
 
 import SwiftUI
 import GraphiteCore
-import GraphiteIndex
 
 /// The colors of a canvas. Presets 1 to 6 are Obsidian's default palette, which has
 /// its own shades for light and dark appearance.
@@ -48,29 +47,6 @@ enum CanvasPalette {
     static let groupTintOpacity = 0.08
     static let cardCornerRadius: CGFloat = 8
     static let cardBorderWidth: CGFloat = 2
-}
-
-/// What the cards of a canvas need from the app to show notes, images and links.
-struct CanvasCardEnvironment {
-    let canvasPath: VaultPath
-    let root: URL
-    let index: VaultIndex
-    /// How Markdown in cards reads, as in reading view.
-    let configuration: ReadingConfiguration
-    let renderCache: CanvasCardRenderCache
-    /// Follows a link written in the file `source`: the canvas for a text card, the note
-    /// for a note card.
-    let follow: (_ target: String, _ isWiki: Bool, _ source: VaultPath) -> Void
-    let open: (VaultPath) -> Void
-    let openPDF: (VaultPath, Int) -> Void
-    let baseContext: BaseEmbedContext?
-    let imageActions: ReadingImageActions?
-    /// The vault's plugins, which may draw a base's views in a card.
-    var pluginHost: CommunityPluginHost? = nil
-    /// Set while plugins are off, so a base in a card offers to turn them on.
-    var pluginsTurnOnOffer: CommunityPluginsTurnOnOffer? = nil
-    /// What a file card's right-click menu does besides Open: other places to open it, Reveal in Sidebar, its bookmark.
-    var fileMenuActions: ((VaultPath) -> ListedFileMenuActions)? = nil
 }
 
 /// The board of a canvas: the grid, groups and connections drawn as one picture, the

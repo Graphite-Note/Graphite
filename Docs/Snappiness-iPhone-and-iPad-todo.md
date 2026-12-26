@@ -546,6 +546,31 @@ The page of 1,000 strokes and the one of 6,000 did not change: there the eraser 
 
 The rules touched: INK-02 and INK-22 (kept). Checked 2026-12-26: the Mac's 25 ink test classes, the Mac app's build, and the 13 hosted classes about erased ink, on the iPad and the iPhone simulator. On the iPhone two of their 118 tests fail with and without this change, in the same checks: `ErasedInkStaysErasedHostedTests.testInkErasedWithEitherEraserStaysErasedAcrossTabsSavingAndReopening` and `FinePixelEraserTests.testAOnePointEraserCutsOnePointOfThePageAtTheFittedZoomAndAtFourTimes` are written for the iPad's zoom, and on the smaller page the first one's widths go to the other eraser than it expects. Not checked: a device.
 
+## 20. Leaving a canvas: its cards are no longer made again on the way out
+
+Issue: [#589](https://github.com/Graphite-Note/Graphite/issues/589)
+
+When a note or a PDF opened in the tab of a canvas on the iPad, all 40 cards of the test board were made three more times, 120 in all, for a board that was about to go. Twice because the tab was updated: what the cards are shown with (`CanvasCardEnvironment`) holds closures, so SwiftUI took it for another one at every update. The third time after the board had left the window: SwiftUI drops the cards of a board that goes, and then made them all again for an update that was still to come. On the iPhone the way out leads over the file list, and the cards were not made again.
+
+- [x] An update of a canvas's tab leaves the cards alone that show the same.
+  Done 2026-12-26: `CanvasCardEnvironment` has a file of its own and compares what the cards show: the files, the index, the text's settings and versions, plugins, bases, picture actions and the tab. The closures are left out, as they ask the workspace when they run. The Mac shares this. `CanvasCardEnvironmentTests` checks that an update that changes nothing gives the same, that each of nine changes gives another, and that SwiftUI leaves a view alone that is shown with the same.
+- [x] A board that is replaced lets go of its cards at once.
+  Done 2026-12-26: `CanvasBoardHost.dismantleUIViewController`, on the iPad and the iPhone. `CanvasTests.testABoardLeftForAnotherFileLetsGoOfItsCards`.
+
+A board of 40 cards of text left for another file, 6 rounds each way in turns within one run on the simulators (2026-12-26, load 9 to 15), medians, the range in brackets:
+
+| Leaving the canvas | iPad before | iPad now | iPhone before | iPhone now |
+| --- | --- | --- | --- | --- |
+| for a PDF, the longest frame | 214 (176 to 517) ms | 114 (99 to 153) ms | 138 (102 to 227) ms | 116 (95 to 153) ms |
+| for a PDF, the main thread's work | 236 (208 to 504) ms | 169 (152 to 173) ms | 244 (220 to 418) ms | 244 (231 to 263) ms |
+| for a note, the longest frame | 175 (137 to 201) ms | 124 (94 to 150) ms | 114 (76 to 119) ms | 111 (79 to 117) ms |
+| for a note, the main thread's work | 238 (197 to 278) ms | 146 (142 to 160) ms | 244 (205 to 300) ms | 249 (222 to 285) ms |
+| Cards made while leaving | 120 | 0 | 0 | 0 |
+
+On the iPhone nothing changed beyond the spread of the rounds. With the first item alone 40 cards were still made on the iPad, and the longest frame before a note was no shorter. Opening a canvas takes as long as before. Not timed: a device, and the Mac.
+
+The rules touched: none. Checked 2026-12-26: the Mac's canvas test classes, the Mac app's build, and the hosted canvas tests on an iPad and an iPhone simulator (four of them are for the iPad's width and skip the iPhone). Without the change the new hosted test fails on both.
+
 ## Measured without a gain, not kept
 
 - 2026-12-22, opening a note and going back on the iPhone: the list without its selection; the note without its toolbar, its bottom bar, its search field and suggestions; the More menu's actions compared before they are made again; the menu bar's second build left out; plain rows in the list. Each moved the main thread's time by less than the runs differ.
@@ -583,3 +608,6 @@ The rules touched: INK-02 and INK-22 (kept). Checked 2026-12-26: the Mac's 25 in
 - 2026-12-26, first keys after a jump into a note of 5,000 lines: the first takes 16 to 23 ms, and on the iPhone every key typed while the view still scrolls, and the key at which the line wraps the first time, 16 to 25 ms. TextKit lays out all text above again. The same with and without `ParagraphsBelowTheScreen`.
 - 2026-12-26, files arriving from another device while a note is read or typed in: 200 files in 7.5 seconds (notes changed, notes added, pictures added) in a vault of 1,400 notes. Nothing to fix. Of 600 frames 0 or 1 came late while nothing was done and 1 while scrolling, as in the quiet rounds; the longest main-thread work of a frame was 5 to 8 ms while nothing was done and 9 to 11 while scrolling. Coming back to the app after a second away: no late frame. iPhone and iPad simulators, load about 10.
 - 2026-12-26, scrolling Live Preview: the fold buttons of lines that left the screen given to the lines that came, instead of new ones, and the "…" after a folded line made only when it is folded (kept, in section 18). A frame of a scroll past headings and lists took 3.6 to 3.9 ms without and 3.6 to 3.7 with it on the iPhone, 4.1 to 4.2 and 4.0 to 4.2 on the iPad.
+- 2026-12-26, opening a canvas: its cards made two a frame, as cards that come into view are (section 8). On a board of 40 cards on the iPad the longest frame went from 185 to 252 ms to 83 to 133, but the board was complete only after 633 to 817 ms instead of 250 to 317, and the main thread worked 449 to 632 ms instead of 199 to 266.
+- 2026-12-26, the lift of the eraser on a page of 6,000 strokes: Graphite's part is about 45 ms once a lift, 32 of them for recording the change (`recordDrawingChange`). PencilKit's own work after a pen stroke on that page is about 160 ms.
+- 2026-12-26, back to the list on the iPhone, which now and then was timed at 0.65 to 1.1 s instead of 0.15: nothing to fix. The timer stops after 24 quiet frames, and in those rounds it still ran when the slide ended and counted the work done there, such as the picture for the tab overview. No frame was much longer for it: 67 to 167 ms in the quick rounds, 81 to 197 in the others, several of them while the Mac was busier.

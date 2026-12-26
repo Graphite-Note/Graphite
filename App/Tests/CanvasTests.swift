@@ -5,8 +5,8 @@
  * Description: Canvases in the hosted workspace.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 24/12/2026
+ * Version: 0.8
+ * Date: 26/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -317,6 +317,32 @@ final class CanvasTests: XCTestCase {
         let tabID = try await open("Board.canvas", in: workspace)
         XCTAssertNil(workspace.document(for: tabID).canvasSession)
         XCTAssertEqual(workspace.document(for: tabID).loadedPath, try VaultPath("Board.canvas"))
+    }
+
+    // MARK: Leaving
+
+    /// The cards of a board that was replaced were made once more, out of sight, while the next file opened.
+    func testABoardLeftForAnotherFileLetsGoOfItsCards() async throws {
+        let workspace = try await makeWorkspace()
+        let tabID = try await open("Board.canvas", in: workspace)
+        let session = try XCTUnwrap(workspace.document(for: tabID).canvasSession)
+        // At a size that shows the cards' text on a phone too.
+        session.setViewport(CanvasViewport(scale: 1, origin: CGPoint(x: 380, y: -20)), animated: false)
+        let controller = try host(workspace)
+        _ = try await boardView(in: controller)
+        let boardController = try XCTUnwrap(boardController(in: controller))
+        let hostingController = try XCTUnwrap(boardController.children.first as? UIHostingController<AnyView>)
+        /// What the hosting controller shows, by its type: whether SwiftUI still has cards to make.
+        func holdsTheBoard() throws -> Bool {
+            let storage = try XCTUnwrap(Mirror(reflecting: hostingController.rootView).children.first?.value)
+            return String(describing: type(of: storage)).contains("CanvasBoardView")
+        }
+        try await waitUntil { !session.detailedNodes.isEmpty }
+        XCTAssertTrue(try holdsTheBoard())
+
+        _ = try await open("Note.md", in: workspace)
+        try await waitUntil { boardController.viewIfLoaded?.window == nil }
+        XCTAssertFalse(try holdsTheBoard(), "A board that left the window has no cards to make again.")
     }
 
     // MARK: Large boards

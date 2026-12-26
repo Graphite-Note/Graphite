@@ -6,8 +6,8 @@
  *              More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.29
- * Date: 25/12/2026
+ * Version: 0.30
+ * Date: 26/12/2026
  */
 
 import SwiftUI
@@ -45,7 +45,7 @@ struct CanvasPane: View {
     var body: some View {
         VStack(spacing: 0) {
             banner
-            if let cardEnvironment { board(cardEnvironment) }
+            if let cardEnvironment = cardEnvironment(keepingBuildsIn: renderCache) { board(cardEnvironment) }
         }
         #if canImport(UIKit)
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -121,7 +121,9 @@ struct CanvasPane: View {
             }
     }
 
-    private var cardEnvironment: CanvasCardEnvironment? {
+    /// What the cards are shown with; not private so a test can compare two of it.
+    /// - Parameter renderCache: Keeps the cards' built Markdown.
+    func cardEnvironment(keepingBuildsIn renderCache: CanvasCardRenderCache) -> CanvasCardEnvironment? {
         guard let root = workspace.folderAccess?.root, let index = workspace.index else { return nil }
         let canvasPath = session.path
         return CanvasCardEnvironment(
@@ -143,7 +145,7 @@ struct CanvasPane: View {
             pluginHost: workspace.communityPlugins.hostWhilePluginsAreOn,
             pluginsTurnOnOffer: workspace.communityPlugins.turnOnOfferWhilePluginsAreOff, fileMenuActions: { [workspace, tabID] path in
                 workspace.listedFileMenuActions(for: path, fromTab: tabID)
-            })
+            }, tabID: tabID)
     }
 
     /// How Markdown on cards reads: as in reading view, without the properties, which an
