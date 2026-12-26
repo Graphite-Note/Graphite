@@ -2,9 +2,17 @@
 
 ## 1.0.3
 
-### 2026-12-26 02:41
+### 2026-12-26 03:54
 
-- Changed [Mac]: Scrolling back to a long table in Reading is smoother.
+- Added [iPad, iPhone]: A double tap with a finger on a PDF goes to the zoom you saved for writing, and back to fitting the width.
+- Added [iPad, iPhone]: A PDF shows its zoom in percent while you zoom.
+- Added [iPad, iPhone]: Lock Zoom, in a PDF's Zoom menu, lets two fingers scroll without zooming.
+- Changed: Scrolling back to a long table in Reading is smoother.
+- Fixed: A long press on one of several photos on a line picks that photo again, also right after the photos load.
+- Fixed [iPad, iPhone]: Pulling up a page at a PDF's end works when your two fingers draw apart or together a little.
+- Fixed [iPad]: A finger's tap beside what the lasso selected ends the selection.
+- Fixed [iPad]: Two quick dots of the Pencil no longer zoom a PDF.
+- Fixed [iPad, iPhone]: The zoom you saved for writing stays when the window or the side of a split changes width.
 
 ### 2026-12-25 19:30
 
