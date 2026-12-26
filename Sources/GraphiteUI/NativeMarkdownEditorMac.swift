@@ -5,8 +5,8 @@
  * Description: The Mac's note editor: the NSViewRepresentable and its coordinator.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.22
- * Date: 24/12/2026
+ * Version: 0.23
+ * Date: 26/12/2026
  */
 
 #if os(macOS)
@@ -211,6 +211,8 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         /// The text's styling, markup revealed at the selection, and rendered blocks, shared
         /// with the iPad's editor; the Mac has the memory to keep more views off screen.
         let styling: MarkdownEditorStyling
+        /// Of `styling`, for TextKit, which tells the editor of the paragraphs it makes on any thread.
+        private nonisolated let paragraphsBelowTheScreen: ParagraphsBelowTheScreen
         /// The cards of the links the pointer rests on, as the iPad's editor shows them.
         let linkPreviews = EditorLinkPreviews()
         var configuration: EditorConfiguration {
@@ -305,6 +307,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             lastSynchronizedText = session.text
             // The properties show their YAML after "Edit Source", as Obsidian keeps them above the note.
             styling = MarkdownEditorStyling(configuration: configuration, propertiesSource: .afterEditSource(isShown: false), detachedViewsBudgetMegabytes: 64)
+            paragraphsBelowTheScreen = styling.paragraphsBelowTheScreen
             super.init()
             // Until the note has keyboard focus; see `followKeyboardFocus`.
             styling.revealsMarkupAtSelection = false
@@ -471,7 +474,6 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             }
             textView.didLayOutViewport = { [weak self, weak textView] in
                 guard let self, let textView else { return }
-                self.styling.paragraphsBelowTheScreen.viewportWasLaidOut(by: textView.textLayoutManager)
                 self.placeBlockViews(in: textView)
                 self.positionFoldButtons(in: textView)
                 // The suggestions follow the cursor as the note scrolls.
@@ -1084,7 +1086,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
 
         nonisolated func textLayoutManager(_ textLayoutManager: NSTextLayoutManager, textLayoutFragmentFor location: NSTextLocation,
                                            in textElement: NSTextElement) -> NSTextLayoutFragment {
-            ConcealedReplacementLayoutFragment(textElement: textElement, range: textElement.elementRange)
+            ConcealedReplacementLayoutFragment(textElement: textElement, countedIn: paragraphsBelowTheScreen)
         }
 
         /// Checks or unchecks the drawn task box at a clicked character, through the text view

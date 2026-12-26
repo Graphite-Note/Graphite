@@ -5,8 +5,8 @@
  * Description: TextKit forgets the paragraphs far below the screen at the next key, and nothing on screen changes.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 26/12/2026
  */
 
 #if os(macOS)
@@ -57,6 +57,50 @@ final class ParagraphsBelowTheScreenTests: XCTestCase {
         XCTAssertTrue(try isLaidOut(farBelow, in: editor.textView))
         editor.textView.setSelectedRange(NSRange(location: place + 9, length: 0))
         XCTAssertFalse(try isLaidOut(farBelow, in: editor.textView))
+    }
+
+    /// Looking for a place in the note, TextKit makes paragraphs that never come on screen, and keeps them all the same.
+    func testParagraphsMadeWithoutComingOnScreenAreForgottenToo() async throws {
+        let editor = try await makeEditor(text: Self.longNote)
+        let textLayoutManager = try XCTUnwrap(editor.textView.textLayoutManager)
+        let farBelow = (Self.longNote as NSString).range(of: "- item 500 ").location
+        textLayoutManager.enumerateTextLayoutFragments(from: textLayoutManager.documentRange.location, options: []) { _ in true }
+        XCTAssertFalse(try hasToMakeTheParagraph(at: farBelow, in: editor), "The walk made it.")
+        editor.textView.setSelectedRange(NSRange(location: 6, length: 0))
+        type("x", in: editor)
+        XCTAssertTrue(try hasToMakeTheParagraph(at: farBelow, in: editor), "The key made TextKit forget it.")
+    }
+
+    /// TextKit makes the note's last hundred paragraphs again at nearly every key, however long they are: a key after the one
+    /// that forgot leaves everything as it is.
+    func testOnlyTheFirstKeyForgetsInANoteOfLongParagraphs() async throws {
+        let note = (1...900).map { number in "- item \(number) " + String(repeating: "about the inverter and what it does ", count: 9) }.joined(separator: "\n")
+        let editor = try await makeEditor(text: note)
+        let textLayoutManager = try XCTUnwrap(editor.textView.textLayoutManager)
+        let farBelow = (note as NSString).range(of: "- item 500 ").location
+        textLayoutManager.enumerateTextLayoutFragments(from: textLayoutManager.documentRange.location, options: []) { _ in true }
+        editor.textView.setSelectedRange(NSRange(location: 6, length: 0))
+        type("x", in: editor)
+        XCTAssertTrue(try hasToMakeTheParagraph(at: farBelow, in: editor), "The first key made TextKit forget it.")
+        for _ in 1...3 { type("x", in: editor) }
+        XCTAssertFalse(try hasToMakeTheParagraph(at: farBelow, in: editor), "Asked for it, TextKit made it, and it is kept.")
+    }
+
+    private func type(_ letter: String, in editor: MacMarkdownEditorFixture) {
+        editor.textView.insertText(letter, replacementRange: NSRange(location: NSNotFound, length: 0))
+        layOutScreen(of: editor)
+    }
+
+    /// Whether TextKit has to make the paragraph at a character when it is asked for. The note's last ones it makes at any key.
+    private func hasToMakeTheParagraph(at characterLocation: Int, in editor: MacMarkdownEditorFixture) throws -> Bool {
+        let textLayoutManager = try XCTUnwrap(editor.textView.textLayoutManager)
+        let contentManager = try XCTUnwrap(textLayoutManager.textContentManager)
+        let watcher = ParagraphWatcher(), editorDelegate = textLayoutManager.delegate
+        textLayoutManager.delegate = watcher
+        defer { textLayoutManager.delegate = editorDelegate }
+        let location = try XCTUnwrap(contentManager.location(contentManager.documentRange.location, offsetBy: characterLocation))
+        textLayoutManager.enumerateTextLayoutFragments(from: location, options: []) { _ in false }
+        return watcher.didMakeAParagraph
     }
 
     func testANoteNotReadFarBelowTheScreenKeepsItsLayout() async throws {
@@ -110,6 +154,17 @@ final class ParagraphsBelowTheScreenTests: XCTestCase {
             return true
         }
         return lines
+    }
+}
+
+/// Stands in for the editor while a test asks for a paragraph, and hears whether TextKit has to make one.
+private final class ParagraphWatcher: NSObject, NSTextLayoutManagerDelegate {
+    private(set) var didMakeAParagraph = false
+
+    func textLayoutManager(_ textLayoutManager: NSTextLayoutManager, textLayoutFragmentFor location: NSTextLocation,
+                           in textElement: NSTextElement) -> NSTextLayoutFragment {
+        didMakeAParagraph = true
+        return NSTextLayoutFragment(textElement: textElement, range: textElement.elementRange)
     }
 }
 #endif

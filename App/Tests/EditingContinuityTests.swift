@@ -5,8 +5,8 @@
  * Description: Undo and redo across tab switches, tab moves, renames and reading view, in the hosted workspace.
  *
  * Authors: Bahey Shalash
- * Version: 0.16
- * Date: 24/12/2026
+ * Version: 0.17
+ * Date: 26/12/2026
  */
 
 #if os(iOS)
@@ -814,6 +814,13 @@ final class EditingContinuityTests: XCTestCase {
             editor.beginEditing()
             editor.selectedRange = NSRange(location: (editor.text as NSString).length, length: 0)
             editor.scrollRangeToVisible(editor.selectedRange)
+            // Keys typed while the jump to the end still settles take 20 to 80 ms in either note.
+            var previousOffset = -CGFloat.infinity, looksWithoutMoving = 0
+            try await waitUntil("the jump to the note's end has settled", timeoutSeconds: 10) {
+                looksWithoutMoving = editor.contentOffset.y == previousOffset ? looksWithoutMoving + 1 : 0
+                previousOffset = editor.contentOffset.y
+                return looksWithoutMoving >= 25
+            }
             var times: [Double] = []
             for _ in 0..<30 {
                 times.append(millisecondsUntilMainThreadIsFree { editor.insertText("a"); editor.layoutIfNeeded() })

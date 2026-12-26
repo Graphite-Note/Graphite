@@ -6,8 +6,8 @@
  *              inline formulas, and the pictures of an image line shown among its text.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.12
- * Date: 24/12/2026
+ * Version: 0.13
+ * Date: 26/12/2026
  */
 
 #if canImport(UIKit)
@@ -37,6 +37,18 @@ private extension NSBezierPath {
 /// embed's source, `LivePreviewInlinePictures`) over the invisible markup they stand for. The
 /// note's text is never changed, so saving and undo stay exact. Both editors install it.
 final class ConcealedReplacementLayoutFragment: NSTextLayoutFragment {
+    /// Told when TextKit lets this paragraph go.
+    private var paragraphsHeld: ParagraphsBelowTheScreen?
+
+    /// The paragraph of a note's editor, counted among those TextKit holds.
+    convenience init(textElement: NSTextElement, countedIn paragraphsHeld: ParagraphsBelowTheScreen) {
+        self.init(textElement: textElement, range: textElement.elementRange)
+        self.paragraphsHeld = paragraphsHeld
+        paragraphsHeld.paragraphWasMade()
+    }
+
+    deinit { paragraphsHeld?.paragraphWasLetGo() }
+
     /// What a paragraph needs drawn besides its text, found from its attributes. Most paragraphs need nothing, and drawing
     /// them set up two drawing contexts and a surface as wide as the column for nothing, on every paragraph scrolled into view.
     private struct DrawingNeeds {

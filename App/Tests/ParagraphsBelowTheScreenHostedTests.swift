@@ -6,8 +6,8 @@
  *              forgot below is there again on the way down.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 26/12/2026
  */
 
 #if os(iOS)
@@ -38,16 +38,9 @@ final class ParagraphsBelowTheScreenHostedTests: XCTestCase {
             coordinator.scrollToTop(of: place, in: editor)
         }
 
-        // Typing with every paragraph kept, as it was: the screen's farthest place is unknown, so nothing is forgotten.
         try await goToTheEndAndBack()
         try await expectThroughout(seconds: 1)
         XCTAssertTrue(try isLaidOut(farBelow, in: editor))
-        coordinator.styling.paragraphsBelowTheScreen = ParagraphsBelowTheScreen()
-        let millisecondsKept = typeLetters(in: editor)
-        XCTAssertTrue(try isLaidOut(farBelow, in: editor))
-
-        try await goToTheEndAndBack()
-        try await expectThroughout(seconds: 1)
         let shownBefore = try rowTops(in: hosted), offsetBefore = editor.contentOffset.y
         editor.insertText("x")
         XCTAssertFalse(try isLaidOut(farBelow, in: editor))
@@ -56,12 +49,12 @@ final class ParagraphsBelowTheScreenHostedTests: XCTestCase {
         XCTAssertEqual(editor.contentOffset.y, offsetBefore, accuracy: 1)
         for (before, after) in zip(shownBefore, try rowTops(in: hosted)) { XCTAssertEqual(before, after, accuracy: 1) }
         let millisecondsAfter = typeLetters(in: editor)
-        print("GRAPHITE-BENCH scenario=key fresh_ms=\(millisecondsBefore) kept_ms=\(millisecondsKept) forgotten_ms=\(millisecondsAfter)")
+        print("GRAPHITE-BENCH scenario=key fresh_ms=\(millisecondsBefore) forgotten_ms=\(millisecondsAfter)")
 
         coordinator.scrollToTop(of: farBelow, in: editor)
         try await expectThroughout(seconds: 0.8)
         XCTAssertTrue(try isLaidOut(farBelow, in: editor))
-        XCTAssertEqual(editor.text.count, Self.note.count + 1 + 3 * Self.typedLetterCount)
+        XCTAssertEqual(editor.text.count, Self.note.count + 1 + 2 * Self.typedLetterCount)
     }
 
     private static let typedLetterCount = 21

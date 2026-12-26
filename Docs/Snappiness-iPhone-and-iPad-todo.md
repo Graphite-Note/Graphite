@@ -473,6 +473,24 @@ Without and with the change in turns in one build, a note with a two-page PDF an
 
 On the iPhone nothing is clearly quicker: opening the note took 310, 303, 275 and 281 ms of the main thread before and 274, 275, 270 and 277 now, and the base after it as long as before. Not measured: a device.
 
+## 17. Typing after a new theme: the paragraphs below the screen are forgotten every time
+
+Issue: [#586](https://github.com/Graphite-Note/Graphite/issues/586)
+
+TextKit moves every paragraph it has made below an edit, so the editor has it forget those far below the screen at the next key ([section 7](Vault-index-speed-todo.md) of the index's record). How far down there were any was learned from the text shown on screen. After a new theme, TextKit looks for the screen's text through the whole note and makes every paragraph on the way, none of them shown. In a note of 5,000 lines on the iPad that happened in about half of the runs, and each key then took about three times as long, until the note was scrolled.
+
+- [x] The editor counts the paragraphs TextKit holds, on screen or not.
+  Done 2026-12-26: each paragraph's layout fragment (`ConcealedReplacementLayoutFragment`) tells `ParagraphsBelowTheScreen` when TextKit makes it and when TextKit lets it go, on the iPad, the iPhone and the Mac. With 500 more held than at the fewest since the last time, or the screen well above where the last ones were forgotten, the next key has those far below the screen forgotten. The last hundred or so, which TextKit makes again at nearly every key for the note's height, are no reason to: a first version counted the text made at each place in the note, with several questions to TextKit for each paragraph, and by its rule would have forgotten at every key in a note of long paragraphs. Counting costs a microsecond a key. Nothing is forgotten while the note is scrolled to a place TextKit has not laid out yet, since that would be the text on screen (`MacMarkdownEditorWidthChangeTests` caught it: a kept editor came back to another line). Tests: `ParagraphsBelowTheScreenTests` (5 on the Mac, two of them new: paragraphs that never come on screen, and long ones), `ParagraphsBelowTheScreenHostedTests`, and `EditingContinuityTests.testLongNoteRestyleCostWithAndWithoutATheme`, which failed on the iPad whenever the keys were slow. `EditingContinuityTests.testAKeyInALongNoteWithAccentsCostsWhatItDoesInEnglish` now waits for the scroll to the note's end before it types: keys typed during it had made it fail at random.
+
+A key in a note of 5,000 lines after a new theme, medians of 40 keys, the build before and the new one in turns, load 8 to 22 (2026-12-26):
+
+| Simulator | Before | Now |
+| --- | --- | --- |
+| iPad | 5.0, 10.4, 9.4, 3.2 ms | 3.8, 3.2, 3.1, 3.9 ms |
+| iPhone | 3.7, 3.4, 3.2, 3.4 ms | 3.4, 3.3, 3.5, 3.4 ms |
+
+Without a theme a key took 3.3 to 5.1 ms before and 2.9 to 3.7 now on the iPad. The iPhone was not seen in the slow state. The first key after a new theme takes 16 to 36 ms, as before: TextKit lays out the text above the cursor once more. In some rounds a key on the iPad stays about a millisecond slower with the theme than without. Not timed: the Mac and a device.
+
 ## Measured without a gain, not kept
 
 - 2026-12-22, opening a note and going back on the iPhone: the list without its selection; the note without its toolbar, its bottom bar, its search field and suggestions; the More menu's actions compared before they are made again; the menu bar's second build left out; plain rows in the list. Each moved the main thread's time by less than the runs differ.

@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.108
- * Date: 25/12/2026
+ * Version: 0.109
+ * Date: 26/12/2026
  */
 
 import SwiftUI
@@ -286,6 +286,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// The text's styling, markup revealed at the selection, and rendered blocks, shared
         /// with the Mac's editor. Views kept off screen are dropped on a memory warning.
         let styling: MarkdownEditorStyling
+        /// Of `styling`, for TextKit, which tells the editor of the paragraphs it makes on any thread.
+        private nonisolated let paragraphsBelowTheScreen: ParagraphsBelowTheScreen
         /// The cards of the links the pointer, Apple Pencil hovering or a long press rests on,
         /// as the Mac's editor shows them.
         let linkPreviews = EditorLinkPreviews()
@@ -447,6 +449,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             // The properties show their YAML while the cursor is in it, as any block's source.
             styling = MarkdownEditorStyling(configuration: configuration, propertiesSource: .whileTheCursorIsInIt,
                                             detachedViewsBudgetMegabytes: Self.detachedViewsBudgetMegabytes)
+            paragraphsBelowTheScreen = styling.paragraphsBelowTheScreen
             super.init()
             styling.revealsMarkupAtSelection = false
             styling.foldedRegions = { [weak self] in self?.foldedRegions ?? [] }
@@ -1845,7 +1848,6 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         func layOutViewportAgainIfShort(in textView: MarkdownTextView) {
             guard let textLayoutManager = textView.textLayoutManager,
                   let viewportRange = textLayoutManager.textViewportLayoutController.viewportRange else { return }
-            styling.paragraphsBelowTheScreen.viewportWasLaidOut(by: textLayoutManager)
             var laidOutTop = CGFloat.greatestFiniteMagnitude
             var laidOutBottom: CGFloat = 0
             textLayoutManager.enumerateTextLayoutFragments(from: viewportRange.location, options: []) { fragment in
@@ -2067,7 +2069,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
         nonisolated func textLayoutManager(_ textLayoutManager: NSTextLayoutManager, textLayoutFragmentFor location: NSTextLocation,
                                            in textElement: NSTextElement) -> NSTextLayoutFragment {
-            ConcealedReplacementLayoutFragment(textElement: textElement, range: textElement.elementRange)
+            ConcealedReplacementLayoutFragment(textElement: textElement, countedIn: paragraphsBelowTheScreen)
         }
 
         // MARK: Links, tasks, and headings

@@ -5,8 +5,8 @@
  * Description: The styling of a note as it is edited, shared by the iPad's and the Mac's editors.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.22
- * Date: 24/12/2026
+ * Version: 0.23
+ * Date: 26/12/2026
  */
 
 #if canImport(UIKit)
@@ -134,8 +134,8 @@ final class MarkdownEditorStyling {
     /// nearest line before it instead of the note's start.
     let blockContextCheckpoints = MarkdownBlockContextCheckpoints()
     let renderedBlocks: LivePreviewRenderedBlocks
-    /// How far down the note TextKit laid out paragraphs, which each edit would move.
-    var paragraphsBelowTheScreen = ParagraphsBelowTheScreen()
+    /// Counts the paragraphs TextKit holds, and has it forget those far below the screen, which each edit would move.
+    let paragraphsBelowTheScreen = ParagraphsBelowTheScreen()
     /// Sets the lines a list item or a quote wraps onto under its text, as TextKit lays them out.
     let wrappedLineIndentation = WrappedLineIndentation()
     private var characterEditObserver: NSObjectProtocol?
