@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-26 21:02
+
+- Fixed: The library comes back where you had scrolled to after you close a file or go back from a folder inside it.
+
 ### 2026-12-26 18:42
 
 - Changed [iPad]: A note or a PDF opens sooner from a canvas with many cards.
