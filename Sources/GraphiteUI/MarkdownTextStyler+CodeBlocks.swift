@@ -5,8 +5,8 @@
  * Description: Fenced code in the editor: each block drawn as one box, its tokens colored, and quoted code inside its quote's bars.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 26/12/2026
  */
 
 import Foundation
@@ -31,7 +31,7 @@ extension MarkdownTextStyler {
 
     /// Colors the code lines among `spans`, block by block, in the language each block's
     /// fence names. Lines of a language Graphite does not highlight keep the code color.
-    func highlightCode(in spans: [MarkdownStyleSpan], to textStorage: NSTextStorage, source: NSString, hiddenRanges: [NSRange]) {
+    func highlightCode(in spans: [MarkdownStyleSpan], to textStorage: NSMutableAttributedString, source: NSString, hiddenRanges: [NSRange]) {
         let codeSpans = spans.filter { span in span.style == .codeBlock && span.fencedCodeBlock != nil && NSMaxRange(span.range) <= source.length }
         var groupStart = 0
         while groupStart < codeSpans.count {
@@ -48,7 +48,7 @@ extension MarkdownTextStyler {
     /// found by following the block's lines above it without making tokens. Then recolors
     /// the lines after them while they were colored for another state.
     private func highlightLines(of lineSpans: ArraySlice<MarkdownStyleSpan>, in block: FencedCodeBlock, language: CodeLanguage,
-                                textStorage: NSTextStorage, source: NSString, hiddenRanges: [NSRange]) {
+                                textStorage: NSMutableAttributedString, source: NSString, hiddenRanges: [NSRange]) {
         guard let firstSpan = lineSpans.first, let lastSpan = lineSpans.last, block.codeStart <= firstSpan.range.location else { return }
         let firstLineStart = source.lineRange(for: NSRange(location: firstSpan.range.location, length: 0)).location
         let lastLineEnd = NSMaxRange(source.lineRange(for: NSRange(location: lastSpan.range.location, length: 0)))
@@ -79,7 +79,7 @@ extension MarkdownTextStyler {
     /// from the one stored on it: typing `/*` colors the code after it as a comment, up to
     /// a line already colored for that state. A line without a stored state ends the block.
     private func recolorLinesColoredForAnotherState(after location: Int, entering startingHighlighter: CodeLineHighlighter, in block: FencedCodeBlock,
-                                                    textStorage: NSTextStorage, source: NSString, hiddenRanges: [NSRange]) {
+                                                    textStorage: NSMutableAttributedString, source: NSString, hiddenRanges: [NSRange]) {
         var highlighter = startingHighlighter
         var lineStart = location
         let codeColor = codePalette.text
@@ -172,15 +172,16 @@ extension MarkdownTextStyler {
     /// and in Live Preview its fences are hidden, unless the selection starts or ends in it,
     /// leaving short lines that pad the box above and below. Quoted code (in a callout)
     /// keeps the plain background, inside its quote's bars: its lines' `>` markers are drawn
-    /// as the bars, as a quoted text line's are, and not as code.
-    func drawCodeBlocksAsBoxes(in spans: [MarkdownStyleSpan], to textStorage: NSTextStorage, source: NSString, revealedMarkup: RevealedMarkup?,
-                               fonts: MarkdownStyleFonts, blockContextCheckpoints: MarkdownBlockContextCheckpoints?) {
+    /// as the bars, as a quoted text line's are, and not as code. `styledText` takes the styles: the note's `textStorage`, or a
+    /// draft of its lines.
+    func drawCodeBlocksAsBoxes(in spans: [MarkdownStyleSpan], of textStorage: NSTextStorage, to styledText: NSMutableAttributedString, source: NSString,
+                               revealedMarkup: RevealedMarkup?, fonts: MarkdownStyleFonts, blockContextCheckpoints: MarkdownBlockContextCheckpoints?) {
         let styles = codeBoxStyles(codeFont: fonts.codeFont)
         /// Where the code of the blocks whose fences show starts, found once, when a fence is styled.
         var codeStartsShowingFences: [Int]?
         for span in spans {
             if let block = span.fencedCodeBlock, block.quoteDepth > 0, span.style == .codeBlock {
-                drawQuoteBars(ofQuotedCodeLine: span, quoteDepth: block.quoteDepth, in: textStorage, source: source, baseFont: fonts.baseFont)
+                drawQuoteBars(ofQuotedCodeLine: span, quoteDepth: block.quoteDepth, in: styledText, source: source, baseFont: fonts.baseFont)
                 continue
             }
             guard let block = span.fencedCodeBlock, block.quoteDepth == 0, span.style == .codeBlock || span.style == .syntaxMarker,
@@ -199,14 +200,14 @@ extension MarkdownTextStyler {
             }
             let line = CodeBoxLine(span: span, block: block, lineRange: lineRange, isFence: isFence,
                                    isOpening: isFence && span.range.location < block.codeStart, showsFence: showsFence)
-            styleCodeBoxLine(line, styles: styles, in: textStorage, source: source)
+            styleCodeBoxLine(line, styles: styles, in: styledText, source: source)
         }
     }
 
     /// A code line of a block in a quote or callout carries the quote's `>` markers inside its
     /// code span; without this they showed as text on the code's background, left of the bars. Source mode shows them as
     /// written, in the color of the quote's other markers.
-    private func drawQuoteBars(ofQuotedCodeLine span: MarkdownStyleSpan, quoteDepth: Int, in textStorage: NSTextStorage, source: NSString,
+    private func drawQuoteBars(ofQuotedCodeLine span: MarkdownStyleSpan, quoteDepth: Int, in textStorage: NSMutableAttributedString, source: NSString,
                                baseFont: PlatformFont) {
         guard NSMaxRange(span.range) <= source.length, NSMaxRange(span.range) <= textStorage.length else { return }
         let lineRange = source.lineRange(for: NSRange(location: span.range.location, length: 0))
@@ -225,7 +226,7 @@ extension MarkdownTextStyler {
 
     /// The lines a long line of quoted code wraps onto start under its code, clear of the bars. Text has its indent from
     /// `WrappedLineIndentation`, which leaves code alone.
-    private func indentWrappedLines(ofQuotedCodeLine lineRange: NSRange, in textStorage: NSTextStorage, source: NSString) {
+    private func indentWrappedLines(ofQuotedCodeLine lineRange: NSRange, in textStorage: NSMutableAttributedString, source: NSString) {
         let prefix = NSRange(location: lineRange.location, length: WrappedLineIndentation.prefixLength(ofLine: lineRange, in: source))
         guard let paragraphStyle = (textStorage.attribute(.paragraphStyle, at: lineRange.location, effectiveRange: nil) as? NSParagraphStyle)?
             .mutableCopy() as? NSMutableParagraphStyle else { return }
@@ -264,7 +265,7 @@ extension MarkdownTextStyler {
     }
 
     /// Colors, spaces and decorates one line of a code block as part of its box.
-    private func styleCodeBoxLine(_ line: CodeBoxLine, styles: CodeBoxStyles, in textStorage: NSTextStorage, source: NSString) {
+    private func styleCodeBoxLine(_ line: CodeBoxLine, styles: CodeBoxStyles, in textStorage: NSMutableAttributedString, source: NSString) {
         var style = styles.lineStyle
         if !line.isFence {
             textStorage.addAttribute(.foregroundColor, value: styles.palette.text, range: line.span.range)

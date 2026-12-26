@@ -7,8 +7,8 @@
  *              task's pictures are drawn among their text at all times.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 26/12/2026
  */
 
 #if canImport(UIKit)
@@ -20,7 +20,7 @@ import GraphiteCore
 
 /// A picture drawn among an image line's text: the decoded pixels its view showed and the size it is drawn at.
 /// The styler hides the embed's source and keeps room for the picture after it, as for a formula.
-final class InlinePictureLayout: NSObject {
+final class InlinePictureLayout: NSObject, DrawnTextStyle {
     let image: CGImage
     /// The picture's size in points; it stands on the line's baseline.
     let size: CGSize
@@ -33,6 +33,11 @@ final class InlinePictureLayout: NSObject {
         image = picture.image
         isDrawing = picture.isEditableDrawing
         self.size = size
+    }
+
+    func drawsTheSame(as other: NSObject) -> Bool {
+        guard let other = other as? InlinePictureLayout else { return false }
+        return image === other.image && size == other.size && isDrawing == other.isDrawing
     }
 }
 
@@ -169,7 +174,7 @@ extension MarkdownTextStyler {
     /// hidden, the picture's room is kept after the character before its last, which never
     /// breaks from the last (`]]`, or the `)` after a file name), and the last is raised by
     /// the picture's height so the line is tall enough for it. The note's text is unchanged.
-    func drawInlinePictures(_ pictures: [InlinePicture], within styledRange: NSRange, in textStorage: NSTextStorage) {
+    func drawInlinePictures(_ pictures: [InlinePicture], within styledRange: NSRange, in textStorage: NSMutableAttributedString) {
         guard configuration.mode == .livePreview, drawsConcealedReplacements else { return }
         for picture in pictures where NSMaxRange(picture.range) <= textStorage.length && NSIntersectionRange(picture.range, styledRange) == picture.range {
             let range = picture.range

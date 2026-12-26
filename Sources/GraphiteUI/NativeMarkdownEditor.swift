@@ -5,7 +5,7 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.109
+ * Version: 0.110
  * Date: 26/12/2026
  */
 
@@ -345,10 +345,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             get { foldTracking.appliedFoldedKeys }
             set { foldTracking.appliedFoldedKeys = newValue }
         }
-        private var foldButtons: [String: (chevron: UIButton, ellipsis: UIButton)] = [:]
-        /// The label last given to each chevron: reading `accessibilityLabel` back costs a lookup per button and frame while
-        /// accessibility is on (VoiceOver, UI tests), a third of a scroll step's fold work when measured on 2026-12-04.
-        private var foldButtonLabels: [String: String] = [:]
+        /// The chevrons over the text, and the "…" after what is folded.
+        let foldButtons = FoldButtonOverlay()
         /// Where the cursor was, to tell which way it moved into a folded section.
         private var lastSelectionLocation = 0
         private var foldedRegions: [FoldableRegion] { foldTracking.folded(foldedKeys: session.foldedKeys) }
@@ -1959,99 +1957,17 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         func positionFoldButtons(in textView: MarkdownTextView) {
             // Mid-edit, the regions describe the text before it; the buttons stay until it settles.
             guard !textState.cachesDescribeOldText else { return }
-            guard !foldTracking.regions.isEmpty, let textLayoutManager = textView.textLayoutManager,
-                  let contentStorage = textLayoutManager.textContentManager as? NSTextContentStorage,
-                  let viewportRange = textLayoutManager.textViewportLayoutController.viewportRange else {
-                removeFoldButtons()
-                return
-            }
-            let regionsByStart = foldTracking.regionsByStart(foldedKeys: session.foldedKeys)
-            let source = currentSource(of: textView)
-            let documentStart = contentStorage.documentRange.location
-            var keysInUse = Set<String>()
-            textLayoutManager.enumerateTextLayoutFragments(from: viewportRange.location, options: []) { fragment in
-                let fragmentStart = contentStorage.offset(from: documentStart, to: fragment.rangeInElement.location)
-                if let region = regionsByStart[fragmentStart], NSMaxRange(region.headerRange) <= source.length,
-                   let firstLine = fragment.textLineFragments.first, let lastLine = fragment.textLineFragments.last {
-                    keysInUse.insert(region.key)
-                    let isFolded = session.foldedKeys.contains(region.key)
-                    let buttons = foldButtons[region.key] ?? makeFoldButtons(for: region.key, in: textView)
-                    foldButtons[region.key] = buttons
-                    let header = source.substring(with: region.headerRange)
-                    let indentLength = (header.prefix { character in character == " " || character == "\t" } as Substring).utf16.count
-                    let fragmentOrigin = CGPoint(x: textView.textContainerInset.left + fragment.layoutFragmentFrame.minX,
-                                                 y: textView.textContainerInset.top + fragment.layoutFragmentFrame.minY)
-                    let textStartX = firstLine.locationForCharacter(at: min(indentLength, max(0, firstLine.characterRange.length - 1))).x
-                    // The chevron is drawn at 11 points inside its button; with a finger's reach the area is 44 points
-                    // (`PhoneTapTargets.chevronAreaSize`).
-                    let size = PhoneTapTargets.chevronButtonSide
-                    let firstLineBounds = firstLine.typographicBounds
-                    buttons.chevron.frame = CGRect(x: max(2, fragmentOrigin.x + textStartX - size - 4),
-                                                   y: fragmentOrigin.y + firstLineBounds.minY + (firstLineBounds.height - size) / 2, width: size, height: size)
-                    // Set when the fold or the header changes, not on every frame of a scroll.
-                    let chevronImage = isFolded ? Self.foldedChevron : Self.unfoldedChevron
-                    if buttons.chevron.image(for: .normal) !== chevronImage {
-                        buttons.chevron.setImage(chevronImage, for: .normal)
-                    }
-                    let headerText = header.trimmingCharacters(in: .whitespaces).drop { character in character == "#" }
-                        .trimmingCharacters(in: .whitespaces)
-                    let label = isFolded ? "Unfold \(headerText)" : "Fold \(headerText)"
-                    if foldButtonLabels[region.key] != label { buttons.chevron.accessibilityLabel = label; foldButtonLabels[region.key] = label }
-                    buttons.ellipsis.isHidden = !isFolded
-                    if isFolded {
-                        let lastLineBounds = lastLine.typographicBounds
-                        buttons.ellipsis.frame = CGRect(x: fragmentOrigin.x + lastLineBounds.maxX + 6,
-                                                        y: fragmentOrigin.y + lastLineBounds.minY + (lastLineBounds.height - size) / 2, width: 34, height: size)
-                    }
-                }
-                return fragment.rangeInElement.location.compare(viewportRange.endLocation) == .orderedAscending
-            }
-            for (key, buttons) in foldButtons where !keysInUse.contains(key) {
-                buttons.chevron.removeFromSuperview()
-                buttons.ellipsis.removeFromSuperview()
-                foldButtons[key] = nil
-                foldButtonLabels[key] = nil
-            }
+            foldButtons.place(regionsByStart: foldTracking.regionsByStart(foldedKeys: session.foldedKeys), foldedKeys: session.foldedKeys,
+                              source: currentSource(of: textView), in: textView)
         }
 
-        private static let foldedChevron = UIImage(systemName: "chevron.right", withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold))
-        private static let unfoldedChevron = UIImage(systemName: "chevron.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold))
-
-        private func makeFoldButtons(for key: String, in textView: UITextView) -> (chevron: UIButton, ellipsis: UIButton) {
-            let toggle = UIAction { [weak self, weak textView] _ in
+        /// What a tap on a fold button and a long press on a chevron do.
+        private func connectFoldButtons(of textView: UITextView) {
+            foldButtons.toggle = { [weak self, weak textView] key in
                 guard let self, let textView else { return }
-                self.toggleFold(key, in: textView)
+                toggleFold(key, in: textView)
             }
-            let chevron = OutsetHitButton(type: .system, primaryAction: toggle)
-            // The secondary grey at full strength, open or folded (its direction tells which): at 40 % an open section's
-            // chevron was 1.5:1 on white, under the 3:1 a control's symbol needs (measured 2026-12-04).
-            chevron.tintColor = .secondaryLabel
-            // The chevron takes a finger's tap a little outside its frame, mostly in the margin before it; on an iPad a Pencil or
-            // pointer is held to the frame.
-            chevron.hitOutset = UIEdgeInsets(top: PhoneTapTargets.chevronVerticalReach, left: PhoneTapTargets.chevronLeadingReach,
-                                             bottom: PhoneTapTargets.chevronVerticalReach, right: PhoneTapTargets.chevronTrailingReach)
-            chevron.keepsExactFrameForPrecisionInputs = UIDevice.current.userInterfaceIdiom != .phone
-            let ellipsis = UIButton(type: .system, primaryAction: toggle)
-            ellipsis.setTitle("…", for: .normal)
-            ellipsis.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
-            ellipsis.tintColor = .secondaryLabel
-            ellipsis.backgroundColor = UIColor.tertiarySystemFill
-            ellipsis.layer.cornerRadius = 6
-            ellipsis.accessibilityLabel = "Unfold"
-            textView.addSubview(chevron)
-            textView.addSubview(ellipsis)
-            // A heading's margin is mostly its chevron: a long press there lifts the heading.
-            blockHandles.watchPresses(on: chevron)
-            return (chevron, ellipsis)
-        }
-
-        private func removeFoldButtons() {
-            for buttons in foldButtons.values {
-                buttons.chevron.removeFromSuperview()
-                buttons.ellipsis.removeFromSuperview()
-            }
-            foldButtons.removeAll()
-            foldButtonLabels.removeAll()
+            foldButtons.didMakeChevron = { [weak self] chevron in _ = self?.blockHandles.watchPresses(on: chevron) }
         }
 
         func removeAllWidgets() {
@@ -2089,6 +2005,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             recognizer.delegate = self
             textView.addGestureRecognizer(recognizer)
             connectBlockHandles(of: textView)
+            connectFoldButtons(of: textView)
             textView.accessibilityCustomRotors = NoteAccessibilityRotors.rotors(for: textView)
             if SettingsDevice.current == .phone, phoneLinkMenu == nil {
                 phoneLinkMenu = PhoneLinkMenu(textView: textView, link: { [weak self, weak textView] point in

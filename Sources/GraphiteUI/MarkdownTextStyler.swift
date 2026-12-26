@@ -5,8 +5,8 @@
  * Description: Styles Markdown source in place, with attributes only, for the editor.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.29
- * Date: 24/12/2026
+ * Version: 0.30
+ * Date: 26/12/2026
  */
 
 import Foundation
@@ -172,10 +172,12 @@ enum ConcealedReplacement: String {
     static let quoteBackgroundKey = NSAttributedString.Key("GraphiteThemedQuoteBackground")
     /// A `CodeBlockLineDecoration` on every line of a fenced code block, fences included.
     static let codeBlockKey = NSAttributedString.Key("GraphiteCodeBlockLine")
+    /// The attributes that hold a `DrawnTextStyle`.
+    static let drawnStyleKeys = [mathAttributeKey, pictureAttributeKey, roundedBackgroundKey, checkboxStyleKey, headingOrnamentKey]
 }
 
 /// A rounded background, with an optional border, behind a run of text.
-final class ThemedTextShape: NSObject {
+final class ThemedTextShape: NSObject, DrawnTextStyle {
     let color: PlatformColor
     let cornerRadius: CGFloat
     let borderColor: PlatformColor?
@@ -183,6 +185,11 @@ final class ThemedTextShape: NSObject {
 
     init(color: PlatformColor, cornerRadius: CGFloat, borderColor: PlatformColor?, borderWidth: CGFloat) {
         self.color = color; self.cornerRadius = cornerRadius; self.borderColor = borderColor; self.borderWidth = borderWidth
+    }
+
+    func drawsTheSame(as other: NSObject) -> Bool {
+        guard let other = other as? ThemedTextShape else { return false }
+        return color == other.color && cornerRadius == other.cornerRadius && borderColor == other.borderColor && borderWidth == other.borderWidth
     }
 }
 
@@ -230,7 +237,7 @@ final class CodeBlockLineDecoration: NSObject {
 }
 
 /// A theme's task checkbox: corner radius as a multiple of the text size, border, and colors.
-final class ThemedCheckboxStyle: NSObject {
+final class ThemedCheckboxStyle: NSObject, DrawnTextStyle {
     let radiusScale: CGFloat
     let borderWidth: CGFloat
     let fill: PlatformColor
@@ -240,11 +247,17 @@ final class ThemedCheckboxStyle: NSObject {
     init(radiusScale: CGFloat, borderWidth: CGFloat, fill: PlatformColor, border: PlatformColor, checkmark: PlatformColor) {
         self.radiusScale = radiusScale; self.borderWidth = borderWidth; self.fill = fill; self.border = border; self.checkmark = checkmark
     }
+
+    func drawsTheSame(as other: NSObject) -> Bool {
+        guard let other = other as? ThemedCheckboxStyle else { return false }
+        return radiusScale == other.radiusScale && borderWidth == other.borderWidth && fill == other.fill && border == other.border
+            && checkmark == other.checkmark
+    }
 }
 
 /// A theme's heading ornament: a background and an underline across the column, and text
 /// before the heading, drawn in the margin so the heading's own text stays where it is.
-final class ThemedHeadingOrnament: NSObject {
+final class ThemedHeadingOrnament: NSObject, DrawnTextStyle {
     let background: PlatformColor?
     let underlineColor: PlatformColor?
     let underlineWidth: CGFloat
@@ -254,11 +267,17 @@ final class ThemedHeadingOrnament: NSObject {
     init(background: PlatformColor?, underlineColor: PlatformColor?, underlineWidth: CGFloat, prefix: String?, prefixColor: PlatformColor?) {
         self.background = background; self.underlineColor = underlineColor; self.underlineWidth = underlineWidth; self.prefix = prefix; self.prefixColor = prefixColor
     }
+
+    func drawsTheSame(as other: NSObject) -> Bool {
+        guard let other = other as? ThemedHeadingOrnament else { return false }
+        return background == other.background && underlineColor == other.underlineColor && underlineWidth == other.underlineWidth
+            && prefix == other.prefix && prefixColor == other.prefixColor
+    }
 }
 
 /// A `$…$` formula Live Preview draws in place of its source, or one piece of a long formula
 /// drawn in pieces a line can break between (`LivePreviewInlineMathPieces`).
-final class InlineMathLayout: NSObject, Sendable {
+final class InlineMathLayout: NSObject, DrawnTextStyle, Sendable {
     let latex: String
     let fontSize: CGFloat
     let metrics: InlineMathRendering.Metrics
@@ -280,6 +299,12 @@ final class InlineMathLayout: NSObject, Sendable {
 
     /// The width the line keeps for the drawing.
     var roomWidth: CGFloat { metrics.width + leadingPadding + trailingPadding }
+
+    func drawsTheSame(as other: NSObject) -> Bool {
+        guard let other = other as? InlineMathLayout else { return false }
+        return latex == other.latex && fontSize == other.fontSize && metrics == other.metrics && leadingPadding == other.leadingPadding
+            && trailingPadding == other.trailingPadding
+    }
 }
 
 /// Styles Markdown source in place. Only attributes change; the text is untouched, so
@@ -315,6 +340,17 @@ struct MarkdownTextStyler {
         let paragraphStyle = (attributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
         paragraphStyle.baseWritingDirection = .rightToLeft
         attributes[.paragraphStyle] = paragraphStyle
+        return attributes
+    }
+
+    /// The attributes of the character at `location`, for a letter typed after it; nil for markup, whether hidden, drawn as
+    /// something else or shown, which text an input method composes would look like until it is committed.
+    func typingAttributes(afterCharacterAt location: Int, in textStorage: NSTextStorage) -> [NSAttributedString.Key: Any]? {
+        let attributes = textStorage.attributes(at: location, effectiveRange: nil)
+        guard let font = attributes[.font] as? PlatformFont, font.pointSize > Self.concealedFont.pointSize,
+              attributes[.foregroundColor] as? PlatformColor != markerColor, attributes[ConcealedReplacement.attributeKey] == nil,
+              attributes[ConcealedReplacement.pictureAttributeKey] == nil, attributes[.kern] == nil, attributes[.baselineOffset] == nil
+        else { return nil }
         return attributes
     }
 
@@ -371,12 +407,15 @@ struct MarkdownTextStyler {
     /// `foldedRegions` are hidden, whatever the mode. `blockContextCheckpoints`, kept by the
     /// editor for its text storage, spares a restyle near the end of a long note from
     /// rescanning the note from its top; without it the scan starts at the top.
-    /// Returns the range whose attributes were set: the lines, with the blocks, folded
+    /// With `writesOnlyDifferences`, as after typing, the lines are styled beside the text (`StyledTextDraft`) and
+    /// text that keeps its styles is not touched, so it is neither laid out nor drawn again.
+    /// Returns the range that was styled: the lines, with the blocks, folded
     /// sections and spans they touch; empty for an empty text.
     @discardableResult
     func applyStyles(to textStorage: NSTextStorage, editedRange range: NSRange, restyleEverything: Bool,
                      revealedMarkup: RevealedMarkup?, concealedBlocks: [ConcealedBlock], foldedRegions: [FoldableRegion] = [],
-                     inlinePictures: [InlinePicture] = [], blockContextCheckpoints: MarkdownBlockContextCheckpoints? = nil) -> NSRange {
+                     inlinePictures: [InlinePicture] = [], blockContextCheckpoints: MarkdownBlockContextCheckpoints? = nil,
+                     writesOnlyDifferences: Bool = false) -> NSRange {
         // A whole-note pass reads an immutable copy: the storage's mutable string proxy is
         // several times slower to scan, and the text does not change while it is styled.
         let source: NSString = restyleEverything ? (textStorage.mutableString.copy() as? NSString ?? textStorage.mutableString) : textStorage.mutableString
@@ -406,28 +445,38 @@ struct MarkdownTextStyler {
         let fonts = MarkdownStyleFonts(baseFont: baseFont, typography: configuration.typography, theme: configuration.theme,
                                        headingGrowth: configuration.headingGrowth)
         textStorage.beginEditing()
-        textStorage.setAttributes(baseAttributes(font: fonts.baseFont), range: styledRange)
-        apply(spans, within: [styledRange], to: textStorage, source: source, revealedMarkup: revealedMarkup, fonts: fonts)
-        applyColors(of: sections, within: [styledRange], to: textStorage, revealedMarkup: revealedMarkup)
-        setDirectionOfLinesBeginningWithMarkup(spans, colorMarkers: sections.flatMap(\.markerRanges), within: [styledRange], source: source, in: textStorage)
+        let draft = writesOnlyDifferences ? StyledTextDraft(of: styledRange, in: textStorage) : nil
+        let styledText: NSMutableAttributedString = draft ?? textStorage
+        styledText.setAttributes(baseAttributes(font: fonts.baseFont), range: styledRange)
+        apply(spans, within: [styledRange], to: styledText, source: source, revealedMarkup: revealedMarkup, fonts: fonts)
+        applyColors(of: sections, within: [styledRange], to: styledText, revealedMarkup: revealedMarkup)
+        setDirectionOfLinesBeginningWithMarkup(spans, colorMarkers: sections.flatMap(\.markerRanges), within: [styledRange], source: source, in: styledText)
         let hiddenRanges = (configuration.mode == .livePreview ? concealedBlocks.map(\.range) : []) + foldedRegions.map(\.hiddenRange)
         // The box sets each code line's text color, which the tokens' colors then go over.
         if drawsConcealedReplacements {
-            drawCodeBlocksAsBoxes(in: spans, to: textStorage, source: source, revealedMarkup: revealedMarkup, fonts: fonts, blockContextCheckpoints: blockContextCheckpoints)
+            drawCodeBlocksAsBoxes(in: spans, of: textStorage, to: styledText, source: source, revealedMarkup: revealedMarkup, fonts: fonts,
+                                  blockContextCheckpoints: blockContextCheckpoints)
         }
-        highlightCode(in: spans, to: textStorage, source: source, hiddenRanges: hiddenRanges)
-        drawInlinePictures(inlinePictures, within: styledRange, in: textStorage)
+        highlightCode(in: spans, to: styledText, source: source, hiddenRanges: hiddenRanges)
+        drawInlinePictures(inlinePictures, within: styledRange, in: styledText)
+        hide(concealedBlocks, foldedRegions, touching: styledRange, source: source, in: styledText)
+        draft?.writeDifferences()
+        textStorage.endEditing()
+        return styledRange
+    }
+
+    /// Hides the source of the blocks drawn as views, in Live Preview, and the folded sections, of those `styledRange` touches.
+    private func hide(_ concealedBlocks: [ConcealedBlock], _ foldedRegions: [FoldableRegion], touching styledRange: NSRange, source: NSString,
+                      in styledText: NSMutableAttributedString) {
         if configuration.mode == .livePreview {
             for block in concealedBlocks where NSIntersectionRange(block.range, styledRange).length > 0 {
-                concealBlock(block, source: source, in: textStorage)
+                concealBlock(block, source: source, in: styledText)
             }
         }
         for region in foldedRegions
         where NSIntersectionRange(region.hiddenRange, styledRange).length > 0 || NSLocationInRange(region.hiddenRange.location, styledRange) {
-            hideFoldedSection(region, in: textStorage)
+            hideFoldedSection(region, in: styledText)
         }
-        textStorage.endEditing()
-        return styledRange
     }
 
     /// `range` with every concealed block and folded section it touches: each is styled, or hidden, as a unit.
@@ -595,7 +644,7 @@ struct MarkdownTextStyler {
     /// Styles `spans` inside `restyledRanges`, which are in text order, do not overlap, and
     /// hold base attributes. A span that reaches outside them, such as the heading around a
     /// restyled marker, is applied to its parts inside.
-    private func apply(_ spans: [MarkdownStyleSpan], within restyledRanges: [NSRange], to textStorage: NSTextStorage, source: NSString,
+    private func apply(_ spans: [MarkdownStyleSpan], within restyledRanges: [NSRange], to textStorage: NSMutableAttributedString, source: NSString,
                        revealedMarkup: RevealedMarkup?, fonts: MarkdownStyleFonts) {
         let isLivePreview = configuration.mode == .livePreview
         // A task's checkbox replaces its list bullet, as in Obsidian: the bullet right before it,
@@ -634,7 +683,7 @@ struct MarkdownTextStyler {
     }
 
     /// Hides a folded section: its text is concealed and its lines take no height.
-    private func hideFoldedSection(_ region: FoldableRegion, in textStorage: NSTextStorage) {
+    private func hideFoldedSection(_ region: FoldableRegion, in textStorage: NSMutableAttributedString) {
         let hiddenRange = region.hiddenRange
         textStorage.removeAttribute(.backgroundColor, range: hiddenRange)
         textStorage.removeAttribute(ConcealedReplacement.attributeKey, range: hiddenRange)
@@ -711,7 +760,7 @@ struct MarkdownTextStyler {
     }
 
     /// Hides `range` and marks it for `ConcealedReplacementLayoutFragment` to draw over.
-    func replace(_ range: NSRange, with replacement: ConcealedReplacement, in textStorage: NSTextStorage, baseFont: PlatformFont) {
+    func replace(_ range: NSRange, with replacement: ConcealedReplacement, in textStorage: NSMutableAttributedString, baseFont: PlatformFont) {
         textStorage.addAttribute(.foregroundColor, value: PlatformColor.clear, range: range)
         textStorage.addAttribute(ConcealedReplacement.attributeKey, value: replacement.rawValue, range: range)
         let color: PlatformColor = switch replacement {
@@ -770,7 +819,7 @@ struct MarkdownTextStyler {
 
     /// Hides the source and makes room for the formula before its last character:
     /// `ConcealedReplacementLayoutFragment` draws the formula in that room.
-    func drawInlineMath(_ layout: InlineMathLayout, over range: NSRange, in textStorage: NSTextStorage) {
+    func drawInlineMath(_ layout: InlineMathLayout, over range: NSRange, in textStorage: NSMutableAttributedString) {
         conceal(range, in: textStorage)
         textStorage.addAttribute(ConcealedReplacement.attributeKey, value: ConcealedReplacement.inlineMath.rawValue, range: range)
         textStorage.addAttribute(ConcealedReplacement.mathAttributeKey, value: layout, range: range)
@@ -799,13 +848,13 @@ struct MarkdownTextStyler {
     }
 
     /// A completed task reads as done: dimmed and struck through, as in Obsidian.
-    private func strikeCompletedTask(_ taskTextRange: NSRange, in textStorage: NSTextStorage) {
+    private func strikeCompletedTask(_ taskTextRange: NSRange, in textStorage: NSMutableAttributedString) {
         guard taskTextRange.length > 0 else { return }
         textStorage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: taskTextRange)
         textStorage.addAttribute(.foregroundColor, value: mutedColor, range: taskTextRange)
     }
 
-    func conceal(_ range: NSRange, in textStorage: NSTextStorage) {
+    func conceal(_ range: NSRange, in textStorage: NSMutableAttributedString) {
         textStorage.addAttribute(.font, value: Self.concealedFont, range: range)
         textStorage.addAttribute(.foregroundColor, value: PlatformColor.clear, range: range)
     }
@@ -821,7 +870,7 @@ struct MarkdownTextStyler {
         return touches
     }
 
-    private func concealBlock(_ block: ConcealedBlock, source: NSString, in textStorage: NSTextStorage) {
+    private func concealBlock(_ block: ConcealedBlock, source: NSString, in textStorage: NSMutableAttributedString) {
         let concealedParagraph = NSMutableParagraphStyle()
         concealedParagraph.minimumLineHeight = 0.01
         concealedParagraph.maximumLineHeight = 0.01
@@ -845,7 +894,7 @@ struct MarkdownTextStyler {
         textStorage.addAttribute(.paragraphStyle, value: reservingParagraph, range: NSIntersectionRange(lastLineRange, block.range))
     }
 
-    private func apply(_ style: MarkdownStyle, to textStorage: NSTextStorage, range: NSRange, fonts: MarkdownStyleFonts) {
+    private func apply(_ style: MarkdownStyle, to textStorage: NSMutableAttributedString, range: NSRange, fonts: MarkdownStyleFonts) {
         switch style {
         case .heading(let level):
             textStorage.addAttribute(.font, value: fonts.headingFont(level: level), range: range)
@@ -934,23 +983,23 @@ struct MarkdownTextStyler {
     }
 
     /// The font of the text around code or a formula: a heading's inside one, whose span comes before those of what it holds.
-    private func surroundingFont(at location: Int, in textStorage: NSTextStorage, fonts: MarkdownStyleFonts) -> PlatformFont {
+    private func surroundingFont(at location: Int, in textStorage: NSMutableAttributedString, fonts: MarkdownStyleFonts) -> PlatformFont {
         textStorage.attribute(.font, at: location, effectiveRange: nil) as? PlatformFont ?? fonts.baseFont
     }
 
-    private func inlineCodeFont(at location: Int, in textStorage: NSTextStorage, fonts: MarkdownStyleFonts) -> PlatformFont {
+    private func inlineCodeFont(at location: Int, in textStorage: NSMutableAttributedString, fonts: MarkdownStyleFonts) -> PlatformFont {
         fonts.codeFont(besideTextIn: surroundingFont(at: location, in: textStorage, fonts: fonts))
     }
 
     /// A highlight drawn by the layout fragment with rounded ends, the theme's corner radius at the note's text size.
-    private func addRoundedHighlight(_ color: PlatformColor, cornerRadius: Double, to textStorage: NSTextStorage, range: NSRange) {
+    private func addRoundedHighlight(_ color: PlatformColor, cornerRadius: Double, to textStorage: NSMutableAttributedString, range: NSRange) {
         textStorage.addAttribute(ConcealedReplacement.roundedBackgroundKey,
                                  value: ThemedTextShape(color: color, cornerRadius: NoteThemeStyle.scaled(cornerRadius, textSize: configuration.textSize),
                                                         borderColor: nil, borderWidth: 0), range: range)
     }
 
     /// Adds bold or italic to whatever font is already there (for example a heading).
-    private func addTrait(bold: Bool, to textStorage: NSTextStorage, range: NSRange, fonts: MarkdownStyleFonts) {
+    private func addTrait(bold: Bool, to textStorage: NSMutableAttributedString, range: NSRange, fonts: MarkdownStyleFonts) {
         textStorage.enumerateAttribute(.font, in: range) { existingFont, fontRange, _ in
             let currentFont = existingFont as? PlatformFont ?? fonts.baseFont
             textStorage.addAttribute(.font, value: fonts.font(currentFont, addingBold: bold), range: fontRange)

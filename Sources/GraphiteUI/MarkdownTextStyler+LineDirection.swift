@@ -6,8 +6,8 @@
  *              turn it the other way.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 26/12/2026
  */
 
 import Foundation
@@ -26,7 +26,7 @@ extension MarkdownTextStyler {
     /// Gives the lines whose markup has the first letter the direction of their text, in the parts inside `restyledRanges`,
     /// which hold base attributes. `colorMarkers` are the markers of colors, found apart from `spans`.
     func setDirectionOfLinesBeginningWithMarkup(_ spans: [MarkdownStyleSpan], colorMarkers: [NSRange], within restyledRanges: [NSRange],
-                                                source: NSString, in textStorage: NSTextStorage) {
+                                                source: NSString, in textStorage: NSMutableAttributedString) {
         guard configuration.mode == .livePreview else { return }
         let markupRanges = (spans.filter(Self.isMarkupThatHides).map(\.range) + colorMarkers)
             .filter { markupRange in NSMaxRange(markupRange) <= source.length && FirstLetterDirection(in: markupRange, of: source) != nil }

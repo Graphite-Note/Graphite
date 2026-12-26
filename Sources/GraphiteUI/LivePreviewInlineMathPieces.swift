@@ -6,8 +6,8 @@
  *              its top-level operators and relations, where the reading view and tables break it.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 26/12/2026
  */
 
 #if canImport(UIKit)
@@ -94,7 +94,7 @@ enum LivePreviewInlineMathPieces {
 extension MarkdownTextStyler {
     /// Draws the formula `$…$` at `range` in place of its source: in pieces a line can break between when it has
     /// them and each typesets, else whole. False when it cannot be typeset at all, and its source stays.
-    func drawsInlineMath(over range: NSRange, source: NSString, baseFont: PlatformFont, in textStorage: NSTextStorage) -> Bool {
+    func drawsInlineMath(over range: NSRange, source: NSString, baseFont: PlatformFont, in textStorage: NSMutableAttributedString) -> Bool {
         let macros = formulaDefinitions.isEmpty ? .none : formulaDefinitions.macros(neededBy: source.substring(with: range), before: range.location)
         if let pieces = LivePreviewInlineMathPieces.pieces(ofFormulaAt: range, in: source, macros: macros) {
             let lastIndex = pieces.count - 1

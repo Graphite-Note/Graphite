@@ -491,6 +491,37 @@ A key in a note of 5,000 lines after a new theme, medians of 40 keys, the build 
 
 Without a theme a key took 3.3 to 5.1 ms before and 2.9 to 3.7 now on the iPad. The iPhone was not seen in the slow state. The first key after a new theme takes 16 to 36 ms, as before: TextKit lays out the text above the cursor once more. In some rounds a key on the iPad stays about a millisecond slower with the theme than without. Not timed: the Mac and a device.
 
+## 18. Typing: only the styles a letter changes are set
+
+Issue: [#587](https://github.com/Graphite-Note/Graphite/issues/587)
+
+After each letter the editor styled the letter's line and the ones above and below anew. TextKit lays out and draws again every paragraph whose attributes are set, equal or not, so a letter that changed no style still had three paragraphs laid out and drawn a second time. In a list on the iPad a letter took 25 ms of the main thread, against 10 ms in a bare text view.
+
+- [x] The lines are styled in a copy of their attributes, and only the runs that came out different are set on the note.
+  Done 2026-12-26: `StyledTextDraft`, used where a typed edit is restyled, on the iPad, the iPhone and the Mac. Folds, pictures, the theme and the cursor's markup are styled as before. `StyledTextDraftTests` types seven texts at three places of every line of a note with every kind of line, in Live Preview and Source, with and without a theme, and finds the same styles as with everything set, over the same text.
+- [x] A drawn formula, picture or theme shape is left alone when it draws the same.
+  Done 2026-12-26: each styling makes a new object for it (`DrawnTextStyle`), so a line with a formula, and the lines beside it, were set at every letter. `testALetterThatChangesNoStyleSetsNone` found it. The object is taken or left for all the text it covers: a first version decided it for each run of fonts and colors, and a theme's rounded highlight then came out in pieces when a letter was typed at its start or beside bold text in it (found in review, never on main; `testARoundedHighlightStaysOneBoxWhereverALetterIsTyped`).
+- [x] A letter typed after another takes that one's styles.
+  Done 2026-12-26: it came in as plain text and was styled a second time, in headings, lists, bold text and code. Not after hidden or drawn markup or a marker, where text being composed would be hidden with it.
+- [x] The fold button beside a heading or a list item stays while its line is typed.
+  Done 2026-12-26: it was made again for every letter, because a section's key holds its header's text (`FoldButtonOverlay`, `FoldButtonOverlayHostedTests`). The "…" after a folded line is made when a line is first folded.
+
+A letter typed at the end of a line in a note of 22,400 characters, median of 60 letters on the main thread, the ways in turns within one run, load 5 to 10 (2026-12-26):
+
+| Where | iPad before | iPad now | iPhone before | iPhone now |
+| --- | --- | --- | --- | --- |
+| A list item | 25.3, 24.9, 24.8 ms | 18.2, 17.4, 17.0 ms | 13.7, 13.5, 17.4 ms | 7.5, 9.2, 10.0 ms |
+| A heading | 21.1, 20.7, 20.6 ms | 17.0, 16.7, 16.2 ms | 17.8, 14.1, 18.9 ms | 15.7, 10.7, 15.1 ms |
+| A callout | 20.2, 19.0, 19.5 ms | 17.5, 16.8, 17.0 ms | 10.8, 9.5, 9.5 ms | 16.6, 10.5, 8.9 ms |
+| A paragraph beside a formula | 11.3, 20.3, 19.9 ms | 8.1, 18.4, 17.8 ms | 8.9, 20.2, 11.8 ms | 7.7, 16.5, 15.8 ms |
+| Source view | 18.6, 18.0, 17.9 ms | 15.9, 15.4, 15.4 ms | 9.3, 15.9, 16.2 ms | 7.5, 14.3, 14.4 ms |
+| A short note | 10.5, 10.9, 10.6 ms | 8.3, 8.2, 8.2 ms | 10.3, 10.4, 9.9 ms | 9.2, 8.5, 9.2 ms |
+| A bare text view | 10.0, 9.9, 9.6 ms | | 9.2, 9.0, 9.0 ms | |
+
+Frames later than 25 ms among the 480 of a round in a list fell from 78, 92 and 94 to 46, 32 and 27 on the iPad, and from 48, 48 and 52 to 13, 17 and 16 on the iPhone. The simulated iPhone changed between a fast and a slow state, about twofold, during the run, which its figures for callouts and paragraphs show; in an earlier run without such a change, and without the second and fourth items, callouts went from 19.2 to 17.0 ms. Not timed: the Mac and a device.
+
+The rules touched: ED-04 (changed: the next letter's styles), MD-16 and ED-03 (kept). Checked 2026-12-26: the Mac's 48 editor and styler test classes, the Mac app's build, and the hosted classes that use the note's editor, on the iPad and the iPhone simulator.
+
 ## Measured without a gain, not kept
 
 - 2026-12-22, opening a note and going back on the iPhone: the list without its selection; the note without its toolbar, its bottom bar, its search field and suggestions; the More menu's actions compared before they are made again; the menu bar's second build left out; plain rows in the list. Each moved the main thread's time by less than the runs differ.
@@ -524,3 +555,7 @@ Without a theme a key took 3.3 to 5.1 ms before and 2.9 to 3.7 now on the iPad. 
 - 2026-12-26, the graph: neighboring nodes of one color drawn as one shape. With 5,000 nodes the main thread worked a little less (3.3 ms a frame instead of 3.9 on the iPhone, 3.2 instead of 3.6 on the iPad), but 116 and 66 of 720 frames came late, where none did with a shape for each node.
 - 2026-12-26, opening a PDF to write on, on the iPad: the Pencil's palette shown two frames after the PDF. The longest frame went from 116 to 90 ms in one round and stayed at 88 and 90 in the next, and the main thread worked as long.
 - 2026-12-26, a round of everyday actions on the iPhone and the iPad, with nothing in it worth a change. Longest frame, medians (load 3 to 8): ticking a task 17 to 33 ms, folding a heading 17 to 34, a note changed by another program 17 to 35, the text size 33 to 100, dark or light 67 to 117, following a link 38 to 77, back to a note 43 to 127, a jump to a page of a PDF of 400 pages 36 to 49, its list of pages 50 on the iPad and 84 on the iPhone, opening it 133 and 44.
+- 2026-12-26, text size or theme changed in a note of 5,000 lines, scrolled to the middle: 200 to 300 ms of the main thread on the iPad, 195 to 240 on the iPhone (load 14 to 30). About three quarters is TextKit laying out the 2,500 paragraphs above the passage once, which `EditorSwitchSpans.layOut(through:)` asks for so the place is exact. Not built: going by estimated places had brought notes back many sections away. In a note of ordinary shape the longest frame is 33 to 100 ms. Remembering marker widths better would save about 10 µs a list line.
+- 2026-12-26, first keys after a jump into a note of 5,000 lines: the first takes 16 to 23 ms, and on the iPhone every key typed while the view still scrolls, and the key at which the line wraps the first time, 16 to 25 ms. TextKit lays out all text above again. The same with and without `ParagraphsBelowTheScreen`.
+- 2026-12-26, files arriving from another device while a note is read or typed in: 200 files in 7.5 seconds (notes changed, notes added, pictures added) in a vault of 1,400 notes. Nothing to fix. Of 600 frames 0 or 1 came late while nothing was done and 1 while scrolling, as in the quiet rounds; the longest main-thread work of a frame was 5 to 8 ms while nothing was done and 9 to 11 while scrolling. Coming back to the app after a second away: no late frame. iPhone and iPad simulators, load about 10.
+- 2026-12-26, scrolling Live Preview: the fold buttons of lines that left the screen given to the lines that came, instead of new ones, and the "…" after a folded line made only when it is folded (kept, in section 18). A frame of a scroll past headings and lists took 3.6 to 3.9 ms without and 3.6 to 3.7 with it on the iPhone, 4.1 to 4.2 and 4.0 to 4.2 on the iPad.

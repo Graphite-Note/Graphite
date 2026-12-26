@@ -6,8 +6,8 @@
  *              edit gives or takes a color.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 24/12/2026
+ * Version: 0.2
+ * Date: 26/12/2026
  */
 
 import Foundation
@@ -168,7 +168,8 @@ extension MarkdownTextStyler {
 
     /// Colors the sections' text and hides or tints their markers, in the parts of them inside `restyledRanges` (in text
     /// order, not overlapping, already styled otherwise).
-    func applyColors(of sections: [ColoredSection], within restyledRanges: [NSRange], to textStorage: NSTextStorage, revealedMarkup: RevealedMarkup?) {
+    func applyColors(of sections: [ColoredSection], within restyledRanges: [NSRange], to textStorage: NSMutableAttributedString,
+                     revealedMarkup: RevealedMarkup?) {
         guard !sections.isEmpty else { return }
         let documentRange = NSRange(location: 0, length: textStorage.length)
         func pieces(of range: NSRange) -> [NSRange] { Self.pieces(of: NSIntersectionRange(range, documentRange), within: restyledRanges) }
@@ -196,7 +197,7 @@ extension MarkdownTextStyler {
     }
 
     /// Leaves on the text which sections it is in (`coloredSectionsKey`).
-    private func nameSections(_ sections: [ColoredSection], in textStorage: NSTextStorage, pieces: (NSRange) -> [NSRange]) {
+    private func nameSections(_ sections: [ColoredSection], in textStorage: NSMutableAttributedString, pieces: (NSRange) -> [NSRange]) {
         for (range, look) in Self.looks(ofSections: sections) {
             for piece in pieces(range) { textStorage.addAttribute(Self.coloredSectionsKey, value: look, range: piece) }
         }
@@ -251,7 +252,7 @@ extension MarkdownTextStyler {
 
     /// Scales the fonts of `range` by `scale` from their unscaled sizes; hidden markup, drawn
     /// formulas and pictures keep theirs.
-    private func scaleFonts(in range: NSRange, by scale: Double, in textStorage: NSTextStorage) {
+    private func scaleFonts(in range: NSRange, by scale: Double, in textStorage: NSMutableAttributedString) {
         textStorage.enumerateAttributes(in: range) { attributes, runRange, _ in
             guard let font = attributes[.font] as? PlatformFont, font.pointSize > Self.concealedFont.pointSize,
                   attributes[ConcealedReplacement.mathAttributeKey] == nil, attributes[ConcealedReplacement.pictureAttributeKey] == nil else { return }

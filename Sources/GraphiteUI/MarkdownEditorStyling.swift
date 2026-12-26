@@ -5,7 +5,7 @@
  * Description: The styling of a note as it is edited, shared by the iPad's and the Mac's editors.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.23
+ * Version: 0.24
  * Date: 26/12/2026
  */
 
@@ -294,21 +294,31 @@ final class MarkdownEditorStyling {
     }
 
     /// Restyles the lines of `range`, with the line on each side and the blocks and folded
-    /// sections they touch. The selection stays where it was.
-    func restyle(_ range: NSRange, in textView: any MarkdownStyledTextView) {
+    /// sections they touch. The selection stays where it was. With `writesOnlyDifferences`, as after typing, text that
+    /// keeps its styles is not touched (`StyledTextDraft`).
+    func restyle(_ range: NSRange, in textView: any MarkdownStyledTextView, writesOnlyDifferences: Bool = false) {
         let textStorage = textView.styledTextStorage
         guard textStorage.length > 0 else { return }
         let selection = textView.styledSelection
         let restyledRange = styler.applyStyles(to: textStorage, editedRange: range, restyleEverything: false, revealedMarkup: revealedMarkup,
                                                concealedBlocks: concealedBlocks(in: textView, restyledRange: MarkdownTextStyler.linesRestyled(for: range, in: textStorage.mutableString)),
                                                foldedRegions: foldedRegions(), inlinePictures: inlinePictures(revealedBy: revealedMarkup, in: textView),
-                                               blockContextCheckpoints: blockContextCheckpoints)
+                                               blockContextCheckpoints: blockContextCheckpoints, writesOnlyDifferences: writesOnlyDifferences)
         textView.layOutRestyledText(in: restyledRange)
         // Set only when styling moved it: setting the selection costs UIKit tens of
         // milliseconds far down a long note.
         if textView.styledSelection != selection { textView.styledSelection = selection }
-        textView.typingAttributes = styler.typingAttributes
+        textView.typingAttributes = typingAttributes(at: selection, in: textStorage)
         didRestyle(textView)
+    }
+
+    /// What the next typed letter has until its line is styled: what the letter before it on the line has, which the line's
+    /// styling then leaves as it is; the styler's own attributes at a line's start, and after hidden or drawn markup.
+    private func typingAttributes(at selection: NSRange, in textStorage: NSTextStorage) -> [NSAttributedString.Key: Any] {
+        guard selection.length == 0, selection.location > 0, selection.location <= textStorage.length else { return styler.typingAttributes }
+        let location = selection.location - 1
+        let isLineBreak = Unicode.Scalar(textStorage.mutableString.character(at: location)).map { scalar in CharacterSet.newlines.contains(scalar) } ?? false
+        return (isLineBreak ? nil : styler.typingAttributes(afterCharacterAt: location, in: textStorage)) ?? styler.typingAttributes
     }
 
     /// Restyles what the edits since the last styling changed, with the markup the selection
@@ -322,7 +332,7 @@ final class MarkdownEditorStyling {
         switch plan {
         case .everything: restyleEverything(in: textView)
         case .ranges(let ranges):
-            for range in ranges { restyle(range, in: textView) }
+            for range in ranges { restyle(range, in: textView, writesOnlyDifferences: true) }
             restyleCodeBlockFencesChangingVisibility(in: textView)
             restyleFormulasOfChangedDefinitions(in: textView)
         }
