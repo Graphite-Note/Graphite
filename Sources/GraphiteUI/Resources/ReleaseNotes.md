@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-26 18:42
+
+- Changed [iPad]: A note or a PDF opens sooner from a canvas with many cards.
+
 ### 2026-12-26 16:43
 
 - Fixed [iPad, iPhone]: Going over the same handwriting again and again with the pixel eraser no longer stalls.
