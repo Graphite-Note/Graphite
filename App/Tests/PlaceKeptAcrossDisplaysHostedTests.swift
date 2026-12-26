@@ -3,11 +3,11 @@
  * ----------------------------------------------
  * Layer: Tests
  * Description: Hosted tests of what a phone's window shows after iPhone Duo opens or closes: the note, the file list or
- *              the library that was in front before, and the sidebar as it was.
+ *              the library that was in front before, and the sidebar as it was; and that Home closes a note it left early.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 26/12/2026
  */
 
 #if os(iOS)
@@ -103,9 +103,13 @@ final class PlaceKeptAcrossDisplaysHostedTests: SettingsHostedTestCase {
         await workspace.open(try VaultPath("Filters.md"))
         let controller = try host(GraphiteRootView(workspace: workspace), size: Self.closed, horizontalSizeClass: .compact)
         try await waitUntil("the note in front", timeoutSeconds: 10) { self.homeButton(in: controller) != nil }
+        // The Home button is there some frames before the note has come up, and Home tapped then slides nothing (HUNT-1195).
+        _ = await FrameRecorder.record { frame in frame < 12 }
 
         await follow(try XCTUnwrap(homeButton(in: controller)))
         try await waitUntil("the note slides away to the list", timeoutSeconds: 10) { self.isSlidingToAnotherPage(controller) }
+        // A window made wide in the very frame a slide begins is left empty by UIKit, as no device can open so soon.
+        _ = await FrameRecorder.record { frame in frame < 3 }
         XCTAssertNotNil(workspace.selection, "The device opens before Home has closed the note.")
         try change(controller, to: Self.open, .regular)
         try await waitUntil("the library in front once open", timeoutSeconds: 10) {
@@ -115,6 +119,30 @@ final class PlaceKeptAcrossDisplaysHostedTests: SettingsHostedTestCase {
             self.libraryButton(in: controller)?.accessibilityTraits.contains(.selected) == true
         }
         XCTAssertEqual(workspace.selection?.rawValue, "Filters.md", "The note stays in its tab.")
+    }
+
+    /// HUNT-1195: Home closes the note it leaves once the list is in front. In Library mode, and with Home tapped before the
+    /// note had come up, the note could stay open behind the list. Several windows, as it depends on the moment of the tap.
+    func testHomeClosesTheNoteOnceTheListIsInFront() async throws {
+        guard isPhone else { return }
+        for presentation in [LibraryPresentation.library, .list] {
+            for frames in [0, 0, 1, 3, 12, 60] {
+                let window = "files shown as \(presentation), Home tapped \(frames) frames after its button came"
+                let workspace = try await makeWorkspace(showingFilesAs: presentation)
+                await workspace.open(try VaultPath("Filters.md"))
+                let controller = try host(GraphiteRootView(workspace: workspace), size: Self.closed, horizontalSizeClass: .compact)
+                try await waitUntil("the Home button", timeoutSeconds: 10) { self.homeButton(in: controller) != nil }
+                if frames > 0 { _ = await FrameRecorder.record { frame in frame < frames } }
+                await follow(try XCTUnwrap(homeButton(in: controller)))
+                var closedWhileItSlid = false
+                try await waitUntil("the note closed, \(window)", timeoutSeconds: 5) {
+                    if workspace.selection == nil, self.isSlidingToAnotherPage(controller) { closedWhileItSlid = true }
+                    return workspace.selection == nil
+                }
+                XCTAssertFalse(closedWhileItSlid, "The note is there until it has slid away, \(window).")
+                try await waitUntil("the list in front, \(window)", timeoutSeconds: 5) { self.homeButton(in: controller) == nil }
+            }
+        }
     }
 
     // MARK: The sidebar

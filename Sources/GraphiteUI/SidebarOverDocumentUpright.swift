@@ -7,8 +7,8 @@
  *              file list is brought back to the front when asked for.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.7
+ * Date: 26/12/2026
  */
 
 #if os(iOS)
@@ -184,6 +184,8 @@ struct CompactFileListReveal: UIViewControllerRepresentable {
     final class RevealController: UIViewController {
         var handledRequest = 0
         fileprivate weak var columnStack: CompactColumnStack?
+        /// What runs once the documents' column has left the screen, while it still slides away.
+        private var columnLeftScreen: (() -> Void)?
 
         override func loadView() {
             view = UIView()
@@ -193,12 +195,16 @@ struct CompactFileListReveal: UIViewControllerRepresentable {
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
+            columnLeftScreen = nil
             columnStack?.documentAppeared()
         }
 
         override func viewDidDisappear(_ animated: Bool) {
             super.viewDidDisappear(animated)
             columnStack?.documentDisappeared()
+            let leftScreen = columnLeftScreen
+            columnLeftScreen = nil
+            leftScreen?()
         }
 
         /// The navigation stack that a collapsed split view holds, around this controller.
@@ -213,15 +219,30 @@ struct CompactFileListReveal: UIViewControllerRepresentable {
             return nil
         }
 
+        /// Runs `fileListInFront` once this controller's column, which no stack holds any more, has left the screen.
+        private func fileListComesIntoFront(whileAsked isFileListAsked: @escaping () -> Bool, then fileListInFront: @escaping () -> Void) {
+            guard viewIfLoaded?.window != nil else { return fileListInFront() }
+            // A split view that shows its columns beside each other covers nothing with this one.
+            guard !isBesideOtherColumns else { return }
+            columnLeftScreen = { if isFileListAsked() { fileListInFront() } }
+        }
+
+        /// Whether the split view around this controller shows its columns beside each other, as a wide window does.
+        private var isBesideOtherColumns: Bool { splitViewController.map { split in !split.isCollapsed } ?? false }
+
         /// The stack goes back to its first screen, on the next turn of the main queue, after SwiftUI's update that asked
         /// for it. `fileListInFront` runs once the stack is there: after the pop's animation (not when a swipe cancels
-        /// it), at once when it already was. A controller no longer in a stack (its column popped by an earlier request)
-        /// leaves it to that one, and a request the list is no longer asked for by then, a note having been opened since,
-        /// is dropped.
+        /// it), at once when it already was. SwiftUI may have taken the column off the stack itself by then, which slides it away
+        /// or, for a note that had not come up yet, takes it away at once: the list is in front when the column has left the
+        /// screen. That was left out, and the note Home had left stayed open behind the list (HUNT-1195). A request the list
+        /// is no longer asked for by then, a note having been opened since, is dropped.
         func showFileList(whileAsked isFileListAsked: @escaping () -> Bool, then fileListInFront: @escaping () -> Void = {}) {
             DispatchQueue.main.async { [weak self] in
-                guard isFileListAsked() else { return }
-                guard let stack = self?.collapsedStack else { return }
+                guard let self, isFileListAsked() else { return }
+                guard let stack = collapsedStack else {
+                    fileListComesIntoFront(whileAsked: isFileListAsked, then: fileListInFront)
+                    return
+                }
                 if stack.viewControllers.count > 1 { stack.popToRootViewController(animated: true) }
                 if let transition = stack.transitionCoordinator {
                     transition.animate(alongsideTransition: nil) { context in if !context.isCancelled { fileListInFront() } }

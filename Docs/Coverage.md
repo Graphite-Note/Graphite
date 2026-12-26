@@ -373,6 +373,14 @@ The README's table for the Mac, of main 5387b288 but for the app's size, in Rele
 - **Looked at in a separate copy of the Mac app on 2026-12-24, built from 1bd16866 with the change:** nothing of Read Aloud is left in the menu bar, the toolbar of a note and of a PDF, the markup toolbar, Settings' list of pages with its General, Editor, Files and Links, Appearance, Core Plugins, Pencil Drawings and Audio Recorder pages, or the keyboard shortcuts searched for "read".
 - **Not established:** an update with voices that Read Aloud itself downloaded.
 
+## Home closes the note it leaves in Library mode as well: 2026-12-27
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 24, HUNT-1195 ([#474](https://github.com/Graphite-Note/Graphite/issues/474)).
+
+- **Built:** `CompactFileListReveal` waits for the note's column to leave the screen when SwiftUI has taken it off the phone's stack itself, and only then reports the file list in front, which closes the note Home left.
+- **Hosted tests (iOS 27.2):** `PlaceKeptAcrossDisplaysHostedTests` (7), `PhoneNoteAtLaunchHostedTests`, `PhoneBackAndHomeHostedTests`, `PhoneAndLibraryLayoutHostedTests` and `LibraryScrollPlaceHostedTests` pass in an iPhone and an iPhone Duo simulator, the two tests of Home 12 times each.
+- **Not established:** a window made wide in the very frame the note begins to slide away. UIKit leaves such a window empty in the hosted test; a device that is opened takes longer than that.
+
 ## The library comes back where it was scrolled to: 2026-12-26
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) section 24, HUNT-1194 ([#474](https://github.com/Graphite-Note/Graphite/issues/474)).
