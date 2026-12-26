@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-26 06:26
+
+- Changed [iPad, iPhone]: Moving and zooming the graph of a large vault is smoother.
+
 ### 2026-12-26 03:54
 
 - Added [iPad, iPhone]: A double tap with a finger on a PDF goes to the zoom you saved for writing, and back to fitting the width.
@@ -16,7 +20,7 @@
 
 ### 2026-12-25 19:30
 
-- Changed [iPad, iPhone]: Graphite starts a little sooner.
+- Changed [iPad, iPhone]: Graphite starts a little sooner when a keyboard is attached.
 
 ### 2026-12-25 18:15
 
