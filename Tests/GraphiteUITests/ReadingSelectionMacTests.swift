@@ -37,7 +37,7 @@ final class ReadingSelectionMacTests: XCTestCase {
         let hosted = show(ScrollView {
             ObsidianMarkdownText(markdown: paragraphs, root: root, textSize: 17, navigate: { _, _ in }, scrollToHeading: { _ in }).frame(width: 340)
         })
-        try await waitUntil("the text is laid out and its layouts are no longer read") { Self.hasReadItsText(in: hosted) }
+        try await waitUntilItsTextRests(in: hosted)
         let scrollView = try XCTUnwrap(Self.views(in: hosted) { view in view is NSScrollView }.first as? NSScrollView)
         let models = Self.selectionModels(in: hosted)
         let takenBefore = models.map(\.takenLayoutsCount)
@@ -77,7 +77,7 @@ final class ReadingSelectionMacTests: XCTestCase {
         let root = try TemporaryVault.make(prefix: "ReadingSelection", for: self).root
         let shown = ShownText()
         let hosted = show(ShownTextView(shown: shown, root: root))
-        try await waitUntil("the text is laid out and its layouts are no longer read") { Self.hasReadItsText(in: hosted) }
+        try await waitUntilItsTextRests(in: hosted)
         let model = try XCTUnwrap(Self.selectionModels(in: hosted).first)
         let takenBefore = model.takenLayoutsCount
         let stepCount = 40
@@ -101,7 +101,7 @@ final class ReadingSelectionMacTests: XCTestCase {
         let hosted = show(ScrollView {
             ObsidianMarkdownText(markdown: paragraphs, root: root, textSize: 17, navigate: { _, _ in }, scrollToHeading: { _ in }).frame(width: 340)
         })
-        try await waitUntil("the text is laid out and its layouts are no longer read") { Self.hasReadItsText(in: hosted) }
+        try await waitUntilItsTextRests(in: hosted)
         let scrollView = try XCTUnwrap(Self.views(in: hosted) { view in view is NSScrollView }.first as? NSScrollView)
         scrollView.contentView.scroll(to: CGPoint(x: 0, y: 400))
         hosted.layoutSubtreeIfNeeded()
@@ -170,6 +170,19 @@ final class ReadingSelectionMacTests: XCTestCase {
         let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: bitmap)
         return try XCTUnwrap(bitmap.tiffRepresentation)
+    }
+
+    /// A text whose size changed is read once more a tenth of a second later, and until then it says that nothing is read. So
+    /// the text rests once nothing was read in twenty looks in a row, which are 0.4 seconds or more.
+    private func waitUntilItsTextRests(in root: NSView) async throws {
+        var countsAtTheLastLook: [Int] = []
+        var quietLooks = 0
+        try await waitUntil("the text is laid out and its layouts are no longer read") {
+            let counts = Self.selectionModels(in: root).map(\.takenLayoutsCount)
+            quietLooks = Self.hasReadItsText(in: root) && counts == countsAtTheLastLook ? quietLooks + 1 : 0
+            countsAtTheLastLook = counts
+            return quietLooks == 20
+        }
     }
 
     private static func hasReadItsText(in root: NSView) -> Bool {
