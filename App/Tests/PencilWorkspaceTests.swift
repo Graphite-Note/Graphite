@@ -98,13 +98,16 @@ final class PencilWorkspaceTests: XCTestCase {
             descendants(of: controller.view, matching: UIScrollView.self).first { $0.contentSize.height > $0.bounds.height * 3 }
         }
         try await waitUntil { readingScrollView() != nil }
-        // Scrolled from UIKit, which the reading view may still put back while it settles its
-        // first layout: two full hosted runs failed here with the scroll never recorded and
-        // the restored view at the top. The scroll is made again until the view keeps it.
+        // Scrolled from UIKit, which the reading view may still put back while it settles its first layout. SwiftUI also
+        // leaves out a report when several come in one frame, and a page that then stays still sends no other: full hosted
+        // runs failed here with the page scrolled and its place never recorded. So every look moves the page by a point,
+        // as a finger does, until its place is recorded.
+        var look: CGFloat = 0
         try await waitUntil {
             guard position.verticalOffset <= 1000 else { return true }
-            if let scrollView = readingScrollView(), scrollView.contentOffset.y + scrollView.adjustedContentInset.top < 1000 {
-                scrollView.setContentOffset(CGPoint(x: 0, y: 1100 - scrollView.adjustedContentInset.top), animated: false)
+            look += 1
+            if let scrollView = readingScrollView() {
+                scrollView.setContentOffset(CGPoint(x: 0, y: 1100 + look - scrollView.adjustedContentInset.top), animated: false)
             }
             return false
         }
