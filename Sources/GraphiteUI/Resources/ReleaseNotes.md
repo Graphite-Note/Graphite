@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-26 16:43
+
+- Fixed [iPad, iPhone]: Going over the same handwriting again and again with the pixel eraser no longer stalls.
+
 ### 2026-12-26 15:43
 
 - Changed [iPad, iPhone]: Typing in a long note is smoother, most of all in lists and headings.
