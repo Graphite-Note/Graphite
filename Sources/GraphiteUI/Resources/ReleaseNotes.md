@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-27 00:06
+
+- Fixed [iPhone]: With files shown as a library, Home closes the note you left, as it does with the file list.
+
 ### 2026-12-26 21:49
 
 - Changed [iPad, iPhone]: The short stutter about a second after a note or a PDF opens is about half as long.
