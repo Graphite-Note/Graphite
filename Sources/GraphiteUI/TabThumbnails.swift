@@ -5,8 +5,8 @@
  * Description: The small pictures of tabs as they were last seen, for the tab overview's cards.
  *
  * Authors: felixchvl
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 26/12/2026
  */
 
 import SwiftUI
@@ -27,6 +27,11 @@ import AppKit
 final class TabThumbnails {
     static let maximumThumbnailCount = 24
     nonisolated static let longestSidePixels: CGFloat = 640
+    #if canImport(UIKit)
+    /// The longer side of the picture the screen is read into, before it is made as small as it is kept. Read into the kept
+    /// size at once, every pixel of the screen was averaged on the main thread, which stopped it for about two frames.
+    nonisolated static let longestSideReadPixels: CGFloat = 960
+    #endif
 
     /// A tab's picture, with the file the tab showed in it: a tab that shows another file
     /// since has a stale picture, which is let go (`keepThumbnails`).
@@ -44,6 +49,8 @@ final class TabThumbnails {
     #if canImport(UIKit)
     /// Lets go of every thumbnail on a memory warning; ended with the store.
     private var memoryWarningTask: Task<Void, Never>?
+    /// The pictures being made smaller off the main actor, by tab.
+    private var shrinkingTasks: [UUID: Task<Void, Never>] = [:]
     #endif
 
     init() {
@@ -59,6 +66,7 @@ final class TabThumbnails {
     isolated deinit {
         #if canImport(UIKit)
         memoryWarningTask?.cancel()
+        for task in shrinkingTasks.values { task.cancel() }
         #endif
     }
 
@@ -150,11 +158,44 @@ final class TabThumbnails {
     func captureActiveTab(ofGroup groupID: UUID, tabID: UUID, showing file: VaultPath?) -> Bool {
         guard let area = documentArea(ofGroup: groupID), let thumbnail = Self.thumbnail(of: area) else { return false }
         store(thumbnail, for: tabID, showing: file)
+        #if canImport(UIKit)
+        keepSmaller(thumbnail, of: tabID)
+        #endif
         return true
     }
 
-    /// What is on screen over the view's frame, at the scale that makes its longer side
-    /// `longestSidePixels` at most.
+    #if canImport(UIKit)
+    /// Puts the picture as small as it is kept in the place of the one read from the screen, which a card shows meanwhile.
+    private func keepSmaller(_ picture: CGImage, of tabID: UUID) {
+        shrinkingTasks[tabID]?.cancel()
+        shrinkingTasks[tabID] = Task { [weak self] in
+            let smallerPicture = await Self.keptPicture(of: picture)
+            guard !Task.isCancelled, let self else { return }
+            shrinkingTasks[tabID] = nil
+            // Another picture took its place meanwhile, or its tab was closed.
+            guard let smallerPicture, let capture = captures[tabID], capture.image === picture else { return }
+            captures[tabID] = Capture(image: smallerPicture, file: capture.file)
+        }
+    }
+
+    /// The picture with its longer side at most `longestSidePixels`, in the four bytes a pixel the screen shows; UIKit's own
+    /// has eight.
+    @concurrent
+    nonisolated static func keptPicture(of picture: CGImage) async -> CGImage? {
+        let scale = min(1, longestSidePixels / CGFloat(max(picture.width, picture.height)))
+        let width = max(1, Int((CGFloat(picture.width) * scale).rounded())), height = max(1, Int((CGFloat(picture.height) * scale).rounded()))
+        guard let colorSpace = CGColorSpace(name: CGColorSpace.displayP3),
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace,
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        else { return nil }
+        context.interpolationQuality = .high
+        context.draw(picture, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage()
+    }
+    #endif
+
+    /// What is on screen over the view's frame, at the scale that makes its longer side `longestSidePixels` at most on the
+    /// Mac, and `longestSideReadPixels` on the iPhone and the iPad, where `keepSmaller` does the rest.
     static func thumbnail(of area: DocumentAreaView) -> CGImage? {
         #if canImport(UIKit)
         guard let window = area.window, !area.isHidden else { return nil }
@@ -164,12 +205,14 @@ final class TabThumbnails {
         let frame = area.convert(area.bounds, to: content)
         guard frame.width >= 1, frame.height >= 1 else { return nil }
         let format = UIGraphicsImageRendererFormat()
-        format.scale = min(area.traitCollection.displayScale, longestSidePixels / max(frame.width, frame.height))
+        format.scale = min(area.traitCollection.displayScale, longestSideReadPixels / max(frame.width, frame.height))
         format.opaque = true
         let renderer = UIGraphicsImageRenderer(size: frame.size, format: format)
         // What the screen shows: afterScreenUpdates false takes the frame already drawn,
         // without laying the window out again.
-        let image = renderer.image { _ in
+        let image = renderer.image { context in
+            // Reads as many of the screen's pixels as it draws. The averaging that keeps text clean follows in `keptPicture`.
+            context.cgContext.interpolationQuality = .low
             content.drawHierarchy(in: CGRect(origin: CGPoint(x: -frame.minX, y: -frame.minY), size: content.bounds.size), afterScreenUpdates: false)
         }
         return image.cgImage

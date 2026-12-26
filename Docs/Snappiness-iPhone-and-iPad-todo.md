@@ -571,6 +571,29 @@ On the iPhone nothing changed beyond the spread of the rounds. With the first it
 
 The rules touched: none. Checked 2026-12-26: the Mac's canvas test classes, the Mac app's build, and the hosted canvas tests on an iPad and an iPhone simulator (four of them are for the iPad's width and skip the iPhone). Without the change the new hosted test fails on both.
 
+## 21. The picture of a tab holds the screen half as long
+
+Issue: [#590](https://github.com/Graphite-Note/Graphite/issues/590)
+
+A second and a half after a file is shown, the picture of its tab for the tab overview is taken (section 2 keeps it from being taken under a finger). It held the main thread for about two frames, whatever a person did just then: opening a table's cell, or a file moved or a property changed right after the note was opened. Most of that time UIKit averaged every pixel of the screen into the small picture. The picture it made also took eight bytes a pixel, 2.6 MB for each of the 24 tabs that have one on the iPad.
+
+- [x] The screen is read at 960 pixels without the averaging, and made as small as it is kept (640 pixels) off the main thread, with four bytes a pixel.
+  Done 2026-12-26: `TabThumbnails.keepSmaller` and `keptPicture`, on the iPhone and the iPad. A card shows the picture that was read until the small one is there, so the overview opens as before. Tests: `TabPictureHostedTests` (the size, the bytes, and a page of fine lines that must stay half dark; a closed tab's picture is not brought back).
+
+Several ways were timed first, 10 pictures each in turns, for a short and a long note, a note of photos and a PDF. Reading straight into 640 pixels was quickest (15 ms on the iPad) and broke the letters of a PDF; at 960 pixels a picture put beside today's shows no difference. The main thread's time for one picture, medians over the four files (2026-12-26, the simulators, load 23 to 98), the lowest and highest file in brackets:
+
+| Taking the picture | iPad | iPhone |
+| --- | --- | --- |
+| before | 39 (31 to 40) ms | 24 (22 to 25) ms |
+| now | 19 (15 to 20) ms | 13 (11 to 13) ms |
+| and off the main thread | 10 ms | 6 ms |
+
+What a tab's picture takes in memory is half of before: 1.3 MB instead of 2.6 on the iPad, 1.0 instead of 2.0 on the iPhone, so 31 MB instead of 62 for the 24 kept on an iPad. Reckoned from the pictures' sizes. Not timed: a device. The Mac takes its picture another way and did not change.
+
+The benchmark's own picture of nine kinds of files on the iPad (`testTheTabPictureTakenAfterOpening`, a build before and one after, load 26 and 43): 25 to 34 ms of the main thread before and 10 to 14 now, the longest frame 29 to 50 ms before and 18 to 33 now.
+
+The rules touched: none. Checked 2026-12-26: the new tests on an iPad, an iPhone and an iPhone Duo simulator, the test of the size failing without the change, the phone's and the library's layout tests there, `TabOverviewTests` and `TabThumbnailsTests` on the Mac, and the Mac app's build.
+
 ## Measured without a gain, not kept
 
 - 2026-12-22, opening a note and going back on the iPhone: the list without its selection; the note without its toolbar, its bottom bar, its search field and suggestions; the More menu's actions compared before they are made again; the menu bar's second build left out; plain rows in the list. Each moved the main thread's time by less than the runs differ.
@@ -615,3 +638,4 @@ The rules touched: none. Checked 2026-12-26: the Mac's canvas test classes, the 
 - 2026-12-26, the library kept behind an open file on the iPad instead of made again on the way back to it: the longest frame went from 64 to 53 ms, and opening a file from it took as long (113 and 114 ms; medians of 24 in turns). Too little for a library that would follow the vault while nobody sees it. What the way back did lose, the place the library was scrolled to, is kept now (HUNT-1194).
 - 2026-12-26, Back and Forward: the file shown until the next one is read is drawn by a second branch of the tab's view, so its editor is made again for that moment. With one branch for both nothing got quicker between two notes, a note and a PDF, or a note and a canvas (longest frame 35 and 65 ms, 131 and 140, 150 and 144 back on the iPad; six rounds each way in turns on the iPhone and the iPad, ranges overlap).
 - 2026-12-26, a round of writing and of handling files on the iPhone and the iPad, with nothing in it worth a change. Medians of six (load 5 to 11), in a short note and in the one of 5,000 lines: a letter, a new line, bold text, and the suggestions after `[[` and `#` take one frame, the main thread 4 to 60 ms. 200 lines put in at once take 41 to 66 ms for the longest frame, undoing and redoing them 50 to 108, selecting all 66 to 117. Changing, closing and opening tabs takes 47 to 78 ms, a first empty tab on the iPhone 134, a new note 116 to 142, most of it the system making the keyboard or sliding the page in. Splitting the iPad's window takes 68 ms, renaming a note 46 to 48, the daily note 44 to 89.
+- 2026-12-26, a round of bases, tables, properties and files on the iPhone and the iPad (medians of six, load 22 to 58), of which only section 21 came. A base of 600 notes: sorting, filtering, changing the view and opening it take 48 to 110 ms for the longest frame, nearly all of it SwiftUI making and laying out the rows that come on screen; a changed cell 52 to 61. A table in Live Preview: opening a cell 116 to 125 ms, most of it the system's keyboard, the next cell with Tab 45 to 52, a row or a column added or removed 49 to 92. Properties 18 to 38, deleting or moving a file 28 to 48, stacking the tabs 58 to 66.
