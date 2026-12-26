@@ -7,8 +7,8 @@
  *              full page.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 28/11/2026
+ * Version: 0.5
+ * Date: 26/12/2026
  */
 import XCTest
 import PencilKit
@@ -305,6 +305,31 @@ final class PixelEraserPassTests: XCTestCase {
             XCTAssertEqual(madeStrokes.count, expectedStrokes.count, "The same pieces, \(name)")
             XCTAssertEqual(madeStrokes.map { stroke in stroke.mask?.bounds ?? .null }, expectedStrokes.map { stroke in stroke.mask?.bounds ?? .null })
         }
+    }
+
+    /// Rubbing over one long stroke again and again: what is left of it has a mask of more curves after every touch, and each
+    /// half point of its line is looked up in that mask. One move took 64 to 84 ms here when each point was looked up in the
+    /// mask's curves, and 14 with the mask read once.
+    func testRubbingOverOneStrokeAgainAndAgainKeepsAMoveShort() throws {
+        let points = (0..<300).map { index in
+            PKStrokePoint(location: CGPoint(x: 40 + CGFloat(index) * 1.6, y: 250 + 14 * sin(CGFloat(index) / 4)), timeOffset: TimeInterval(index) / 60,
+                          size: CGSize(width: 2.4, height: 2.4), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+        }
+        var page = PKDrawing(strokes: [PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points, creationDate: Date(timeIntervalSince1970: 1_000)))])
+        var slowestMove = 0.0
+        for rub in 0..<12 {
+            var touch = PixelEraserTouch(drawing: page, width: 6, shownBounds: CGRect(x: -100, y: -100, width: 800, height: 1_000))
+            for step in 0..<12 {
+                let start = CGPoint(x: 100 + CGFloat(rub % 6) * 30 + CGFloat(rub / 6) * 9, y: 220)
+                let point = CGPoint(x: start.x + CGFloat(step) * 2, y: start.y + CGFloat(step) * 5)
+                slowestMove = max(slowestMove, ProcessorTime.onThisThread { touch.move(through: [point], predicted: []) }.milliseconds)
+            }
+            page = touch.erasedDrawing() ?? page
+            XCTAssertFalse(page.strokes.contains { stroke in PencilStrokeSampler.visibleSegments(of: stroke).isEmpty }, "Every piece left has some of the line.")
+        }
+        print("FINE-ERASER one stroke rubbed 12 times: \(page.strokes.count) pieces, slowest move \(slowestMove) ms")
+        XCTAssertGreaterThan(page.strokes.count, 6)
+        SharedRunner.assertWithinTimingBudget(slowestMove, isLessThan: 40, "The slowest move")
     }
 
     /// A narrow eraser drawn along the middle of a highlighter's line, or tapped in the middle of a dot, leaves most of the

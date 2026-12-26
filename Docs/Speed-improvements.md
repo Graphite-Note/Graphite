@@ -55,6 +55,10 @@ How to read the figures:
 | The same in a heading, iPad | 21 ms | 16 to 17 ms |
 | Late frames of 480 while typing in a list, iPad | 78 to 94 | 27 to 46 |
 | The same, iPhone | 48 to 52 | 13 to 17 |
+| Rubbing the same words with the pixel eraser, main thread after the lift, iPad ([section 19](Snappiness-iPhone-and-iPad-todo.md)) | 139 ms | 4 ms |
+| The same, iPhone | 74 ms | 4 ms |
+| The longest stroke of the eraser there, iPad | 483 ms | 45 ms |
+| The same, iPhone | 300 ms | 35 ms |
 
 The start is counted from the app's own first step. The loading of the system's libraries comes before it, and in a simulator that says nothing about a device.
 

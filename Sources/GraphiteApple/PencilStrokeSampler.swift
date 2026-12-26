@@ -5,8 +5,8 @@
  * Description: Reads PencilKit strokes as geometry that other formats can store.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 24/12/2026
+ * Version: 0.9
+ * Date: 26/12/2026
  */
 import CoreGraphics
 import PencilKit
@@ -27,11 +27,11 @@ public enum PencilStrokeSampler {
     /// `maskedPathRanges`, which misplaces the gaps of any moved stroke.
     public static func visibleSegments(of stroke: PKStroke) -> [[VectorStrokeSample]] {
         let samples = centerLineSamples(of: stroke)
-        guard let visibleArea = visibleArea(of: stroke) else { return samples.isEmpty ? [] : [samples] }
+        guard let visibleArea = visibleArea(of: stroke).map({ area in FilledAreaLookup(area) }) else { return samples.isEmpty ? [] : [samples] }
         var segments: [[VectorStrokeSample]] = []
         var currentSegment: [VectorStrokeSample] = []
         for sample in samples {
-            if visibleArea.contains(sample.point, using: .winding) {
+            if visibleArea.contains(sample.point) {
                 currentSegment.append(sample)
             } else if !currentSegment.isEmpty {
                 segments.append(currentSegment)
@@ -134,7 +134,8 @@ public enum PencilStrokeSampler {
     /// shows no ink at all.
     public static func visiblePoints(among points: [CGPoint], of stroke: PKStroke) -> [CGPoint] {
         guard let visibleArea = visibleArea(of: stroke) else { return points }
-        let visiblePoints = points.filter { point in visibleArea.contains(point, using: .winding) }
+        let areaLookup = FilledAreaLookup(visibleArea)
+        let visiblePoints = points.filter { point in areaLookup.contains(point) }
         guard visiblePoints.isEmpty else { return visiblePoints }
         let areaBounds = visibleArea.boundingBoxOfPath
         return centerLineSamples(of: stroke).filter { sample in

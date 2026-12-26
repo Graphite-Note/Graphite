@@ -522,6 +522,30 @@ Frames later than 25 ms among the 480 of a round in a list fell from 78, 92 and 
 
 The rules touched: ED-04 (changed: the next letter's styles), MD-16 and ED-03 (kept). Checked 2026-12-26: the Mac's 48 editor and styler test classes, the Mac app's build, and the hosted classes that use the note's editor, on the iPad and the iPhone simulator.
 
+## 19. Erasing: the area erased before is read once
+
+Issue: [#588](https://github.com/Graphite-Note/Graphite/issues/588)
+
+A stroke cut by the pixel eraser keeps its whole path and a mask of what is left. To find the pieces of a stroke, Graphite asks at every half point of its length whether the mask still shows it, and `CGPath.contains` walks the whole mask for each question. Every pass adds curves to the mask, so rubbing over the same few words again and again made each pass slower than the one before: one stroke of the eraser held the main thread for up to 483 ms, and as much as 254 ms more followed at the lift. Of 148 ms in one such move, 134 were spent in `CGPath.contains`.
+
+- [x] A pixel eraser that comes back to a stroke reads what was erased of it before once, not once for every point.
+  Done 2026-12-26: `FilledAreaLookup` reads the mask once, as straight edges within a hundredth of a point of its curves, sorted into rows, and compares a point only with the edges of its own row. `PixelEraserPass` uses it. `FilledAreaLookupTests` compares its answers with Core Graphics' over areas rubbed six times, holes, overlaps, open parts and empty paths. `PixelEraserPassTests.testRubbingOverOneStrokeAgainAndAgainKeepsAMoveShort` rubs one stroke twelve times: its slowest move took 64 to 84 ms before and takes 13 to 14 ms, in a debug build on the Mac.
+- [x] What the page writes into the PDF at the lift reads a stroke erased before the same way.
+  Done 2026-12-26: `PencilStrokeSampler.visibleSegments` and `visiblePoints`, for every stroke with a mask, on the iPad, the iPhone and the Mac. The ink's masks and what is written to the file are unchanged.
+
+Main-thread time of one stroke of the pixel eraser over the same words of a PDF page, medians, the longest in brackets, on the simulators (2026-12-26). Before and now are two runs of the same probe an hour and more apart, not turns within one run; PencilKit's own figures in the same two runs moved by up to 1.6 times:
+
+| Page | iPad before | iPad now | iPhone before | iPhone now |
+| --- | --- | --- | --- | --- |
+| A little ink (60 strokes), while erasing | 62.5 (483) ms | 30.7 (45) ms | 34.8 (300) ms | 24.3 (35) ms |
+| The same, after the lift | 138.7 (254) ms | 4.1 (26) ms | 74.2 (150) ms | 4.4 (27) ms |
+| 1,000 strokes, while erasing | 46.4 (54) ms | 41.6 (52) ms | 44.0 (49) ms | 45.7 (52) ms |
+| 6,000 strokes, while erasing | 199.3 (214) ms | 203.1 (207) ms | 223.6 (251) ms | 232.7 (247) ms |
+
+The page of 1,000 strokes and the one of 6,000 did not change: there the eraser came to strokes erased little or not at all. Much of the time on the page of 6,000 is the probe's own reading of the drawing; Graphite's part at the lift is about 60 ms and is still open. The pen, the stroke eraser and PencilKit's own eraser were measured beside it and cost about what PencilKit's canvas costs alone. Not timed: a device.
+
+The rules touched: INK-02 and INK-22 (kept). Checked 2026-12-26: the Mac's 25 ink test classes, the Mac app's build, and the 13 hosted classes about erased ink, on the iPad and the iPhone simulator. On the iPhone two of their 118 tests fail with and without this change, in the same checks: `ErasedInkStaysErasedHostedTests.testInkErasedWithEitherEraserStaysErasedAcrossTabsSavingAndReopening` and `FinePixelEraserTests.testAOnePointEraserCutsOnePointOfThePageAtTheFittedZoomAndAtFourTimes` are written for the iPad's zoom, and on the smaller page the first one's widths go to the other eraser than it expects. Not checked: a device.
+
 ## Measured without a gain, not kept
 
 - 2026-12-22, opening a note and going back on the iPhone: the list without its selection; the note without its toolbar, its bottom bar, its search field and suggestions; the More menu's actions compared before they are made again; the menu bar's second build left out; plain rows in the list. Each moved the main thread's time by less than the runs differ.

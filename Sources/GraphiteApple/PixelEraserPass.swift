@@ -6,8 +6,8 @@
  *              where it passes, as PencilKit's fixed-width eraser cuts them, at any width.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/11/2026
+ * Version: 0.3
+ * Date: 26/12/2026
  */
 import CoreGraphics
 import Foundation
@@ -337,7 +337,7 @@ public struct PixelEraserPass {
         let samples = inkSamplesByStroke[strokeIndex] ?? Self.inkSamples(of: stroke)
         guard let visibleArea = visibleAreasByStroke[strokeIndex], !samples.isEmpty,
               var drawingToStroke = Self.invertible(stroke.transform) else { return [stroke] }
-        let originalArea = stroke.mask.map { _ in Self.visibleAreaInStrokeSpace(of: stroke, inkBounds: strokeBounds[strokeIndex]) }
+        let originalArea = stroke.mask.map { _ in FilledAreaLookup(Self.visibleAreaInStrokeSpace(of: stroke, inkBounds: strokeBounds[strokeIndex])) }
         let strokeReach = strokeBounds[strokeIndex].insetBy(dx: -width, dy: -width)
         let nearSegments = sweptSegments.filter { segment in
             strokeReach.intersects(CGRect(x: min(segment.start.x, segment.end.x), y: min(segment.start.y, segment.end.y),
@@ -350,7 +350,7 @@ public struct PixelEraserPass {
             let isNearTouch = isReached(sample, bySegments: nearSegments)
             return Self.probes(of: sample).contains { probe in
                 if isNearTouch, PixelEraserSweep.distance(from: probe, toNearestOf: nearSegments) <= halfEraserWidth { return false }
-                return originalArea?.contains(probe.applying(drawingToStroke), using: .winding) ?? true
+                return originalArea?.contains(probe.applying(drawingToStroke)) ?? true
             }
         }
         let runs = Self.shownRuns(isShown)
