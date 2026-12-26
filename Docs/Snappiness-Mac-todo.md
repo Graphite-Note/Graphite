@@ -2,7 +2,7 @@
 
 Created: 2026-12-22.
 
-Status: baseline measured 2026-12-22 on main 20deac15; the launch no longer waits for Photos and iCloud (section 1), a split keeps the side that was open (section 2), that side keeps its reading place (section 3), and the menus of the menu bar and of the toolbar are made later (sections 4 and 5), formulas need no graphics renderer (section 6), scrolling in Reading lays no text out again (section 7), the Files filter keeps its rows from letter to letter (section 8), a launch makes the toolbar's document buttons once (section 9), and a window is resized over formulas without painting their empty places (section 10). Each fix is a numbered section with its times before and after.
+Status: baseline measured 2026-12-22 on main 20deac15; the launch no longer waits for Photos and iCloud (section 1), a split keeps the side that was open (section 2), that side keeps its reading place (section 3), and the menus of the menu bar and of the toolbar are made later (sections 4 and 5), formulas need no graphics renderer (section 6), scrolling in Reading lays no text out again (section 7), the Files filter keeps its rows from letter to letter (section 8), a launch makes the toolbar's document buttons once (section 9), a window is resized over formulas without painting their empty places (section 10), and a long table comes back into view with the rows it shows (section 11). Each fix is a numbered section with its times before and after.
 
 ## Request
 
@@ -305,13 +305,36 @@ Measured on b13d3ead without and with the change, six runs of each in turns, loa
 
 Scrolling down that note for the first time takes 3,869 million instructions instead of 6,173, and its longest frame 46 ms instead of 88 (five of six runs). Scrolling it again, and opening three ordinary notes with formulas (five runs of four openings each), stay as they were.
 
+## 11. A long table comes back into view with the rows it shows
+
+Issue: [#581](https://github.com/Graphite-Note/Graphite/issues/581)
+
+- [x] A long table makes the rows that can be seen when it comes into view, not its first 30. Done 2026-12-26: Textual patch 68, `TableRows.makeFirstRows(in:)`. Tests: `BigTableRowsTests.testTheFirstPictureHasEveryRowThatCanBeSeenAndFewOthers`, `testATableWhosePartOnScreenIsNotToldMakesAScreenful`, `testATableToldThatAllOfItShowsMakesAScreenful` and `testATableInThePlaceOfOneStillThereMakesTheRowsThatOneHas`.
+- [x] A table that SwiftUI makes again is not measured again. Done 2026-12-26: Textual patch 68, the cells of the last table are remembered, up to 4,000 different ones. Test: `BigTableRowsTests.testATableMadeAgainIsNotMeasuredAgain`.
+
+Checked: 410 package tests of tables, callouts, selection and the reading view, the Mac build and the iOS build with the hosted tests, which were built and not run. In the Mac app's window over the README no row in view was without its views, when a step was drawn or a turn of the main thread later: 132 passes down and up in steps of 32, 120 and 400 points and jumps into the table. Not checked: the full package suite, blank rows on the iPhone and the iPad, and a window on a Mac's own screen.
+
+Scrolling back to a long table in Reading stopped the scroll twice. SwiftUI lets a table go that is well out of view and makes it twice as it comes back, once as it comes in and once some 400 points further, and each time all its cells were measured and 30 rows made. The second table is told that all of it can be seen. A first trial believed that and made all 83 rows, and the longest frame rose from 137 to 227 ms. A second kept 8 rows, and a row in view was blank for a moment in each slow pass down. The second table now begins with the rows of the one whose place it takes. Reading the text's layouts for a selection was looked at as a cause and is not one.
+
+Measured on fcb8e17b without and with the change, on `Tests/ReleaseVault/README.md` and its table of 83 rows: its first 2,700 points in steps of 32, six runs of each in turns with seven passes each way, load average 5 to 11, medians with the range:
+
+| Scrolling a long table in Reading | Before | After |
+| --- | --- | --- |
+| Down to it again, the longest frame | 145 ms (117 to 210) | 47 ms (37 to 66) |
+| Main thread, processor time | 542 ms (353 to 661) | 243 ms (177 to 473) |
+| Instructions, in millions | 5,486 (5,424 to 5,737) | 2,382 (2,339 to 2,733) |
+| Frames over 16 ms | 3 (2 to 5) | 3 (2 to 6) |
+| Up from it, the longest frame | 17.5 ms (10 to 28) | 16.6 ms (11 to 28) |
+| Instructions, in millions | 1,156 (1,130 to 1,373) | 1,187 (1,145 to 1,388) |
+
+The number of late frames stays: the two stops are shorter and still there. Scrolling up takes 3 % more instructions, in no more time.
+
 ## Known and not repaired
 
 - **A note can come late while macOS hands out no files.** Every file is read under file coordination, which one system process grants to all programs. On 2026-12-25 at 04:10 it granted nothing to any program for 26 seconds, `xcodebuild` among those waiting. Between 01:00 and 04:16 that night 6,324 of 370,786 grants took over 100 ms; nearly all were asked for by Graphite's own test runs. With other work on the Mac a grant took 34 to 38 ms, with little about 1 ms, and the read itself 0.05 ms. Meanwhile the window shows the wheel under the note's name (seen in a copy of the app with its files held from outside: empty at 0.45 s, the wheel at 0.7 s). Reading a file without the grant would end the wait, and was not built: the files are to be read under coordination (`OBJECTIVE.md`, "Safety and interoperability"). At 07:46 the same day, with the load average at up to 75, a note of one line in a test's vault came after 17.8 seconds. To be opened again when such a wait is seen on a Mac that runs none of these tests.
 - **What the window was left with changes a start little.** 2026-12-25 at 09:33, 7 starts of each kind in turns, load average 10 to 39, build of e9000e5c's launch code. Until the window takes keys, against a start on one note in the same round (note: 789 ms, 661 to 955): eight tabs +1 ms, a note with community plugins on -4 ms, a note beside a PDF +87 ms (later in 5 of 6). A PDF, a canvas and a base have no mark for "shown", so only the vault's opening was read: 80 ms sooner, 11 ms later, 63 ms sooner. In 5 of the 35 starts whose file was timed, macOS handed the files over late (0.33, 0.44, 0.44, 2.6 and 3.5 s): the wait for file coordination above. One start on a note had shown no text when it was ended after 3.5 s; why was not found.
 - **`ReadingSelectionMacTests.testATextThatIsScrolledIsNotLaidOutAgainForItsSelection` fails at times in a full run** (4 readings of a text's layouts where 3 were expected): three times on 2026-12-25, each in a full Mac run with eight workers. After two of them it passed 3 of 3 alone, and 225 scrolls of the same text, alone and in eight processes at once, read none more. The cause is not known. A reading still due when the scroll begins was looked for and never found; the pointer coming onto the text, which also asks for one, was not tried.
 - **A window's edge over ordinary documents is held up by the window, not by the document.** 2026-12-25 at 10:24, 6b17bba8, three resizes of 60 steps each, load average 51 to 71, the middle run's median step: long lecture in Live Preview 20.2 ms (18.2 to 25.8), in Reading 19.9 (19.0 to 20.2), a note of tables 22.0 (20.7 to 24.0), a note of pictures 16.2 (15.2 to 17.1), a PDF 16.7 (16.4 to 17.2), a base 17.4 (17.2 to 19.4). In a `sample` of 25 resizes in each view the toolbar took 21 % (Live Preview) and 16 % (Reading) and the layout of the root and the sidebar 47 and 46 %, in the system's frameworks; Graphite's own functions took about 5 %. No single one is left to take away. The steps were not timed on a quiet Mac.
-- **A long table that comes back into view stops the scroll of a note in Reading twice.** 2026-12-25, `Tests/ReleaseVault/README.md` with its table of 83 rows, base 73b38a3d. After a scroll well above the table, coming down again has one step of about 148 ms as the table comes in and one of about 150 ms some 400 points further. An event log showed why there are two: SwiftUI lets the table go and makes it twice, and each time all its cells are measured and its first 30 rows made. Reading the text's layouts for a selection is not the cause: without it the steps were as long. A trial that made 8 rows first and then those the scroll view shows took the first step from 148 to 115 ms, but the longest step rose from 137 to 227 ms (medians, 6 runs of 7 passes in turns, load average 8 to 226) and the instructions from 5,583 to 6,521 million, because the second table was told that all of it can be seen and made its 83 rows. The trial is not on main.
 - **The change of the Mac's view switches in c17a44dc made them neither slower nor faster.** 2026-12-25, 12 runs before and after it in turns: instructions within 0.3 %. The few milliseconds between the two followed the build folder, not the code.
 
 ## Measured and dropped

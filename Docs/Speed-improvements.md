@@ -66,6 +66,7 @@ The start is counted from the app's own first step. The loading of the system's 
 | Resizing a window over that note, a frame, median ([section 10](Snappiness-Mac-todo.md)) | 66 ms | 24 ms |
 | Scrolling down that note for the first time, the longest frame | 88 ms | 46 ms |
 | Scrolling Graphite's README in Reading, the longest frame | 277 ms | 167 ms |
+| Scrolling back to a long table in Reading, the longest frame ([section 11](Snappiness-Mac-todo.md)) | 145 ms | 47 ms |
 | Scrolling a long lecture in Reading, the main thread's processor time | 1,650 ms | 811 ms |
 | A further letter in the Files filter that leaves the same rows, 30,000 files ([section 8](Snappiness-Mac-todo.md)) | 63 ms | 5 ms |
 | A letter there that leaves fewer rows | 36 ms | 29 ms |
@@ -130,6 +131,7 @@ Notes, bases and diagrams leave memory when their tab is closed. Before, each no
 - The Mac app was 53.4 MB on 2026-12-23 and has grown since with what was added.
 - The first letter in the Mac's Files filter, and clearing the field after a name nothing has, take 4 to 5 % more instructions, in no more time.
 - The highest memory while the Mac app starts is 1 MB higher.
+- Scrolling up from a long table in Reading takes 3 % more instructions on the Mac, in no more time.
 
 ## Not established
 

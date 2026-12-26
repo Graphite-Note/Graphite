@@ -384,8 +384,14 @@ Tables of 60 rows or fewer, and every table of a view that does not ask for it, 
 
 Tests: `BigTableRowsTests`, `BigTableInNoteTests`.
 
+## 68. A big table that comes back into view makes the rows it shows
+
+`Sources/Textual/Internal/StructuredText/TableRows.swift`, `TableRowsOnDemand.swift`: over patch 67. SwiftUI lets a table go that is scrolled well out of view, and makes it again, at times twice, as it comes back. Each time all its cells were measured and its first 30 rows made in one frame. A table now begins with 8 rows and makes those the scroll view shows in the same update (`makeFirstRows(in:)`). Where SwiftUI does not know the scroll view, it makes 30 as before. Where SwiftUI says that all of the table shows, as it does of one made again while the text scrolls, it makes the rows of the table it takes the place of, or 30 where there is none, until the platform view behind the table tells which part does. The cells measured for the last table of 4,000 different cells or fewer are remembered, and a table with the same cells in the same surroundings does not measure them again.
+
+Tests: `BigTableRowsTests`.
+
 ## 69. A formula is copied as it was written, not as it was prepared
 
-`Sources/Textual/MarkdownParser/SyntaxExtension.swift` (`math(drawnAs:writtenAs:)`): over patch 55. A formula that uses a macro defined in an earlier formula of its note reaches the parser with what the macro stands for beside what the note writes, and `writtenAs` tells which of the two a copy of the text has. Without it a formula is copied as the text has it, as before. Numbers 67 and 68 are changes on their way to `main`.
+`Sources/Textual/MarkdownParser/SyntaxExtension.swift` (`math(drawnAs:writtenAs:)`): over patch 55. A formula that uses a macro defined in an earlier formula of its note reaches the parser with what the macro stands for beside what the note writes, and `writtenAs` tells which of the two a copy of the text has. Without it a formula is copied as the text has it, as before.
 
 Test: `FormulaDefinitionsReadingViewTests.testACopyHasTheFormulaAsItIsWritten`.

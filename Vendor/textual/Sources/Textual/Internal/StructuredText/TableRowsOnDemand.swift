@@ -5,8 +5,8 @@
  * Description: Graphite patch 67: a big table that has views only for the rows near its visible part.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 25/12/2026
+ * Version: 0.4
+ * Date: 26/12/2026
  */
 
 import SwiftUI
@@ -65,10 +65,10 @@ extension StructuredText {
         }
         .background { TableVisibleAreaReader(rows: rows) }
         // The scroll view's size too: one that only becomes higher, as when a keyboard goes, shows more and moves nothing.
-        .onGeometryChange(for: [CGSize].self) { geometry in
-          let frame = geometry.frame(in: .global)
-          return [frame.size, CGSize(width: frame.minX, height: frame.minY), geometry.bounds(of: .scrollView)?.size ?? .zero]
-        } action: { [rows] _ in
+        .onGeometryChange(for: Place.self) { geometry in
+          Place(frame: geometry.frame(in: .global), scrollArea: geometry.bounds(of: .scrollView))
+        } action: { [rows] place in
+          rows.makeFirstRows(in: place.scrollArea)
           rows.visibleArea?.update()
           // SwiftUI may tell of a move before it has moved the platform view, which hears nothing of it afterwards.
           rows.visibleArea?.updateSoon()
@@ -83,6 +83,12 @@ extension StructuredText {
         rows: rows, contents: contents[row], row: row, revision: row == rows.texts.firstRowWithText ? rows.revision : 0,
         alignments: alignments, direction: direction
       )
+    }
+
+    private struct Place: Equatable {
+      let frame: CGRect
+      /// What the scroll view around the table shows, in the table's coordinates.
+      let scrollArea: CGRect?
     }
 
     private struct EnvironmentMark: Hashable {

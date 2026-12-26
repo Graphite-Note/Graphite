@@ -5,8 +5,8 @@
  * Description: Graphite patch 67: the rows of a big table: their sizes, and which of them have views now.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 26/12/2026
  */
 
 import Observation
@@ -119,6 +119,9 @@ extension StructuredText {
     /// The arrangement the rows were last placed in.
     @ObservationIgnored private(set) var placed: TableRowsArrangement?
 
+    @ObservationIgnored private var hasFirstRows = false
+    /// The table measured before this one, which this one may take the place of.
+    @ObservationIgnored private weak var tableBefore: TableRows?
     @ObservationIgnored private var contentMark: Int?
     @ObservationIgnored private var environmentMark: AnyHashable?
     @ObservationIgnored private var measurer: TableCellMeasurer?
@@ -126,6 +129,20 @@ extension StructuredText {
     /// What was measured, by what the cells read, of the header and of the other rows.
     @ObservationIgnored private var knownHeaderCells: [TableCellMeasurement.Content: TableCellMeasurement] = [:]
     @ObservationIgnored private var knownCells: [TableCellMeasurement.Content: TableCellMeasurement] = [:]
+    private struct MeasuredCells {
+      let environmentMark: AnyHashable
+      let headerCells: [TableCellMeasurement.Content: TableCellMeasurement]
+      let cells: [TableCellMeasurement.Content: TableCellMeasurement]
+      /// The table they were measured for, while it is there.
+      weak var rows: TableRows?
+    }
+    /// What the table measured last knows. SwiftUI lets a table go that is scrolled well out of view and makes it again,
+    /// at times twice, as it comes back: its cells are not measured again then.
+    private static var lastMeasured: MeasuredCells?
+    /// A larger table is measured anew each time, so that its cells do not stay in memory once its note is closed.
+    private static let mostCellsRemembered = 4_000
+    /// Counts the cells measured for this table, which leaves out those another table had measured.
+    @ObservationIgnored private(set) var measuredCellCount = 0
     @ObservationIgnored private(set) var roomInHeader = CGSize.zero
     @ObservationIgnored private(set) var room = CGSize.zero
     @ObservationIgnored private var widestWidths: [CGFloat] = []
@@ -133,8 +150,11 @@ extension StructuredText {
     /// The last arrangements made, the newest last.
     @ObservationIgnored private var arrangements: [TableRowsArrangement] = []
 
-    /// The rows made before it is known which can be seen: about a screenful.
-    private static let rowsMadeAtFirst = 30
+    /// The rows made before it is known which can be seen, which it is in the same update (`makeFirstRows`). A long table that
+    /// comes into view as a text is scrolled shows few of its rows, and a screenful made at once stopped the scroll.
+    private static let rowsMadeAtFirst = 8
+    /// The rows made where SwiftUI does not tell which part can be seen: about a screenful.
+    private static let rowsMadeUnseen = 30
     /// The rows made at a time, so that a scroll makes some at each step rather than many at once.
     private static let rowsMadeTogether = 4
     /// The least height of rows with views above and below the visible part.
@@ -155,13 +175,15 @@ extension StructuredText {
       let isSameEnvironment = environmentMark == self.environmentMark
       if isSameEnvironment, contentMark == self.contentMark { return true }
       if !isSameEnvironment {
-        knownHeaderCells = [:]
-        knownCells = [:]
+        let measuredBefore = Self.lastMeasured.flatMap { last in last.environmentMark == environmentMark ? last : nil }
+        knownHeaderCells = measuredBefore?.headerCells ?? [:]
+        knownCells = measuredBefore?.cells ?? [:]
         roomInHeader = measurer.room(aroundCellsInHeader: true)
         room = measurer.room(aroundCellsInHeader: false)
       }
       var isMeasured = true
       measurements = contents.enumerated().map { row, cells in cells.map { cell in measurement(of: cell, row: row, in: textEnvironment) } }
+      measuredCellCount += unmeasuredHeaderCells.count + unmeasuredCells.count
       isMeasured = answer(.sizeOnOneLine, inHeader: true, for: newCells(inHeader: true))
       isMeasured = answer(.sizeOnOneLine, inHeader: false, for: newCells(inHeader: false)) && isMeasured
       unmeasuredHeaderCells = []
@@ -175,6 +197,10 @@ extension StructuredText {
         return false
       }
       forgetCellsThatLeft()
+      if self.contents.isEmpty { tableBefore = Self.lastMeasured?.rows }
+      if knownCells.count <= Self.mostCellsRemembered {
+        Self.lastMeasured = MeasuredCells(environmentMark: environmentMark, headerCells: knownHeaderCells, cells: knownCells, rows: self)
+      }
 
       self.contents = contents
       texts.take(contents, layoutDirection: textEnvironment.layoutDirection)
@@ -360,6 +386,33 @@ extension StructuredText {
         for (row, height) in wrongHeights where row < arrangement.rowHeights.count { arrangement.correct(height: height, ofRow: row) }
         correctionCount += 1
       }
+    }
+
+    /// The table has its place for the first time: makes the rows that can be seen, so that none is missing until the platform
+    /// view behind the table tells of them. `scrollArea` is what the scroll view shows, in the table's coordinates; nil in a
+    /// text view, whose scrolling SwiftUI does not know of. A table made again while its text scrolls is at first told of an area
+    /// that holds all of it: it makes the rows of the table it takes the place of, until the platform view tells.
+    func makeFirstRows(in scrollArea: CGRect?) {
+      guard !hasFirstRows, let placed else { return }
+      hasFirstRows = true
+      if let scrollArea {
+        guard scrollArea.minY > 0 || scrollArea.maxY < placed.size.height else { return makeRowsOfTableBefore() }
+        let top = max(scrollArea.minY, 0), bottom = min(scrollArea.maxY, placed.size.height)
+        showsPart(top < bottom ? top...bottom : nil)
+      } else {
+        makeRowsUnseen()
+      }
+    }
+
+    /// Where the table takes the place of one that is still there, that one's rows are those that can be seen.
+    private func makeRowsOfTableBefore() {
+      guard let tableBefore, tableBefore.contents == contents else { return makeRowsUnseen() }
+      if tableBefore.builtRows != builtRows { builtRows = tableBefore.builtRows }
+    }
+
+    private func makeRowsUnseen() {
+      let rows = (0..<max(builtRows.upperBound, Self.rowsMadeUnseen)).clamped(to: 0..<contents.count)
+      if rows != builtRows { builtRows = rows }
     }
 
     /// The part of the table from the first to the second edge can be seen; none of it, nil.

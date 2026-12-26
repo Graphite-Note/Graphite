@@ -6,8 +6,8 @@
  *              copied and edited as one that has them all.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 26/12/2026
  */
 
 import AppKit
@@ -175,6 +175,64 @@ final class BigTableRowsTests: XCTestCase {
     }
 
     /// The widths depend on every cell, and the heights on the widths.
+    /// Without a turn of the main thread in between, in which the platform view behind the table tells what can be seen.
+    func testTheFirstPictureHasEveryRowThatCanBeSeenAndFewOthers() throws {
+        for heightAbove in [0.0, 570] {
+            let recorder = Recorder()
+            show(VStack(spacing: 0) {
+                Color.clear.frame(height: heightAbove)
+                ShownTable(markdown: ShownMarkdown(Self.markdown(rows: 800)), recorder: recorder, isWhole: false)
+            })
+            let rows = try XCTUnwrap(tableArea).rows
+            let visible = try XCTUnwrap(rows.placed).rows(from: 0, to: 600 - heightAbove)
+            XCTAssertTrue(Set(visible).isSubset(of: recorder.styledRows), "The rows \(visible) can be seen, and \(rows.builtRows) are made.")
+            XCTAssertLessThan(rows.builtRows.count, visible.count + 24, "Only the rows near them are made.")
+        }
+    }
+
+    func testATableWhosePartOnScreenIsNotToldMakesAScreenful() throws {
+        let recorder = Recorder()
+        let host = NSHostingView(rootView: ShownTable(markdown: ShownMarkdown(Self.markdown(rows: 800)), recorder: recorder, isWhole: false).frame(width: 500))
+        host.frame = NSRect(x: 0, y: 0, width: 500, height: 600)
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(try XCTUnwrap(Self.first(StructuredText.TableVisibleAreaView.self, in: host)).rows.builtRows, 0..<30)
+    }
+
+    /// The table of `markdown` in a view so high that all of it shows, in no window, so that no platform view tells what can be
+    /// seen: SwiftUI tells the same of a table it makes again while the text scrolls.
+    private func rowsOfATableToldThatAllOfItShows(_ markdown: String) throws -> StructuredText.TableRows {
+        let table = ShownTable(markdown: ShownMarkdown(markdown), recorder: Recorder(), isWhole: false)
+        let host = NSHostingView(rootView: ScrollView { table.frame(width: 500, alignment: .leading) }.frame(width: 500, height: 20_000))
+        host.frame = NSRect(x: 0, y: 0, width: 500, height: 20_000)
+        host.layoutSubtreeIfNeeded()
+        return try XCTUnwrap(Self.first(StructuredText.TableVisibleAreaView.self, in: host)).rows
+    }
+
+    func testATableToldThatAllOfItShowsMakesAScreenful() throws {
+        XCTAssertEqual(try rowsOfATableToldThatAllOfItShows(Self.markdown(rows: 103)).builtRows, 0..<30)
+    }
+
+    func testATableInThePlaceOfOneStillThereMakesTheRowsThatOneHas() async throws {
+        let markdown = Self.markdown(rows: 217)
+        show(ShownTable(markdown: ShownMarkdown(markdown), recorder: Recorder(), isWhole: false))
+        let before = try XCTUnwrap(tableArea).rows
+        try scroll(to: 3_000)
+        try await waitUntilLaidOut("the first rows are let go") { before.builtRows.lowerBound > 30 }
+        XCTAssertEqual(try rowsOfATableToldThatAllOfItShows(markdown).builtRows, before.builtRows)
+    }
+
+    func testATableMadeAgainIsNotMeasuredAgain() throws {
+        let markdown = Self.markdown(rows: 211)
+        show(ShownTable(markdown: ShownMarkdown(markdown), recorder: Recorder(), isWhole: false))
+        let first = try XCTUnwrap(tableArea).rows
+        XCTAssertGreaterThan(first.measuredCellCount, 400)
+        show(ShownTable(markdown: ShownMarkdown(markdown), recorder: Recorder(), isWhole: false))
+        let second = try XCTUnwrap(tableArea).rows
+        XCTAssertFalse(first === second)
+        XCTAssertEqual(second.measuredCellCount, 0)
+        XCTAssertEqual(second.placed?.size, first.placed?.size)
+    }
+
     func testColumnsAndRowsLieAsInATableWithAllItsViews() throws {
         let markdown = Self.markdown(rows: 120)
         for width: CGFloat in [180, 260, 420, 700] {
