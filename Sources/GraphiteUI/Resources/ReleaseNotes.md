@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-26 15:43
+
+- Changed [iPad, iPhone]: Typing in a long note is smoother, most of all in lists and headings.
+
 ### 2026-12-26 11:41
 
 - Changed [iPad]: Typing in a very long note stays quick after you change the theme.
