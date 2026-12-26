@@ -5,8 +5,8 @@
  * Description: The vault's SQLite index of files, text, links, tags and aliases, and how links resolve through it.
  *
  * Authors: Bahey Shalash
- * Version: 0.22
- * Date: 25/12/2026
+ * Version: 0.23
+ * Date: 27/12/2026
  */
 
 import Foundation
@@ -292,6 +292,7 @@ public actor VaultIndex {
         Self.registerLinksInFootnotesMigration(in: &migrator)
         Self.registerPicturesInLinksMigration(in: &migrator)
         Self.registerUnreadNotesMigration(in: &migrator)
+        Self.registerRememberedBasesMigration(in: &migrator)
         return migrator
     }
 
@@ -1024,7 +1025,7 @@ public actor VaultIndex {
     /// Reads notes under one file coordination for all of them: coordinating each file
     /// separately cost ten times more than reading it. When the coordination as a whole
     /// fails, each note is read under its own, so one file's failure costs only that file.
-    private static func readNotes(at locations: [URL], drawingRecordings: DrawingRecordingReader) async -> [NoteReading] {
+    static func readNotes(at locations: [URL], drawingRecordings: DrawingRecordingReader) async -> [NoteReading] {
         guard !locations.isEmpty else { return [] }
         let intents = locations.map { location in NSFileAccessIntent.readingIntent(with: location, options: []) }
         let queue = OperationQueue()
@@ -1278,7 +1279,7 @@ public actor VaultIndex {
     public func removeAllEntries() throws {
         do {
             try databasePool.write { database in
-                for table in ["search", ScriptsWrittenTogetherSearch.table, "links", "files", "index_facts"] + Self.perFileTables {
+                for table in ["search", ScriptsWrittenTogetherSearch.table, "links", "files", "index_facts", Self.rememberedBasesTable] + Self.perFileTables {
                     try database.execute(sql: "DELETE FROM \(table)")
                 }
                 try Self.recordNamesOrLinksChange(in: database)

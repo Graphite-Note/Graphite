@@ -5,8 +5,8 @@
  * Description: What a base inside a note needs from the app, and the code block and embed views that show it.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -18,6 +18,8 @@ extension VaultIndex: BaseRelationLookup {
         try await propertyValues(of: key, matching: "", limit: limit).map(\.value)
     }
 }
+
+extension VaultIndex: BaseCloudFiles {}
 
 extension VaultIndex: BaseVaultLookup {
     nonisolated func notePaths() async throws -> [VaultPath] {

@@ -6,8 +6,8 @@
  *              Calendar run, what each one did, and removing the copied events.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 27/12/2026
  */
 
 import Foundation
@@ -152,6 +152,10 @@ final class CalendarCopyController {
         model.releaseLoadedRecords()
         await model.reload()
         if let loadErrorMessage = model.loadErrorMessage { throw CalendarCopyFailure.baseUnreadable(basePath, loadErrorMessage) }
+        // Events are added and removed by what the base says now.
+        if let cloudWait = model.cloudWait, cloudWait != .showingCurrentText {
+            throw CalendarCopyFailure.baseUnreadable(basePath, "It has not been downloaded to this device yet.")
+        }
         guard model.viewSelectionErrorMessage == nil, let result = model.result, result.view.name == viewName else {
             throw CalendarCopyFailure.viewMissing(basePath, viewName)
         }

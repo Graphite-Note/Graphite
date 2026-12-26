@@ -6,7 +6,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.8
- * Date: 23/12/2026
+ * Date: 27/12/2026
  */
 
 import XCTest
@@ -35,7 +35,7 @@ final class VaultIndexMigrationsTests: XCTestCase {
         "capitalized-tags-and-aliases-15", "empty-frontmatter-16", "property-links-to-escaped-names-17",
         "trimmed-link-targets-18", "properties-by-note-and-name-19", "links-above-tables-20",
         "links-above-tables-21", "aliases-and-tags-as-written-22", "words-of-two-scripts-23",
-        "links-in-footnotes-24", "pictures-in-links-25", "unread-notes-26",
+        "links-in-footnotes-24", "pictures-in-links-25", "unread-notes-26", "remembered-bases-27",
     ]
 
     private func recordedMigrations(in index: VaultIndex) async throws -> [String] {

@@ -5,8 +5,8 @@
  * Description: A base in its tab or inside a note: the toolbar, the banners and the selected view.
  *
  * Authors: Bahey Shalash
- * Version: 0.32
- * Date: 24/12/2026
+ * Version: 0.33
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -290,6 +290,7 @@ struct BaseContainerView: View {
             await model.followVaultChange(to: contentVersion, change: contentChange)
             modelCache?.modelDidLoad()
         }
+        .task(id: model.cloudWait != nil) { await model.followFileInTheCloud() }
         .task(id: noteServices?.propertyTypesVersion) { await model.followPropertyTypes(to: noteServices?.propertyTypesVersion) }
         // Edit › Undo and ⌘Z take back a change made in the base on screen, as its own Undo button does.
         .modifier(StepsInWindowHistoryWhileShown(steps: model.editHistory.windowSteps))
@@ -450,6 +451,10 @@ struct BaseContainerView: View {
         if let viewSelectionErrorMessage = model.viewSelectionErrorMessage {
             messages.append(BannerMessage(text: viewSelectionErrorMessage, systemImage: "exclamationmark.triangle", isError: true))
         }
+        // With nothing to show, the message stands in place of the base instead.
+        if model.cloudWait != .withNothingToShow, let cloudMessage = model.cloudWaitMessage(isEmbedded: isEmbedded) {
+            messages.append(BannerMessage(text: cloudMessage, systemImage: "icloud.and.arrow.down", isError: false))
+        }
         if !isIndexComplete {
             messages.append(BannerMessage(text: "The vault is still being indexed, so results may be incomplete.", systemImage: "hourglass", isError: false))
         }
@@ -486,6 +491,8 @@ struct BaseContainerView: View {
                 }
             }
             .allowsHitTesting(result.view.id == model.selectedView?.id)
+        } else if model.cloudWait == .withNothingToShow {
+            BaseInTheCloudView(message: model.cloudWaitMessage(isEmbedded: isEmbedded) ?? "")
         } else if model.isLoading || model.definition == nil {
             // Inside a note, the placeholder's height is not reported as the base's: the
             // text would shrink around it and grow again by its rows seconds later.

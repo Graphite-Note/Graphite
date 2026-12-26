@@ -65,3 +65,17 @@ What was found: the base itself is computed in about 0.15 s, but a gallery's cov
 - [x] A `.base` file only in iCloud is asked for after each scan, before the notes, so that a note embedding it does not wait for it.
   Done 2026-12-25: `VaultIndex.basesInTheCloud` (at most 500 a pass) and `WorkspaceCloudNotes`. Tests, with a stand-in for iCloud: `VaultCloudNotesTests.testBasesInTheCloudAreFoundWithoutTheOnesOnThisDevice`, `WorkspaceCloudNotesTests.testABaseInTheCloudIsAskedForWithNoNoteToRead`.
 - [ ] Checked in the app with a vault in iCloud, on the Mac and on an iPhone or iPad: a note with a gallery whose photos are only in iCloud. Also whether a photo with a transparent background keeps it, as every thumbnail looked at was of an opaque one.
+
+## 5. A base still in iCloud is shown from what the device last had
+
+Issue: [#592](https://github.com/Graphite-Note/Graphite/issues/592)
+
+Request (2026-12-27): "bases load forever. fix that!", with a picture of a note whose three embeds of one `.base` file only showed spinners.
+
+What was found on the Mac: the `.base` file, 4 KB, was only in iCloud, and iCloud did not bring it: a plain read of it had not ended after 50 s, nor had one of another base. The base waited for the download without a limit and without a word.
+
+- [x] A base whose file is only in iCloud is shown at once as this device last had it. A line above it says so when the file has changed since; when it has not, nothing is missing and a note says nothing. Its views cannot be edited until the file is there, and Calendar Copy copies nothing from an earlier version.
+  Done 2026-12-27: the index keeps the text of the bases it can read here (`VaultRememberedBases.swift`, table `remembered_bases`, renewed after each scan and each change reported by another device), and `BaseDocumentModel.readSource` (`BaseCloudWait.swift`) takes it when the file is only in the cloud. Tests, passing on the Mac with a stand-in for iCloud: `VaultRememberedBasesTests` and `BaseCloudWaitTests`. A base that was already only in iCloud when this version is first opened has nothing kept yet and falls under the next item.
+- [x] A base this device never had says that it is still being downloaded and shows itself as soon as it arrives, instead of a spinner without end. Waiting for it holds no thread.
+  Done 2026-12-27: `followFileInTheCloud` asks for the download and looks at the file after 1, 2 and 5 s, then every 10 s while the base is on screen. Tests: `BaseCloudWaitTests`, one through the embed's own view, one with the view's task cancelled the moment the wait ends, one for Calendar Copy. Pictures of the embed in all three states were looked at on the Mac.
+- [ ] Checked in the app with a base that iCloud does not bring.
