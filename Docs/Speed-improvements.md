@@ -18,16 +18,23 @@ How to read the figures:
 | --- | --- | --- |
 | Starting Graphite until the last note is there, iPhone ([section 5](Snappiness-iPhone-and-iPad-todo.md)) | 1,607 ms | 1,236 ms |
 | The same, iPad | 2,092 ms | 1,670 ms |
-| From the app's first step to the first menu bar, iPhone ([section 14](Snappiness-iPhone-and-iPad-todo.md)) | 128 ms | 86 ms |
+| Starting with a hardware keyboard attached, from the app's first step to the first menu bar, iPhone ([section 14](Snappiness-iPhone-and-iPad-todo.md)) | 128 ms | 86 ms |
 | The same, iPad | 126 ms | 84 ms |
-| From the app's first step to the first frame, processor instructions, iPhone | 12.2 billion | 11.4 billion |
+| Starting with a hardware keyboard attached, processor instructions up to the first frame, iPhone | 12.2 billion | 11.4 billion |
 | The same, iPad | 14.2 billion | 13.5 billion |
+| Moving a graph of 5,000 nodes, main thread per frame, iPhone ([section 15](Snappiness-iPhone-and-iPad-todo.md)) | 6.7 ms | 3.9 ms |
+| The same, iPad | 6.6 ms | 3.6 ms |
+| Opening the graph of 1,400 notes until everything rests, iPhone | 634 ms | 133 ms |
 | Opening a short note until everything rests, iPhone ([section 1](Snappiness-iPhone-and-iPad-todo.md)) | 867 to 1,043 ms | 311 to 342 ms |
 | Scrolling tables in the reading view, main thread per frame, iPhone ([section 3](Snappiness-iPhone-and-iPad-todo.md)) | 13.6 to 19.2 ms | 2.2 to 2.5 ms |
 | The same, iPad | 16.9 to 20.2 ms | 2.4 to 2.5 ms |
 | Scrolling a long note in the reading view, iPhone and iPad | 6.1 to 7.8 ms | 2.1 to 2.7 ms |
 | Scrolling text with links, tags and code, iPhone and iPad ([section 9](Snappiness-iPhone-and-iPad-todo.md)) | 13.8 to 19.7 ms | 3.4 to 4.4 ms |
 | Scrolling a note full of formulas, iPhone and iPad ([section 10](Snappiness-iPhone-and-iPad-todo.md)) | 9.4 to 15.6 ms | 3.0 to 5.7 ms |
+| Scrolling back to a table of 90 rows in the reading view, longest frame, iPhone ([section 11](Snappiness-Mac-todo.md)) | 150 and 183 ms | 50 and 50 ms |
+| The same, iPad | 150 and 167 ms | 50 and 67 ms |
+| The same, a table of 260 rows, iPhone | 283 and 385 ms | 83 and 150 ms |
+| The same, iPad | 283 and 300 ms | 83 and 100 ms |
 | A jump to a heading far off in the reading view, longest stop, iPhone ([section 11](Snappiness-iPhone-and-iPad-todo.md)) | 333 and 367 ms | 83 and 117 ms |
 | The same, iPad | 300 and 317 ms | 116 and 133 ms |
 | First letter in the Files filter over 30,000 files, longest wait, iPhone ([section 7](Snappiness-iPhone-and-iPad-todo.md)) | 1,522 ms | 200 ms |

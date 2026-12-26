@@ -402,7 +402,7 @@ A sweep of 24 passages on each of the iPad, the iPhone and iPhone Duo, dragged t
 
 Issue: [#580](https://github.com/Graphite-Note/Graphite/issues/580)
 
-Two things were made before a start's first frame that the frame does not show. UIKit asks for the menu bar while the first window is made, on an iPhone too, where only a keyboard shows it, and every one of its items was made, dimmed, before a window was there for it to act on. And the list of the add-ons, with every file of the guides, was put together and looked for on disk, though only the tour, Settings and the Guide ask about it.
+Two things were made before a start's first frame that the frame does not show. With a hardware keyboard attached, UIKit asks for the menu bar while the first window is made, on an iPhone too, and every one of its items was made, dimmed, before a window was there for it to act on. And the list of the add-ons, with every file of the guides, was put together and looked for on disk, though only the tour, Settings and the Guide ask about it.
 
 - [x] The menu bar's items wait until a window has something for them to act on.
   Done 2026-12-25: `GraphiteCommands` and `FirstWindowActions`. UIKit builds the menu bar again as the window gets its actions, as it did before, and from then on the items stay, dimmed while no window is in front. Tests: `MenuBarShortcutsHostedTests` (every group and its shortcuts are there once the window has its actions) and `MenuBarRefusedGroupsHostedTests`, on the iPad and iPhone simulators. The Mac's menus are as they were (`MacMenuBarItems`).
@@ -420,6 +420,38 @@ Cold starts before and now in turns in one build, 31 or 32 of each on each devic
 | Instructions up to the first frame, millions | 12,150 (11,884 to 12,511); now 11,440 (11,080 to 11,672) | 14,233 (14,022 to 14,494); now 13,460 (13,065 to 13,579) |
 
 The first two rows and the instructions are firm. The first frame comes about 30 ms sooner by the medians, which a round of 14 starts of each before it had too (586 and 566 on the iPhone, 758 and 708 on the iPad), but the starts differ by more than that. When the note is there is not clearly sooner. The test that measured ran in the app from its start, so the times are longer than a person's launch. Not measured: a device.
+
+Corrected 2026-12-26: a simulator always tells UIKit that a hardware keyboard is attached, and the figures above hold only for that. Without one, as most iPhones and many iPads start, UIKit builds no menu bar, so the first item saves nothing there. Cold starts in turns again, 12 of each, load 2 to 16, medians before and now:
+
+| Start | iPhone, keyboard | iPhone, no keyboard | iPad, keyboard | iPad, no keyboard |
+| --- | --- | --- | --- | --- |
+| What the windows share is made | 16; now 9 | 16; now 9 | 15; now 9 | 16; now 9 |
+| Work on the menu bar | 17; now 9 | none; none | 13; now 7 | none; none |
+| First frame | 520; now 489 | 478; now 475 | 604; now 572 | 561; now 556 |
+| The note is there | 755; now 716 | 720; now 720 | 974; now 972 | 911; now 892 |
+| Instructions up to the first frame, millions | 12,238; now 11,220 | 10,420; now 10,393 | 13,970; now 13,024 | 11,976; now 11,934 |
+
+With a keyboard the first frame comes about 30 ms sooner. Without one only the 7 ms for what the windows share are saved, and the 3 to 5 ms at the first frame are less than the starts differ.
+
+## 15. The graph: a color is made ready once a frame, not once for every node
+
+Issue: [#584](https://github.com/Graphite-Note/Graphite/issues/584)
+
+A graph of fewer than 10,000 nodes is drawn node by node, and in every frame each node built its color anew, had it converted for the screen and read the graph's model again, which SwiftUI takes note of each time. That took more than half of the time a frame spent on its nodes, though a graph has only a handful of colors.
+
+- [x] Each color is made ready once a frame and the model is read once a frame.
+  Done 2026-12-26: `GraphNodePainter`, which `GraphCanvasRenderer` draws the nodes with. The graph looks as it did. Tests: `GraphNodePainterTests` (3: every node in its own color though the colors are shared, the open note in the accent, a node that steps back fainter); the graph's 72 package tests on the Mac and `GraphTabHostedTests` on the iPhone and iPad simulators pass.
+
+Main-thread work of a frame while a made-up graph is moved, before and now in turns in one build, four passages of 180 frames each, load 9 to 13 (2026-12-26), median of the passages (range):
+
+| Nodes | iPhone | iPad |
+| --- | --- | --- |
+| 1,400 | 3.0 ms (2.5 to 3.8); now 2.6 (1.4 to 3.4) | 3.2 ms (3.0 to 3.5); now 2.2 (2.1 to 2.7) |
+| 5,000 | 6.7 ms (6.6 to 6.7); now 3.9 (3.8 to 3.9) | 6.6 ms (6.6 to 6.6); now 3.6 (3.6 to 3.7) |
+
+The iPhone's two later rounds with 1,400 nodes took longer in both versions; the new one was quicker in each pair. Frames that came late: 15 of 2,880 before, 1 of 2,880 now.
+
+The graph of a vault of 1,400 notes opened from the list, ten times each in turns: on the iPhone the last late or busy frame came 634 ms after the tap before and 133 ms now. The longest frame is as long as it was (104 and 98 ms), and on the iPad the opening is not clearly quicker (83 and 67 ms, longest frame 50 and 47). Not measured: a device, and the Mac, which draws with the same code.
 
 ## Measured without a gain, not kept
 
@@ -448,3 +480,7 @@ The first two rows and the instructions are firm. The first frame comes about 30
 - 2026-12-24, scrolling the reading view: a long stretch of text made over several frames instead of one. Every step cost about as much as the whole stretch, since the row is laid out again each time: 29 and 30 of 300 frames came late on the iPhone before and 27 and 33 after, 35 and 38 and then 39 and 44 on the iPad.
 - 2026-12-24, not built: the text of the reading view parsed away from the main thread. Parsing is about 6 % of what a new stretch costs (0.85 of 15 ms). What is left of a late frame is SwiftUI's making and layout of the new paragraphs, 17 ms of work scrolling down and 24 up. The late frames in which no text is made mostly wait: 10 ms of work, most of it drawing the text made before.
 - 2026-12-25, starting Graphite on the iPad: the toolbar held back until the first file is there, as on the Mac. Windows opened over their last vault, in turns, two rounds of 24: 422 and 413 ms of the main thread without and with it, then 307 and 290, and neither the first frame nor the note came clearly sooner.
+- 2026-12-26, not built: the Find bar in a note. The quarter of a second before it can be typed in is the system making the keyboard.
+- 2026-12-26, starting Graphite: the first window waiting up to 150 ms for the vault, and the list of known vaults decoded once instead of entry by entry. The vault is read 16 ms after `GraphiteApp.init` and every window had it when it was made, about 145 ms after it, so nothing waits; the list took 6.4 ms either way on the iPhone. The note was there after 719 ms without and 722 with both on the iPhone, 914 and 920 on the iPad (medians of 12 or 13 cold starts, no hardware keyboard).
+- 2026-12-26, opening a PDF to read: the Pencil's hidden palette no longer told to hide. In the app on the iPhone, 20 openings each way in turns: 153 ms of the main thread as it is, 155 with the change, and the longest frame no shorter (medians, load about 5). A palette alone on the iPad, told to hide or left alone: 5.5 and 5.5 ms, then 5.0 and 4.9.
+- 2026-12-26, the graph: neighboring nodes of one color drawn as one shape. With 5,000 nodes the main thread worked a little less (3.3 ms a frame instead of 3.9 on the iPhone, 3.2 instead of 3.6 on the iPad), but 116 and 66 of 720 frames came late, where none did with a shape for each node.

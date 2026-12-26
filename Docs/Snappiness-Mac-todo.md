@@ -312,7 +312,9 @@ Issue: [#581](https://github.com/Graphite-Note/Graphite/issues/581)
 - [x] A long table makes the rows that can be seen when it comes into view, not its first 30. Done 2026-12-26: Textual patch 68, `TableRows.makeFirstRows(in:)`. Tests: `BigTableRowsTests.testTheFirstPictureHasEveryRowThatCanBeSeenAndFewOthers`, `testATableWhosePartOnScreenIsNotToldMakesAScreenful`, `testATableToldThatAllOfItShowsMakesAScreenful` and `testATableInThePlaceOfOneStillThereMakesTheRowsThatOneHas`.
 - [x] A table that SwiftUI makes again is not measured again. Done 2026-12-26: Textual patch 68, the cells of the last table are remembered, up to 4,000 different ones. Test: `BigTableRowsTests.testATableMadeAgainIsNotMeasuredAgain`.
 
-Checked: 410 package tests of tables, callouts, selection and the reading view, the Mac build and the iOS build with the hosted tests, which were built and not run. In the Mac app's window over the README no row in view was without its views, when a step was drawn or a turn of the main thread later: 132 passes down and up in steps of 32, 120 and 400 points and jumps into the table. Not checked: the full package suite, blank rows on the iPhone and the iPad, and a window on a Mac's own screen.
+Checked: 410 package tests of tables, callouts, selection and the reading view, the Mac build and the iOS build with the hosted tests, which were built and not run. In the Mac app's window over the README no row in view was without its views, when a step was drawn or a turn of the main thread later: 132 passes down and up in steps of 32, 120 and 400 points and jumps into the table. Not checked then: the full package suite and a window on a Mac's own screen.
+
+On the iPhone and iPad simulators, 2026-12-26, fcb8e17b and 479559a1 with the same hosted probe, tables of 90 and 260 rows with 30 headings above and below, load 5 to 54: each frame was judged by the picture of the screen (a stretch of more than 150 points with nothing drawn) and by the table's own rows in view without views. A plain patch laid over the text was told of each time. The whole note from end to end and back by 32, 120 and 400 points, three rounds: no blank frame of 26,308, and none of 26,204 before. 26 jumps into each table: none of 1,456 on both. Into each end of the table: none of 8,304, where fcb8e17b had 3, all on the iPad going up fast, with the table's last rows empty for a frame. In a shorter test of jumps one frame of 760 looked empty before and two now, with no row missing from the table; what was empty in them is not known. The probe moves the text frame by frame; a finger, a device and the iPhone Duo were not tried.
 
 Scrolling back to a long table in Reading stopped the scroll twice. SwiftUI lets a table go that is well out of view and makes it twice as it comes back, once as it comes in and once some 400 points further, and each time all its cells were measured and 30 rows made. The second table is told that all of it can be seen. A first trial believed that and made all 83 rows, and the longest frame rose from 137 to 227 ms. A second kept 8 rows, and a row in view was blank for a moment in each slow pass down. The second table now begins with the rows of the one whose place it takes. Reading the text's layouts for a selection was looked at as a cause and is not one.
 
@@ -327,7 +329,14 @@ Measured on fcb8e17b without and with the change, on `Tests/ReleaseVault/README.
 | Up from it, the longest frame | 17.5 ms (10 to 28) | 16.6 ms (11 to 28) |
 | Instructions, in millions | 1,156 (1,130 to 1,373) | 1,187 (1,145 to 1,388) |
 
-The number of late frames stays: the two stops are shorter and still there. Scrolling up takes 3 % more instructions, in no more time.
+The longest frame going down and up by 32 points on the iPhone and the iPad, medians of eight passes, before and after:
+
+| Table | iPhone | iPad |
+| --- | --- | --- |
+| 90 rows | 183 and 150 ms; now 50 and 50 | 167 and 150 ms; now 50 and 67 |
+| 260 rows | 283 and 385 ms; now 83 and 150 | 283 and 300 ms; now 83 and 100 |
+
+The number of late frames stays on the Mac: the two stops are shorter and still there. Scrolling up takes 3 % more instructions, in no more time.
 
 ## Known and not repaired
 

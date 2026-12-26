@@ -6,8 +6,8 @@
  *              very large graph, its picture with the open and focused nodes and the names over it.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 26/12/2026
  */
 
 import SwiftUI
@@ -85,10 +85,11 @@ struct GraphCanvasRenderer {
         let visibleIndexes = points.indices.filter { index in visible.contains(points[index]) }
         // The open note goes last, over its halo and over the nodes around it.
         let openIndex = emphasis.openIndex.flatMap { openIndex in points.indices.contains(openIndex) && visible.contains(points[openIndex]) ? openIndex : nil }
+        var nodePainter = GraphNodePainter(model: model, viewport: viewport, emphasis: emphasis, look: look)
         for index in visibleIndexes where index != openIndex {
-            drawNode(at: index, in: &context, at: points[index])
+            nodePainter.drawNode(at: index, in: &context, at: points[index])
         }
-        if let openIndex { drawOpenNote(openIndex, in: &context, at: points[openIndex]) }
+        if let openIndex { drawOpenNote(openIndex, by: &nodePainter, in: &context, at: points[openIndex]) }
         drawNames(in: &context, size: size, indexes: visibleIndexes) { index in points[index] }
     }
 
@@ -96,9 +97,9 @@ struct GraphCanvasRenderer {
         CGRect(origin: .zero, size: size).insetBy(dx: -Self.offScreenMarginPoints, dy: -Self.offScreenMarginPoints)
     }
 
-    private func drawOpenNote(_ openIndex: Int, in context: inout GraphicsContext, at point: CGPoint) {
+    private func drawOpenNote(_ openIndex: Int, by nodePainter: inout GraphNodePainter, in context: inout GraphicsContext, at point: CGPoint) {
         drawHalo(in: &context, at: point, nodeRadius: screenRadius(ofNodeAt: openIndex))
-        drawNode(at: openIndex, in: &context, at: point)
+        nodePainter.drawNode(at: openIndex, in: &context, at: point)
     }
 
     // MARK: A very large graph
@@ -112,6 +113,7 @@ struct GraphCanvasRenderer {
         let positions = model.positions
         func point(at index: Int) -> CGPoint { viewport.screenPoint(positions[index], in: size) }
         let visible = visibleRect(in: size)
+        var nodePainter = GraphNodePainter(model: model, viewport: viewport, emphasis: emphasis, look: look)
         if let focusedIndex = emphasis.focusedIndex, model.neighborIndexes.indices.contains(focusedIndex) {
             var focusedLinks = Path()
             for neighborIndex in model.neighborIndexes[focusedIndex] {
@@ -120,11 +122,11 @@ struct GraphCanvasRenderer {
             context.stroke(focusedLinks, with: .color(look.accent.opacity(Self.focusedLinkOpacity)),
                            lineWidth: viewport.linkWidth(isFocused: true) * look.display.linkThicknessMultiplier)
             if focusedIndex != emphasis.openIndex, visible.contains(point(at: focusedIndex)) {
-                drawNode(at: focusedIndex, in: &context, at: point(at: focusedIndex))
+                nodePainter.drawNode(at: focusedIndex, in: &context, at: point(at: focusedIndex))
             }
         }
         if let openIndex = emphasis.openIndex, positions.indices.contains(openIndex), visible.contains(point(at: openIndex)) {
-            drawOpenNote(openIndex, in: &context, at: point(at: openIndex))
+            drawOpenNote(openIndex, by: &nodePainter, in: &context, at: point(at: openIndex))
         }
         let nameIndexes: [Int]
         if look.alwaysShowsNames || viewport.scale >= Self.lowestNameFadeStartScale(look.display) {
@@ -179,26 +181,6 @@ struct GraphCanvasRenderer {
         let linkColor = emphasis.focusedIndex == nil ? look.palette.link : look.palette.dimmedLink
         context.stroke(links, with: .color(Color(NoteThemeStyle.platformColor(linkColor))), lineWidth: viewport.linkWidth(isFocused: false) * thickness)
         context.stroke(focusedLinks, with: .color(look.accent.opacity(Self.focusedLinkOpacity)), lineWidth: viewport.linkWidth(isFocused: true) * thickness)
-    }
-
-    private func drawNode(at index: Int, in context: inout GraphicsContext, at point: CGPoint) {
-        let radius = screenRadius(ofNodeAt: index)
-        let circle = Path(ellipseIn: CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2))
-        let color = nodeColor(at: index).opacity(emphasis.isDimmed(index) ? Self.dimmedNodeOpacity : 1)
-        if GraphPalette.isDrawnHollow(model.graph.nodes[index].kind) {
-            context.stroke(circle, with: .color(color),
-                           style: StrokeStyle(lineWidth: Self.hollowNodeLinePoints, dash: [Self.hollowNodeDashPoints, Self.hollowNodeDashPoints]))
-        } else {
-            context.fill(circle, with: .color(color))
-        }
-    }
-
-    /// The accent for the open or focused node, else the color of the group that colors it,
-    /// else its kind's in the palette.
-    private func nodeColor(at index: Int) -> Color {
-        if emphasis.isAccented(index) { return look.accent }
-        if let groupIndex = model.groupIndexes[index], let groupColor = look.groupColoring.color(ofGroup: groupIndex) { return groupColor }
-        return Color(NoteThemeStyle.platformColor(look.palette.color(of: model.graph.nodes[index].kind)))
     }
 
     /// A soft glow and a ring in the accent around the open note, never smaller than a
