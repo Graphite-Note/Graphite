@@ -5,8 +5,8 @@
  * Description: The library of one window: the folder shown as a grid, its listing, the filter, the
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 24/12/2026
+ * Version: 0.13
+ * Date: 26/12/2026
  */
 
 import Foundation
@@ -71,6 +71,9 @@ final class LibraryModel {
     @ObservationIgnored private var notePageAppearance: LibraryNotePageAppearance?
     #endif
 
+    /// Where the vault's folders were scrolled to; replaced with the vault.
+    @ObservationIgnored private(set) var scrollPlaces = LibraryScrollPlaces()
+
     @ObservationIgnored private var source: Source?
     @ObservationIgnored private var listedEntries: [VaultEntry] = []
     /// The filtering of the latest listing or filter tap, off the main actor; a test awaits it.
@@ -107,6 +110,7 @@ final class LibraryModel {
             folderItemCounts.cancelAll()
             folderItemCounts = Self.makeFolderItemCounts(for: newSource)
             folder = .root
+            scrollPlaces = LibraryScrollPlaces()
             // The filter is kept from folder to folder; another vault starts with everything shown.
             filter = .all
             startListing()
@@ -120,7 +124,7 @@ final class LibraryModel {
     /// the folder it was showing; on the library it goes up to the vault's root.
     func showHome() async {
         guard isShownAsHome else { return comeBackHome() }
-        await show(.root)
+        await show(.root, fromItsTop: true)
     }
 
     /// The library in front at the folder it was showing.
@@ -133,9 +137,11 @@ final class LibraryModel {
         if isShownAsHome { isShownAsHome = false }
     }
 
-    func show(_ shownFolder: VaultPath) async {
+    /// Shows another folder: one around the folder shown as it was left, any other, and with `fromItsTop` that one too, from its top.
+    func show(_ shownFolder: VaultPath, fromItsTop: Bool = false) async {
         guard shownFolder != folder else { return }
         cancelPreviews()
+        scrollPlaces.prepare(toShow: shownFolder, after: folder, fromItsTop: fromItsTop)
         folder = shownFolder
         startListing()
         await listFolder()

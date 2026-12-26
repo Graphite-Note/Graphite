@@ -1848,6 +1848,9 @@ Requested 2026-12-21: find bugs on iOS. Read in the source of commit `9adc0267`,
 - [x] **HUNT-1193** (medium, bug, proven) On the iPhone and the iPad, a note being typed in lost the keyboard when a PDF embedded further down came on screen, and a note with a PDF gave the PDF the keys as it opened. `Sources/GraphiteUI/GraphitePDFView.swift`.
   Cause: PDFKit's document view asks to be first responder as it is made. It is in no window yet, so UIKit keeps the request and grants it when the view comes on screen.
   Done 2026-12-26: the request is taken back for a PDF in a note (`EmbeddedPDFKeyFocus`), and a tap on the PDF gives it the keys. Tests: `PDFFirstResponderHostedTests` on the iPad and iPhone simulators, both failing without the fix. The time it saves is in [section 16](Snappiness-iPhone-and-iPad-todo.md) of the speed record.
+- [x] **HUNT-1194** (medium, bug, proven) In Library mode, a file opened from far down a folder and left again brought the library back at the folder's top, and so did the back arrow of a folder inside it. On the iPad and the Mac each file opened from a long folder meant scrolling down again. `Sources/GraphiteUI/LibraryScrollPlaces.swift`, `Sources/GraphiteUI/LibraryGridController.swift`, `Sources/GraphiteUI/LibraryViewGrid.swift`.
+  Cause: the grid is made again when a file or another folder took its place, and nothing remembered where it was.
+  Done 2026-12-26: the library keeps the tile at the top of each folder around the one shown, and a grid comes back at it before it is drawn, also in a window of another width. A folder opened from the one around it still starts at its top, and Home still goes to the top of the vault. Tests: `LibraryScrollPlacesTests`, `LibraryScrollPlaceHostedTests` on the iPad, iPhone and iPhone Duo simulators, and `LibraryScrollPlaceMacTests`; the last two fail without the fix.
 
 ## 25. Mac bug hunt, second round (2026-12-21)
 

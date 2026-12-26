@@ -5,8 +5,8 @@
  * Description: The tiles of the library's folder: a collection view on the iPad and the iPhone, SwiftUI's lazy grid on the Mac.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 26/12/2026
  */
 
 import SwiftUI
@@ -27,7 +27,7 @@ extension LibraryView {
     private var tiles: some View {
         let minimumColumnWidth = tileWidth
         return LibraryCollectionGrid(inputs: LibraryGridInputs(
-            library: library, entries: entries, items: library.items, sortOrder: vault.sortOrder, selection: selection, minimumTileWidth: tileWidth,
+            library: library, folder: library.folder, entries: entries, items: library.items, sortOrder: vault.sortOrder, selection: selection, minimumTileWidth: tileWidth,
             artworkHeight: LibraryTileSize.artworkHeight(textScale: textScale), columnsBesideFold: columnsBesideFold,
             actions: LibraryGridActions(open: { entry in open(entry) }, toggleChoice: { entry in choose(entry, with: .toggle) },
                                         customizeFolder: { entry, tileFrame in
@@ -54,8 +54,10 @@ extension LibraryView {
                 LazyVGrid(columns: gridColumns, spacing: LibraryGridColumns.rowSpacingPoints) {
                     ForEach(library.items) { entry in tile(for: entry) }
                 }
+                .scrollTargetLayout()
                 .padding(Self.gridPaddingPoints)
             }
+            .modifier(LibraryGridScrollPlace(folder: library.folder, items: library.items, places: library.scrollPlaces, scrollProxy: scrollProxy))
             // The arrow keys and type-select bring the tile they reach into view.
             .onChange(of: selection.focusPath) { _, focusPath in
                 if let focusPath { withAnimation(GraphiteMotion.commandAnimation(for: .control)) { scrollProxy.scrollTo(focusPath) } }
@@ -96,5 +98,39 @@ struct LibraryCustomizedFolder: Identifiable {
     let path: VaultPath
     let tileFrame: CGRect
     var id: VaultPath { path }
+}
+#endif
+
+#if os(macOS)
+/// Brings a folder's grid back to the row it was left at, and remembers the row at its top as it is scrolled.
+private struct LibraryGridScrollPlace: ViewModifier {
+    /// The folder the library shows. A grid that leaves the window is updated once more, with the next folder's tiles.
+    let folder: VaultPath
+    let items: [VaultEntry]
+    let places: LibraryScrollPlaces
+    let scrollProxy: ScrollViewProxy
+    /// The folder this grid was made for, the only one it answers for.
+    @State private var ownFolder: VaultPath
+
+    init(folder: VaultPath, items: [VaultEntry], places: LibraryScrollPlaces, scrollProxy: ScrollViewProxy) {
+        self.folder = folder
+        self.items = items
+        self.places = places
+        self.scrollProxy = scrollProxy
+        _ownFolder = State(initialValue: folder)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                if let place = places.place(in: ownFolder) { scrollProxy.scrollTo(place.topTile, anchor: .top) }
+            }
+            .onScrollTargetVisibilityChange(idType: VaultPath.self) { shownPaths in
+                guard folder == ownFolder else { return }
+                let shownPaths = Set(shownPaths)
+                guard let topTile = items.first(where: { entry in shownPaths.contains(entry.path) })?.path else { return }
+                places.remember(topTile == items.first?.path ? nil : LibraryScrollPlace(topTile: topTile, distanceBelowTileTop: 0), in: ownFolder)
+            }
+    }
 }
 #endif

@@ -373,6 +373,16 @@ The README's table for the Mac, of main 5387b288 but for the app's size, in Rele
 - **Looked at in a separate copy of the Mac app on 2026-12-24, built from 1bd16866 with the change:** nothing of Read Aloud is left in the menu bar, the toolbar of a note and of a PDF, the markup toolbar, Settings' list of pages with its General, Editor, Files and Links, Appearance, Core Plugins, Pencil Drawings and Audio Recorder pages, or the keyboard shortcuts searched for "read".
 - **Not established:** an update with voices that Read Aloud itself downloaded.
 
+## The library comes back where it was scrolled to: 2026-12-26
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 24, HUNT-1194 ([#474](https://github.com/Graphite-Note/Graphite/issues/474)).
+
+- **Built:** `LibraryScrollPlaces` keeps, for the folders around the one shown, the tile at the top of the grid. A grid made again comes back at that tile: on the iPhone and the iPad before it is drawn, on the Mac as it appears.
+- **Hosted tests (iOS 27.2):** `LibraryScrollPlaceHostedTests` (3) pass in an iPad, an iPhone and an iPhone Duo simulator, and fail without the change (tried on the iPad), with the library's other classes: 47 tests on each device.
+- **Automated tests on macOS:** `LibraryScrollPlacesTests` (3) and `LibraryScrollPlaceMacTests` (2: the way back from a file, and folders opened and left; the first fails without the change, the second where a grid that leaves still answers for the next folder), and the 20 classes of the library.
+- **Measured on the Mac:** scrolling a folder of 10,000 files costs 3.65 to 4.69 ms a step on average with the change and 3.69 to 4.17 without it, no difference that can be told from chance.
+- **Not established:** the app used by hand. The place is kept while the vault is open, not over a launch.
+
 ## A PDF in a note leaves the keyboard to the note: 2026-12-26
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) section 24, HUNT-1193 ([#474](https://github.com/Graphite-Note/Graphite/issues/474)); [Snappiness-iPhone-and-iPad-todo.md](Snappiness-iPhone-and-iPad-todo.md) section 16 ([#585](https://github.com/Graphite-Note/Graphite/issues/585)).

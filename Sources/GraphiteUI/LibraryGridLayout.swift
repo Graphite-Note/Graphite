@@ -6,8 +6,8 @@
  *              highest tile, its names measured shortly before the row scrolls on screen.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 26/12/2026
  */
 
 #if os(iOS)
@@ -104,6 +104,12 @@ final class LibraryGridLayout: UICollectionViewLayout {
         let leading = columns.leading(ofColumn: position % columns.count)
         return CGRect(x: isRightToLeft ? collectionViewContentSize.width - leading - columns.width : leading, y: rows.top(ofRow: row), width: columns.width,
                       height: rows.isMeasured(row) ? tileHeight(position, columns.width) : estimatedTileHeight)
+    }
+
+    /// The first tile of the first row that reaches below `height`; nil for an empty grid.
+    func firstItem(below height: CGFloat) -> Int? {
+        guard rows.count > 0 else { return nil }
+        return min(rows.rows(from: height, to: .greatestFiniteMagnitude).lowerBound, rows.count - 1) * columns.count
     }
 
     // MARK: Measuring while scrolling

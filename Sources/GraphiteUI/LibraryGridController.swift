@@ -6,8 +6,8 @@
  *              and choosing tiles, telling the library which tiles are on screen, and bringing a tile into view.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 26/12/2026
  */
 
 #if os(iOS)
@@ -26,18 +26,26 @@ final class LibraryGridController: NSObject {
     private var resolvedAccentColor: Color.Resolved?
     let folderPictures = LibraryFolderPictures()
 
-    private(set) var collectionView: UICollectionView?
+    private(set) var collectionView: LibraryGridCollectionView?
     private let layout = LibraryGridLayout()
     private var dataSource: UICollectionViewDiffableDataSource<Int, VaultPath>?
     private var tileHeights = LibraryGridTileHeights()
     private(set) lazy var dropping = LibraryGridDropping(grid: self)
     /// The cells whose tile the library was told is on screen.
     private var displayedCells: Set<LibraryGridCell> = []
+    /// The places of the vault's folders, as the grid found them: another vault's library has others by the time this one leaves.
+    private var scrollPlaces: LibraryScrollPlaces?
+    /// Where the folder was left, held until the grid is scrolled from there: a grid that gets its width, or its columns
+    /// beside a fold, in steps as the library comes back still ends at the tile.
+    private var place: LibraryScrollPlace?
+    /// The columns and the scroll offset `place` was last brought up in; nil before the first time.
+    private var broughtUp: (columns: LibraryGridColumns, offset: CGFloat)?
 
     // MARK: The view
 
     func makeCollectionView() -> UICollectionView {
-        let collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        let collectionView = LibraryGridCollectionView(frame: .zero, collectionViewLayout: layout)
+        collectionView.willLayOut = { [weak self] in self?.returnToPlace() }
         collectionView.backgroundColor = .clear
         collectionView.alwaysBounceVertical = true
         // The safe area's sides too, as the content of SwiftUI's scroll view has them.
@@ -66,6 +74,7 @@ final class LibraryGridController: NSObject {
 
     /// The grid leaves the window: its tiles are no longer on screen.
     func endShowing() {
+        if let inputs { scrollPlaces?.remember(shownPlace, in: inputs.folder) }
         for cell in displayedCells { tellDisappeared(cell) }
         displayedCells = []
     }
@@ -102,6 +111,8 @@ final class LibraryGridController: NSObject {
         guard let dataSource else { return }
         let paths = items.map(\.path)
         guard let previousItems else {
+            scrollPlaces = inputs?.library.scrollPlaces
+            place = inputs.flatMap { inputs in scrollPlaces?.place(in: inputs.folder) }
             dataSource.applySnapshotUsingReloadData(Self.snapshot(of: paths))
             return
         }
@@ -172,6 +183,36 @@ final class LibraryGridController: NSObject {
         layout.measureAgain()
     }
 
+    // MARK: The place the folder was left at
+
+    /// The tile at the top of the grid; nil at the folder's top. A grid that was never laid out leaves the place as it found it.
+    private var shownPlace: LibraryScrollPlace? {
+        if broughtUp == nil, let place { return place }
+        guard let collectionView, collectionView.bounds.height > 0 else { return nil }
+        let shownTop = collectionView.bounds.minY + collectionView.adjustedContentInset.top
+        guard shownTop > 0, let position = layout.firstItem(below: shownTop), let entry = entry(at: IndexPath(item: position, section: 0)) else { return nil }
+        return LibraryScrollPlace(topTile: entry.path, distanceBelowTileTop: shownTop - layout.frame(ofItemAt: position).minY)
+    }
+
+    /// Scrolls to `place` before the grid is laid out, so no tile of the folder's top is made first.
+    private func returnToPlace() {
+        guard let place, let collectionView, collectionView.window != nil, !collectionView.bounds.isEmpty else { return }
+        if let broughtUp, abs(broughtUp.offset - collectionView.contentOffset.y) > 1 { return self.place = nil }
+        layout.prepare()
+        guard layout.columns != broughtUp?.columns else { return }
+        guard let position = inputs?.items.firstIndex(where: { entry in entry.path == place.topTile }) else { return self.place = nil }
+        let insets = collectionView.adjustedContentInset
+        // The rows above are estimated until a screen of them is measured, which being there does.
+        for _ in 0..<Self.maximumStepsToFarTile {
+            let furthestOffset = max(layout.collectionViewContentSize.height + insets.bottom - collectionView.bounds.height, -insets.top)
+            let offset = min(max(layout.frame(ofItemAt: position).minY + place.distanceBelowTileTop - insets.top, -insets.top), furthestOffset)
+            guard abs(offset - collectionView.contentOffset.y) > 0.5 else { break }
+            collectionView.contentOffset.y = offset
+            layout.prepare()
+        }
+        broughtUp = (layout.columns, collectionView.contentOffset.y)
+    }
+
     // MARK: Opening, choosing, revealing
 
     /// A tap or VoiceOver's press: chooses the tile while several are chosen, opens it otherwise.
@@ -182,6 +223,7 @@ final class LibraryGridController: NSObject {
 
     /// Scrolls just far enough to show the whole tile.
     private func reveal(_ path: VaultPath) {
+        place = nil
         guard let collectionView, let indexPath = dataSource?.indexPath(for: path) else { return }
         collectionView.layoutIfNeeded()
         let tileFrame = layout.frame(ofItemAt: indexPath.item), shownBounds = collectionView.bounds
@@ -266,6 +308,16 @@ extension LibraryGridController: UICollectionViewDelegate {
         guard let entry = cell.displayedEntry else { return }
         cell.displayedEntry = nil
         inputs?.library.tileDisappeared(entry)
+    }
+}
+
+/// The grid's collection view, which says when it is about to be laid out.
+final class LibraryGridCollectionView: UICollectionView {
+    var willLayOut: () -> Void = {}
+
+    override func layoutSubviews() {
+        willLayOut()
+        super.layoutSubviews()
     }
 }
 

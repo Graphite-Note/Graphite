@@ -6,8 +6,8 @@
  *              a record of what the grid asks of the library.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 26/12/2026
  */
 
 #if os(iOS)
@@ -89,7 +89,7 @@ final class LibraryGridTestHost {
                                              asked.drops.append((providers, folder))
                                              return true
                                          }), setDropTargeted: { isTargeted in asked.isDropTargeted = isTargeted })
-        let inputs = LibraryGridInputs(library: library, entries: entries, items: library.items, sortOrder: .alphabetical, selection: selection,
+        let inputs = LibraryGridInputs(library: library, folder: library.folder, entries: entries, items: library.items, sortOrder: .alphabetical, selection: selection,
                                        minimumTileWidth: 140, artworkHeight: LibraryTileSize.baseArtworkHeightPoints, columnsBesideFold: columnsBesideFold,
                                        isRightToLeft: isRightToLeft, actions: actions,
                                        menuSurroundings: VaultEntryMenuSurroundings(supportsMultipleWindows: true))

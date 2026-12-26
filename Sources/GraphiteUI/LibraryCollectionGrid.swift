@@ -6,8 +6,8 @@
  *              hands it, and its collection view. The Mac's grid stays SwiftUI's own (`LibraryTile`).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 26/12/2026
  */
 
 #if os(iOS)
@@ -18,6 +18,7 @@ import GraphiteCore
 /// What the grid shows and asks, given again whenever the library draws.
 struct LibraryGridInputs {
     let library: LibraryModel
+    let folder: VaultPath
     let entries: LibraryEntryPresentation
     /// The folder's files and folders in the order shown.
     let items: [VaultEntry]
