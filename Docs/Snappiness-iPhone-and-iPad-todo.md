@@ -453,6 +453,26 @@ The iPhone's two later rounds with 1,400 nodes took longer in both versions; the
 
 The graph of a vault of 1,400 notes opened from the list, ten times each in turns: on the iPhone the last late or busy frame came 634 ms after the tap before and 133 ms now. The longest frame is as long as it was (104 and 98 ms), and on the iPad the opening is not clearly quicker (83 and 67 ms, longest frame 50 and 47). Not measured: a device, and the Mac, which draws with the same code.
 
+## 16. A PDF in a note leaves the keyboard to the note
+
+Issue: [#585](https://github.com/Graphite-Note/Graphite/issues/585)
+
+PDFKit's pages ask for the keyboard as they are made, before they are on screen, and the system grants it once they are. A note with a PDF was worked over for the keyboard as it opened and again as it was left, 14 to 18 ms the first time and 2 to 5 later. The same request took the keyboard from a note being typed in when a PDF further down scrolled into view (HUNT-1193 of [Bug-hunt-todo.md](Bug-hunt-todo.md)).
+
+- [x] A PDF embedded in a note takes the keys only once it is tapped.
+  Done 2026-12-26: `EmbeddedPDFKeyFocus` takes PDFKit's request back as the PDF gets its document. A tap on the PDF gives it the keys, for its zoom and pages. With a hardware keyboard, the arrows and ⌘+ used to reach such a PDF without a tap; they now need one. A PDF in a tab of its own is as it was. Tests: `PDFFirstResponderHostedTests` (2, iPad and iPhone simulators; both fail without the change).
+
+Without and with the change in turns in one build, a note with a two-page PDF and a base after it, medians of twelve openings in each of four rounds, load 3 to 31 (2026-12-26):
+
+| iPad | Before | Now |
+| --- | --- | --- |
+| Opening the note, main thread | 120, 118, 112, 113 ms | 100, 95, 110, 105 ms |
+| Opening the note, longest frame | 63, 67, 51, 72 ms | 51, 51, 54, 51 ms |
+| Opening the base after it, main thread | 129, 126, 130, 128 ms | 116, 117, 117, 116 ms |
+| Opening the base after it, longest frame | 72, 72, 65, 71 ms | 64, 60, 67, 59 ms |
+
+On the iPhone nothing is clearly quicker: opening the note took 310, 303, 275 and 281 ms of the main thread before and 274, 275, 270 and 277 now, and the base after it as long as before. Not measured: a device.
+
 ## Measured without a gain, not kept
 
 - 2026-12-22, opening a note and going back on the iPhone: the list without its selection; the note without its toolbar, its bottom bar, its search field and suggestions; the More menu's actions compared before they are made again; the menu bar's second build left out; plain rows in the list. Each moved the main thread's time by less than the runs differ.
@@ -484,3 +504,5 @@ The graph of a vault of 1,400 notes opened from the list, ten times each in turn
 - 2026-12-26, starting Graphite: the first window waiting up to 150 ms for the vault, and the list of known vaults decoded once instead of entry by entry. The vault is read 16 ms after `GraphiteApp.init` and every window had it when it was made, about 145 ms after it, so nothing waits; the list took 6.4 ms either way on the iPhone. The note was there after 719 ms without and 722 with both on the iPhone, 914 and 920 on the iPad (medians of 12 or 13 cold starts, no hardware keyboard).
 - 2026-12-26, opening a PDF to read: the Pencil's hidden palette no longer told to hide. In the app on the iPhone, 20 openings each way in turns: 153 ms of the main thread as it is, 155 with the change, and the longest frame no shorter (medians, load about 5). A palette alone on the iPad, told to hide or left alone: 5.5 and 5.5 ms, then 5.0 and 4.9.
 - 2026-12-26, the graph: neighboring nodes of one color drawn as one shape. With 5,000 nodes the main thread worked a little less (3.3 ms a frame instead of 3.9 on the iPhone, 3.2 instead of 3.6 on the iPad), but 116 and 66 of 720 frames came late, where none did with a shape for each node.
+- 2026-12-26, opening a PDF to write on, on the iPad: the Pencil's palette shown two frames after the PDF. The longest frame went from 116 to 90 ms in one round and stayed at 88 and 90 in the next, and the main thread worked as long.
+- 2026-12-26, a round of everyday actions on the iPhone and the iPad, with nothing in it worth a change. Longest frame, medians (load 3 to 8): ticking a task 17 to 33 ms, folding a heading 17 to 34, a note changed by another program 17 to 35, the text size 33 to 100, dark or light 67 to 117, following a link 38 to 77, back to a note 43 to 127, a jump to a page of a PDF of 400 pages 36 to 49, its list of pages 50 on the iPad and 84 on the iPhone, opening it 133 and 44.

@@ -1845,6 +1845,9 @@ Requested 2026-12-21: find bugs on iOS. Read in the source of commit `9adc0267`,
 
 - [x] **HUNT-1192** (medium, bug, proven) In a note of thousands of paragraphs, changing the view after dragging the scroll bar could open the other view far from the text on screen: Reading was somewhere else for 16 of 72 passages on the iPad, iPhone and iPhone Duo simulators, and the note came back there too. TextKit holds the note in stretches laid out apart, with estimated places between them, and the switch asked for the place by those estimates, not by what is drawn. `Sources/GraphiteUI/EditorSwitchSpans.swift`, `Sources/GraphiteUI/NativeMarkdownEditorViewSwitch.swift`, `Sources/GraphiteUI/MarkdownEditorContainerView.swift`.
   Done 2026-12-25: the first paragraph is the first one drawn, the screen is laid out again when the places have drifted from it, and the way back goes to a paragraph first and lines it up after. Tests: `LongNoteSwitchHostedTests` on the iPad, iPhone and iPhone Duo simulators. The figures are in [section 13](Snappiness-iPhone-and-iPad-todo.md) of the speed record.
+- [x] **HUNT-1193** (medium, bug, proven) On the iPhone and the iPad, a note being typed in lost the keyboard when a PDF embedded further down came on screen, and a note with a PDF gave the PDF the keys as it opened. `Sources/GraphiteUI/GraphitePDFView.swift`.
+  Cause: PDFKit's document view asks to be first responder as it is made. It is in no window yet, so UIKit keeps the request and grants it when the view comes on screen.
+  Done 2026-12-26: the request is taken back for a PDF in a note (`EmbeddedPDFKeyFocus`), and a tap on the PDF gives it the keys. Tests: `PDFFirstResponderHostedTests` on the iPad and iPhone simulators, both failing without the fix. The time it saves is in [section 16](Snappiness-iPhone-and-iPad-todo.md) of the speed record.
 
 ## 25. Mac bug hunt, second round (2026-12-21)
 

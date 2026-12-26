@@ -6,8 +6,8 @@
  *              and from page links, when the PDF is already open in another tab or on the other side.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/11/2026
+ * Version: 0.3
+ * Date: 26/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -109,7 +109,7 @@ final class PDFLinkFollowingTests: XCTestCase {
         let noteTab = try await openTab("Lecture.md", in: workspace, placement: .newTab)
         let controller = try host(workspace)
         let editor = try await editor(in: controller)
-        try await waitUntil(timeoutSeconds: 10) { self.firstResponder(in: editor) != nil }
+        try await giveTheKeysToTheEmbeddedPDF(in: editor)
         touch(editor, at: editor.convert(CGPoint(x: editor.bounds.midX, y: 60), to: nil))
 
         workspace.activateTab(noteTab)
@@ -145,15 +145,15 @@ final class PDFLinkFollowingTests: XCTestCase {
 
     // MARK: Helpers
 
-    /// Presses the embed's "Open in PDF View". PDFKit makes the embedded PDF first
-    /// responder as it opens, inside a Live Preview note's text view; with
-    /// `touchingTheNote`, a finger comes down on the button first, which the note's text
-    /// view sees as a touch on itself.
+    /// Presses the embed's "Open in PDF View". With `touchingTheNote`, the embedded PDF,
+    /// inside a Live Preview note's text view, has the keys, as after a tap on its page,
+    /// and a finger comes down on the button first, which the note's text view sees as a
+    /// touch on itself.
     private func pressOpenInPDFView(in controller: UIViewController, touchingTheNote: Bool) async throws {
         let openButton = try await element(in: controller) { element in element.accessibilityLabel == "Open in PDF View" }
         if touchingTheNote {
             let editor = try await editor(in: controller)
-            try await waitUntil { self.firstResponder(in: editor) != nil }
+            try await giveTheKeysToTheEmbeddedPDF(in: editor)
             touch(editor, at: CGPoint(x: openButton.accessibilityFrame.midX, y: openButton.accessibilityFrame.midY))
         }
         XCTAssertTrue(openButton.accessibilityActivate())
@@ -210,8 +210,14 @@ final class PDFLinkFollowingTests: XCTestCase {
         return try XCTUnwrap(editors().first)
     }
 
-    private func firstResponder(in view: UIView) -> UIView? {
-        view.isFirstResponder ? view : view.subviews.lazy.map(firstResponder).first { found in found != nil } ?? nil
+    /// Makes the PDF embedded in the note first responder once it is on screen, as a tap on
+    /// its page does.
+    private func giveTheKeysToTheEmbeddedPDF(in editor: MarkdownTextView) async throws {
+        try await waitUntil("the embedded PDF has the keys", timeoutSeconds: 10) {
+            self.descendants(of: editor, matching: GraphitePDFDisplayView.self).contains { pdfView in
+                pdfView.window != nil && pdfView.documentView?.becomeFirstResponder() == true
+            }
+        }
     }
 
     /// Has the text view find the view under a finger at a point of the window, as UIKit

@@ -373,6 +373,14 @@ The README's table for the Mac, of main 5387b288 but for the app's size, in Rele
 - **Looked at in a separate copy of the Mac app on 2026-12-24, built from 1bd16866 with the change:** nothing of Read Aloud is left in the menu bar, the toolbar of a note and of a PDF, the markup toolbar, Settings' list of pages with its General, Editor, Files and Links, Appearance, Core Plugins, Pencil Drawings and Audio Recorder pages, or the keyboard shortcuts searched for "read".
 - **Not established:** an update with voices that Read Aloud itself downloaded.
 
+## A PDF in a note leaves the keyboard to the note: 2026-12-26
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 24, HUNT-1193 ([#474](https://github.com/Graphite-Note/Graphite/issues/474)); [Snappiness-iPhone-and-iPad-todo.md](Snappiness-iPhone-and-iPad-todo.md) section 16 ([#585](https://github.com/Graphite-Note/Graphite/issues/585)).
+
+- **Built:** `EmbeddedPDFKeyFocus` withdraws the request for the keyboard that PDFKit's document view makes, for a PDF embedded in a note on the iPad and the iPhone, and gives the PDF the keys once it is tapped.
+- **Hosted tests, passing in an iPad and an iPhone simulator (iOS 27.2):** `PDFFirstResponderHostedTests` (2: a tap, then ⌘+ by its key command; typing while a PDF further down scrolls into view), and the classes that work in a note's PDF or with the keyboard: `PDFLinkFollowingTests` (which gives the embedded PDF the keys itself now, as a tap does), `PDFLiveViewDragHostedTests`, `PDFZoomStaysPutHostedTests`, `PDFEmbedDocumentAnalysisHostedTests`, `PDFPictureDropHostedTests`, `PencilWhileAnnotatingTests`, `PencilWorkspaceTests`, `CanvasTests`, `TouchComfortHostedTests`, `EditorKeyboardReturnHostedTests` and `EditingContinuityTests`. One test of the last, `testLongNoteRestyleCostWithAndWithoutATheme`, compares the times of keys; on the iPad it failed after the class's other tests and passed alone.
+- **Not established:** a real hardware keyboard, a device.
+
 ## A note opened as an iPhone's window comes up: 2026-12-22
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) section 24, HUNT-1190 ([#474](https://github.com/Graphite-Note/Graphite/issues/474)).

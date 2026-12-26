@@ -6,7 +6,7 @@
  *              the coordinator they make have files of their own.
  *
  * Authors: Bahey Shalash
- * Version: 0.70
+ * Version: 0.71
  * Date: 26/12/2026
  */
 
@@ -101,6 +101,7 @@ struct GraphitePDFView: UIViewRepresentable {
         // must be in place before the document is.
         view.pageOverlayViewProvider = context.coordinator
         view.document = session.document
+        if isEmbedded { view.embeddedKeyFocus = EmbeddedPDFKeyFocus(pdfView: view) }
         // The place the PDF was left at, when there is one: back from another tab, after a
         // reload, or after Graphite quit. It is the page at the top edge, which can be the
         // one before the page PDFKit counts as current, across the view's middle.

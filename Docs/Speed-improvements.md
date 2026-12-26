@@ -45,6 +45,8 @@ How to read the figures:
 | The same, iPad | 59 to 77 ms | 43 ms |
 | Back to writing from Reading in a note of 1,500 sections after a drag of the scroll bar, longest stop, iPhone ([section 13](Snappiness-iPhone-and-iPad-todo.md)) | 376 to 631 ms | 37 to 61 ms |
 | The same, iPad | 489 to 503 ms | 65 to 81 ms |
+| Opening a note with a PDF, main thread, iPad ([section 16](Snappiness-iPhone-and-iPad-todo.md)) | 112 to 120 ms | 95 to 110 ms |
+| Opening another file after such a note, longest frame, iPad | 65 to 72 ms | 59 to 67 ms |
 | Installed size of the app for every iPhone and iPad, builds of 24 and 25 December ([App size](App-size-todo.md)) | 93.5 MB | 90.6 MB |
 | A key at the end of a long note with accents, iPad ([section 4](Vault-index-speed-todo.md)) | 51 to 76 ms | 9 to 13 ms |
 | A key in a long note scrolled through to its end and back, iPad ([section 7](Vault-index-speed-todo.md)) | 14.6 ms | 5.9 ms |

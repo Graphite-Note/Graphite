@@ -5,7 +5,7 @@
  * Description: The iPad's and iPhone's PDFView: its pages, zoom across resizes, and where touches go.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
+ * Version: 0.11
  * Date: 26/12/2026
  */
 
@@ -29,6 +29,8 @@ final class GraphitePDFDisplayView: PDFView {
     /// toolbar as the note opened, over the bottom of the screen with no text to format.
     private let emptyInputAccessoryView = UIView(frame: .zero)
     override var inputAccessoryView: UIView? { emptyInputAccessoryView }
+    /// Leaves the keyboard to the note, for a PDF in one; nil for a PDF of its own.
+    var embeddedKeyFocus: EmbeddedPDFKeyFocus?
     /// PDFKit scrolls to a page reliably only after the first layout.
     var pendingInitialPage: PDFPage?
     /// How far down `pendingInitialPage` the view's top edge goes then, as a fraction of the
