@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-26 11:41
+
+- Changed [iPad]: Typing in a very long note stays quick after you change the theme.
+
 ### 2026-12-26 09:11
 
 - Changed [iPad]: A note with a PDF in it opens a little sooner.
