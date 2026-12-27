@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-27 12:58
+
+- Changed [iPad, iPhone]: Graphite starts faster into the note you had open.
+
 ### 2026-12-27 07:32
 
 - Fixed [iPhone]: On a closed iPhone Duo, the search stays open when you start it from a note or right after opening Graphite.
