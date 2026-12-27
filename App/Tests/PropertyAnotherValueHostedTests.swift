@@ -56,17 +56,21 @@ final class PropertyAnotherValueHostedTests: SettingsHostedTestCase {
         let field = try await focusedField(in: controller)
         XCTAssertTrue(committed.isEmpty, "Nothing is written until a value is typed.")
         type("Geneva", in: field)
-        // What UIKit does as Return is pressed, which SwiftUI's submit listens to.
-        if field.delegate?.textFieldShouldReturn?(field) ?? true { field.sendActions(for: .editingDidEndOnExit) }
-        try await waitUntil("the second value is written", timeoutSeconds: 10) { self.committed.last?.first?.value == .list(["Lyon", "Geneva"]) }
+        // What UIKit asks as Return is pressed: with false it leaves the keyboard where it is.
+        XCTAssertEqual(field.delegate?.textFieldShouldReturn?(field), false)
+        type("Rome", in: field)
+        XCTAssertEqual(field.delegate?.textFieldShouldReturn?(field), false)
+        type("Cairo", in: field)
+        XCTAssertEqual(committed.last?.first?.value, .list(["Lyon", "Geneva", "Rome"]), "Both are kept, though the row was not drawn between them.")
         XCTAssertEqual(vaultTypes["city"], .multitext, "A name the vault types as text holds a list from now on.")
         attachWhatIsOnScreen(in: controller, named: "Two values")
 
-        try await expectThroughout(seconds: 0.5, "the keyboard stays") { self.textFields(in: controller.view).contains { field in field.isFirstResponder } }
-        let nextField = try await focusedField(in: controller)
-        type("Rome", in: nextField)
-        nextField.resignFirstResponder()
-        try await waitUntil("the third value is written", timeoutSeconds: 10) { self.committed.last?.first?.value == .list(["Lyon", "Geneva", "Rome"]) }
+        try await expectThroughout(seconds: 0.5, "the field keeps the keyboard") { field.isFirstResponder }
+        XCTAssertEqual(field.text, "Cairo", "What is typed right after Return is the next value.")
+        field.resignFirstResponder()
+        try await waitUntil("the value in the field is written", timeoutSeconds: 10) {
+            self.committed.last?.first?.value == .list(["Lyon", "Geneva", "Rome", "Cairo"])
+        }
     }
 
     func testLeavingTheFieldEmptyChangesNothing() async throws {

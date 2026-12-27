@@ -125,8 +125,8 @@ public enum NotePlaceEditing {
     /// in the form `value(for:replacing:declaredType:)` chooses. Of a note with several places only the one at
     /// `previousPlace` moves. Throws when the frontmatter is not YAML Graphite can
     /// rewrite without changing other properties; nil when the note already says so.
-    public static func edit(setting coordinate: BaseCoordinate, movedFrom previousPlace: BaseCoordinate? = nil, in noteText: String, placePropertyNames: [String], selection: NSRange,
-                            declaredTypes: [String: PropertyType] = [:]) throws -> MarkdownTextEdit? {
+    public static func edit(setting coordinate: BaseCoordinate, movedFrom previousPlace: BaseCoordinate? = nil, in noteText: String,
+                            placePropertyNames: [String], selection: NSRange, declaredTypes: [String: PropertyType] = [:]) throws -> MarkdownTextEdit? {
         let properties = writtenProperties(in: noteText, declaredTypes: declaredTypes)
         let name = propertyName(in: properties, placePropertyNames: placePropertyNames)
         let existing = properties.first { property in property.key == name }?.value

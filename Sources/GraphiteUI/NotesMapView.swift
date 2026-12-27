@@ -309,7 +309,8 @@ struct NotesMapView {
             ? noteAnnotations.filter { annotation in (annotation as? PlacedNoteAnnotation)?.path == focusPath } : []
         let framedPlaces = focusedPlaces.isEmpty ? noteAnnotations : focusedPlaces
         if framedPlaces.count == 1, let onlyPlace = framedPlaces.first {
-            mapView.setRegion(MKCoordinateRegion(center: onlyPlace.coordinate, latitudinalMeters: Self.singleNoteSpan, longitudinalMeters: Self.singleNoteSpan), animated: false)
+            mapView.setRegion(MKCoordinateRegion(center: onlyPlace.coordinate, latitudinalMeters: Self.singleNoteSpan,
+                                                 longitudinalMeters: Self.singleNoteSpan), animated: false)
         } else {
             let notesRectangle = MKMapRect(framing: framedPlaces.map(\.coordinate), smallestSpan: Self.singleNoteSpan)
             mapView.setVisibleMapRect(notesRectangle, edgePadding: Self.framingInsets, animated: false)
@@ -597,7 +598,8 @@ extension NotesMapView.Coordinator {
         }
         markerDragging.drop = { [weak self, weak mapView] identifier, tip in
             guard let self, let mapView,
-                  let note = mapView.annotations.first(where: { annotation in (annotation as? PlacedNoteAnnotation)?.identifier == identifier }) as? PlacedNoteAnnotation
+                  let note = mapView.annotations.lazy.compactMap({ annotation in annotation as? PlacedNoteAnnotation })
+                      .first(where: { annotation in annotation.identifier == identifier })
             else { return }
             let previousCoordinate = note.coordinate
             note.coordinate = mapView.convert(tip, toCoordinateFrom: mapView)
