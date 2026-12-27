@@ -199,6 +199,8 @@ final class PhoneSearchOpening {
             isReopening = false
         } else {
             leftTime = clock.now
+            // Where the search never returned, the field counts as up all the same, and closing it closes it.
+            if let upTime, clock.now >= upTime { reopensSearch = false }
             // Away for longer than this, the search is over, and no field is left to wait for.
             upTime = clock.now + Self.longestAbsence
         }

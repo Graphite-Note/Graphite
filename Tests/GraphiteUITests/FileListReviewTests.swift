@@ -221,6 +221,19 @@ final class FileListReviewTests: XCTestCase {
         XCTAssertEqual(reopeningCount, 1)
     }
 
+    func testASearchThatNeverReturnedIsNotOpenedAgainWhenItIsClosedLater() async {
+        let clock = ManualClock(startingAt: .seconds(10))
+        let opening = PhoneSearchOpening()
+        opening.hasButtonsBesideList = true
+        var isReopened = false
+        opening.searchingChanged(to: true, clock: clock) { isReopened = true }
+        clock.advance(by: PhoneSearchOpening.longestOpening)
+        opening.searchingChanged(to: false, clock: clock) { isReopened = true }
+        for _ in 0..<5 { await Task.yield() }
+        XCTAssertEqual(clock.pendingSleepCount, 0)
+        XCTAssertFalse(isReopened)
+    }
+
     func testASearchIsNotOpenedAgainOnceSomethingElseWasAskedForOrWhereNoButtonsStandBesideTheList() async {
         for (hasButtonsBesideList, isLetEnd) in [(true, true), (false, false)] {
             let clock = ManualClock(startingAt: .seconds(10))
