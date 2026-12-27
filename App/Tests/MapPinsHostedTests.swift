@@ -8,8 +8,8 @@
  *              moving its note's place with the Undo bar, and Pick on Map's tap installed.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 14/12/2026
+ * Version: 0.3
+ * Date: 27/12/2026
  */
 
 #if os(iOS)
@@ -91,9 +91,9 @@ final class MapPinsHostedTests: XCTestCase {
 
         let coordinator = try XCTUnwrap(mapView.delegate as? NotesMapView.Coordinator)
         let path = try VaultPath("Lausanne.md")
-        XCTAssertEqual(coordinator.markerDragging.noteOfMarker(markerView), path)
+        XCTAssertEqual(coordinator.markerDragging.noteOfMarker(markerView), PlacedNote.Identifier(path: path))
         // A real lift needs a finger; the drop is what it ends in.
-        coordinator.markerDragging.drop(path, CGPoint(x: 60, y: mapView.bounds.midY))
+        coordinator.markerDragging.drop(PlacedNote.Identifier(path: path), CGPoint(x: 60, y: mapView.bounds.midY))
         let root = try XCTUnwrap(workspace.folderAccess?.root)
         try await waitUntil("the new place is written") {
             (try? String(contentsOf: root.appendingPathComponent("Lausanne.md"), encoding: .utf8))?.contains("46.5197, 6.6323") == false

@@ -6,8 +6,8 @@
  *              form kept, the numbers' spelling, and the new note's text.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/12/2026
+ * Version: 0.2
+ * Date: 27/12/2026
  */
 
 import XCTest
@@ -70,6 +70,50 @@ final class NotePlaceEditingTests: XCTestCase {
         XCTAssertTrue(placed.hasPrefix("---\ncoordinates:\n  - "), placed)
         XCTAssertTrue(placed.hasSuffix("---\n# Tower\n"), placed)
         XCTAssertEqual(NotePlaceEditing.coordinate(in: try XCTUnwrap(placedValue(in: placed))), eiffelTower, "The place reads back.")
+    }
+
+    // MARK: Several places in one property
+
+    private let geneva = BaseCoordinate(latitude: 46.2044, longitude: 6.1432)!
+    private let cairo = BaseCoordinate(latitude: 30.0444, longitude: 31.2357)!
+
+    func testSeveralPlacesAreReadFromPairsOfNumbersAndFromTexts() {
+        XCTAssertEqual(NotePlaceEditing.places(in: .list(["48.85837", "2.294481", "46.2044", "6.1432"])), [eiffelTower, geneva])
+        XCTAssertEqual(NotePlaceEditing.places(in: .list(["48.85837, 2.294481", "46.2044, 6.1432"])), [eiffelTower, geneva],
+                       "As several places are typed by hand.")
+        XCTAssertEqual(NotePlaceEditing.places(in: .list(["48.85837, 2.294481"])), [eiffelTower], "A text place whose property became a list.")
+        XCTAssertEqual(NotePlaceEditing.places(in: .list(["48.85837", "2.294481", "48.85837", "2.294481"])), [eiffelTower], "Each place once.")
+        XCTAssertEqual(NotePlaceEditing.places(in: .list(["48.85837", "2.294481", "35"])), [eiffelTower], "A number left over is no place.")
+        XCTAssertEqual(NotePlaceEditing.places(in: .list(["48.85837", "2.294481", "95", "6"])), [eiffelTower], "Nor is a latitude past 90.")
+        XCTAssertEqual(NotePlaceEditing.places(in: .list(["Paris", "Geneva"])), [])
+    }
+
+    func testSeveralPlacesAreWrittenSoThatObsidiansMapReadsTheFirst() {
+        let written = NotePlaceEditing.value(for: [eiffelTower, geneva], replacing: .text("48.85837, 2.294481"), declaredType: nil)
+        XCTAssertEqual(written, .list(["48.85837", "2.294481", "46.2044", "6.1432"]), "Its Maps plugin takes the first two items of a list.")
+        XCTAssertEqual(NotePlaceEditing.places(in: written), [eiffelTower, geneva], "Both read back.")
+        XCTAssertEqual(NotePlaceEditing.value(for: [geneva], replacing: written, declaredType: nil), .list(["46.2044", "6.1432"]))
+        XCTAssertEqual(NotePlaceEditing.value(for: [], replacing: written, declaredType: nil), .list([]))
+        XCTAssertEqual(NotePlaceEditing.value(for: [], replacing: .text("1, 2"), declaredType: nil), .empty)
+    }
+
+    func testOnlyValuesThatArePlacesAndNothingElseAreShownAsPlaces() {
+        XCTAssertTrue(NotePlaceEditing.holdsOnlyPlaces(.list(["3", "5"])), "In a property that places notes, two numbers are a place.")
+        XCTAssertFalse(NotePlaceEditing.holdsOnlyPlaces(.list(["48.85837", "2.294481", "home"])), "Writing the places anew would lose the word.")
+        XCTAssertFalse(NotePlaceEditing.holdsOnlyPlaces(.list([])))
+        XCTAssertFalse(NotePlaceEditing.isWrittenAsPlaces(.list(["3", "5"])), "Elsewhere they can be a score,")
+        XCTAssertFalse(NotePlaceEditing.isWrittenAsPlaces(.list(["3.5", "4.5", "2.5", "5"])), "or ratings.")
+        XCTAssertTrue(NotePlaceEditing.isWrittenAsPlaces(.list(["48.85837", "2.294481", "46.2044", "6.1432"])))
+        XCTAssertTrue(NotePlaceEditing.isWrittenAsPlaces(.list(["48.85, 2.29", "46.2, 6.1"])))
+        XCTAssertTrue(NotePlaceEditing.isWrittenAsPlaces(.text("48.85, 2.29")))
+    }
+
+    func testMovingOneOfSeveralPlacesKeepsTheOthers() throws {
+        let note = "---\ncoordinates:\n  - \"48.85837\"\n  - \"2.294481\"\n  - \"46.2044\"\n  - \"6.1432\"\n---\nTrip\n"
+        let draggedFrom = try XCTUnwrap(BaseCoordinate(latitude: 46.204_400_4, longitude: 6.143_199_7))
+        let edit = try NotePlaceEditing.edit(setting: cairo, movedFrom: draggedFrom, in: note, placePropertyNames: ["coordinates"],
+                                             selection: NSRange(location: 0, length: 0))
+        XCTAssertEqual(NotePlaceEditing.places(in: try XCTUnwrap(placedValue(in: applying(edit, to: note)))), [eiffelTower, cairo])
     }
 
     func testANewNoteHasOnlyItsPlace() throws {

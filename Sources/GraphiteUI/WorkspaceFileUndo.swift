@@ -6,8 +6,8 @@
  *              the vault's map, deleting at once or asking first by `FileDeletionPolicy`, and the link a file's menu copies.
  *
  * Authors: Bahey Shalash
- * Version: 0.14
- * Date: 25/12/2026
+ * Version: 0.15
+ * Date: 27/12/2026
  */
 
 import Foundation
@@ -131,8 +131,8 @@ extension WorkspaceModel {
             var actionsToTryAgain: [FileUndoAction] = []
             for member in actions.reversed() { actionsToTryAgain.insert(contentsOf: await reverse(member), at: 0) }
             return actionsToTryAgain
-        case .placeChange(let path, let previousPlace, _):
-            await setPlace(previousPlace, ofNoteAt: path)
+        case .placeChange(let path, let previousPlace, let place):
+            await setPlace(previousPlace, movedFrom: place, ofNoteAt: path)
         case .newNote(let path):
             await takeBackNewNote(at: path)
         case .bookmarkGroupRemoval(let group, let place):

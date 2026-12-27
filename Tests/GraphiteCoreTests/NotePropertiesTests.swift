@@ -1,3 +1,14 @@
+/**
+ * File: NotePropertiesTests.swift
+ * -------------------------------
+ * Layer: Tests
+ * Description: Reading and rewriting frontmatter properties as Obsidian does.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 27/12/2026
+ */
+
 import XCTest
 @testable import GraphiteCore
 
@@ -60,6 +71,9 @@ final class NotePropertiesTests: XCTestCase {
         }
         XCTAssertEqual(changed("phone", to: .text("791234567")), note.replacingOccurrences(of: "0791234567", with: "\"0791234567\""))
         XCTAssertEqual(changed("version", to: .list(["1.1"])), note.replacingOccurrences(of: " 1.10", with: "\n  - \"1.10\""))
+        XCTAssertEqual(changed("phone", to: .list(["791234567", "0227654321"])),
+                       note.replacingOccurrences(of: "0791234567 # home", with: "# home\n  - \"0791234567\"\n  - \"0227654321\""),
+                       "A second number beside the first leaves the first its zero.")
         // The digits a Double holds, as the panel shows them.
         XCTAssertEqual(changed("id", to: .text("9783161484100122624")),
                        note.replacingOccurrences(of: "9783161484100123456", with: "\"9783161484100123456\""))

@@ -41,3 +41,18 @@ Found while trying: on the iPhone a press on the name that slid opened its menu 
   Done 2026-12-14: each checked as recorded in the items above, in a Debug copy of the Mac app with its own bundle ID and a made-up vault.
 - [x] The Mac draws a date as the chip the iPhone and the iPad use ("17 Dec 2026", a calendar with Clear and Done in a popover) instead of AppKit's boxed "17.12.2026" field, and a tag's text sits centred in its chip.
   Done 2026-12-14: `PropertyRow.dateEditor` gives the Mac `PropertyDateChip` (read-only: its text; a date that does not parse: the text field); the chip's calendar has Done as the default button and fits its content on the Mac. A tag chip's × is shown whenever the value is editable, on the Mac too: it was kept hidden until the pointer came over it, and its room stayed empty, so the text sat left of centre. Checked in the Mac copy: the chip, its popover and a date picked (with the pointer, under full control; the file's YAML changed), the chips' text centred.
+
+## 3. Several values in one property (2026-12-26)
+
+Issue: [#591](https://github.com/Graphite-Note/Graphite/issues/591)
+
+Reported 2026-12-26 on an iPhone: a second value, such as a second place or a second pair of coordinates, could only be added in Source mode. A list had a +, but a property with one text, one link, one number or one place offered nothing beside it, on any device, and Pick on Map always replaced the place. The way out was Type in Every Note › List, which changes the name's type in the whole vault.
+
+Decisions:
+
+- The property becomes a list when the second value is added, and not before: leaving the new field empty changes nothing.
+- A name the vault types as Text becomes a List in `.obsidian/types.json` with its first second value, as Obsidian has one type for a name and reports a list under a text type as a mismatch. A name typed as a number, a date or a checkbox, a Select or Status, and the note's icon and cover keep one value.
+- Several places are written as pairs of numbers in one flat list (`48.8584`, `2.2945`, `46.2044`, `6.1432`), since Obsidian's Maps plugin reads the first two items of a list as latitude and longitude: it shows the first place. A list of `"latitude, longitude"` texts, which that plugin would misread, is read too, and is written as pairs once a place in it changes.
+
+- [ ] Add Another Value, Add Another Link or Add Another Place beside a property's only value: a + in the iPhone's open row, an entry in the property's menu on every device and in a link's menu on the iPhone and the iPad. Beside a link the notes to link to are listed at once.
+- [ ] Several places in one property: Pick on Map adds a place, each place is one chip that a tap moves on the map and the × takes away whole, and the vault's map, the sidebar's map and a base's map show a marker for each, which moves alone.

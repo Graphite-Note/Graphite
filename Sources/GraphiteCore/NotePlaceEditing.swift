@@ -2,12 +2,13 @@
  * File: NotePlaceEditing.swift
  * ----------------------------
  * Layer: Core
- * Description: The place a map writes into a note: which of its place properties gets it, in which form (a list of two
- *              numbers, or text where the note writes text), and the edit of the note's text or a new note's text.
+ * Description: The places a map writes into a note: which of its place properties gets them, in which form (a list of
+ *              numbers, two for each place, or text where the note writes one as text), and the edit of the note's text
+ *              or a new note's text.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/12/2026
+ * Version: 0.2
+ * Date: 27/12/2026
  */
 
 import Foundation
@@ -44,18 +45,69 @@ public enum NotePlaceEditing {
         return .list([formatted(coordinate.latitude), formatted(coordinate.longitude)])
     }
 
-    /// Whether `value` reads as a place, as the maps read it.
-    public static func isPlace(_ value: PropertyValue) -> Bool {
-        coordinate(in: value) != nil
+    /// The value `places` are written as over `existing`: none as an empty value, one as
+    /// `value(for:replacing:declaredType:)` writes it, and several as a list of their numbers, latitude and longitude of
+    /// one after the other. Obsidian's Maps plugin takes a list's first two items for the note's place, so it shows the
+    /// first of these where it is; from a list of `"lat, lng"` texts it would take two latitudes.
+    public static func value(for places: [BaseCoordinate], replacing existing: PropertyValue, declaredType: PropertyType?) -> PropertyValue {
+        guard let firstPlace = places.first else {
+            if case .list = existing { return .list([]) }
+            return .empty
+        }
+        if places.count == 1 { return value(for: firstPlace, replacing: existing, declaredType: declaredType) }
+        return .list(places.flatMap { place in [formatted(place.latitude), formatted(place.longitude)] })
     }
 
-    /// The place `value` holds, read as the maps read it (`BaseCoordinate(value:)`); nil for anything else.
-    public static func coordinate(in value: PropertyValue) -> BaseCoordinate? {
+    /// Whether `value` reads as a place, or as several, as the maps read it.
+    public static func isPlace(_ value: PropertyValue) -> Bool {
+        !places(in: value).isEmpty
+    }
+
+    /// The first place `value` holds; nil for anything else.
+    public static func coordinate(in value: PropertyValue) -> BaseCoordinate? { places(in: value).first }
+
+    /// The places `value` holds, read as the maps read them (`BaseCoordinate.places(in:)`); none for anything else.
+    public static func places(in value: PropertyValue) -> [BaseCoordinate] {
         switch value {
-        case .text(let text): BaseCoordinate(value: .string(text))
-        case .list(let items): BaseCoordinate(value: .list(items.map { item in BaseValue.string(item) }))
-        case .empty, .number, .checkbox, .date, .dateTime, .unsupported: nil
+        case .text(let text): BaseCoordinate.places(in: .string(text))
+        case .list(let items): BaseCoordinate.places(in: .list(items.map { item in BaseValue.string(item) }))
+        case .empty, .number, .checkbox, .date, .dateTime, .unsupported: []
         }
+    }
+
+    /// Whether `value` holds places and nothing else, so writing its places anew loses nothing: not a third number or a
+    /// name after a place.
+    public static func holdsOnlyPlaces(_ value: PropertyValue) -> Bool {
+        let places = places(in: value)
+        guard case .list(let items) = value else { return !places.isEmpty }
+        return !places.isEmpty && (items.count == places.count * 2 || items.count == places.count)
+    }
+
+    /// Whether `value` is places whatever its property is called. Two numbers can also be a score, so numbers count only
+    /// when each has the three decimals or more a place on a map has.
+    public static func isWrittenAsPlaces(_ value: PropertyValue) -> Bool {
+        guard holdsOnlyPlaces(value) else { return false }
+        guard case .list(let items) = value else { return true }
+        return items.allSatisfy { item in
+            if item.contains(",") { return true }
+            return item.split(separator: ".").last.map { decimals in item.contains(".") && decimals.count >= 3 } ?? false
+        }
+    }
+
+    /// `places` with the one at `placeIndex` moved to `place`; past the last one, `place` is added.
+    public static func places(_ places: [BaseCoordinate], settingPlaceAt placeIndex: Int, to place: BaseCoordinate) -> [BaseCoordinate] {
+        guard places.indices.contains(placeIndex) else { return places + [place] }
+        var changedPlaces = places
+        changedPlaces[placeIndex] = place
+        return changedPlaces
+    }
+
+    /// Which of `places` a marker at `previousPlace` stands for: the nearest, as a place is written with fewer decimals
+    /// than a drag gives; the first without a previous place.
+    private static func placeIndex(of previousPlace: BaseCoordinate?, in places: [BaseCoordinate]) -> Int {
+        guard let previousPlace else { return 0 }
+        let distances = places.map { place in MapPlaceGrouping.distanceMeters(from: previousPlace, to: place) }
+        return distances.indices.min { leftIndex, rightIndex in distances[leftIndex] < distances[rightIndex] } ?? 0
     }
 
     /// The property a place from the map goes into: the first of `placePropertyNames` the note writes a place in, else
@@ -70,14 +122,22 @@ public enum NotePlaceEditing {
     }
 
     /// The edit of `noteText` that writes `coordinate` into its place property (`propertyName(in:placePropertyNames:)`),
-    /// in the form `value(for:replacing:declaredType:)` chooses. Throws when the frontmatter is not YAML Graphite can
+    /// in the form `value(for:replacing:declaredType:)` chooses. Of a note with several places only the one at
+    /// `previousPlace` moves. Throws when the frontmatter is not YAML Graphite can
     /// rewrite without changing other properties; nil when the note already says so.
-    public static func edit(setting coordinate: BaseCoordinate, in noteText: String, placePropertyNames: [String], selection: NSRange,
+    public static func edit(setting coordinate: BaseCoordinate, movedFrom previousPlace: BaseCoordinate? = nil, in noteText: String, placePropertyNames: [String], selection: NSRange,
                             declaredTypes: [String: PropertyType] = [:]) throws -> MarkdownTextEdit? {
         let properties = writtenProperties(in: noteText, declaredTypes: declaredTypes)
         let name = propertyName(in: properties, placePropertyNames: placePropertyNames)
         let existing = properties.first { property in property.key == name }?.value
-        let value = value(for: coordinate, replacing: existing, declaredType: declaredType(ofPropertyNamed: name, in: declaredTypes))
+        let declaredType = declaredType(ofPropertyNamed: name, in: declaredTypes)
+        let writtenPlaces = existing.map(places(in:)) ?? []
+        let value = if let existing, writtenPlaces.count > 1 {
+            value(for: places(writtenPlaces, settingPlaceAt: placeIndex(of: previousPlace, in: writtenPlaces), to: coordinate),
+                  replacing: existing, declaredType: declaredType)
+        } else {
+            value(for: coordinate, replacing: existing, declaredType: declaredType)
+        }
         return try NoteFrontmatterEdit.settingProperty(name, to: value, in: noteText, selection: selection, declaredTypes: declaredTypes)
     }
 

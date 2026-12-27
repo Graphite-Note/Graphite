@@ -7,8 +7,8 @@
  *              and a note made from a pin.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.10
- * Date: 25/12/2026
+ * Version: 0.11
+ * Date: 27/12/2026
  */
 
 import Foundation
@@ -60,12 +60,13 @@ extension WorkspaceModel {
     }
 
     /// Writes `coordinate` into the note's place property (`NotePlaceEditing`), as Move Pin and Place This Note do: through
-    /// the note's editor when it is open, else revision-checked. The map moves the marker once the index has it.
+    /// the note's editor when it is open, else revision-checked. The map moves the marker once the index has it. Of a note
+    /// with several places only the one at `previousPlace` moves.
     /// - Returns: Whether the place was written; a failure is reported.
-    @discardableResult func setPlace(_ coordinate: BaseCoordinate, ofNoteAt path: VaultPath) async -> Bool {
+    @discardableResult func setPlace(_ coordinate: BaseCoordinate, movedFrom previousPlace: BaseCoordinate? = nil, ofNoteAt path: VaultPath) async -> Bool {
         let propertyNames = await placePropertyNames()
         return await editFrontmatter(ofNoteAt: path, purpose: "give it a place") { text, selection, declaredTypes in
-            try NotePlaceEditing.edit(setting: coordinate, in: text, placePropertyNames: propertyNames, selection: selection,
+            try NotePlaceEditing.edit(setting: coordinate, movedFrom: previousPlace, in: text, placePropertyNames: propertyNames, selection: selection,
                                       declaredTypes: declaredTypes)
         }
     }
@@ -73,7 +74,7 @@ extension WorkspaceModel {
     /// A note's marker was dragged on the vault's map: writes the new place (`setPlace`) and offers to take it back with
     /// `undo`, the map's Undo bar and its window's Undo. Returns whether the place was written.
     func movePlace(ofNoteAt path: VaultPath, from previousPlace: BaseCoordinate, to place: BaseCoordinate, undo: FileUndoModel) async -> Bool {
-        guard await setPlace(place, ofNoteAt: path) else { return false }
+        guard await setPlace(place, movedFrom: previousPlace, ofNoteAt: path) else { return false }
         undo.present(.placeChange(path: path, from: previousPlace, to: place))
         return true
     }

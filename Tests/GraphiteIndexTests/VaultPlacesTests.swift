@@ -1,3 +1,14 @@
+/**
+ * File: VaultPlacesTests.swift
+ * ----------------------------
+ * Layer: Tests
+ * Description: The notes the map view places, read from the index.
+ *
+ * Authors: Bahey Shalash, felixchvl
+ * Version: 0.1
+ * Date: 27/12/2026
+ */
+
 import XCTest
 import GraphiteCore
 @testable import GraphiteIndex
@@ -45,6 +56,20 @@ final class VaultPlacesTests: XCTestCase {
         let defaultPlaces = try await index.placedNotes()
         XCTAssertEqual(defaultPlaces.map(\.path.rawValue).sorted(), ["Travel/Paris.md", "Travel/Tokyo.md"],
                        "Without Map View, `location` places nothing.")
+    }
+
+    func testANoteWithSeveralPlacesIsPlacedAtEachWithItsIcon() async throws {
+        try write("---\nicon: 🚂\ncoordinates: [48.8566, 2.3522, 46.2044, 6.1432]\n---\n# Trip\n", to: "Travel/Trip.md")
+        try write("---\ncoordinates:\n  - \"30.0444, 31.2357\"\n  - \"-12.0464, -77.0428\"\n---\n# Far trip\n", to: "Travel/Far trip.md")
+        _ = try await index.reconcile(root: vault)
+
+        let places = try await index.placedNotes()
+        let trip = places.filter { place in place.path.stem == "Trip" }
+        XCTAssertEqual(trip.map(\.coordinate), [BaseCoordinate(latitude: 48.8566, longitude: 2.3522), BaseCoordinate(latitude: 46.2044, longitude: 6.1432)])
+        XCTAssertEqual(trip.compactMap(\.icon).count, 2)
+        XCTAssertEqual(places.filter { place in place.path.stem == "Far trip" }.map(\.coordinate),
+                       [BaseCoordinate(latitude: 30.0444, longitude: 31.2357), BaseCoordinate(latitude: -12.0464, longitude: -77.0428)])
+        XCTAssertEqual(Set(places.map(\.id)).count, 4, "Each place is a marker of its own.")
     }
 
     func testAVaultsOwnPropertyPlacesNotesInTheFormsItsPluginWrites() async throws {

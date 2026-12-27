@@ -7,8 +7,8 @@
  *              location control.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 25/12/2026
+ * Version: 0.7
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -95,10 +95,13 @@ final class BaseMapMarkerAnnotation: NSObject, MKAnnotation {
     @objc dynamic var coordinate: CLLocationCoordinate2D
     let title: String?
     var path: VaultPath { memberPaths[0] }
+    /// The first note's place that is drawn here; a note with several has a marker for each.
+    let identifier: PlacedNote.Identifier
 
-    init(memberPaths: [VaultPath], coordinate: CLLocationCoordinate2D, title: String) {
+    init(memberPaths: [VaultPath], placeIndex: Int = 0, coordinate: CLLocationCoordinate2D, title: String) {
         precondition(!memberPaths.isEmpty, "A marker stands for at least one note.")
         self.memberPaths = memberPaths
+        identifier = PlacedNote.Identifier(path: memberPaths[0], placeIndex: placeIndex)
         self.coordinate = coordinate
         self.title = title
     }
@@ -265,7 +268,7 @@ struct BaseTiledMapView {
     let cameraDistances: ClosedRange<CLLocationDistance>
     @Binding var selectedPath: VaultPath?
     /// The pin drawn for a marker, selected or not.
-    let pinImage: (VaultPath, Bool) -> CGImage?
+    let pinImage: (PlacedNote.Identifier, Bool) -> CGImage?
     /// Changes when any marker's icon or colour does: the pins shown are drawn again.
     var markerLookSignature = 0
     /// What the location control decided, for the notice the base's map shows.
@@ -340,7 +343,7 @@ struct BaseTiledMapView {
         }
 
         func setPin(of annotationView: MKAnnotationView, for marker: BaseMapMarkerAnnotation, isSelected: Bool) {
-            guard let pinImage = parent.pinImage(marker.path, isSelected) else { return }
+            guard let pinImage = parent.pinImage(marker.identifier, isSelected) else { return }
             #if canImport(UIKit)
             annotationView.image = UIImage(cgImage: pinImage, scale: annotationView.traitCollection.displayScale, orientation: .up)
             annotationView.accessibilityLabel = marker.title
@@ -388,13 +391,14 @@ struct BaseTiledMapView {
             }
             coordinator.shownTemplates = tileTemplates
         }
-        if coordinator.shownMarkers.map(\.memberPaths) != annotations.map(\.memberPaths) {
+        if coordinator.shownMarkers.map(\.memberPaths) != annotations.map(\.memberPaths)
+            || coordinator.shownMarkers.map(\.identifier) != annotations.map(\.identifier) {
             coordinator.shownMarkers = []
             mapView.removeAnnotations(MapUserTracking.annotationsBesidesThePerson(on: mapView))
             mapView.addAnnotations(annotations)
             coordinator.shownMarkers = annotations
         } else {
-            moveMarkers(on: mapView)
+            moveMarkers(of: coordinator)
             if coordinator.shownMarkerLook != markerLookSignature {
                 // An icon or a colour changed, such as one chosen on this map: the markers stay, their pins are drawn again.
                 for case let marker as BaseMapMarkerAnnotation in mapView.annotations {
@@ -422,13 +426,11 @@ struct BaseTiledMapView {
     }
 
     /// Moves the markers of notes whose coordinates changed, on a map that shows the same notes as before; the
-    /// selected one stays selected.
-    private func moveMarkers(on mapView: MKMapView) {
-        let coordinatesByPath = Dictionary(annotations.map { marker in (marker.path, marker.coordinate) }, uniquingKeysWith: { first, _ in first })
-        for case let marker as BaseMapMarkerAnnotation in mapView.annotations {
-            guard let coordinate = coordinatesByPath[marker.path],
-                  coordinate.latitude != marker.coordinate.latitude || coordinate.longitude != marker.coordinate.longitude else { continue }
-            marker.coordinate = coordinate
+    /// selected one stays selected. The markers come in the same order, so a note's second place is not taken for its first.
+    private func moveMarkers(of coordinator: Coordinator) {
+        for (marker, movedMarker) in zip(coordinator.shownMarkers, annotations)
+        where movedMarker.coordinate.latitude != marker.coordinate.latitude || movedMarker.coordinate.longitude != marker.coordinate.longitude {
+            marker.coordinate = movedMarker.coordinate
         }
     }
 

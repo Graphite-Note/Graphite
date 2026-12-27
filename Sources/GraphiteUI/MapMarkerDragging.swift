@@ -8,8 +8,8 @@
  *              from takes it. The Mac drags markers with MapKit's own dragging (NotesMapView.swift).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 14/12/2026
+ * Version: 0.2
+ * Date: 27/12/2026
  */
 
 #if canImport(UIKit)
@@ -20,14 +20,14 @@ import GraphiteCore
 /// point of a marker's tip, and is told where a marker's tip was let go.
 @MainActor final class MapMarkerDragging: NSObject, UIDragInteractionDelegate, UIDropInteractionDelegate {
     /// The note a marker view stands for; nil for a view that is no note's marker.
-    var noteOfMarker: (UIView) -> VaultPath? = { _ in nil }
+    var noteOfMarker: (UIView) -> PlacedNote.Identifier? = { _ in nil }
     /// The point of a marker's tip, the note's place, in the map view.
     var tipOfMarker: (UIView) -> CGPoint? = { _ in nil }
-    /// A marker of `path` was let go with its tip at the point, in the map view.
-    var drop: (_ path: VaultPath, _ tip: CGPoint) -> Void = { _, _ in }
+    /// The marker of `note` was let go with its tip at the point, in the map view.
+    var drop: (_ note: PlacedNote.Identifier, _ tip: CGPoint) -> Void = { _, _ in }
     private weak var mapView: UIView?
     /// The marker being dragged and how far its tip is from the finger, so the tip lands where it is seen, not the finger.
-    private var dragged: (path: VaultPath, fingerToTip: CGVector, markerView: UIView)?
+    private var dragged: (note: PlacedNote.Identifier, fingerToTip: CGVector, markerView: UIView)?
 
     /// Lets the map take a marker's drag.
     func acceptDrops(on mapView: UIView) {
@@ -45,12 +45,12 @@ import GraphiteCore
     }
 
     func dragInteraction(_ interaction: UIDragInteraction, itemsForBeginning session: any UIDragSession) -> [UIDragItem] {
-        guard let markerView = interaction.view, let mapView, let path = noteOfMarker(markerView),
+        guard let markerView = interaction.view, let mapView, let note = noteOfMarker(markerView),
               let tip = tipOfMarker(markerView) else { return [] }
         let finger = session.location(in: mapView)
-        dragged = (path, CGVector(dx: tip.x - finger.x, dy: tip.y - finger.y), markerView)
+        dragged = (note, CGVector(dx: tip.x - finger.x, dy: tip.y - finger.y), markerView)
         let item = UIDragItem(itemProvider: NSItemProvider())
-        item.localObject = path
+        item.localObject = note
         return [item]
     }
 
@@ -72,7 +72,7 @@ import GraphiteCore
 
     func dropInteraction(_ interaction: UIDropInteraction, canHandle session: any UIDropSession) -> Bool {
         guard let dragged, let item = session.localDragSession?.items.first else { return false }
-        return item.localObject as? VaultPath == dragged.path
+        return item.localObject as? PlacedNote.Identifier == dragged.note
     }
 
     func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate session: any UIDropSession) -> UIDropProposal {
@@ -82,7 +82,7 @@ import GraphiteCore
     func dropInteraction(_ interaction: UIDropInteraction, performDrop session: any UIDropSession) {
         guard let dragged, let mapView else { return }
         let finger = session.location(in: mapView)
-        drop(dragged.path, CGPoint(x: finger.x + dragged.fingerToTip.dx, y: finger.y + dragged.fingerToTip.dy))
+        drop(dragged.note, CGPoint(x: finger.x + dragged.fingerToTip.dx, y: finger.y + dragged.fingerToTip.dy))
     }
 
     /// The lifted marker settles on the marker, which the drop has already moved, instead of flying back.

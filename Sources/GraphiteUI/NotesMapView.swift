@@ -10,8 +10,8 @@
  *              found by name in its card, and the map centres on it.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.9
- * Date: 25/12/2026
+ * Version: 0.10
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -47,7 +47,8 @@ struct NotesMapView {
     var newNotePin: NotesMapNewNotePin? = nil
     /// Opens Pick on Map for a note, from its marker's Move Pin; nil offers no Move Pin.
     var movePin: ((VaultPath, BaseCoordinate) -> Void)? = nil
-    /// The note the map first opens centred on (Show on Map) instead of framing every note; Show All frames them all.
+    /// The note the map first opens centred on (Show on Map), on all its places when it has several, instead of framing
+    /// every note; Show All frames them all.
     var focusPath: VaultPath? = nil
     /// A note's marker was dragged from one place to another: writes the new place and tells whether it is written, else
     /// the marker goes back. Nil keeps the markers where they are.
@@ -80,8 +81,8 @@ struct NotesMapView {
         #endif
         /// The highlight and accent the markers were last styled for.
         var styledAppearance: (highlightedPath: VaultPath?, accent: Color)?
-        /// The notes at each note's place, by file, for the places of more than one note, in the order of their titles.
-        var notesAtPlace: [VaultPath: [VaultPath]] = [:]
+        /// The markers at each marker's place, for the places of more than one, in the order of their notes' titles.
+        var notesAtPlace: [PlacedNote.Identifier: [PlacedNote.Identifier]] = [:]
         /// One glyph image per symbol, shared by every marker that draws it.
         private var glyphImages: [String: PlatformMapImage] = [:]
         private static let maximumGlyphImages = 512
@@ -130,8 +131,8 @@ struct NotesMapView {
                     mapView.showAnnotations(group.memberAnnotations, animated: true)
                 }
             } else if let note = annotation as? PlacedNoteAnnotation {
-                if let showPlace = parent.showPlace, let placeNotes = notesAtPlace[note.path] {
-                    showPlace(placeNotes)
+                if let showPlace = parent.showPlace, let placeNotes = notesAtPlace[note.identifier] {
+                    showPlace(Self.notes(of: placeNotes))
                 } else {
                     parent.open(note.path)
                 }
@@ -144,17 +145,23 @@ struct NotesMapView {
             let members = group.memberAnnotations.compactMap { annotation in annotation as? PlacedNoteAnnotation }
             guard let first = members.first,
                   MapPlaceGrouping.areAtOnePlace(members.compactMap { member in BaseCoordinate(member.coordinate) }) else { return nil }
-            return notesAtPlace[first.path] ?? members.map(\.path)
+            return Self.notes(of: notesAtPlace[first.identifier] ?? members.map(\.identifier))
+        }
+
+        /// The notes the markers of a place stand for, each once: two places of one note can lie within a few metres.
+        private static func notes(of markers: [PlacedNote.Identifier]) -> [VaultPath] {
+            var listedPaths: Set<VaultPath> = []
+            return markers.map(\.path).filter { path in listedPaths.insert(path).inserted }
         }
 
         /// Files the notes by place, for the places of more than one note.
         func groupNotesByPlace(_ notes: [PlacedNote], title: (VaultPath) -> String) {
             notesAtPlace = [:]
             for placeNotes in MapPlaceGrouping.groups(of: notes, coordinate: \.coordinate) where placeNotes.count > 1 {
-                let paths = placeNotes.map(\.path).sorted { leftPath, rightPath in
-                    title(leftPath).localizedStandardCompare(title(rightPath)) == .orderedAscending
+                let markers = placeNotes.map(\.id).sorted { leftMarker, rightMarker in
+                    title(leftMarker.path).localizedStandardCompare(title(rightMarker.path)) == .orderedAscending
                 }
-                for path in paths { notesAtPlace[path] = paths }
+                for marker in markers { notesAtPlace[marker] = markers }
             }
         }
 
@@ -167,7 +174,7 @@ struct NotesMapView {
         /// covering theirs.
         func style(_ noteView: MKMarkerAnnotationView, for note: PlacedNoteAnnotation) {
             let isHighlighted = note.path == parent.highlightedPath
-            let isAtTheHighlightedPlace = parent.highlightedPath.flatMap { path in notesAtPlace[path] }?.contains(note.path) ?? false
+            let isAtTheHighlightedPlace = notesAtPlace[note.identifier]?.contains { marker in marker.path == parent.highlightedPath } ?? false
             noteView.markerTintColor = isHighlighted ? platformColor(parent.accent) : PlatformMapColor.systemGray
             noteView.displayPriority = isHighlighted || isAtTheHighlightedPlace ? .required : .defaultHigh
             noteView.clusteringIdentifier = isAtTheHighlightedPlace ? NotesMapView.highlightedPlaceClusteringIdentifier
@@ -203,13 +210,13 @@ struct NotesMapView {
         /// or that move's Undo, instead of building every marker of the map again for one moved note. Only for the same
         /// notes in the same order, with no place's group changed; returns false otherwise, and the markers are built again.
         func moveMarkersInPlace(on mapView: MKMapView, to notes: [PlacedNote], title: (VaultPath) -> String) -> Bool {
-            guard shownNotes.map(\.path) == notes.map(\.path) else { return false }
+            guard shownNotes.map(\.id) == notes.map(\.id) else { return false }
             let previousGroups = notesAtPlace
             groupNotesByPlace(notes, title: title)
             guard notesAtPlace == previousGroups else { return false }
-            let placesByPath = Dictionary(notes.map { note in (note.path, note.coordinate) }, uniquingKeysWith: { first, _ in first })
+            let placesByMarker = Dictionary(notes.map { note in (note.id, note.coordinate) }, uniquingKeysWith: { first, _ in first })
             for case let note as PlacedNoteAnnotation in mapView.annotations {
-                guard let place = placesByPath[note.path], BaseCoordinate(note.coordinate) != place else { continue }
+                guard let place = placesByMarker[note.identifier], BaseCoordinate(note.coordinate) != place else { continue }
                 note.coordinate = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
             }
             updateIcons(on: mapView, to: notes)
@@ -298,15 +305,13 @@ struct NotesMapView {
         let noteAnnotations = mapView.annotations.filter { annotation in annotation is PlacedNoteAnnotation }
         guard !noteAnnotations.isEmpty else { return }
         MapUserTracking.stopFollowingThePerson(on: mapView)
-        let focusedNote = coordinator.placedFitRequest == nil
-            ? noteAnnotations.first { annotation in (annotation as? PlacedNoteAnnotation)?.path == focusPath } : nil
-        if let focusedNote {
-            mapView.setRegion(MKCoordinateRegion(center: focusedNote.coordinate, latitudinalMeters: Self.singleNoteSpan,
-                                                 longitudinalMeters: Self.singleNoteSpan), animated: false)
-        } else if noteAnnotations.count == 1, let onlyNote = noteAnnotations.first {
-            mapView.setRegion(MKCoordinateRegion(center: onlyNote.coordinate, latitudinalMeters: Self.singleNoteSpan, longitudinalMeters: Self.singleNoteSpan), animated: false)
+        let focusedPlaces = coordinator.placedFitRequest == nil
+            ? noteAnnotations.filter { annotation in (annotation as? PlacedNoteAnnotation)?.path == focusPath } : []
+        let framedPlaces = focusedPlaces.isEmpty ? noteAnnotations : focusedPlaces
+        if framedPlaces.count == 1, let onlyPlace = framedPlaces.first {
+            mapView.setRegion(MKCoordinateRegion(center: onlyPlace.coordinate, latitudinalMeters: Self.singleNoteSpan, longitudinalMeters: Self.singleNoteSpan), animated: false)
         } else {
-            let notesRectangle = MKMapRect(framing: noteAnnotations.map(\.coordinate), smallestSpan: Self.singleNoteSpan)
+            let notesRectangle = MKMapRect(framing: framedPlaces.map(\.coordinate), smallestSpan: Self.singleNoteSpan)
             mapView.setVisibleMapRect(notesRectangle, edgePadding: Self.framingInsets, animated: false)
         }
         coordinator.placedFitRequest = fitRequest
@@ -346,7 +351,7 @@ extension PlacedNote {
     /// Whether two lists place the same notes at the same places in the same order, whatever their icons.
     static func samePlaces(_ leftNotes: [PlacedNote], _ rightNotes: [PlacedNote]) -> Bool {
         leftNotes.count == rightNotes.count && zip(leftNotes, rightNotes).allSatisfy { leftNote, rightNote in
-            leftNote.path == rightNote.path && leftNote.coordinate == rightNote.coordinate
+            leftNote.id == rightNote.id && leftNote.coordinate == rightNote.coordinate
         }
     }
 }
@@ -380,17 +385,18 @@ struct PlacedNoteMenuActions {
     let movePin: ((VaultPath, BaseCoordinate) -> Void)?
 }
 
-/// One note on the map. Its icon changes in place when the note's does, so the map is neither filled again nor framed
+/// One note on the map, or one of its places when it has several. Its icon changes in place when the note's does, so the map is neither filled again nor framed
 /// again for it.
 final class PlacedNoteAnnotation: NSObject, MKAnnotation {
-    let path: VaultPath
+    let identifier: PlacedNote.Identifier
+    var path: VaultPath { identifier.path }
     /// Moved by a drag, which the map shows before the note's file has the new place.
     @objc dynamic var coordinate: CLLocationCoordinate2D
     let title: String?
     var icon: NoteIcon?
 
     init(note: PlacedNote, title: String) {
-        path = note.path
+        identifier = note.id
         coordinate = CLLocationCoordinate2D(latitude: note.coordinate.latitude, longitude: note.coordinate.longitude)
         self.title = title
         icon = note.icon
@@ -583,15 +589,15 @@ extension NotesMapView.Coordinator {
     func allowMarkerDrops(on mapView: MKMapView) {
         markerDragging.noteOfMarker = { [weak self] markerView in
             guard self?.parent.dragPin != nil else { return nil }
-            return ((markerView as? MKAnnotationView)?.annotation as? PlacedNoteAnnotation)?.path
+            return ((markerView as? MKAnnotationView)?.annotation as? PlacedNoteAnnotation)?.identifier
         }
         markerDragging.tipOfMarker = { [weak mapView] markerView in
             guard let mapView, let note = (markerView as? MKAnnotationView)?.annotation else { return nil }
             return mapView.convert(note.coordinate, toPointTo: mapView)
         }
-        markerDragging.drop = { [weak self, weak mapView] path, tip in
+        markerDragging.drop = { [weak self, weak mapView] identifier, tip in
             guard let self, let mapView,
-                  let note = mapView.annotations.first(where: { annotation in (annotation as? PlacedNoteAnnotation)?.path == path }) as? PlacedNoteAnnotation
+                  let note = mapView.annotations.first(where: { annotation in (annotation as? PlacedNoteAnnotation)?.identifier == identifier }) as? PlacedNoteAnnotation
             else { return }
             let previousCoordinate = note.coordinate
             note.coordinate = mapView.convert(tip, toCoordinateFrom: mapView)

@@ -8,8 +8,8 @@
  *              date, Change and Remove on the icon and the cover, and whether the row is calm or open for editing.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 25/12/2026
+ * Version: 0.8
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -57,8 +57,12 @@ struct PropertyNameMenuItems: View {
     let commit: (PropertyValue) -> Void
     let remove: () -> Void
     let beginRenaming: () -> Void
+    /// Adds a second value beside a property's only one (`PropertyAnotherValue`); nil where it can have none, and for a
+    /// list, whose own field or + does.
+    var anotherValue: PropertyAnotherValue.Action? = nil
 
     var body: some View {
+        if let anotherValue { Button(anotherValue.title, systemImage: "plus", action: anotherValue.begin) }
         Button("Rename", systemImage: "pencil", action: beginRenaming)
         // Nested YAML has no type to change to without losing it.
         if let currentKind {
