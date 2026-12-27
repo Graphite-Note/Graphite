@@ -6,8 +6,8 @@
  *              editing it.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 25/12/2026
+ * Version: 0.10
+ * Date: 27/12/2026
  */
 
 import Foundation
@@ -63,12 +63,16 @@ final class BaseDocumentModel {
     var relationLookup: any BaseRelationLookup { index }
     /// The pickers' and the first table's read port into the index (BaseVaultChoices.swift).
     var vaultLookup: any BaseVaultLookup { index }
+    /// What the index knows of a base in the cloud (BaseCloudWait.swift).
+    var cloudFiles: any BaseCloudFiles { index }
     /// Tells the app which vault file the base just saved.
     let didSaveFile: (VaultPath) -> Void
     /// Saves a note's open editor before this base writes into the note's file (`BaseNoteServices.saveOpenNote`):
     /// text typed a moment ago and not saved yet would otherwise find the file changed and be a conflict.
     @ObservationIgnored var saveOpenNote: (@MainActor (VaultPath) async -> Void)?
     private(set) var definition: BaseDefinition?
+    /// Set while the base's file is only in the cloud (`BaseCloudWait.swift`).
+    private(set) var cloudWait: BaseCloudWait?
     private(set) var loadErrorMessage: String?
     private(set) var viewSelectionErrorMessage: String?
     private(set) var result: BaseQueryResult? { didSet { emptyCellKinds = [:] } }
@@ -303,16 +307,13 @@ final class BaseDocumentModel {
         let generation = reloadGeneration
         isLoading = true
         do {
-            let sourceText: String
-            var loadedRevision: FileRevision?
-            switch source {
-            case .inline(let yaml):
-                sourceText = yaml
-            case .file(let path):
-                let snapshot = try await store.read(path, maximumBytes: BaseDefinition.maximumSourceBytes)
-                guard let fileText = UTF8FileText(snapshot.data) else { throw NoteTextEncoding.unreadableText(of: "This base", snapshot.data) }
-                sourceText = fileText.text
-                loadedRevision = snapshot.revision
+            let reading = try await readSource()
+            guard let sourceText = reading.text else {
+                guard generation == reloadGeneration else { return }
+                cloudWait = reading.cloudWait
+                loadErrorMessage = nil
+                isLoading = false
+                return
             }
             let parsedDefinition: BaseDefinition
             if let definition, sourceText == parsedSourceText {
@@ -324,7 +325,8 @@ final class BaseDocumentModel {
             // A newer reload started while this one read or parsed; its definition wins.
             guard generation == reloadGeneration else { return }
             let previousViews = views
-            sourceRevision = loadedRevision
+            sourceRevision = reading.revision
+            cloudWait = reading.cloudWait
             parsedSourceText = sourceText
             declaredTypes = loadedDeclaredTypes
             declaredTypesByFoldedName = Dictionary(loadedDeclaredTypes.map { name, type in (Self.foldedPropertyName(name), type) },
@@ -342,6 +344,7 @@ final class BaseDocumentModel {
             runningQuery?.cancel()
             queryGeneration += 1
             definition = nil
+            cloudWait = nil
             parsedSourceText = nil
             sourceRevision = nil
             result = nil
@@ -547,7 +550,7 @@ final class BaseDocumentModel {
 
     /// Only `.base` files are edited from here; a code block belongs to its note's editor.
     var canEditDefinition: Bool {
-        if case .file = source, definition != nil { return true }
+        if case .file = source, definition != nil, cloudWait == nil { return true }
         return false
     }
 

@@ -5,8 +5,8 @@
  * Description: Graphite patch 67: the rows of a big table: their sizes, and which of them have views now.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 26/12/2026
+ * Version: 0.5
+ * Date: 27/12/2026
  */
 
 import Observation
@@ -162,6 +162,33 @@ extension StructuredText {
 
     // MARK: Cells
 
+    /// Whether the cells are remembered for the table that takes the place of this one.
+    @ObservationIgnored private let remembersItsCells: Bool
+
+    init(remembersItsCells: Bool = true) { self.remembersItsCells = remembersItsCells }
+
+    /// The least width each column of a table takes; nil where its cells could not be measured.
+    func narrowestColumnWidths(of contents: [[AttributedSubstring]], contentMark: Int, in environment: EnvironmentValues) -> [CGFloat]? {
+      let isMeasured = take(
+        contents, contentMark: contentMark, environmentMark: AnyHashable(EnvironmentMark(environment)),
+        measurer: TableCellMeasurer(style: environment.tableCellStyle, environment: environment), textEnvironment: environment.textEnvironment
+      )
+      return isMeasured ? narrowestColumnWidths() : nil
+    }
+
+    /// What the sizes of the cells depend on beside their texts.
+    struct EnvironmentMark: Hashable {
+      let text: TextEnvironmentValues
+      let inlineStyle: InlineStyle
+      let displayScale: CGFloat
+
+      init(_ environment: EnvironmentValues) {
+        text = environment.textEnvironment
+        inlineStyle = environment.inlineStyle
+        displayScale = environment.displayScale
+      }
+    }
+
     /// Takes the cells of the table and measures those it does not know. False when they cannot be measured.
     ///
     /// - Parameters:
@@ -198,7 +225,7 @@ extension StructuredText {
       }
       forgetCellsThatLeft()
       if self.contents.isEmpty { tableBefore = Self.lastMeasured?.rows }
-      if knownCells.count <= Self.mostCellsRemembered {
+      if remembersItsCells, knownCells.count <= Self.mostCellsRemembered {
         Self.lastMeasured = MeasuredCells(environmentMark: environmentMark, headerCells: knownHeaderCells, cells: knownCells, rows: self)
       }
 

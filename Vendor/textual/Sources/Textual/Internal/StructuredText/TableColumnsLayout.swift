@@ -44,6 +44,8 @@ extension StructuredText {
 
     let horizontalSpacing: CGFloat
     let verticalSpacing: CGFloat
+    /// Graphite patch 70: tells how narrow the columns can be; nil for a table whose hidden copies tell it.
+    var measuredNarrowestWidths: TableNarrowestWidths? = nil
 
     /// What the cells answered. SwiftUI asks a table for its size several times and then to place
     /// its cells, mostly for the same width; it makes a new cache when a cell changes.
@@ -185,6 +187,14 @@ extension StructuredText {
     /// The least width each column can take: the hidden copies' widths, and the width on one line
     /// of a cell that has none.
     private func narrowestWidths(of subviews: Subviews, in contents: Contents) -> [CGFloat] {
+      if let measuredNarrowestWidths {
+        // The keeper's view tells what the cells are drawn in once it is asked for its size.
+        for (role, subview) in zip(contents.roles, subviews) where role == nil { _ = subview.sizeThatFits(.zero) }
+        let measured = MainActor.assumeIsolated { measuredNarrowestWidths.columnWidths() }
+        // Until the hidden copies are made for cells that could not be measured, they stay on one line.
+        guard let measured, measured.count == contents.widestWidths.count else { return contents.widestWidths }
+        return zip(measured, contents.widestWidths).map { narrowest, widest in min(narrowest, widest) }
+      }
       var narrowestWidths = [CGFloat](repeating: 0, count: contents.widestWidths.count)
       var cellsWithNarrowestWidthProbe: Set<TableCell.Identifier> = []
       for case .narrowestWidthProbe(let row, let column) in contents.roles {

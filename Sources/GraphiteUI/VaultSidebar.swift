@@ -6,8 +6,8 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.79
- * Date: 24/12/2026
+ * Version: 0.80
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -335,8 +335,8 @@ struct VaultSidebar: View {
                                                             isDocumentInFront: isDocumentColumnInFront),
                                    searchEnd: PhoneSearchEnd(panelRequest: workspace.sidePanels.lastRequest,
                                                              pluginView: workspace.sidePanels.pluginView?.viewType, backCount: searchBackCount),
-                                   endsSearches: isPhoneList, searchOpening: searchOpening, clock: workspace.clock, goBack: leavePhonePage,
-                                   searchLeftPage: { workspace.showFileTreeUnderSearch() }, panelWasAskedFor: panelWasAskedFor)
+                                   endsSearches: isPhoneList, searchOpening: searchOpening, reopenSearch: { isSearchFocused = true }, clock: workspace.clock,
+                                   goBack: leavePhonePage, searchLeftPage: { workspace.showFileTreeUnderSearch() }, panelWasAskedFor: panelWasAskedFor)
     }
 
     /// One level back from a list shown in place of a phone's files, for the bar's button, the edge swipe and VoiceOver's scrub:

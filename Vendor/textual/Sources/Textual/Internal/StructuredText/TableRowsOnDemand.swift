@@ -5,8 +5,8 @@
  * Description: Graphite patch 67: a big table that has views only for the rows near its visible part.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 26/12/2026
+ * Version: 0.5
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -35,9 +35,7 @@ extension StructuredText {
   struct TableRowsOnDemand: View {
     @Environment(\.self) private var environment
     @Environment(\.textEnvironment) private var textEnvironment
-    @Environment(\.inlineStyle) private var inlineStyle
     @Environment(\.tableCellStyle) private var tableCellStyle
-    @Environment(\.displayScale) private var displayScale
     @Environment(\.keptTableRow) private var keptRow
     @State private var rows = TableRows()
 
@@ -53,7 +51,7 @@ extension StructuredText {
     var body: some View {
       let isMeasured = rows.take(
         contents, contentMark: contentMark,
-        environmentMark: AnyHashable(EnvironmentMark(text: textEnvironment, inlineStyle: inlineStyle, displayScale: displayScale)),
+        environmentMark: AnyHashable(TableRows.EnvironmentMark(environment)),
         measurer: TableCellMeasurer(style: tableCellStyle, environment: environment), textEnvironment: textEnvironment
       )
       if isMeasured {
@@ -89,12 +87,6 @@ extension StructuredText {
       let frame: CGRect
       /// What the scroll view around the table shows, in the table's coordinates.
       let scrollArea: CGRect?
-    }
-
-    private struct EnvironmentMark: Hashable {
-      let text: TextEnvironmentValues
-      let inlineStyle: InlineStyle
-      let displayScale: CGFloat
     }
   }
 

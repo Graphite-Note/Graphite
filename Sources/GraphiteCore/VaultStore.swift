@@ -6,8 +6,8 @@
  *              files are in VaultStoreObsidianSettings.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.24
- * Date: 25/12/2026
+ * Version: 0.25
+ * Date: 27/12/2026
  */
 
 import Foundation
@@ -118,6 +118,13 @@ public actor VaultStore {
         // `readTogether` would hold the queue on which Foundation coordinates every file of the app, and no other file
         // could be read or closed until the download ended.
         return try await readingThreads.read(location) { location in try writer.read(location, maximumBytes: maximumBytes) }
+    }
+
+    /// Whether the file is in the vault and its contents only in the cloud, so that reading it waits for a download of unknown
+    /// length. Asking downloads nothing.
+    public nonisolated func isOnlyInTheCloud(_ path: VaultPath) -> Bool {
+        guard let location = try? path.url(in: root) else { return false } // Outside the vault: reading it says so.
+        return readingThreads.isOnlyInTheCloud(location)
     }
 
     /// The same, read in turn with the store's other work: for a step on the actor that goes on to write by it.

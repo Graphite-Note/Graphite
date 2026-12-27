@@ -8,8 +8,8 @@
  *              with their name and whether they are open, and touch targets of 44 points.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 25/12/2026
+ * Version: 0.7
+ * Date: 27/12/2026
  */
 
 #if os(iOS)
@@ -221,6 +221,21 @@ final class FileListPhoneAccessibilityHostedTests: SettingsHostedTestCase {
             XCTAssertEqual(listInsets(), insetsOfTheFiles, "\(list) has the room the files had.")
             attachWhatIsOnScreen(in: controller, named: "\(list) chosen at once")
         }
+    }
+
+    /// On iPhone Duo's closed display the system took the field away again, with the keyboard, in 13 of 14 tries.
+    func testASearchAskedForAsTheListAppearsEndsUpOpen() async throws {
+        guard SettingsDevice.current == .phone else { return }
+        let vault = try TemporaryVault.make(prefix: "SearchAtOnce", files: ["Recipes/Pancakes.md": "# Pancakes\n"], for: self).root
+        device.defaults.set(SidebarPanel.files.rawValue, forKey: SidebarPanelSettingKey.panel)
+        let workspace = device.makeWorkspace()
+        try await workspace.openFolderAsVault(vault)
+        let controller = try host(GraphiteRootView(workspace: workspace))
+        _ = try await element(in: controller, "the files") { object in object.accessibilityLabel == "Recipes" }
+        workspace.searchFocusRequest += 1
+        // Longer than the first try, the rest after it and the second one take together.
+        try await expectThroughout(seconds: 3)
+        XCTAssertTrue(isSearchFieldInUse(), "The search is open, with the keyboard.")
     }
 
     private func isSearchFieldInUse() -> Bool {

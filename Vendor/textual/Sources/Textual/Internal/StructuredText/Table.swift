@@ -19,6 +19,7 @@ extension StructuredText {
 
     @State private var spacing = TableCell.Spacing()
     @State private var splitContent = SplitContent()
+    @State private var narrowestWidths = TableNarrowestWidths()
 
     private let intent: PresentationIntent.IntentType?
     private let content: AttributedSubstring
@@ -67,10 +68,11 @@ extension StructuredText {
             width: spacing.horizontal ?? TableColumnsLayout.defaultCellSpacing,
             height: spacing.vertical ?? TableColumnsLayout.defaultCellSpacing
           ),
-          wholeTable: AnyView(wholeTable(of: cellContents))
+          // Its cells could not be measured without views, so their hidden copies tell the widths.
+          wholeTable: AnyView(wholeTable(of: cellContents, measuredNarrowestWidths: nil))
         )
       } else {
-        wholeTable(of: cellContents)
+        wholeTable(of: cellContents, measuredNarrowestWidths: narrowestWidthsWithoutProbes(of: cellContents))
       }
     }
 
@@ -95,17 +97,32 @@ extension StructuredText {
       }
     }
 
-    private func wholeTable(of cellContents: [[AttributedSubstring]]) -> some View {
+    /// Graphite patch 70: tells how narrow the columns can be without hidden copies of the cells, on a screen and for a
+    /// table without pictures, whose cells need copies in any case.
+    private func narrowestWidthsWithoutProbes(of cellContents: [[AttributedSubstring]]) -> TableNarrowestWidths? {
+      guard makesRowsOnDemand, !narrowestWidths.needsHiddenCopies else { return nil }
+      let hasPictures = cellContents.contains { cells in
+        cells.contains { cell in cell.hasAttachmentsThatFitTheirWidth(in: textEnvironment) }
+      }
+      guard !hasPictures else { return nil }
+      narrowestWidths.take(cellContents, contentMark: splitContent.count)
+      return narrowestWidths
+    }
+
+    /// Graphite patch 70: `measuredNarrowestWidths` tells how narrow the columns can be; without it, hidden copies of the cells do.
+    private func wholeTable(of cellContents: [[AttributedSubstring]], measuredNarrowestWidths: TableNarrowestWidths?) -> some View {
       // Graphite patch: `TableColumnsLayout` in place of `Grid`, so that a table offered less
       // width than its content wraps its text and shrinks its images to fit.
       TableColumnsLayout(
         horizontalSpacing: spacing.horizontal ?? TableColumnsLayout.defaultCellSpacing,
-        verticalSpacing: spacing.vertical ?? TableColumnsLayout.defaultCellSpacing
+        verticalSpacing: spacing.vertical ?? TableColumnsLayout.defaultCellSpacing,
+        measuredNarrowestWidths: measuredNarrowestWidths
       ) {
+        if let measuredNarrowestWidths { TableEnvironmentKeeper(widths: measuredNarrowestWidths) }
         ForEach(cellContents.indices, id: \.self) { rowIndex in
           ForEach(cellContents[rowIndex].indices, id: \.self) { columnIndex in
             let cellContent = cellContents[rowIndex][columnIndex]
-            let fitsAttachmentsToColumn = cellContent.hasAttachmentsThatFitTheirWidth(
+            let fitsAttachmentsToColumn = measuredNarrowestWidths == nil && cellContent.hasAttachmentsThatFitTheirWidth(
               in: textEnvironment
             )
 
@@ -123,7 +140,7 @@ extension StructuredText {
               value: .cell(row: rowIndex, column: columnIndex)
             )
 
-            if fitsAttachmentsToColumn || cellContent.hasWordBreaks {
+            if fitsAttachmentsToColumn || (measuredNarrowestWidths == nil && cellContent.hasWordBreaks) {
               TableCellWidthProbe(
                 cellContent, row: rowIndex, column: columnIndex, width: .narrowest
               )

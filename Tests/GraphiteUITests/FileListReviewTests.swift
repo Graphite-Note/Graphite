@@ -7,8 +7,8 @@
  *              the lists chosen while that field comes up.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 25/12/2026
+ * Version: 0.7
+ * Date: 27/12/2026
  */
 
 import XCTest
@@ -137,14 +137,14 @@ final class FileListReviewTests: XCTestCase {
         let opening = PhoneSearchOpening()
         opening.hasButtonsBesideList = true
         var chosen: [String] = []
-        opening.searchingChanged(to: true, clock: clock)
+        opening.searchingChanged(to: true, clock: clock) {}
         clock.advance(by: .milliseconds(200))
         opening.choose(clock: clock) { chosen.append("Tags") }
         opening.choose(clock: clock) { chosen.append("Properties") }
         clock.advance(by: .milliseconds(400))
-        opening.searchingChanged(to: false, clock: clock)
+        opening.searchingChanged(to: false, clock: clock) {}
         clock.advance(by: .milliseconds(1))
-        opening.searchingChanged(to: true, clock: clock)
+        opening.searchingChanged(to: true, clock: clock) {}
         XCTAssertEqual(chosen, [], "The field has a moment to itself.")
         try await waitUntil("the choice waits for the field's rest alone") { clock.pendingSleepDurations == [PhoneSearchOpening.restAfterReturn] }
         clock.advance(by: PhoneSearchOpening.restAfterReturn)
@@ -155,12 +155,107 @@ final class FileListReviewTests: XCTestCase {
         XCTAssertEqual(chosen, ["Properties", "Tags"], "The field is up: nothing waits any more.")
     }
 
+    /// On a busy device the field took 1.6 seconds, and a list shown before it was up left it open (HUNT-1196).
+    func testAListChosenOnABusyDeviceWaitsForASearchFieldThatIsSlowToComeUp() async throws {
+        let clock = ManualClock(startingAt: .seconds(10))
+        let opening = PhoneSearchOpening()
+        opening.hasButtonsBesideList = true
+        var isChosen = false
+        opening.searchingChanged(to: true, clock: clock) {}
+        opening.choose(clock: clock) { isChosen = true }
+        try await clock.awaitPendingSleepers()
+        clock.advance(by: .milliseconds(1600))
+        opening.searchingChanged(to: false, clock: clock) {}
+        opening.searchingChanged(to: true, clock: clock) {}
+        try await waitUntil("the choice waits for the field's rest alone") { clock.pendingSleepDurations == [PhoneSearchOpening.restAfterReturn] }
+        XCTAssertFalse(isChosen, "The field was not up yet.")
+        clock.advance(by: PhoneSearchOpening.restAfterReturn)
+        try await waitUntil("the choice is made") { isChosen }
+    }
+
+    func testAListChosenFromASearchThatEndsByItselfIsShownSoonAfterIt() async throws {
+        let clock = ManualClock(startingAt: .seconds(10))
+        let opening = PhoneSearchOpening()
+        opening.hasButtonsBesideList = true
+        var isChosen = false
+        opening.searchingChanged(to: true, clock: clock) {}
+        opening.choose(clock: clock) { isChosen = true }
+        try await clock.awaitPendingSleepers()
+        clock.advance(by: .milliseconds(700))
+        opening.searchingChanged(to: false, clock: clock) {}
+        try await waitUntil("the choice waits for the search's return") { clock.pendingSleepDurations == [PhoneSearchOpening.longestAbsence] }
+        XCTAssertFalse(isChosen, "The search may be away for a moment only, as the field comes up.")
+        clock.advance(by: PhoneSearchOpening.longestAbsence)
+        try await waitUntil("the choice is made") { isChosen }
+    }
+
+    /// The system takes the field out of a bar that is still appearing, and the keyboard with it (HUNT-1196).
+    func testASearchTheSystemEndsBeforeItsFieldIsUpIsOpenedAgainOnce() async throws {
+        let clock = ManualClock(startingAt: .seconds(10))
+        let opening = PhoneSearchOpening()
+        opening.hasButtonsBesideList = true
+        var reopeningCount = 0
+        func searchingChanged(to isSearching: Bool) { opening.searchingChanged(to: isSearching, clock: clock) { reopeningCount += 1 } }
+        searchingChanged(to: true)
+        clock.advance(by: .milliseconds(700))
+        searchingChanged(to: false)
+        try await clock.awaitPendingSleepers()
+        clock.advance(by: PhoneSearchOpening.restBeforeReopening)
+        try await waitUntil("the search is opened again") { reopeningCount == 1 }
+        searchingChanged(to: true)
+        clock.advance(by: .milliseconds(700))
+        searchingChanged(to: false)
+        for _ in 0..<5 { await Task.yield() }
+        XCTAssertEqual(clock.pendingSleepCount, 0, "Ended a second time, it stays closed.")
+
+        // The next search has its own try. Its field comes up, and closing it closes it.
+        clock.advance(by: .seconds(5))
+        searchingChanged(to: true)
+        clock.advance(by: .milliseconds(600))
+        searchingChanged(to: false)
+        searchingChanged(to: true)
+        clock.advance(by: .milliseconds(300))
+        searchingChanged(to: false)
+        for _ in 0..<5 { await Task.yield() }
+        XCTAssertEqual(clock.pendingSleepCount, 0)
+        XCTAssertEqual(reopeningCount, 1)
+    }
+
+    func testASearchThatNeverReturnedIsNotOpenedAgainWhenItIsClosedLater() async {
+        let clock = ManualClock(startingAt: .seconds(10))
+        let opening = PhoneSearchOpening()
+        opening.hasButtonsBesideList = true
+        var isReopened = false
+        opening.searchingChanged(to: true, clock: clock) { isReopened = true }
+        clock.advance(by: PhoneSearchOpening.longestOpening)
+        opening.searchingChanged(to: false, clock: clock) { isReopened = true }
+        for _ in 0..<5 { await Task.yield() }
+        XCTAssertEqual(clock.pendingSleepCount, 0)
+        XCTAssertFalse(isReopened)
+    }
+
+    func testASearchIsNotOpenedAgainOnceSomethingElseWasAskedForOrWhereNoButtonsStandBesideTheList() async {
+        for (hasButtonsBesideList, isLetEnd) in [(true, true), (false, false)] {
+            let clock = ManualClock(startingAt: .seconds(10))
+            let opening = PhoneSearchOpening()
+            opening.hasButtonsBesideList = hasButtonsBesideList
+            var isReopened = false
+            opening.searchingChanged(to: true, clock: clock) { isReopened = true }
+            clock.advance(by: .milliseconds(500))
+            opening.searchingChanged(to: false, clock: clock) { isReopened = true }
+            if isLetEnd { opening.letSearchEnd() }
+            for _ in 0..<5 { await Task.yield() }
+            XCTAssertEqual(clock.pendingSleepCount, 0)
+            XCTAssertFalse(isReopened)
+        }
+    }
+
     func testAListChosenFromASearchThatNeverReturnsIsShownAllTheSame() async throws {
         let clock = ManualClock(startingAt: .seconds(10))
         let opening = PhoneSearchOpening()
         opening.hasButtonsBesideList = true
         var isChosen = false
-        opening.searchingChanged(to: true, clock: clock)
+        opening.searchingChanged(to: true, clock: clock) {}
         opening.choose(clock: clock) { isChosen = true }
         try await clock.awaitPendingSleepers()
         clock.advance(by: PhoneSearchOpening.longestOpening)
@@ -172,7 +267,7 @@ final class FileListReviewTests: XCTestCase {
         let opening = PhoneSearchOpening()
         var choiceCount = 0
         opening.choose(clock: clock) { choiceCount += 1 }
-        opening.searchingChanged(to: true, clock: clock)
+        opening.searchingChanged(to: true, clock: clock) {}
         opening.choose(clock: clock) { choiceCount += 1 }
         XCTAssertEqual(choiceCount, 2)
         XCTAssertEqual(clock.pendingSleepCount, 0)

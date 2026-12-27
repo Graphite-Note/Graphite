@@ -6,8 +6,8 @@
  *              ••• menu, and the bar of a list opened over the files, which goes back one level at a time.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 25/12/2026
+ * Version: 0.3
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -135,6 +135,8 @@ struct FileListPhonePageFollowing: ViewModifier {
     let endsSearches: Bool
     /// Told how the search field comes up, for the lists chosen from the search.
     let searchOpening: PhoneSearchOpening
+    /// Gives the search field the keyboard again, after the system took the field away while it came up.
+    let reopenSearch: () -> Void
     let clock: any ApplicationClock
     /// Goes back one level; does nothing while the files are in front.
     let goBack: () -> Void
@@ -158,7 +160,9 @@ struct FileListPhonePageFollowing: ViewModifier {
             #if canImport(UIKit)
             .background { if page != nil { FileListPageBackSwipe(goBack: goBack) } }
             #endif
-            .onChange(of: isSearching) { _, isSearching in searchOpening.searchingChanged(to: isSearching, clock: clock) }
+            .onChange(of: isSearching) { _, isSearching in
+                searchOpening.searchingChanged(to: isSearching, clock: clock, reopen: reopenSearch)
+            }
             .onGeometryChange(for: Bool.self) { geometry in
                 geometry.safeAreaInsets.leading != geometry.safeAreaInsets.trailing
             } action: { hasButtonsBesideList in
@@ -170,7 +174,10 @@ struct FileListPhonePageFollowing: ViewModifier {
             .onChange(of: searchEnd.panelRequest) { _, request in
                 if let request { panelWasAskedFor(request.panel) }
             }
-            .onChange(of: Requests(searchEnd: searchEnd, search: search)) { earlier, requests in endSearch(from: earlier, to: requests) }
+            .onChange(of: Requests(searchEnd: searchEnd, search: search)) { earlier, requests in
+                searchOpening.letSearchEnd()
+                endSearch(from: earlier, to: requests)
+            }
     }
 
     private func endSearch(from earlier: Requests, to requests: Requests) {

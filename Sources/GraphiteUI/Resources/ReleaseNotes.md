@@ -2,6 +2,26 @@
 
 ## 1.0.3
 
+### 2026-12-27 07:32
+
+- Fixed [iPhone]: On a closed iPhone Duo, the search stays open when you start it from a note or right after opening Graphite.
+
+### 2026-12-27 04:37
+
+- Changed: Notes with many tables open sooner, most of all on the iPad.
+
+### 2026-12-27 02:15
+
+- Changed: Typing stays smooth while the same note is open in Reading beside it, or the Links panel is open.
+
+### 2026-12-27 01:29
+
+- Fixed: A base whose file is still in iCloud no longer shows a spinner forever. It shows the base as this device last had it, or says that it is still being downloaded.
+
+### 2026-12-27 00:06
+
+- Fixed [iPhone]: With files shown as a library, Home closes the note you left, as it does with the file list.
+
 ### 2026-12-26 21:49
 
 - Changed [iPad, iPhone]: The short stutter about a second after a note or a PDF opens is about half as long.

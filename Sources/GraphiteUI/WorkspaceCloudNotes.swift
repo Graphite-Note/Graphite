@@ -6,8 +6,8 @@
  *              arrive, so a base shows a note made on another device without the note being opened first.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 25/12/2026
+ * Version: 0.3
+ * Date: 27/12/2026
  */
 
 import Foundation
@@ -21,7 +21,8 @@ extension WorkspaceModel {
     /// Asks iCloud for the notes the index could not read because they were in the cloud, and reads each into the index
     /// once it is on this device, recording one index change per look, so open bases, search and backlinks follow. A
     /// note's text is small, so only Markdown notes are asked for: PDFs, pictures and canvases stay in the cloud. So are the
-    /// bases, while they are on: a note that shows one waited for its download with an empty box.
+    /// bases, while they are on: a note that shows one waited for its download with an empty box. What the bases on this
+    /// device say is remembered, to be shown while iCloud has one of them.
     func startReadingNotesInTheCloud() {
         guard let index, let root = folderAccess?.root else { return }
         cloudNoteReading?.cancel()
@@ -30,6 +31,7 @@ extension WorkspaceModel {
             if showsBases, let bases = try? await index.basesInTheCloud(root: root) { // Unreadable index: the next scan asks again.
                 index.requestDownloads(of: bases, root: root)
             }
+            if showsBases { try? await index.rememberBasesOnThisDevice(root: root) } // Not remembered now: the next pass tries again.
             let notesInTheCloud = try? await index.notesInTheCloud() // Unreadable index: the next scan asks again.
             guard var waitingNotes = notesInTheCloud, !waitingNotes.isEmpty else { return }
             index.requestDownloads(of: waitingNotes, root: root)
