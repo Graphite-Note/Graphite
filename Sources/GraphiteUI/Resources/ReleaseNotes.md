@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-27 04:37
+
+- Changed: Notes with many tables open sooner, most of all on the iPad.
+
 ### 2026-12-27 02:15
 
 - Changed: Typing stays smooth while the same note is open in Reading beside it, or the Links panel is open.
