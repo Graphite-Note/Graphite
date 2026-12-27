@@ -638,6 +638,30 @@ Making the rows on demand in small tables too, as in those of more than 60 rows,
 
 The rules touched: none. Checked 2026-12-27: 1,123 tests of the reading view, tables, Live Preview, callouts and the printed note on the Mac, the Mac app's build, and 40 hosted tests each on an iPad and an iPhone simulator. Not checked: the iPhone Duo and a device.
 
+## 24. Starting Graphite: the hidden file list comes after the note
+
+Issue: [#595](https://github.com/Graphite-Note/Graphite/issues/595)
+
+A window that comes up with a note made its whole file list, with its bars and its search field, in the first frame, though on an iPhone the note covers it and on an iPad held upright it is folded away. That was about 30 % of the main thread's work before the first frame. A split view with two lines of text in it still takes 4,300 million instructions up to its first frame on the iPhone and 5,800 on the iPad, which is the system's part.
+
+- [x] Make the file list once the note shows, as long as nobody can see it.
+  Done 2026-12-27: `FileListAfterFirstFile`, with `DocumentsOnTheirWay.isFileListHeldBack`. The list is made 450 ms after the note's file has arrived, by when the note is drawn; at once when it comes into sight, as with Home or the sidebar's button; and after 2 seconds when the file is slow to come, as one that iCloud still downloads. A search and a plugin's sidebar view asked for meanwhile show as before. Tests: `DocumentsOnTheirWayTests` (three on the wait), `FileListAfterFirstFileHostedTests` (4).
+
+Cold starts before and now in turns in one build (2026-12-27, the simulators, no hardware keyboard, a made-up vault of 1,000 notes with a long note in front of two others, load 30 falling to 9 on the iPhone and 2 to 3 on the iPad), milliseconds after `GraphiteApp.init`, median (middle half of the starts):
+
+| Start | iPhone, 20 of each | iPad held upright, 24 of each |
+| --- | --- | --- |
+| First frame | 553 (513 to 626); now 384 (368 to 432) | 564 (556 to 757); now 422 (417 to 444) |
+| The note is there | 797 (776 to 917); now 633 (607 to 700) | 918 (882 to 940); now 756 (742 to 770) |
+| Instructions up to the first frame, millions | 10,656 (10,492 to 10,759); now 7,288 (7,191 to 7,364) | 12,066 (12,027 to 17,526); now 8,596 (8,487 to 8,629) |
+| The first way to the file list after it, longest frame | 150; now 150 | 196; now 192 |
+
+The list right after the file's arrival (50 ms) was made between the file and its text, and the note came 40 to 56 ms sooner instead of 146 to 164. On an iPad held sideways the sidebar shows, and its list is made in the first frame as before.
+
+The rules touched: none. Checked 2026-12-27: the 11 classes of package tests on the Mac that touch the window, the sidebar and the requests, without a failure; the Mac app's build; the new hosted tests three times each on the iPhone, the iPad and the Duo; 48 hosted tests of the list, the search and the tabs on the iPhone, 127 on the iPad and 41 on the Duo, where the four that failed besides an earlier form of the new ones fail the same way without the change (`BugHuntLooksHostedTests` two that need a phone, `SidebarAtKeyboardHostedTests.testTheKeyboardOfAnUprightWindowLeavesTheSidebarPutAway`, and now and then `FileListPhoneAccessibilityHostedTests.testASearchAskedForAsTheListAppearsEndsUpOpen`); every check script. Not checked: a device, and a vault in iCloud.
+
+The vault, the look and lists changed as a whole, timed the same day (the benchmark's vaults, medians of six, longest frame on the iPad and the iPhone): another vault opened 79 and 106 ms for the large one, 102 and 107 for the small one; every heading of the long note folded 108 and 82, unfolded 50 and 38; the dark look 116 and 30 in Live Preview, 132 and 36 in Reading, the light look 116 and 29, 149 and 33; the daily note 44 and 62; a bookmark 32 and 32; the files' extensions shown 41 and 32; one heading folded and a file changed by another app 17 and 17. Nearly all of it is the system drawing the window again, so nothing was changed there.
+
 ## Measured without a gain, not kept
 
 - 2026-12-22, opening a note and going back on the iPhone: the list without its selection; the note without its toolbar, its bottom bar, its search field and suggestions; the More menu's actions compared before they are made again; the menu bar's second build left out; plain rows in the list. Each moved the main thread's time by less than the runs differ.

@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.104
- * Date: 25/12/2026
+ * Version: 0.105
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -134,9 +134,10 @@ struct GraphiteRootView: View {
             // The binding of a stored state, which SwiftUI sees as the same each time: a binding
             // made anew for each update made the iPad's sidebar update again without end, and
             // the app never drew its first frame. The Mac's sidebar has no Settings button.
-            VaultSidebar(workspace: workspace, creation: $creation, showsSettings: $showsSettings, showsVaultManager: $workspace.isVaultManagerPresented,
-                         showDocument: showDocumentColumn, isWindowCompact: isCompactWidth,
-                         isDocumentColumnInFront: !isCompactWidth || preferredCompactColumn == .detail)
+            FileListAfterFirstFile(documentsOnTheirWay: workspace.documentsOnTheirWay, isOutOfSight: isFileListOutOfSight, title: workspace.title, fileList:
+                VaultSidebar(workspace: workspace, creation: $creation, showsSettings: $showsSettings, showsVaultManager: $workspace.isVaultManagerPresented,
+                             showDocument: showDocumentColumn, isWindowCompact: isCompactWidth,
+                             isDocumentColumnInFront: !isCompactWidth || preferredCompactColumn == .detail))
                 // The library is the file browser in Library mode: no button opens a sidebar beside it.
                 .toolbar(removing: isLibraryWindow ? .sidebarToggle : nil)
                 .tint(workspace.accentColor)
@@ -342,6 +343,7 @@ struct GraphiteRootView: View {
             isLaunchSettled = true
         }
         .modifier(WindowRequestsFollowing(requests: { workspace.windowRequests }, takesPluginRequests: { workspace.isWindowOfItsPlugins },
+                                          showPluginView: { identifier in workspace.searchQuery = ""; workspace.showPluginViewInSidebar(identifier) },
                                           showSidebar: showSidebar, showDocumentColumn: showDocumentColumn, showLinkedFile: showLinkedFile, layoutWasSaved: {
             // The scene keeps the window's tabs, for its own restoration after a relaunch.
             keptWindowTabs = workspace.windowTabsToKeep()
@@ -437,6 +439,11 @@ struct GraphiteRootView: View {
                                  newNoteFromTemplateRequestCount: { [workspace] in workspace.newNoteFromTemplateRequestCount },
                                  templateSaved: { [workspace] in Task { await workspace.rereadTemplateSettings() } },
                                  showNewNoteTemplatePicker: showNewNoteTemplatePicker)
+    }
+
+    private var isFileListOutOfSight: Bool {
+        Self.isFileListOutOfSight(compactColumn: isCompactWidth ? preferredCompactColumn : nil, visibility: columnVisibility,
+                                  hasMeasuredWindowShape: hasMeasuredWindowShape, automaticHidesSidebar: automaticHidesSidebar)
     }
 
     private var detailColumn: some View {

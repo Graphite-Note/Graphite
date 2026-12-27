@@ -4,11 +4,11 @@
  * Layer: UI
  * Description: Which tab of a window waits for its file while something else is shown, and since when, so the views that
  *              stand in for the file one after the other show one wheel, once. Of several files loaded behind the tab
- *              in front, the one asked for last ends up in front.
+ *              in front, the one asked for last ends up in front. Until the window's first file shows, its file list waits.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 25/12/2026
+ * Version: 0.4
+ * Date: 27/12/2026
  */
 
 import Foundation
@@ -26,6 +26,15 @@ final class DocumentsOnTheirWay {
     /// come then, in one piece with the file's own: built before it, they were taken out and built again twice in each launch.
     private(set) var isFirstFileAwaited = true
     static let longestWaitForFirstFile = Duration.milliseconds(500)
+    /// Whether a window's file list still waits for the file the window comes up with, while nobody can see the list
+    /// (`FileListAfterFirstFile`): making it is about a third of the work before a launch's first frame. Once it ended it
+    /// never begins again in the window, as the list would be made anew.
+    private(set) var isFileListHeldBack = false
+    @ObservationIgnored private var hasFileListWaited = false
+    /// From the file's arrival, so that it is laid out and drawn first: the list then takes the main thread for a moment.
+    static let restBeforeFileList = Duration.milliseconds(450)
+    /// For a file that is slow to come, as one that iCloud still downloads.
+    static let longestWaitForFileList = Duration.seconds(2)
     /// A file being loaded into a tab behind the one in front.
     private struct Filling {
         let identifier: UUID
@@ -91,7 +100,13 @@ final class DocumentsOnTheirWay {
         if tabID == nil {
             waitBegan = nil
             endWaitForFirstFile()
+            if isFileListHeldBack { showFileList(after: Self.restBeforeFileList) }
         } else if isFirstFileAwaited {
+            if !hasFileListWaited {
+                hasFileListWaited = true
+                isFileListHeldBack = true
+                showFileList(after: Self.longestWaitForFileList)
+            }
             Task { [weak self, clock] in
                 try? await clock.sleep(for: Self.longestWaitForFirstFile) // never cancelled: ending early is harmless
                 self?.endWaitForFirstFile()
@@ -101,6 +116,18 @@ final class DocumentsOnTheirWay {
 
     private func endWaitForFirstFile() {
         if isFirstFileAwaited { isFirstFileAwaited = false }
+    }
+
+    private func showFileList(after rest: Duration) {
+        Task { [weak self, clock] in
+            try? await clock.sleep(for: rest) // never cancelled: ending twice is harmless
+            self?.showFileList()
+        }
+    }
+
+    /// The file list waits no longer, as when it comes into sight.
+    func showFileList() {
+        if isFileListHeldBack { isFileListHeldBack = false }
     }
 
     /// The file a tab was given is there, or cannot be.

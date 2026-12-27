@@ -6,7 +6,7 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.80
+ * Version: 0.81
  * Date: 27/12/2026
  */
 
@@ -199,12 +199,6 @@ struct VaultSidebar: View {
         .modifier(SidebarPanelLoading(contents: { workspace.sidebarContents(of: panel) }, load: { showsNestedTags in
             await overview.load(panel, workspace: workspace, showsNestedTags: showsNestedTags)
         }))
-        // A plugin asked to show one of its sidebar views (`revealLeaf`).
-        .onChange(of: workspace.communityPlugins.sidebarViewRequest) { _, request in
-            guard let request, workspace.isWindowOfItsPlugins else { return }
-            workspace.searchQuery = ""
-            workspace.showPluginViewInSidebar(request.viewIdentifier)
-        }
         // "Reveal current file": scrolled to once, then the request is cleared, so a list
         // that appears later does not jump back to it.
         .task(id: workspace.fileRevealRequest) {
@@ -1348,7 +1342,9 @@ private struct SearchFocusOnceTheListIsInFront: ViewModifier {
             // The toolbar's field, given the keyboard by AppKit as a window opens, gives it up (`ToolbarSearchLaunchFocus`).
             .background(ToolbarSearchLaunchFocus())
             #endif
-            .onChange(of: searchFocusRequest) {
+            // At first too: a search asked for while the list still waited for the window's first file (`FileListAfterFirstFile`).
+            .onChange(of: searchFocusRequest, initial: true) {
+                guard searchFocusRequest > 0 else { return }
                 if isWindowCompact && isDocumentColumnInFront { focusesSearchWhenInFront = true } else { isSearchFocused.wrappedValue = true }
             }
             .onChange(of: isDocumentColumnInFront) { _, isDocumentInFront in

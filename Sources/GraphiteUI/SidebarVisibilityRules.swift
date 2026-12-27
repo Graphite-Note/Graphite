@@ -6,8 +6,8 @@
  *              mode. Pure values, apart from the window's root view that keeps them.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -65,6 +65,18 @@ extension GraphiteRootView {
         let isShownUpright = !isSidebarHidden(visibility, automaticHidesSidebar: true)
         let firstTimeSideways: NavigationSplitViewVisibility = presentation == .library ? .detailOnly : .all
         return (isShownUpright ? .all : keptSideways ?? firstTimeSideways, keptSideways)
+    }
+
+    /// Whether nobody can see the file list: a document covers it in a compact width, or it is folded away. So too until the
+    /// window's shape is known, which folds it away on an iPad held upright. On the Mac it counts as in sight.
+    static func isFileListOutOfSight(compactColumn: NavigationSplitViewColumn?, visibility: NavigationSplitViewVisibility,
+                                     hasMeasuredWindowShape: Bool, automaticHidesSidebar: Bool) -> Bool {
+        #if os(iOS)
+        if let compactColumn { return compactColumn == .detail }
+        return !hasMeasuredWindowShape || isSidebarHidden(visibility, automaticHidesSidebar: automaticHidesSidebar)
+        #else
+        return false
+        #endif
     }
 
     /// What the sidebar follows: the vault's List or Library mode. A phone with no vault open folds the sidebar away as

@@ -70,6 +70,10 @@ How to read the figures:
 | Opening a note of twelve tables wider than the note, main thread, iPad ([section 23](Snappiness-iPhone-and-iPad-todo.md)) | 328 ms | 237 ms |
 | The same, iPhone | 392 ms | 311 ms |
 | Opening a note of twelve tables that fit, main thread, iPad | 245 ms | 204 ms |
+| Starting Graphite with a note in front, first frame, iPad held upright ([section 24](Snappiness-iPhone-and-iPad-todo.md)) | 564 ms | 422 ms |
+| The same, until the note is there | 918 ms | 756 ms |
+| Starting Graphite with a note in front, first frame, iPhone | 553 ms | 384 ms |
+| The same, until the note is there | 797 ms | 633 ms |
 
 The start is counted from the app's own first step. The loading of the system's libraries comes before it, and in a simulator that says nothing about a device.
 

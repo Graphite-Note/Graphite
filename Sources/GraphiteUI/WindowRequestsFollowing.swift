@@ -6,8 +6,8 @@
  *              that such a change updates them and not the whole window.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -49,6 +49,8 @@ struct WindowRequestsFollowing: ViewModifier {
     let requests: () -> WindowRequests
     /// Whether the window is the one its plugins act on.
     let takesPluginRequests: () -> Bool
+    /// Chooses the view a plugin asked to show in the sidebar (`revealLeaf`), whether or not the sidebar is made yet.
+    let showPluginView: (String) -> Void
     let showSidebar: () -> Void
     let showDocumentColumn: () -> Void
     /// Shows the file a link opened, with nothing over it.
@@ -62,7 +64,11 @@ struct WindowRequestsFollowing: ViewModifier {
             // A search asked for from anywhere (⇧⌘F, a tag, a link) shows where it happens.
             .onChange(of: requests.searchFocus) { showSidebar() }
             .onChange(of: requests.searchResultsAndFileFilter) { showSidebar() }
-            .onChange(of: requests.pluginSidebarView) { _, request in if request != nil, takesPluginRequests() { showSidebar() } }
+            .onChange(of: requests.pluginSidebarView) { _, request in
+                guard let request, takesPluginRequests() else { return }
+                showPluginView(request.viewIdentifier)
+                showSidebar()
+            }
             .onChange(of: requests.fileReveal) { _, request in if request?.showsHiddenSidebar == true { showSidebar() } }
             .onChange(of: requests.linkedFile) { showLinkedFile() }
             // The graph, opened from the file list's button or the palette.

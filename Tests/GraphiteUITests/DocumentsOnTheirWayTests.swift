@@ -7,8 +7,8 @@
  *              up in front.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 25/12/2026
+ * Version: 0.3
+ * Date: 27/12/2026
  */
 
 import XCTest
@@ -71,11 +71,47 @@ final class DocumentsOnTheirWayTests: XCTestCase {
         let clock = ManualClock()
         let documents = DocumentsOnTheirWay(clock: clock)
         documents.waitForFile(ofRestoredTab: UUID())
-        try await waitUntil("the wait has begun") { clock.pendingSleepCount == 1 }
+        try await waitUntil("the waits of the toolbar and the file list have begun") { clock.pendingSleepCount == 2 }
         XCTAssertTrue(documents.isFirstFileAwaited)
         clock.advance(by: DocumentsOnTheirWay.longestWaitForFirstFile)
         try await waitUntil("the wait is over") { !documents.isFirstFileAwaited }
         XCTAssertNotNil(documents.tabBeingRestored, "The file itself is still waited for.")
+    }
+
+    func testTheFileListWaitsUntilTheFirstFileShowsAndNeverAgain() async throws {
+        let clock = ManualClock()
+        let documents = DocumentsOnTheirWay(clock: clock)
+        XCTAssertFalse(documents.isFileListHeldBack, "A window that waits for no file has its list at once.")
+        let tabID = UUID()
+        documents.waitForFile(ofRestoredTab: tabID)
+        XCTAssertTrue(documents.isFileListHeldBack)
+        try await waitUntil("the waits have begun") { clock.pendingSleepCount == 2 }
+        documents.fileArrived(inTab: tabID)
+        XCTAssertTrue(documents.isFileListHeldBack, "The file is laid out and drawn first.")
+        try await waitUntil("the rest has begun") { clock.pendingSleepCount == 3 }
+        clock.advance(by: DocumentsOnTheirWay.restBeforeFileList)
+        try await waitUntil("the list is made") { !documents.isFileListHeldBack }
+        documents.waitForFile(ofRestoredTab: UUID())
+        XCTAssertFalse(documents.isFileListHeldBack, "Another vault opened in the window keeps the list.")
+    }
+
+    func testTheFileListDoesNotWaitForASlowFile() async throws {
+        let clock = ManualClock()
+        let documents = DocumentsOnTheirWay(clock: clock)
+        documents.waitForFile(ofRestoredTab: UUID())
+        try await waitUntil("the waits have begun") { clock.pendingSleepCount == 2 }
+        clock.advance(by: DocumentsOnTheirWay.longestWaitForFileList)
+        try await waitUntil("the list is made") { !documents.isFileListHeldBack }
+        XCTAssertNotNil(documents.tabBeingRestored, "The file itself is still waited for.")
+    }
+
+    func testAFileListThatCameIntoSightIsNotTakenAwayAgain() {
+        let documents = DocumentsOnTheirWay(clock: ManualClock())
+        let tabID = UUID()
+        documents.waitForFile(ofRestoredTab: tabID)
+        documents.showFileList()
+        documents.waitForFile(ofRestoredTab: tabID)
+        XCTAssertFalse(documents.isFileListHeldBack)
     }
 
     func testALaterFileComesForwardInsteadOfATabThatCameForwardBeforeIt() throws {
