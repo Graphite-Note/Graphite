@@ -7,8 +7,8 @@
  *              stood above the list reads the field's words. On iPhone Duo a list chosen before the field is up waits for it.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 25/12/2026
+ * Version: 0.5
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -159,15 +159,23 @@ struct PhoneSearchClearing: ViewModifier {
 /// beside the list: iPhone Duo's closed display. Chosen sooner, the field stayed half off the screen with the keyboard, the
 /// list beside it 88 points narrower, and nothing closed it later (18 rounds in the iPhone Duo simulator, iOS 27.2, 2026-12-25:
 /// left open in the 12 chosen up to 0.45 seconds after the field took the keyboard, closed in the 6 from 0.54 seconds on). The
-/// field is up once the search leaves and returns by itself, a millisecond apart, some 0.6 seconds after it began.
+/// field is up once the search leaves and returns by itself, a millisecond apart, some 0.6 seconds after it began, and up to
+/// 1.6 seconds after it on a busy device. Asked for just as the list appears, the search may also end by itself instead of
+/// returning, and the list is shown then.
+///
+/// The system may also take the small field out of the bar before the one that is coming up has the keyboard, which ends the
+/// search: nearly always when it is asked for as the list appears, now and then later. Such a search is opened again, once.
 @MainActor
 final class PhoneSearchOpening {
-    /// A search that never returned counts as up after this: twice as long as the field took in the simulator.
-    static let longestOpening = Duration.milliseconds(1200)
+    /// A search that neither returned nor ended counts as up after this: twice as long as the field took at the most. At 1.2
+    /// seconds a list was shown before the field was up on a busy device, and the field stayed open (HUNT-1196).
+    static let longestOpening = Duration.milliseconds(3200)
     /// Far longer than the search is away when the field comes up, and shorter than anyone takes to search again.
     static let longestAbsence = Duration.milliseconds(100)
     /// The field is let be for this long after the search's return. 20 milliseconds were enough in the simulator.
     static let restAfterReturn = Duration.milliseconds(50)
+    /// A search that ended by itself is opened again this long after, once the system has put its field away.
+    static let restBeforeReopening = Duration.milliseconds(700)
 
     /// Whether the system's buttons stand beside the list; elsewhere nothing waits.
     var hasButtonsBesideList = false
@@ -176,20 +184,44 @@ final class PhoneSearchOpening {
     private var leftTime: Duration?
     private var waitingChoice: (() -> Void)?
     private var wait: Task<Void, Never>?
+    /// Whether the search that began is opened again should it end before its field is up. Once only.
+    private var reopensSearch = false
+    private var isReopening = false
+    private var reopening: Task<Void, Never>?
 
-    /// The search began or ended, as SwiftUI's `isSearching` tells.
-    func searchingChanged(to isSearching: Bool, clock: any ApplicationClock) {
-        guard isSearching else {
+    /// The search began or ended, as SwiftUI's `isSearching` tells. `reopen` begins it again when the system ended it.
+    func searchingChanged(to isSearching: Bool, clock: any ApplicationClock, reopen: @escaping () -> Void) {
+        reopening?.cancel()
+        if isSearching {
+            let hasReturned = leftTime.map { leftTime in clock.now - leftTime <= Self.longestAbsence } ?? false
+            upTime = clock.now + (hasReturned ? Self.restAfterReturn : Self.longestOpening)
+            reopensSearch = !hasReturned && !isReopening
+            isReopening = false
+        } else {
             leftTime = clock.now
-            return
+            // Away for longer than this, the search is over, and no field is left to wait for.
+            upTime = clock.now + Self.longestAbsence
         }
-        let hasReturned = leftTime.map { leftTime in clock.now - leftTime <= Self.longestAbsence } ?? false
-        upTime = clock.now + (hasReturned ? Self.restAfterReturn : Self.longestOpening)
-        if waitingChoice != nil { waitForField(clock: clock) }
+        if waitingChoice != nil {
+            waitForField(clock: clock)
+        } else if !isSearching, reopensSearch, hasButtonsBesideList {
+            reopening = Task {
+                do { try await clock.sleep(for: Self.restBeforeReopening) } catch { return }
+                isReopening = true
+                reopen()
+            }
+        }
+    }
+
+    /// The search is over, or something else was asked for: it is not opened again.
+    func letSearchEnd() {
+        reopensSearch = false
+        reopening?.cancel()
     }
 
     /// Runs `choice` now, or once the field is up. Of several choices made meanwhile the last one counts.
     func choose(clock: any ApplicationClock, _ choice: @escaping () -> Void) {
+        letSearchEnd()
         guard hasButtonsBesideList, let upTime, clock.now < upTime else {
             waitingChoice = nil
             return choice()
