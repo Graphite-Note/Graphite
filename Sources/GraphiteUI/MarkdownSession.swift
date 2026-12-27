@@ -5,8 +5,8 @@
  * Description: An open note: its text, saving, conflicts, drafts of what cannot be saved, and queued insertions.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.45
- * Date: 25/12/2026
+ * Version: 0.46
+ * Date: 27/12/2026
  */
 
 import Foundation
@@ -40,9 +40,12 @@ final class MarkdownSession {
             if newOpeningHeading != openingHeading { openingHeading = newOpeningHeading }
             editVersion += 1
             readingViewSteps.noteTextChanged()
+            if isTakingSharedText, viewModeSwitch.mode == .reading { readingText.showOnceTypingPauses(exactText) } else { readingText.show(exactText) }
             if !isTakingSharedText { shareText() }
         }
     }
+    /// `exactText` as the reading view shows it: typing in another place of the note reaches it once it pauses.
+    @ObservationIgnored let readingText: ReadingText
     /// The heading the text opens with (`InlineTitleVisibility.openingHeading(of:)`), set only when it changes: the note's
     /// pane reads it to leave out a title that repeats it, and reading the text there rebuilt the pane at every keystroke.
     private(set) var openingHeading: String?
@@ -266,6 +269,7 @@ final class MarkdownSession {
         guard let decoded = NoteTextEncoding.decode(snapshot.data) else { throw NoteTextEncoding.unreadableText(of: "This note", snapshot.data) }
         self.path = path; self.store = store; self.didSave = didSave
         exactText = ExactText(decoded.text); exactSavedText = ExactText(decoded.text)
+        readingText = ReadingText(ExactText(decoded.text), clock: LiveApplicationClock())
         openingHeading = InlineTitleVisibility.openingHeading(of: decoded.text)
         hasByteOrderMark = decoded.hasByteOrderMark; revision = snapshot.revision
         self.openNotes = openNotes

@@ -5,8 +5,8 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.153
- * Date: 25/12/2026
+ * Version: 0.154
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -1513,8 +1513,6 @@ struct MarkdownPreview: View {
     /// Counts the tasks ticked in embedded notes. Their text is read from their files, so
     /// the note is built again although its own text is the same.
     @State private var embeddedNoteTaskEditCount = 0
-    /// Whether the next build shows a ticked task, which is not delayed as typing is.
-    @State private var buildsWithoutDelay = false
     #if canImport(UIKit)
     /// The pictures of the note's diagrams, painted off the main actor and kept while the view is open.
     @State private var diagramPictures = ReadingDiagramPictures()
@@ -1547,7 +1545,7 @@ struct MarkdownPreview: View {
                     let _ = blockActions.update(navigate: navigate, scrollToHeading: { [headingScrollRequest = $headingScrollRequest] anchor in
                         headingScrollRequest.wrappedValue = HeadingScrollRequest(anchor: anchor)
                     }, openPDF: openPDF, updateProperties: updateProperties, toggleFold: folding?.toggle)
-                    let _ = selectionFormatting.update(editing: selectionEditing.map(showingEditsAtOnce), blockOffsets: blockOffsets,
+                    let _ = selectionFormatting.update(editing: selectionEditing, blockOffsets: blockOffsets,
                                                        shownNoteText: shownBuildKey?.source ?? source)
                     ReadingNoteBlocks(blocks: blocks, blocksVersion: blocksVersion, root: root, textSize: configuration.textSize,
                                       foldedKeys: folding?.foldedKeys, declaredPropertyTypes: configuration.declaredPropertyTypes,
@@ -1680,11 +1678,9 @@ struct MarkdownPreview: View {
                 return
             }
             do {
-                // Changes that follow each other quickly are built once; a note just shown
-                // has nothing to show yet, so it is built at once, as is a ticked task.
-                let isDelayed = !blocks.isEmpty && !buildsWithoutDelay
-                buildsWithoutDelay = false
-                if isDelayed { try await Task.sleep(for: .milliseconds(150)) }
+                // Changes around the note that follow each other quickly, as while the vault is indexed, are built once. The
+                // note's own text has waited for a pause in typing (`ReadingText`), and a note just shown has nothing to show.
+                if !blocks.isEmpty, let shownBuildKey, shownBuildKey.source.isExactly(source) { try await Task.sleep(for: .milliseconds(150)) }
                 let build = try await ReadingViewBuilder().build(source: source, note: path, root: root, index: index, configuration: configuration)
                 try Task.checkCancellation()
                 let hasMissingEmbeds = Self.containsMissingEmbed(build.blocks) || build.hasUnresolvedEmbeds
@@ -1849,17 +1845,7 @@ struct MarkdownPreview: View {
         #endif
     }
 
-    /// The same editing, with the note drawn again after an edit without the delay typing gets. It holds that one value and
-    /// not this view, whose state keeps the object the editing is given to: the note stayed in memory (`ReadingBlockActions`).
-    private func showingEditsAtOnce(_ editing: ReadingSelectionEditing) -> ReadingSelectionEditing {
-        let nextBuildHasNoDelay = $buildsWithoutDelay
-        return ReadingSelectionEditing(noteText: editing.noteText, chosenHighlightColor: editing.chosenHighlightColor) { command, range in
-            nextBuildHasNoDelay.wrappedValue = true
-            editing.format(command, range)
-        }
-    }
-
-    /// Ticks a task and has the note drawn again without the delay typing gets.
+    /// Ticks a task and has the note drawn again.
     private func toggle(_ location: ReadingTasks.Location, in note: VaultPath,
                         with toggleTask: @MainActor (VaultPath, ReadingTasks.Location) async -> Bool) async -> Bool {
         let didToggle = await toggleTask(note, location)
@@ -1867,10 +1853,7 @@ struct MarkdownPreview: View {
             // Also after a tap that changed nothing: the embedded note has changed since
             // it was read, and its tasks are found again.
             shownBuildKey = nil
-            buildsWithoutDelay = true
             embeddedNoteTaskEditCount += 1
-        } else if didToggle {
-            buildsWithoutDelay = true
         }
         return didToggle
     }

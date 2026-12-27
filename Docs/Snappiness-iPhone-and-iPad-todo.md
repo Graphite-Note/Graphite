@@ -594,6 +594,28 @@ The benchmark's own picture of nine kinds of files on the iPad (`testTheTabPictu
 
 The rules touched: none. Checked 2026-12-26: the new tests on an iPad, an iPhone and an iPhone Duo simulator, the test of the size failing without the change, the phone's and the library's layout tests there, `TabOverviewTests` and `TabThumbnailsTests` on the Mac, and the Mac app's build.
 
+## 22. Typing with the same note in Reading beside it: the other half waits for a pause
+
+Issue: [#593](https://github.com/Graphite-Note/Graphite/issues/593)
+
+With one note in both halves of the iPad's window, written in one and read in the other, every letter came a frame late. The reading view draws the typed text once typing pauses for 150 ms, but the pane around it read the note's text itself: each letter updated that pane, its toolbar and every paragraph on screen, with nothing new to show. The Links panel read the text in the same way and laid out its list again at every letter.
+
+- [x] The reading view is given text typed in another place of the note once typing pauses, and the Links panel follows the text behind itself.
+  Done 2026-12-27: `ReadingText`, which `MarkdownSession` keeps, and `NoteTextFollower`. A change made in the reading view itself, such as a ticked task, shows at once as before, and a switch to Reading starts with the newest text. The delay moved from `MarkdownPreview` to where the typing comes in; what is left there gathers changes around the note, as while the vault is indexed. Tests: `ReadingTextTests`; `InspectorRestsWhileClosedTests` covers the panel.
+
+One letter in the middle of the long lecture and of a short note on the iPad, 60 letters eight times a second, four rounds each way in turns (2026-12-27, the simulator, load 24 at the start; medians, the lowest and highest round in brackets):
+
+| Typing | Main thread a letter, before | Now | Late frames of 480, before | Now |
+| --- | --- | --- | --- | --- |
+| long note, itself in Reading beside it | 22.9 (21.7 to 23.7) ms | 12.8 (11.7 to 13.8) ms | 64 to 70 | 1 to 8 |
+| short note, itself in Reading beside it | 12.8 (12.5 to 15.0) ms | 7.5 (6.8 to 8.6) ms | 1 to 22 | 1 |
+| long note, with the Links panel | 16.2 (15.7 to 19.7) ms | 14.2 (13.1 to 14.6) ms | 24 to 39 | 7 to 19 |
+| short note, with the Links panel | 10.5 (8.9 to 10.8) ms | 8.3 (6.7 to 9.3) ms | 1 | 1 |
+
+Both now cost what the note alone does (12.8 to 14.6 ms for the long one), and so does another note in Reading beside it (11.4 to 13.4). Three letters a second, slow enough for the other half to draw each of them, take about as much of the main thread as before, with 5 to 25 late frames where 38 to 46 were. The Mac and two windows share the change and were not timed. Not timed: a device.
+
+The rules touched: P-05 (when the reading view is built), kept and now pinned in part, and P-06 (the note's pane never reads its text), which the reading half did not follow. Checked 2026-12-27: 648 tests of the reading view, the note's session, the shared history and the panel on the Mac, the Mac app's build, and 40 hosted tests each on an iPad and an iPhone simulator (reading, ticking, Undo on both sides, the Links panel).
+
 ## Measured without a gain, not kept
 
 - 2026-12-22, opening a note and going back on the iPhone: the list without its selection; the note without its toolbar, its bottom bar, its search field and suggestions; the More menu's actions compared before they are made again; the menu bar's second build left out; plain rows in the list. Each moved the main thread's time by less than the runs differ.
@@ -641,3 +663,4 @@ The rules touched: none. Checked 2026-12-26: the new tests on an iPad, an iPhone
 - 2026-12-26, a round of bases, tables, properties and files on the iPhone and the iPad (medians of six, load 22 to 58), of which only section 21 came. A base of 600 notes: sorting, filtering, changing the view and opening it take 48 to 110 ms for the longest frame, nearly all of it SwiftUI making and laying out the rows that come on screen; a changed cell 52 to 61. A table in Live Preview: opening a cell 116 to 125 ms, most of it the system's keyboard, the next cell with Tab 45 to 52, a row or a column added or removed 49 to 92. Properties 18 to 38, deleting or moving a file 28 to 48, stacking the tabs 58 to 66.
 - 2026-12-26, a round on the tab overview, turning the device, canvas edits and the pages of a PDF, with nothing in it worth a change besides section 21 (medians of six, load 22 to 46). The overview opens with a longest frame of 52 ms on the iPhone and 66 on the iPad, of which the tab's picture as it was took 21 and 28, and closes with 30 and 18. Turning the iPhone takes 149 to 166 ms in one frame, the system's own but for 5 to 8 ms; the iPad's window did not turn in the test, so that is not timed. A page of a PDF 22 and 33 ms. On a canvas of 40 cards, selecting, moving and undoing take 17 to 49 ms, magnifying 33. Opening a card's text takes 144 and 138 ms and closing it 100 and 112, the system making and taking away the keyboard and the focus. Fitting the whole board on the iPad has 9 late frames of 50 ms at most, as cards show their text two a frame (section 8).
 - 2026-12-26, a round on marks, pictures and slides, with nothing in it worth a change (medians of six, load 3 to 75). Marking a line or a passage of a PDF and undoing it take one frame, adding a page to it 33 to 41 ms, the next place found 33. The Find bar of a PDF takes 228 ms on the iPhone and 352 on the iPad, the system making the keyboard. A picture enlarged 33 to 58 ms, a picture file opened 46 to 70. Presenting a note begins with 48 and 72 ms and ends with 33 and 66, the next slide takes 33. The slash commands and each letter typed in them 33.
+- 2026-12-27, the whole benchmark again on the code of that day (load 21 to 157), and a short note's opening taken apart (load 20 to 38), with nothing in them worth a change. Files opened from the iPhone's list: longest frame 119 to 238 ms, going back 97 to 140. From the tap to the first movement 150 to 165 ms pass in one frame: about 30 are the system's slide of a page, 60 SwiftUI's updates and 11 the menu bar, and the longest function of Graphite's own takes 4.5. On the iPad opening a file takes 48 to 200 ms in its longest frame, a large canvas 284.

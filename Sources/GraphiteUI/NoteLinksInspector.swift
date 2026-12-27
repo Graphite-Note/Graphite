@@ -6,8 +6,8 @@
  *              and map.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.20
- * Date: 24/12/2026
+ * Version: 0.21
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -179,7 +179,8 @@ struct NoteLinksInspector: View {
         .onAppear { selectAvailablePanel() }
         // Settings can turn off the shown panel's plugin while the sidebar stays open.
         .onChange(of: availablePanels) { selectAvailablePanel() }
-        .task(id: isShown ? NoteTextSource(path: session.path, text: session.exactText) : nil) { if isShown { await readNoteParts() } }
+        // The text is read behind the panel, not here: each letter typed laid out the panel and its list again.
+        .background { NoteTextFollower(session: session, isFollowing: isShown) { await readNoteParts() } }
         // Opened again: what changed in the note meanwhile shows at once, without the wait for a pause in typing.
         .onChange(of: isShown) { notePartsReadPath = nil }
         // Mentions are in other notes: they change when the index takes in new contents of

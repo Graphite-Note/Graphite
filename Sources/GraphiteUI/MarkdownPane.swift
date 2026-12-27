@@ -5,8 +5,8 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 1.12
- * Date: 25/12/2026
+ * Version: 1.13
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -122,7 +122,7 @@ struct MarkdownPane: View {
 
     @ViewBuilder private var readingView: some View {
         if let root = workspace.folderAccess?.root, let index = workspace.index {
-            MarkdownPreview(source: session.text, path: session.path, root: root, index: index, configuration: readingConfiguration,
+            MarkdownPreview(source: session.readingText.text.string, path: session.path, root: root, index: index, configuration: readingConfiguration,
                             headingScrollRequest: $document.headingScrollRequest,
                             handledScrollToken: $session.handledHeadingScrollToken,
                             navigate: { target, isWiki in follow(target, isWiki: isWiki) },

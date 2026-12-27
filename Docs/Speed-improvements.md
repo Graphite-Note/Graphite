@@ -64,6 +64,9 @@ How to read the figures:
 | Taking a tab's picture for the tab overview, main thread, iPad ([section 21](Snappiness-iPhone-and-iPad-todo.md)) | 39 ms | 19 ms |
 | The same, iPhone | 24 ms | 13 ms |
 | Memory of the 24 pictures kept, iPad | 62 MB | 31 MB |
+| A letter typed in a long note with the same note in Reading beside it, main thread, iPad ([section 22](Snappiness-iPhone-and-iPad-todo.md)) | 22.9 ms | 12.8 ms |
+| Late frames of 480 there | 64 to 70 | 1 to 8 |
+| A letter typed in a long note beside the Links panel, main thread, iPad | 16.2 ms | 14.2 ms |
 
 The start is counted from the app's own first step. The loading of the system's libraries comes before it, and in a simulator that says nothing about a device.
 
