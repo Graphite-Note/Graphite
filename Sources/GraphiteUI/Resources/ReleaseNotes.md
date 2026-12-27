@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-27 02:15
+
+- Changed: Typing stays smooth while the same note is open in Reading beside it, or the Links panel is open.
+
 ### 2026-12-27 01:29
 
 - Fixed: A base whose file is still in iCloud no longer shows a spinner forever. It shows the base as this device last had it, or says that it is still being downloaded.
