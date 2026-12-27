@@ -395,3 +395,9 @@ Tests: `BigTableRowsTests`.
 `Sources/Textual/MarkdownParser/SyntaxExtension.swift` (`math(drawnAs:writtenAs:)`): over patch 55. A formula that uses a macro defined in an earlier formula of its note reaches the parser with what the macro stands for beside what the note writes, and `writtenAs` tells which of the two a copy of the text has. Without it a formula is copied as the text has it, as before.
 
 Test: `FormulaDefinitionsReadingViewTests.testACopyHasTheFormulaAsItIsWritten`.
+
+## 70. A small table is measured without hidden copies of its cells
+
+`Sources/Textual/Internal/StructuredText/TableNarrowestWidths.swift` (new), `Table.swift`, `TableColumnsLayout.swift`, `TableRows.swift`, `TableRowsOnDemand.swift`: over patches 7, 48 and 67. A table learned how narrow its columns can be from a hidden copy of every cell that can wrap. Patch 48 stopped measuring the copies of a table that fits, but SwiftUI still made them, a second set of views for the table. A table of 60 rows or fewer now measures the texts without views, as patch 67 does for a big one, and only when it is offered less width than its cells take on one line. It does so where the host asks for `tableRowsOnDemand`, so not in print, and not in a table with a picture that fits its column, whose cells need copies in any case. Where the cells cannot be measured, the hidden copies are made as before.
+
+Tests: `SmallTableWidthsTests`, `TableLayoutCacheTests`, `BigTableRowsTests`.

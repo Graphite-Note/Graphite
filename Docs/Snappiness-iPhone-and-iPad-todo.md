@@ -616,6 +616,28 @@ Both now cost what the note alone does (12.8 to 14.6 ms for the long one), and s
 
 The rules touched: P-05 (when the reading view is built), kept and now pinned in part, and P-06 (the note's pane never reads its text), which the reading half did not follow. Checked 2026-12-27: 648 tests of the reading view, the note's session, the shared history and the panel on the Mac, the Mac app's build, and 40 hosted tests each on an iPad and an iPhone simulator (reading, ticking, Undo on both sides, the Links panel).
 
+## 23. Notes with tables: no hidden second copy of the cells
+
+Issue: [#594](https://github.com/Graphite-Note/Graphite/issues/594)
+
+A note full of tables took the iPad's main thread longer to open than any other kind of note. A table learned how narrow its columns can be from a hidden copy of every cell that can wrap. Since section 4 a table that fits no longer measured those copies, but SwiftUI still made them: a second set of views in every table that comes on screen or is made ready below it.
+
+- [x] A table learns how narrow its columns can be from its texts, only when it is wider than the note, and not from a hidden copy of each cell.
+  Done 2026-12-27: Textual patch 70 (`TableNarrowestWidths`), which measures the texts without views as a table of more than 60 rows already does. A table with a picture that fits its column, and one that is printed or read with VoiceOver, keep the copies. Tests: `SmallTableWidthsTests` (every column and row where they are with the copies at six widths, with styles, links, formulas, line breaks and a table from right to left; a table that is made narrower, edited and zoomed; one view for each cell).
+
+A note of twelve tables of twelve rows opened after a short note, ten times each way in turns in one build (2026-12-27, the simulators, load 26 to 74; medians, the lowest and highest in brackets):
+
+| Opening | Main thread, before | Now | Longest frame, before | Now |
+| --- | --- | --- | --- | --- |
+| tables wider than the note, iPad | 328 (294 to 450) ms | 237 (212 to 288) ms | 126 (108 to 148) ms | 85 (74 to 117) ms |
+| tables wider than the note, iPhone | 392 (332 to 457) ms | 311 (293 to 402) ms | 216 (114 to 257) ms | 181 (105 to 215) ms |
+| tables that fit, iPad | 245 (230 to 322) ms | 204 (192 to 307) ms | 93 (76 to 149) ms | 80 (67 to 133) ms |
+| tables that fit, iPhone | 292 (279 to 434) ms | 294 (265 to 460) ms | 182 (106 to 259) ms | 182 (97 to 261) ms |
+
+Making the rows on demand in small tables too, as in those of more than 60 rows, took as long as this (226 and 212 ms on the iPad, 312 and 289 on the iPhone), so small tables keep all their rows. The Mac was not timed.
+
+The rules touched: none. Checked 2026-12-27: 1,123 tests of the reading view, tables, Live Preview, callouts and the printed note on the Mac, the Mac app's build, and 40 hosted tests each on an iPad and an iPhone simulator. Not checked: the iPhone Duo and a device.
+
 ## Measured without a gain, not kept
 
 - 2026-12-22, opening a note and going back on the iPhone: the list without its selection; the note without its toolbar, its bottom bar, its search field and suggestions; the More menu's actions compared before they are made again; the menu bar's second build left out; plain rows in the list. Each moved the main thread's time by less than the runs differ.
@@ -664,3 +686,4 @@ The rules touched: P-05 (when the reading view is built), kept and now pinned in
 - 2026-12-26, a round on the tab overview, turning the device, canvas edits and the pages of a PDF, with nothing in it worth a change besides section 21 (medians of six, load 22 to 46). The overview opens with a longest frame of 52 ms on the iPhone and 66 on the iPad, of which the tab's picture as it was took 21 and 28, and closes with 30 and 18. Turning the iPhone takes 149 to 166 ms in one frame, the system's own but for 5 to 8 ms; the iPad's window did not turn in the test, so that is not timed. A page of a PDF 22 and 33 ms. On a canvas of 40 cards, selecting, moving and undoing take 17 to 49 ms, magnifying 33. Opening a card's text takes 144 and 138 ms and closing it 100 and 112, the system making and taking away the keyboard and the focus. Fitting the whole board on the iPad has 9 late frames of 50 ms at most, as cards show their text two a frame (section 8).
 - 2026-12-26, a round on marks, pictures and slides, with nothing in it worth a change (medians of six, load 3 to 75). Marking a line or a passage of a PDF and undoing it take one frame, adding a page to it 33 to 41 ms, the next place found 33. The Find bar of a PDF takes 228 ms on the iPhone and 352 on the iPad, the system making the keyboard. A picture enlarged 33 to 58 ms, a picture file opened 46 to 70. Presenting a note begins with 48 and 72 ms and ends with 33 and 66, the next slide takes 33. The slash commands and each letter typed in them 33.
 - 2026-12-27, the whole benchmark again on the code of that day (load 21 to 157), and a short note's opening taken apart (load 20 to 38), with nothing in them worth a change. Files opened from the iPhone's list: longest frame 119 to 238 ms, going back 97 to 140. From the tap to the first movement 150 to 165 ms pass in one frame: about 30 are the system's slide of a page, 60 SwiftUI's updates and 11 the menu bar, and the longest function of Graphite's own takes 4.5. On the iPad opening a file takes 48 to 200 ms in its longest frame, a large canvas 284.
+- 2026-12-27, a round of notes with tables, pictures and formulas, a long note and a short one, opened on the iPhone and the iPad (medians of twelve, load 44 to 194), of which section 23 came. On the iPhone the longest frame is 176 ms for a short note and 182 to 204 for the others, nearly all of it the system's: making the bars, sliding the note in and SwiftUI's own updates. Graphite's own part of it is about 5 ms for the picture of the list and 4 for the menu bar. The long note's text takes 11 ms to style on the iPad and 9 on the iPhone.
