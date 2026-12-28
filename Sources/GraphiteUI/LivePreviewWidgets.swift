@@ -6,8 +6,8 @@
  *              lines of images.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.70
- * Date: 24/12/2026
+ * Version: 0.71
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -152,6 +152,8 @@ struct LivePreviewEnvironment {
     var lassoNoteDestination: LassoNoteDestination? = nil
     /// The vault's stickers, for an embedded PDF.
     var stickers: StickerCollection? = nil
+    /// The Pencil toolbox of the note's side, for an embedded PDF.
+    var sidePencilToolbox: PencilToolbox? = nil
     /// Draws community plugins' code blocks, as Obsidian's Live Preview does; nil without
     /// the plugin runtime, which leaves such blocks as code.
     var pluginCodeBlocks: CommunityPluginHost? = nil

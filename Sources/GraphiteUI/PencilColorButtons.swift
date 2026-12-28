@@ -8,8 +8,8 @@
  *              changing and removal with Undo of a color at the bar itself.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 18/11/2026
+ * Version: 0.8
+ * Date: 28/12/2026
  */
 
 import SwiftUI
@@ -50,22 +50,16 @@ struct PencilColorButtons: View {
     /// `PencilToolRowLayout.maximumVisibleSwatchCount`.
     var visibleSwatchCount: Int?
     @State private var removalUndo = PencilColorRemovalUndo()
-    /// The color picker the plus opens for a new color, pointing at the plus.
-    @State private var additionPicker = PencilColorPickerPresenter()
-    /// How many colors the plus has saved while this bar is shown: each one scrolls the strip to its end, where the
-    /// new color stands, so a color saved past the strip's edge comes into view (the request of 2026-11-17 that
-    /// a color picked from the plus be added "immediately").
-    @State private var savedAdditionCount = 0
+    /// The bar's row holds the picking of a new color and where the colors are kept, as these buttons are replaced when
+    /// the row changes form around a new swatch; nil where the colors stand alone.
+    var picking: PencilNewColorPicking?
+    var rowPalettes: PencilBarPalettes?
+    @State private var ownPicking = PencilNewColorPicking()
+    private var newColorPicking: PencilNewColorPicking { picking ?? ownPicking }
     @AppStorage(GraphitePreferences.highlighterPaletteKey) private var storedHighlighterPalette: Data?
     @AppStorage(GraphitePreferences.colorPaletteKey) private var storedColorPalette: Data?
 
-    /// The two lists of Settings › Colors the bar shows: the favorite colors for writing, the
-    /// highlighter's own while a highlighter is in use.
-    enum EditedPalette {
-        case favorites, highlighter
-    }
-
-    private var editedPalette: EditedPalette { Self.editsHighlighterColors(toolbox) ? .highlighter : .favorites }
+    private var editedPalette: PencilBarPalettes.List { Self.editsHighlighterColors(toolbox) ? .highlighter : .favorites }
     /// Black, first on a pen's bar and not one of the favorite colors; none on a highlighter's.
     private var fixedLeadingColor: PaletteColor? {
         editedPalette == .favorites ? PaletteColor(name: "black", hex: PencilInk.pen.defaultColorHex) : nil
@@ -81,7 +75,7 @@ struct PencilColorButtons: View {
             // 2026-11-17 that black was "not saved": ten colors scrolled it off the strip's start).
             if let fixedLeadingColor { PencilFixedColorSwatch(toolbox: toolbox, color: fixedLeadingColor, rowHeight: rowHeight, density: density) }
             PencilColorStrip(rowHeight: rowHeight, density: density, visibleSwatchCount: max(0, shownCount - leadingCount),
-                             revealedAdditionCount: savedAdditionCount) { scrolling in
+                             swatchCount: colors.count, picking: newColorPicking) { scrolling in
                 swatches(colors, scrolling: scrolling)
             }
             if let removal = offeredRemoval {
@@ -120,13 +114,20 @@ struct PencilColorButtons: View {
                 putBack: { putBack() }))
     }
 
-    /// The system's color well, which sets the ink's color without saving it.
+    /// Other Color: a well in the color the ink draws in, which opens the color picker for any color. A color picked in it is
+    /// kept in the strip, as one from the plus is. The system's own well only colored the ink, so a color chosen there was
+    /// gone at the next one.
     private var otherColorWell: some View {
-        ColorPicker("Other Color", selection: Binding(
-            get: { Color(graphiteHex: toolbox.presetInUse.colorHex) ?? .black },
-            set: { newColor in if let hex = newColor.sRGBHex { toolbox.chooseColor(hex: hex) } }), supportsOpacity: false)
-            .labelsHidden()
-            .frame(width: density.otherColorWidth, height: rowHeight)
+        Button {
+            pickNewColor(with: newColorPicking.otherColorPicker, width: density.otherColorWidth, title: "Other Color")
+        } label: {
+            OtherColorSwatch.well(showing: Color(graphiteHex: toolbox.presetInUse.colorHex) ?? .black, diameter: 26)
+                .frame(width: density.otherColorWidth, height: rowHeight)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background { PencilColorPickerAnchor(presenter: newColorPicking.otherColorPicker) }
+        .accessibilityLabel("Other Color")
     }
 
     // MARK: Counted by the bar
@@ -139,23 +140,19 @@ struct PencilColorButtons: View {
 
     // MARK: Editing
 
-    private func palette(_ palette: EditedPalette) -> [PaletteColor] {
-        switch palette {
-        case .favorites: GraphitePreferences.colorPalette(decoding: storedColorPalette)
-        case .highlighter: GraphitePreferences.highlighterPalette(decoding: storedHighlighterPalette)
-        }
+    private func palette(_ palette: PencilBarPalettes.List) -> [PaletteColor] {
+        palettes.colors(in: palette)
     }
 
-    /// Stores the list where Settings › Colors keeps it, which `GraphitePreferences` follows.
-    private func store(_ colors: [PaletteColor], as palette: EditedPalette) {
-        guard let encodedColors = try? JSONEncoder().encode(colors) else { return } // A list of names and hexes always encodes.
-        switch palette {
-        case .favorites: storedColorPalette = encodedColors
-        case .highlighter: storedHighlighterPalette = encodedColors
-        }
+    private var palettes: PencilBarPalettes {
+        PencilBarPalettes(storedFavorites: $storedColorPalette, storedHighlighterColors: $storedHighlighterPalette)
     }
 
-    private func remove(_ color: PaletteColor, from editedPalette: EditedPalette) {
+    private func store(_ colors: [PaletteColor], as palette: PencilBarPalettes.List) {
+        palettes.store(colors, in: palette)
+    }
+
+    private func remove(_ color: PaletteColor, from editedPalette: PencilBarPalettes.List) {
         let colors = palette(editedPalette)
         guard let index = colors.firstIndex(where: { existing in existing.id == color.id }) else { return }
         store(FavoriteColorEditing.removing(color.id, from: colors), as: editedPalette)
@@ -178,26 +175,17 @@ struct PencilColorButtons: View {
                                                      fixedLeadingHex: fixedLeadingColor?.hex)
         switch step {
         case .saveColorInUse:
-            withAnimation(GraphiteMotion.animation(for: .control)) {
-                store(FavoriteColorEditing.adding(hex: toolbox.presetInUse.colorHex, to: palette(editedPalette)), as: editedPalette)
-            }
-            savedAdditionCount += 1
+            let colors = FavoriteColorEditing.adding(hex: toolbox.presetInUse.colorHex, to: palette(editedPalette))
+            newColorPicking.colorWasAdded(swatchCount: colors.count)
+            store(colors, as: editedPalette) // Not animated, for the strip to scroll to it (`PencilColorStrip.revealNewSwatch`).
         case .chooseNewColor:
-            // The first color picked is saved at once as a new swatch, which later picks change, so the strip shows
-            // the new color while the picker is still open (the request of 2026-11-17).
-            var addedColorIdentifier: PaletteColor.ID?
-            let plusFrame = CGRect(x: 0, y: 0, width: density.swatchPitch, height: rowHeight)
-            additionPicker.present(hex: toolbox.presetInUse.colorHex, title: "New Color", sourceRect: plusFrame) { [toolbox] pickedHex, phase in
-                toolbox.chooseColor(hex: pickedHex)
-                guard phase != .moving else { return }
-                let saved = FavoriteColorEditing.savingPickedColor(hex: pickedHex, addedColorIdentifier: addedColorIdentifier,
-                                                                   in: palette(editedPalette))
-                let isNewSwatch = addedColorIdentifier == nil && saved.addedColorIdentifier != nil
-                addedColorIdentifier = saved.addedColorIdentifier
-                withAnimation(GraphiteMotion.animation(for: .control)) { store(saved.palette, as: editedPalette) }
-                if isNewSwatch { savedAdditionCount += 1 }
-            }
+            pickNewColor(with: newColorPicking.plusPicker, width: density.swatchPitch, title: "New Color")
         }
+    }
+
+    private func pickNewColor(with picker: PencilColorPickerPresenter, width: Double, title: String) {
+        newColorPicking.pick(with: picker, sourceRect: CGRect(x: 0, y: 0, width: width, height: rowHeight), title: title, toolbox: toolbox,
+                             palettes: rowPalettes ?? palettes, list: editedPalette, fixedLeadingHex: fixedLeadingColor?.hex)
     }
 
     private var addColorButton: some View {
@@ -208,7 +196,7 @@ struct PencilColorButtons: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background { PencilColorPickerAnchor(presenter: additionPicker) }
+        .background { PencilColorPickerAnchor(presenter: newColorPicking.plusPicker) }
         .accessibilityLabel(editedPalette == .favorites ? "Add to Favorite Colors" : "Add to Highlighter Colors")
     }
 
@@ -228,13 +216,15 @@ struct PencilColorButtons: View {
 
 /// The colors as a strip that scrolls sideways only, as wide as `visibleSwatchCount` whole colors and coming to rest on
 /// a color's edge, so none is ever cut in half. Up or down it neither scrolls nor gives, and a strip that holds no more
-/// colors than it shows does not move at all. A color the plus saves goes at the end, and the strip scrolls there.
+/// colors than it shows does not move at all. A new color goes at the end, and the strip scrolls there.
 struct PencilColorStrip<Swatches: View>: View {
     let rowHeight: CGFloat
     let density: PencilToolRowLayout.Density
     let visibleSwatchCount: Int
-    /// How many colors the plus has saved; each new one scrolls the strip to its end, where the color stands.
-    var revealedAdditionCount = 0
+    /// How many colors the strip holds, in and out of view.
+    let swatchCount: Int
+    /// The picking of new colors, which says when one waits to be scrolled to.
+    let picking: PencilNewColorPicking
     /// The row of colors, given how the strip scrolls under a drag held near either end.
     @ViewBuilder let swatches: (PencilColorRowScrolling) -> Swatches
     @State private var scrollPosition = ScrollPosition(x: 0)
@@ -260,13 +250,23 @@ struct PencilColorStrip<Swatches: View>: View {
             // color (the recording of 2026-11-17).
             if scrollOffset > largestScrollOffset + 0.5 { settle() }
         }
-        .onChange(of: revealedAdditionCount) { _, _ in
-            // After the layout that lengthens the strip, so its end is where the new color stands.
-            Task { @MainActor in
-                withAnimation(GraphiteMotion.animation(for: .control)) { scrollPosition.scrollTo(edge: .trailing) }
-            }
-        }
+        .onChange(of: [picking.savedAdditionCount, swatchCount], initial: true) { _, _ in revealNewSwatch() }
         .frame(width: visibleWidth, height: rowHeight)
+    }
+
+    /// Scrolls to a new color, at the strip's end, once the strip holds it. That it was added can be known here before the
+    /// color itself is, and the color can come with a new strip in place of this one: scrolled to before that, it stayed
+    /// out of view past the strip's edge, as if never added.
+    ///
+    /// A color is added without an animation: while the strip lengthens in one, however short, its scroll view keeps the
+    /// old length and SwiftUI drops a scroll past it (iOS 27.2, seen in a view of nothing but such a strip).
+    private func revealNewSwatch() {
+        guard picking.awaitedSwatchCount == swatchCount else { return }
+        picking.newSwatchWasRevealed()
+        // After the layout that lengthens the strip, which would otherwise stop at its old end.
+        Task { @MainActor in
+            withAnimation(GraphiteMotion.animation(for: .control)) { scrollPosition.scrollTo(edge: .trailing) }
+        }
     }
 
     /// Scrolls to the color's edge nearest where the strip stands, within its ends.
@@ -298,7 +298,7 @@ final class PencilColorRemovalUndo {
     struct Removal {
         let color: PaletteColor
         let index: Int
-        let palette: PencilColorButtons.EditedPalette
+        let palette: PencilBarPalettes.List
     }
 
     /// How long Undo stays on the bar after a removal.

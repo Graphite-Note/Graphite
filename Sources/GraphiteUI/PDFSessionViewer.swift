@@ -6,8 +6,8 @@
  *              show on both sides of a split, each side on a page of its own.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 26/12/2026
+ * Version: 0.11
+ * Date: 27/12/2026
  */
 
 import Foundation
@@ -38,6 +38,9 @@ final class PDFSessionViewer {
     weak var view: PDFView? {
         didSet { handLinkedPlaceToView() }
     }
+    /// The writing guides this side shows while the PDF's own (`PDFSession.writingGuides`) are those last chosen on the
+    /// other side; nil where it shows the PDF's own (`PDFSession.writingGuides(in:)`).
+    fileprivate(set) var writingGuidesOfThisSide: WritingGuides?
     /// The zoom of the pages here, as the Zoom menu names it ("142%"), once it has settled; nil before.
     private(set) var zoomTitle: String?
 
@@ -88,6 +91,7 @@ final class PDFSessionViewer {
         shownSession = session
         self.pageIndex = pageIndex
         showsPagesList = false
+        writingGuidesOfThisSide = nil
         keptPlace = place
         keptZoom = nil
         zoomTitle = nil
@@ -174,6 +178,22 @@ extension PDFSession {
     /// Every viewer that shows this session now.
     var shownViewers: [PDFSessionViewer] {
         viewers.allObjects.filter { viewer in viewer.shownSession === self }
+    }
+
+    /// The writing guides shown in `viewer`: with the PDF on both sides of a split, each side has its own.
+    func writingGuides(in viewer: PDFSessionViewer) -> WritingGuides {
+        viewer.writingGuidesOfThisSide ?? writingGuides.chosen
+    }
+
+    /// Chooses the guides of `viewer`'s side, which are remembered for the PDF. The other side goes on showing the ones
+    /// it shows.
+    func chooseWritingGuides(_ guides: WritingGuides, in viewer: PDFSessionViewer) {
+        let guidesBefore = writingGuides.chosen
+        for otherViewer in shownViewers where otherViewer !== viewer && otherViewer.writingGuidesOfThisSide == nil {
+            otherViewer.writingGuidesOfThisSide = guidesBefore
+        }
+        viewer.writingGuidesOfThisSide = nil
+        writingGuides.chosen = guides
     }
 
     /// Records the page PDFKit counts as current in `view`, for that view's viewer. Assigned only when it changes:

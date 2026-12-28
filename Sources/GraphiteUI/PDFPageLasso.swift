@@ -6,8 +6,8 @@
  *              for a picture of an area), moved, resized and removed as steps of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 24/12/2026
+ * Version: 0.12
+ * Date: 27/12/2026
  */
 #if canImport(UIKit)
 import UIKit

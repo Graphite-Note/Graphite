@@ -7,8 +7,8 @@
  *              workspace.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 27/12/2026
  */
 
 #if os(iOS)
@@ -192,6 +192,21 @@ final class NoteDroppedPicturesHostedTests: XCTestCase {
         XCTAssertEqual(Set(embedded).count, 2, "Two files, not one picture twice: \(embedded)")
         XCTAssertEqual(embedded.compactMap { name in try? Data(contentsOf: vaultRoot.appendingPathComponent(name)) }, [first, second],
                        "The pictures keep their order and their bytes.")
+    }
+
+    /// A live view copied from a PDF carries its picture for pages, which a note must not take in its place.
+    func testACopiedLiveViewIsPastedInANoteAsTheLiveView() async throws {
+        let (session, editor) = try await openEditor(noteText: "Read\n")
+        let embed = "![[Slides.pdf#page=1&rect=72,704,194,731|Slides, p.1]]"
+        LassoPasteboard.copyLiveView(embed, picture: picture(color: .systemOrange))
+        defer { UIPasteboard.general.items = [] }
+        editor.selectedRange = NSRange(location: (session.text as NSString).length, length: 0)
+        XCTAssertTrue(LassoPasteboard.hasPicture)
+
+        editor.paste(nil)
+
+        try await waitUntil("the live view") { session.text.contains("![[") }
+        XCTAssertTrue(session.text.hasSuffix(embed), "The live view and no picture: \(session.text)")
     }
 
     func testAWebLinkDroppedStaysALink() async throws {

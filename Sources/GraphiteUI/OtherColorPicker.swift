@@ -7,8 +7,8 @@
  *              panel on the Mac), which hands back the colour chosen once per choice.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/12/2026
+ * Version: 0.2
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -62,6 +62,15 @@ struct OtherColorSwatch: View {
                 .font(.system(size: diameter * 0.42, weight: .semibold))
                 .foregroundStyle(.secondary)
         }
+    }
+
+    /// The rainbow ring around a color in use, as the system's color well is drawn.
+    static func well(showing color: Color, diameter: CGFloat) -> some View {
+        ZStack {
+            Circle().strokeBorder(AngularGradient(colors: rainbow, center: .center), lineWidth: max(diameter * 0.12, 2.5))
+            Circle().fill(color).padding(max(diameter * 0.12, 2.5) + 2)
+        }
+        .frame(width: diameter, height: diameter)
     }
 
     /// The hues of the ring, around the circle and back to the first.

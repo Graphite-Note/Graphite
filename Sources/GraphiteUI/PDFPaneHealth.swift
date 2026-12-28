@@ -6,8 +6,8 @@
  *              page's own, gestures under way or left finished with no touch down, a page's scrolling left finished.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 27/12/2026
  */
 import Foundation
 import CoreGraphics
@@ -201,6 +201,7 @@ final class PDFPaneHealthMonitor {
     /// ended (`UnansweredGestureCount.wasUndone`).
     private var movedGesture: MovedGesture?
     private var undoneCheck: DispatchWorkItem?
+    private var pencilHealth: PDFPencilHealth?
 
     private struct MovedGesture {
         let gesture: UnansweredGestureCount.Gesture
@@ -233,6 +234,10 @@ final class PDFPaneHealthMonitor {
         observer.sequenceBegan = { [weak self] touches in self?.gestureBegan(touches) }
         observer.sequenceMoved = { [weak self] touches in self?.gestureMoved(touches) }
         observer.sequenceEnded = { [weak self] in self?.gestureEnded() }
+        pencilHealth = PDFPencilHealth(coordinator: coordinator, pdfView: pdfView, observer: observer)
+        pencilHealth?.pageStillTakesNoPencil = { [weak self] location in
+            self?.paneStoppedTakingTouches(lastTouchInWindow: location, cause: "Apple Pencil's lines on a page began no stroke, also after a reset.")
+        }
         PDFTouchCapture.monitors.add(self)
     }
 
@@ -440,6 +445,8 @@ final class PDFPaneHealthMonitor {
                                      pdfView.scaleFactor, coordinator.session.pageCount), for: "document")
         // A stroke cancelled, or one whose end PencilKit never reported, holds another device's version back no longer.
         coordinator.session.takeVersionWaitingForInk()
+        pencilHealth?.check(recentGestures: gestureLog.entries)
+        guard !hasRequestedRebuild else { return }
         var repairs = coordinator.repairCanvases(touchIsDown: observer.hasTouchDown)
         let now = ProcessInfo.processInfo.systemUptime
         switch repairScrollingLeftFinished(in: pdfView, now: now) {
@@ -550,70 +557,6 @@ extension UIWindow {
     func isAtSystemGestureEdgeForHealth(_ touch: UITouch) -> Bool {
         UnansweredGestureCount.isAtSystemGestureEdge(locationY: touch.location(in: self).y, windowHeight: bounds.height,
                                                      topInset: safeAreaInsets.top, bottomInset: safeAreaInsets.bottom)
-    }
-}
-
-/// Follows every touch sequence of a window without taking part: it never recognizes, never
-/// prevents another recognizer and never delays or cancels a touch.
-final class PDFTouchSequenceObserver: UIGestureRecognizer {
-    var sequenceBegan: (([UITouch]) -> Void)?
-    var sequenceMoved: (([UITouch]) -> Void)?
-    var sequenceEnded: (() -> Void)?
-    private var activeTouches = Set<UITouch>()
-
-    /// Whether a touch the window delivered is still down, in the window.
-    var hasTouchDown: Bool {
-        activeTouches.contains { touch in touch.phase != .ended && touch.phase != .cancelled && touch.window != nil }
-    }
-
-    init() {
-        super.init(target: nil, action: nil)
-        cancelsTouchesInView = false
-        delaysTouchesBegan = false
-        delaysTouchesEnded = false
-    }
-
-    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
-    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
-    override func shouldRequireFailure(of otherGestureRecognizer: UIGestureRecognizer) -> Bool { false }
-    override func shouldBeRequiredToFail(by otherGestureRecognizer: UIGestureRecognizer) -> Bool { false }
-
-    /// When Apple Pencil was last seen on the screen, on the uptime clock.
-    private(set) var lastPencilTouchTime: TimeInterval = -.infinity
-
-    private func notePencil(in touches: Set<UITouch>) {
-        if touches.contains(where: { touch in touch.type == .pencil }) { lastPencilTouchTime = ProcessInfo.processInfo.systemUptime }
-    }
-
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        notePencil(in: touches)
-        let isNewSequence = activeTouches.isEmpty
-        activeTouches.formUnion(touches)
-        if isNewSequence { sequenceBegan?(Array(activeTouches)) } else { sequenceMoved?(Array(activeTouches)) }
-    }
-
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
-        notePencil(in: touches)
-        sequenceMoved?(Array(activeTouches))
-    }
-
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { finish(touches) }
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { finish(touches) }
-
-    override func reset() {
-        super.reset()
-        if !activeTouches.isEmpty { sequenceEnded?() }
-        activeTouches.removeAll()
-    }
-
-    private func finish(_ touches: Set<UITouch>) {
-        notePencil(in: touches)
-        sequenceMoved?(Array(activeTouches))
-        activeTouches.subtract(touches)
-        guard activeTouches.isEmpty else { return }
-        sequenceEnded?()
-        // Never recognizing, it fails once the sequence is over, so UIKit resets it.
-        state = .failed
     }
 }
 

@@ -6,8 +6,8 @@
  *              view, with its floating toolbar (`PDFPictureToolbar`) and two-finger turn and pinch.
  *
  * Authors: Bahey Shalash
- * Version: 1.3
- * Date: 22/12/2026
+ * Version: 1.4
+ * Date: 27/12/2026
  */
 #if canImport(UIKit)
 import SwiftUI
@@ -33,7 +33,7 @@ struct PDFAddImageMenuContent: View {
         Button("Photo Library…", systemImage: "photo.on.rectangle") { source = .photoLibrary }
         Button("Choose File…", systemImage: "folder") { source = .file }
         StickerMenuButton { source = .sticker }
-        if UIPasteboard.general.hasImages {
+        if LassoPasteboard.hasPicture {
             Button("Paste Image", systemImage: "doc.on.clipboard") {
                 // At its own size where that fits, as ⌘V and the lasso's Paste place it.
                 guard case .image(let imageData) = LassoPasteboard.content(ignoringInk: true) else { return }

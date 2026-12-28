@@ -7,8 +7,8 @@
  *              what can be pasted on a page or a drawing.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 27/12/2026
  */
 
 import Foundation
@@ -391,7 +391,35 @@ enum LassoPasteboard {
 
     /// Whether there is anything to paste, asked without reading the pasteboard, so asking
     /// shows no paste prompt.
-    static var hasContent: Bool { hasInk || pasteboard.hasImages }
+    static var hasContent: Bool { hasInk || hasPicture }
+
+    static var hasPicture: Bool { pasteboard.hasImages || pasteboard.contains(pasteboardTypes: [liveViewPictureTypeIdentifier]) }
+
+    /// Beside what Graphite copied, so a page can tell it from what another app copied.
+    private static let copiedHereTypeIdentifier = "app.graphite.copied-here"
+
+    /// Whether the pasteboard holds something copied here, which a finger's tap on a page offers to paste (`PasteOffers`).
+    static var holdsCopyMadeHere: Bool { pasteboard.contains(pasteboardTypes: [copiedHereTypeIdentifier]) && hasContent }
+
+    /// Puts one copied thing on the pasteboard, by its types, in place of what was there.
+    static func copy(_ representations: [String: Data]) {
+        pasteboard.items = [representations.merging([copiedHereTypeIdentifier: Data([1])]) { copied, _ in copied }]
+    }
+
+    /// The picture of a copied live view, as a PNG only a page or a drawing here looks for: beside a picture of a type
+    /// every app knows, a note pasted the picture in place of the live view.
+    private static let liveViewPictureTypeIdentifier = "app.graphite.live-view-picture"
+
+    /// Puts a live view of a part of a PDF on the pasteboard: the text a note shows it by, and its picture as it is now,
+    /// for a page or a drawing.
+    static func copyLiveView(_ embed: String, picture: UIImage?) {
+        var item = [UTType.utf8PlainText.identifier: Data(embed.utf8)]
+        if let picture, let pictureData = picture.pngData() {
+            item[liveViewPictureTypeIdentifier] = pictureData
+            rememberScreenshot(picture)
+        }
+        copy(item)
+    }
 
     static var hasInk: Bool { pasteboard.contains(pasteboardTypes: [PKAppleDrawingTypeIdentifier as String]) }
 
@@ -417,8 +445,8 @@ enum LassoPasteboard {
             let monolineStrokeIndexes = pasteboard.data(forPasteboardType: monolineStrokesTypeIdentifier).map(StrokeIndexBitmap.strokeIndexes(in:)) ?? []
             return .ink(PencilDrawingArchive.drawing(drawing, withMonolineInkAt: monolineStrokeIndexes).strokes)
         }
-        for imageType in [UTType.png, .jpeg, .heic] {
-            if let imageData = pasteboard.data(forPasteboardType: imageType.identifier), !imageData.isEmpty { return .image(imageData) }
+        for typeIdentifier in [UTType.png, .jpeg, .heic].map(\.identifier) + [liveViewPictureTypeIdentifier] {
+            if let imageData = pasteboard.data(forPasteboardType: typeIdentifier), !imageData.isEmpty { return .image(imageData) }
         }
         return pasteboard.image?.pngData().map(Content.image)
     }
@@ -434,7 +462,7 @@ enum LassoPasteboard {
     static func copyScreenshot(_ image: UIImage) {
         rememberScreenshot(image)
         guard let pngData = image.pngData() else { return }
-        pasteboard.items = [[UTType.png.identifier: pngData]]
+        copy([UTType.png.identifier: pngData])
     }
 
     static func rememberScreenshot(_ image: UIImage) {
