@@ -871,7 +871,8 @@ final class LivePreviewRenderedBlocks {
                 let providerIdentity = environment.embeddedPDFSessions.map(ObjectIdentifier.init) ?? ObjectIdentifier(LivePreviewWidgetView.self)
                 return ReadingImageActions(providerIdentity: providerIdentity, viewImage: viewImage, editDrawing: environment.editDrawing,
                                            drawOnImage: environment.drawOnImage, tabOpening: environment.pictureTabOpening,
-                                           viewVideo: environment.viewVideo, saveToPhotos: environment.saveImageToPhotos)
+                                           viewVideo: environment.viewVideo, saveToPhotos: environment.saveImageToPhotos,
+                                           removal: environment.pictureRemoval)
             })
             .environment(\.readingNoteLinkOpening, environment.noteLinkOpening)
             .environment(\.communityPluginCodeBlocks, environment.pluginCodeBlocks)
@@ -897,6 +898,8 @@ struct RenderedBlockMenuItem {
     let title: String
     var symbolName: String? = nil
     var isEnabled = true
+    /// Shown in red, as what deletes a file is.
+    var isDestructive = false
     /// Shown with a checkmark, as a table column's alignment is.
     var isChosen = false
     /// Shown as a submenu when not empty.
@@ -914,6 +917,9 @@ final class RenderedBlockMenuContext {
     var itemsAtPoint: ((CGPoint) -> [RenderedBlockMenuItem])?
     /// The commands of a picture at the point, before the view's own (`RenderedBlockPictureMenu`).
     var pictureItemsAtPoint: ((CGPoint) -> [RenderedBlockMenuItem])?
+    /// What takes the picture at the point away, in a group of its own at the menu's end: the farthest from the commands used
+    /// every day, so a finger does not land on it by accident (`RenderedBlockPictureMenu`).
+    var removalItemsAtPoint: ((CGPoint) -> [RenderedBlockMenuItem])?
     /// The videos drawn in the block, whose commands come first when the menu opens on one (`EmbeddedVideoMenuPlacement`).
     let videoMenus = RenderedBlockVideoMenus()
     /// The pointer at a point of the block, in its top-down coordinates, or off the block (nil); told by the
@@ -934,6 +940,9 @@ final class RenderedBlockMenuContext {
     var takeLongPress: ((CGPoint) -> Bool)?
     /// The pictures the view draws, where a finger lifting one of a row, or letting another go beside one, finds them.
     var drawnPictures: RenderedBlockPictures?
+    /// Puts the cursor beside the picture nearest a point of the block, for a tap on none of them; set for a line of pictures
+    /// (`CaretBesidePictures`).
+    var placeCaretBesidePicture: ((CGPoint) -> Void)?
     /// Moves the block's embed past the block after it (true) or before it, as VoiceOver's Move Down and Move Up do;
     /// set on the iPhone and the iPad by `TouchEmbedMoving`.
     var moveEmbed: ((Bool) -> Void)?
@@ -1006,12 +1015,20 @@ final class RenderedBlockEditSourceMenu: NSObject {
             if !items.isEmpty { menu.addItem(.separator()) }
         }
         menu.addItem(menuItem(for: RenderedBlockMenuItem(title: Self.title, symbolName: Self.symbolName, action: { [weak self] in self?.revealSource() })))
+        let removalItems = point.map { point in removalItems(at: point, isFlipped: isFlipped, height: height) } ?? []
+        if !removalItems.isEmpty { menu.addItem(.separator()) }
+        for item in removalItems { menu.addItem(item) }
         return menu
     }
 
     /// The view's own items for a point, as `makeMenu` puts them first.
     func contentItems(at point: CGPoint, isFlipped: Bool, height: CGFloat) -> [NSMenuItem] {
         context.items(at: isFlipped ? point : CGPoint(x: point.x, y: height - point.y)).map(menuItem(for:))
+    }
+
+    /// What takes the picture at a point away, as `makeMenu` puts it last.
+    private func removalItems(at point: CGPoint, isFlipped: Bool, height: CGFloat) -> [NSMenuItem] {
+        (context.removalItemsAtPoint?(isFlipped ? point : CGPoint(x: point.x, y: height - point.y)) ?? []).map(menuItem(for:))
     }
 
     private func menuItem(for item: RenderedBlockMenuItem) -> NSMenuItem {
@@ -1069,21 +1086,31 @@ extension RenderedBlockEditSourceMenu: UIContextMenuInteractionDelegate {
         // A long press on a base's map drops New Note Here's pin instead of opening the menu.
         guard context.opensMenuOnLongPress, context.takeLongPress?(location) != true else { return nil }
         // The press's point names the menu, so its preview can be the picture pressed (`RenderedBlockPictureMenu.swift`).
-        return UIContextMenuConfiguration(identifier: NSValue(cgPoint: location), previewProvider: nil) { [weak self] _ in self?.makeMenu(at: location) }
+        let configuration = UIContextMenuConfiguration(identifier: NSValue(cgPoint: location), previewProvider: nil) { [weak self] _ in
+            self?.makeMenu(at: location)
+        }
+        // A menu that opens above the picture has its end at the finger, where Delete Picture… stands: the order then turns, so
+        // that taking a picture away is the farthest from the finger on either side.
+        if context.removalItemsAtPoint?(location).isEmpty == false { configuration.preferredMenuElementOrder = .priority }
+        return configuration
     }
 
     func makeMenu(at point: CGPoint? = nil) -> UIMenu {
         let viewItems = point.map { point in context.items(at: point) } ?? []
         let editSource = UIAction(title: Self.title, image: UIImage(systemName: Self.symbolName)) { [weak self] _ in self?.revealSource() }
         guard !viewItems.isEmpty else { return UIMenu(children: [editSource]) }
-        return UIMenu(children: [UIMenu(options: .displayInline, children: viewItems.map(Self.menuElement(for:))), editSource])
+        let removalItems = point.flatMap { point in context.removalItemsAtPoint?(point) } ?? []
+        let removalGroup = removalItems.isEmpty ? [] : [UIMenu(options: .displayInline, children: removalItems.map(Self.menuElement(for:)))]
+        return UIMenu(children: [UIMenu(options: .displayInline, children: viewItems.map(Self.menuElement(for:))), editSource] + removalGroup)
     }
 
     private static func menuElement(for item: RenderedBlockMenuItem) -> UIMenuElement {
         let image = item.symbolName.flatMap { symbolName in UIImage(systemName: symbolName) }
         if !item.children.isEmpty { return UIMenu(title: item.title, image: image, children: item.children.map(menuElement(for:))) }
         let action = item.action
-        return UIAction(title: item.title, image: image, attributes: item.isEnabled ? [] : .disabled, state: item.isChosen ? .on : .off) { _ in action?() }
+        var attributes: UIMenuElement.Attributes = item.isEnabled ? [] : .disabled
+        if item.isDestructive { attributes.insert(.destructive) }
+        return UIAction(title: item.title, image: image, attributes: attributes, state: item.isChosen ? .on : .off) { _ in action?() }
     }
 }
 #endif

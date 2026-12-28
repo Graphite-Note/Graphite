@@ -853,6 +853,8 @@ struct GraphiteRootView: View {
             #if canImport(UIKit)
             .overlay(alignment: .bottom) { if usesPhoneBottomBar { newNoteUndoBar } }
             #endif
+            .overlay(alignment: .bottom) { PictureUndoBar(model: workspace.fileUndo, shows: workspace.isOfferForPictureOfOpenNote,
+                                                          undo: workspace.undoLastFileAction) }
             #if os(macOS)
             // The documents never get narrower than the toolbar's controls need: AppKit then keeps the window at least
             // as wide as the sidebar, the documents and the inspector together, and widens it when a panel opens, so the
@@ -1252,7 +1254,7 @@ struct GraphiteRootView: View {
         if let path = workspace.viewedImage, let root = workspace.folderAccess?.root,
            let location = try? path.url(in: root) { // An invalid path zooms into nothing.
             ImageZoomOverlay(location: location, title: path.name, drawOnImage: drawOnViewedImage(path), gallery: workspace.viewedImageGallery,
-                             close: closeImageZoom)
+                             removal: workspace.removalOfViewedPicture(), close: closeImageZoom)
             .keepsScrollsFromViewsBehind()
             .transition(ImageZoomOverlay.transition)
         }

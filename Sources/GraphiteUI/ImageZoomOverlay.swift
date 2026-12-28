@@ -31,6 +31,8 @@ struct ImageZoomOverlay: View {
     /// The pictures of the note the picture was opened from, which the gallery swipes through; nil
     /// shows the picture alone.
     var gallery: PictureGallery?
+    /// Takes the picture shown out of its note, or deletes its file; nil where neither can be done.
+    var removal: PictureViewerRemoval?
     let close: () -> Void
     #if canImport(UIKit)
     /// The picture alone, for the gallery when it was not opened from a note.
@@ -46,11 +48,13 @@ struct ImageZoomOverlay: View {
     /// does not reach the note.
     @FocusState private var hasKeyboardFocus: Bool
 
-    init(location: URL, title: String, drawOnImage: (() -> Void)? = nil, gallery: PictureGallery? = nil, close: @escaping () -> Void) {
+    init(location: URL, title: String, drawOnImage: (() -> Void)? = nil, gallery: PictureGallery? = nil,
+         removal: PictureViewerRemoval? = nil, close: @escaping () -> Void) {
         self.location = location
         self.title = title
         self.drawOnImage = drawOnImage
         self.gallery = gallery
+        self.removal = removal
         self.close = close
         #if canImport(UIKit)
         _singlePictureGallery = State(initialValue: PictureGallery(opening: PictureGallery.Picture(path: nil, fileLocation: location, noteLocation: nil)))
@@ -80,7 +84,7 @@ struct ImageZoomOverlay: View {
     var body: some View {
         #if canImport(UIKit)
         if Self.viewerKind == .gallery {
-            PictureGalleryOverlay(gallery: galleryShown, drawOnImage: drawOnImage, isNoteDark: noteColorScheme == .dark, close: close)
+            PictureGalleryOverlay(gallery: galleryShown, drawOnImage: drawOnImage, removal: removal, isNoteDark: noteColorScheme == .dark, close: close)
         } else {
             zoom
         }
@@ -191,6 +195,10 @@ struct ImageZoomOverlay: View {
                     .labelStyle(.iconOnly)
                     .help("Draw on Image")
             }
+            if let removal {
+                PictureViewerMoreMenu(removal: removal)
+                    .help("More")
+            }
             Button("Close", systemImage: "xmark", action: close)
                 .labelStyle(.iconOnly)
                 .keyboardShortcut(.cancelAction)
@@ -210,11 +218,35 @@ struct ImageZoomOverlay: View {
                         .foregroundStyle(.white.opacity(0.7))
                 }
             }
-            .padding(.horizontal, 110)
+            .padding(.horizontal, 158)
             .allowsHitTesting(false)
         }
         .padding(.horizontal, 16)
         .padding(.top, 12)
+    }
+}
+
+/// The viewer's More button, which holds what takes the picture away: two taps, as a button for it on the picture would be hit
+/// while swiping or zooming.
+struct PictureViewerMoreMenu: View {
+    let removal: PictureViewerRemoval
+
+    var body: some View {
+        Menu("More", systemImage: "ellipsis") {
+            // iOS opens the menu over its button, so its first row lands under the finger: a title there takes the second tap
+            // of a double tap, which removed the picture.
+            Section("Picture in This Note") {
+                if let remove = removal.remove {
+                    Button(PictureRemovalActions.removeTitle, systemImage: PictureRemovalActions.removeSymbol, action: remove)
+                    Divider()
+                }
+                Button(PictureRemovalActions.deleteTitle, systemImage: PictureRemovalActions.deleteSymbol, role: .destructive, action: removal.delete)
+            }
+        }
+        .labelStyle(.iconOnly)
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .menuOrder(.fixed)
     }
 }
 

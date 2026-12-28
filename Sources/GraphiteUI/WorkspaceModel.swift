@@ -103,6 +103,8 @@ final class WorkspaceModel {
     var pendingDeletion: VaultPath?
     /// Several items chosen together, waiting for one confirmation (`requestDeletion(of:undoIsVisible:)` with several paths).
     var pendingDeletionOfItems: [VaultPath]?
+    /// A picture of a note whose file is to be deleted, asked about first (`askToDeletePicture`).
+    var pendingPictureDeletion: PictureDeletionQuestion?
     /// What the file list can take back, for a few seconds (`FileUndoBar`).
     let fileUndo: FileUndoModel
     /// A rename, move, or new folder sheet on screen.
@@ -947,7 +949,8 @@ final class WorkspaceModel {
         embeddedBaseModelCache = EmbeddedBaseModelCache()
         // `expandedFolders` is replaced once the new vault is current: clearing it here would
         // save an empty list for the vault being left.
-        pendingMove = nil; answeredMoveOutcomes = [:]; pendingDeletion = nil; pendingDeletionOfItems = nil; fileSheet = nil; linkClipboardQuestion = nil
+        pendingMove = nil; answeredMoveOutcomes = [:]; pendingDeletion = nil; pendingDeletionOfItems = nil; pendingPictureDeletion = nil
+        fileSheet = nil; linkClipboardQuestion = nil
         fileUndo.clear(); unfollowedMoves = UnfollowedMoves()
         resetConflictVersions()
         // Left open, File Recovery would restore the left vault's text over a note of the same path in the next vault.

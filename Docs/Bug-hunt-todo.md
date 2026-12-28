@@ -6399,11 +6399,21 @@ Sections 68 and 69 are on branches of their own. Found while checking commands o
   Cause: the menu lifts a copy of the picture, and as it closes the system asks where that copy goes back to. A picture in a table is copied by drawing the table's layers, and SwiftUI applies the waiting edit in that drawing, which takes the table out of the window. The place was then given in a view outside a window, which UIKit answers by ending the app.
   Done 2026-12-28: `LiftedPictureImage.liftedView` gives nothing for a view that has left the window, asked after the drawing; dragging a picture uses it too. Tests: `NoteMotionPhoneHostedTests.testACommandThatReplacesATableLeavesItsPictureNothingToGoBackTo`, which ended the test app before the fix, and `testAViewThatLeavesWhileItsPictureIsCopiedLiftsNothing`, on the iPhone and iPad simulators (iOS 27.2). By touch on the iPhone simulator, Edit Source ended the app on main a28cee2f and shows the table's source with the fix.
 
+## 71. A photo left as text beside the cursor (2026-12-28)
+
+Issue: [#605](https://github.com/Graphite-Note/Graphite/issues/605)
+
+Found while looking into a hosted test that failed once on a busy Mac, with two photos of ten missing.
+
+- [x] **HUNT-2121** (medium, bug, measured) In Live Preview, a photo that was not read yet as the cursor reached its line of photos stayed as its text, `![[photo.jpg]]`, until the cursor left the line. `LivePreviewPicturesKeptAsText.swift`, `LivePreviewInlinePictures.swift`.
+  Cause: with the cursor on the line, its other photos are drawn from the pictures its view had read. A photo the view had not come to, or that the picture cache had let go, was not looked for, unlike one in a quote or a task.
+  Done 2026-12-28: the photo is looked up, and drawn once it is read; each photo once while the cursor stays on the line, as more photos than the cache holds would push one another out without end. Tests: `UiLivePreviewImageLineTests.testPicturesNotReadYetAsTheCursorEntersTheLineAreDrawnOnceRead` and `testAPictureLetGoIsReadAgainEachTimeTheCursorComesToTheLine` on the Mac, `InlineImagesSideBySideHostedTests.testPhotosNotReadYetAsTheCursorReachesTheirLineAreDrawnOnceRead` on the iPhone and iPad simulators (iOS 27.2); the Mac's two, and the third on the iPhone, fail without the fix. That this is also why the hosted test failed that once is likely, not shown. Not tried by hand.
+
 ## 72. A note that ended before its last words (2026-12-28)
 
 Issue: [#606](https://github.com/Graphite-Note/Graphite/issues/606)
 
-Requested 2026-12-28, from the iPhone: sometimes the bottom of a note cannot be reached. The note stops scrolling while there is still text below, in Live Preview and in Reading. Section 71 is on a branch of its own.
+Requested 2026-12-28, from the iPhone: sometimes the bottom of a note cannot be reached. The note stops scrolling while there is still text below, in Live Preview and in Reading.
 
 Tests on simulators with iOS 27.2 and scrolls by synthesized touches: `NoteScrollsToItsEndHostedTests` (5), three times in a row on the iPhone 17 Pro. Without the fixes 4 of the 5 fail; the fifth, flings to the end in Reading, always passed: Reading was found to end too early by the scroll bar and by jumps only, never by flings, in 29 notes. With 21 further classes about the editor and the reading view, 153 tests passed on the iPhone and 153 on the iPad Pro 11-inch. On the Mac 687 related package tests passed. Not checked: a device.
 

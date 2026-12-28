@@ -3,8 +3,8 @@
  * ------------------------------------
  * Layer: UI
  * Description: Puts the commands of a picture inside a Live Preview table or callout ("Zoom In", "Open in New
- *              Tab", the other side) first in the block's menu when the menu opens on the picture, and on the iPhone and
- *              the iPad lifts only that picture under the menu.
+ *              Tab", the other side) first in the block's menu when the menu opens on the picture, what takes the picture
+ *              away last, and on the iPhone and the iPad lifts only that picture under the menu.
  *
  * Authors: Bahey Shalash
  * Version: 0.5
@@ -23,7 +23,11 @@ final class RenderedBlockPictures {
     /// The picture drawn at `point`, in the block's coordinates; the last drawn wins where
     /// two overlap, as it is the one on top.
     func picture(at point: CGPoint) -> ZoomablePictureFrame? {
-        frames.last { picture in picture.frame.contains(point) }
+        pictureIndex(at: point).map { index in frames[index] }
+    }
+
+    func pictureIndex(at point: CGPoint) -> Int? {
+        frames.lastIndex { picture in picture.frame.contains(point) }
     }
 }
 
@@ -32,6 +36,9 @@ final class RenderedBlockPictures {
 /// block's text reports where it is drawn (`InlinePictureView`), and so does a picture that
 /// is the block (`EmbeddedImageView`); a block without pictures adds nothing.
 struct RenderedBlockPictureMenu: ViewModifier {
+    /// Where in the note the picture drawn at an index is embedded, given the names of all the pictures drawn; nil for one
+    /// the note does not write in this block.
+    var embedLocation: @MainActor (_ index: Int, _ drawnFileNames: [String]) -> Int? = { _, _ in nil }
     @Environment(\.renderedBlockMenuContext) private var menuContext
     @Environment(\.readingImageActions) private var imageActions
     @State private var pictures = RenderedBlockPictures()
@@ -52,12 +59,18 @@ struct RenderedBlockPictureMenu: ViewModifier {
         menuContext.drawnPictures = pictures
         guard let actions else {
             menuContext.pictureItemsAtPoint = nil
+            menuContext.removalItemsAtPoint = nil
             return
         }
         menuContext.pictureItemsAtPoint = { [pictures] point in
             guard let picture = pictures.picture(at: point) else { return [] }
             return actions.blockMenuItems(for: picture)
         }
+        menuContext.removalItemsAtPoint = actions.removal.map { removal in { [pictures, embedLocation] point in
+            guard let index = pictures.pictureIndex(at: point),
+                  let location = embedLocation(index, pictures.frames.map(\.path.name)) else { return [] }
+            return removal.menuItems(for: pictures.frames[index].path, embeddedAt: location)
+        } }
     }
 }
 

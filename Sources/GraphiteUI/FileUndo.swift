@@ -34,6 +34,9 @@ enum FileUndoAction: Equatable {
     case newNote(path: VaultPath)
     /// A group of bookmarks was removed with the bookmarks in it.
     case bookmarkGroupRemoval(Bookmark, place: BookmarkPlace)
+    /// A picture was taken out of a note, its file kept (Remove from Note), or, in a batch with its file's deletion, deleted
+    /// from there.
+    case pictureRemoval(RemovedPicture)
 
     /// What the bar says, plainly, as Mail's bar says what was done. A note is named without `.md`, as the list names it.
     var message: String {
@@ -51,6 +54,8 @@ enum FileUndoAction: Equatable {
             return "Made “\(Self.shownName(of: path))”"
         case .bookmarkGroupRemoval(let group, _):
             return "Removed the group “\(group.displayTitle)”"
+        case .pictureRemoval(let removed):
+            return "Removed “\(removed.picture.name)” from the note"
         }
     }
 
@@ -62,6 +67,7 @@ enum FileUndoAction: Equatable {
         case .move(let source, let destination, _):
             return source.parent == destination.parent ? "Rename “\(Self.shownName(of: source))”" : "Move “\(Self.shownName(of: destination))”"
         case .batch(let actions):
+            if let deletion = Self.pictureDeletion(among: actions) { return deletion.historyName }
             let count = actions.count.formatted()
             if actions.allSatisfy(\.isDeletion) { return "Delete \(count) Items" }
             if actions.allSatisfy(\.isMove) { return "Move \(count) Items" }
@@ -72,7 +78,22 @@ enum FileUndoAction: Equatable {
             return "New Note “\(Self.shownName(of: path))”"
         case .bookmarkGroupRemoval(let group, _):
             return "Remove Group “\(group.displayTitle)”"
+        case .pictureRemoval(let removed):
+            return "Remove “\(removed.picture.name)”"
         }
+    }
+
+    /// The note a picture was taken out of, over which the offer to put it back stands; nil for an action of the file list.
+    var noteOfRemovedPicture: VaultPath? {
+        if case .pictureRemoval(let removed) = self { return removed.note }
+        if case .batch(let actions) = self, Self.pictureDeletion(among: actions) != nil { return actions.first?.noteOfRemovedPicture }
+        return nil
+    }
+
+    /// The deletion of a picture's file, in the batch that also took the picture out of its note.
+    private static func pictureDeletion(among actions: [FileUndoAction]) -> FileUndoAction? {
+        guard actions.count == 2, case .pictureRemoval = actions[0], actions[1].isDeletion else { return nil }
+        return actions[1]
     }
 
     private var isDeletion: Bool {
@@ -99,6 +120,7 @@ enum FileUndoAction: Equatable {
 
     /// "Deleted 3 items", "Moved 3 items to Archive"; a batch has at least two actions.
     private static func message(ofBatch actions: [FileUndoAction]) -> String {
+        if let deletion = pictureDeletion(among: actions) { return deletion.message }
         let count = actions.count.formatted()
         if actions.allSatisfy(\.isDeletion) { return "Deleted \(count) items" }
         let destinations = actions.compactMap { action -> VaultPath? in

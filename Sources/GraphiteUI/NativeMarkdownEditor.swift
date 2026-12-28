@@ -1776,11 +1776,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             let isFrontmatter = entry.block.kind == .frontmatter
             return LivePreviewRenderedBlocks.rootView(for: entry, environment: environment, accentHex: configuration.accentHex,
                                                       colorScheme: textView.traitCollection.userInterfaceStyle == .dark ? .dark : .light, revealSource: { [weak self, weak textView] in
-                guard let self, let textView, self.canStyle(textView),
-                      let currentEntry = self.blockEntries.first(where: { candidate in candidate.key == key }) else { return }
-                textView.beginEditing()
-                textView.selectedRange = NSRange(location: currentEntry.range.location, length: 0)
-                self.textViewDidChangeSelection(textView)
+                self?.placeCaret(forBlockWithKey: key, in: textView) { _, blockRange in blockRange.location }
             }, reportHeight: { [weak self, weak textView] height in
                 guard let self, let textView else { return }
                 self.styling.reserveMeasuredHeight(height, forBlockWithKey: key, isFrontmatter: isFrontmatter, in: textView)
@@ -1799,11 +1795,22 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             }, placeCaretBesideBlock: { [weak self, weak textView] editor, side in
                 guard let self, let textView else { return }
                 self.placeCaret(besideBlockWithKey: key, editedBy: editor, side: side, in: textView)
+            }, placeCaretInNote: { [weak self, weak textView] caretLocation in
+                self?.placeCaret(forBlockWithKey: key, in: textView, at: caretLocation)
             }, undoInNote: { [weak textView] isRedo in
                 if isRedo { textView?.undoManager?.redo() } else { textView?.undoManager?.undo() }
             }), currentLocation: { [weak self] in
                 self?.blockEntries.first { candidate in candidate.key == key }?.range.location
             })
+        }
+
+        /// Gives the note's text the keyboard, the caret where a tap on a rendered block's view puts it.
+        private func placeCaret(forBlockWithKey key: LivePreviewBlockKey, in textView: MarkdownTextView?,
+                                at caretLocation: (_ source: NSString, _ blockRange: NSRange) -> Int) {
+            guard let textView, canStyle(textView), let entry = blockEntries.first(where: { candidate in candidate.key == key }) else { return }
+            textView.beginEditing()
+            textView.selectedRange = NSRange(location: caretLocation(currentSource(of: textView), entry.range), length: 0)
+            textViewDidChangeSelection(textView)
         }
 
         /// Replaces a rendered block's source with what its view made of it, as a table's cell

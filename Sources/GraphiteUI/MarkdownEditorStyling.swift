@@ -5,8 +5,8 @@
  * Description: The styling of a note as it is edited, shared by the iPad's and the Mac's editors.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.24
- * Date: 26/12/2026
+ * Version: 0.25
+ * Date: 28/12/2026
  */
 
 #if canImport(UIKit)
@@ -353,6 +353,7 @@ final class MarkdownEditorStyling {
         let newMarkup = markupRevealedBySelection(in: textView)
         guard newMarkup != previousMarkup else { return didRestyleFormulas }
         revealedMarkup = newMarkup
+        picturesKeptAsText.endImageLineVisit(unlessAt: newMarkup?.lineRange.location)
         // A block's source shows or hides with the cursor as a unit; properties that follow
         // "Edit Source" do not.
         let blockEntries = textState.blockEntries
@@ -544,6 +545,10 @@ final class MarkdownEditorStyling {
             LivePreviewInlinePictures.pictures(in: textState.blockEntries, revealedMarkup: markup, source: source, columnWidth: columnWidth,
                                                zoomScale: zoomScale, indentation: indentation) { embed in
                 LivePreviewInlinePictures.lastDecodedThumbnail(of: embed, in: root, from: environment.notePath)
+            } missing: { embed in
+                // Asked too for the selection just left, whose line its view draws again.
+                guard markup == revealedMarkup else { return }
+                findPictureOfImageLine(embed, lineStart: markup.lineRange.location, environment: environment, columnWidth: columnWidth, in: textView)
             }
         } ?? []
         pictures += LivePreviewInlinePictures.pictures(keptAsTextFor: embedsKeptAsText(in: source), revealedMarkup: markup, source: source,
@@ -555,7 +560,7 @@ final class MarkdownEditorStyling {
         return pictures
     }
 
-    /// The pictures of quotes and tasks, found once each (`LivePreviewPicturesKeptAsText`).
+    /// The pictures drawn among text that no view decodes (`LivePreviewPicturesKeptAsText`).
     let picturesKeptAsText = LivePreviewPicturesKeptAsText()
 
     /// The blocks whose source is concealed under their views, in note order: every block

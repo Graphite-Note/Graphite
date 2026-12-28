@@ -2,6 +2,14 @@
 
 ## 1.0.3
 
+### 2026-12-28 21:46
+
+- Added: A tap or click beside, between, above or below pictures in a note puts the cursor there.
+- Added [iPad, iPhone]: Remove from Note takes a picture out of a note and keeps its file. Hold the picture, or use More in the full-screen view. Undo brings it back.
+- Added [Mac]: Remove from Note takes a picture out of a note and keeps its file. Control-click the picture. Undo brings it back.
+- Added: Delete Picture moves a picture's file to the trash and takes it out of the note. It always asks first.
+- Fixed: A photo that is still loading when you tap or click into its line now appears once it has loaded, instead of staying as text.
+
 ### 2026-12-28 18:40
 
 - Fixed [iPad, iPhone]: Graphite no longer closes when Edit Source or a sort is chosen on a picture inside a table.

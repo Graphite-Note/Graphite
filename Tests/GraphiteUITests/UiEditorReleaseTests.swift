@@ -15,7 +15,8 @@ import GraphiteTestSupport
 final class UiEditorReleaseTests: XCTestCase {
     func testAClosedNotesEditorAndItsBlockViewsAreReleased() async throws {
         let vault = try TemporaryVault.make(prefix: "EditorRelease", for: self).root
-        let section = "## Section\n\n> [!note] Callout\n> Text of the callout.\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\nA paragraph of text.\n\n"
+        let section = "## Section\n\n> [!note] Callout\n> Text of the callout.\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n"
+            + "![[One.png|100]] ![[Two.png|100]]\n\nA paragraph of text.\n\n"
         let notePath = try VaultPath("Note.md")
         try Data(String(repeating: section, count: 30).utf8).write(to: vault.appendingPathComponent(notePath.rawValue))
 

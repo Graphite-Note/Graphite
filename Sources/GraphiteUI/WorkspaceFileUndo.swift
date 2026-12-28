@@ -137,6 +137,8 @@ extension WorkspaceModel {
             await takeBackNewNote(at: path)
         case .bookmarkGroupRemoval(let group, let place):
             await updateBookmarks { bookmarks in bookmarks.putBack(group, at: place) }
+        case .pictureRemoval(let removed):
+            _ = await putBack(removed)
         }
         return []
     }

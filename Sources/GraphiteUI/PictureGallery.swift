@@ -32,6 +32,8 @@ final class PictureGallery {
     }
 
     private(set) var pictures: [Picture]
+    /// The files the note shows more than once, each of them one picture here.
+    private var filesShownTwice: Set<URL> = []
     /// The picture shown, by its place in `pictures`.
     private(set) var currentIndex = 0
     /// How much of the buttons shows: 1 open, 0 while the viewer opens, closes, or its picture is pulled away whole.
@@ -57,6 +59,9 @@ final class PictureGallery {
     }
 
     var current: Picture { pictures[currentIndex] }
+
+    /// Whether the note shows the current picture once, so that taking it out of the note can mean only that one.
+    var showsCurrentOnce: Bool { !filesShownTwice.contains(current.fileLocation) }
 
     /// "3 of 7", nil with a single picture.
     var positionText: String? { NotePictureEmbeds.positionText(index: currentIndex, count: pictures.count) }
@@ -91,6 +96,7 @@ final class PictureGallery {
         let distinctPictures = Self.distinctByFile(notePictures)
         guard let index = distinctPictures.firstIndex(where: { picture in picture.fileLocation == current.fileLocation }) else { return }
         pictures = distinctPictures
+        filesShownTwice = Set(Dictionary(grouping: notePictures, by: \.fileLocation).filter { _, embeds in embeds.count > 1 }.keys)
         currentIndex = index
     }
 

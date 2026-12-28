@@ -74,6 +74,8 @@ struct LivePreviewEnvironment {
     var viewVideo: ((VaultPath, EmbeddedMediaPlayback) -> Void)? = nil
     /// Adds an embedded image to the photo library; nil where Graphite does not save to it (`ReadingImageActions.saveToPhotos`).
     var saveImageToPhotos: ((VaultPath) -> Void)? = nil
+    /// Takes an embedded image out of the note, or deletes its file (`ReadingImageActions.removal`).
+    var pictureRemoval: PictureRemovalActions? = nil
     /// Opens a Graphite drawing in the drawing editor; nil when drawings are turned off.
     var editDrawing: ((VaultPath) -> Void)? = nil
     /// Opens the drawing editor over an image; nil when drawings are turned off.
@@ -277,8 +279,14 @@ struct LivePreviewWidgetView: View {
         // host centred it, and a block that grows with an animation (the properties opening) had its first line fly up from
         // the middle of its new height once the text had made room for it.
         .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
+        .modifier(CaretBesidePictures(block: block, sourceEditing: sourceEditing, runsFromRightToLeft: environment.runsFromRightToLeft))
         // The block's menu gives points in this space, the hosting view's own.
-        .modifier(RenderedBlockPictureMenu())
+        // The menu keeps this: with the view itself in it, which holds the menu, neither was let go, nor the closed note.
+        .modifier(RenderedBlockPictureMenu(embedLocation: { [currentLocation, noteText = environment.noteText, length = block.range.length] index, fileNames in
+            guard let location = currentLocation?(), let noteText = noteText?() else { return nil }
+            return PictureRemoval.location(ofDrawnPicture: index, among: fileNames, inBlock: NSRange(location: location, length: length),
+                                           of: noteText as NSString)
+        }))
         .coordinateSpace(.named(LivePreviewTableEditor.blockCoordinateSpaceName))
         .modifier(LivePreviewNoteReadingModifier(block: block, environment: environment, currentLocation: currentLocation, noteReading: $noteReading))
     }

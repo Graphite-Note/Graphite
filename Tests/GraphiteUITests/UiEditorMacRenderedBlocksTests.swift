@@ -6,8 +6,8 @@
  *              their concealed source, as the iPad does.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.15
- * Date: 27/11/2026
+ * Version: 0.16
+ * Date: 28/12/2026
  */
 
 #if os(macOS)
@@ -360,6 +360,38 @@ final class UiEditorMacRenderedBlocksTests: XCTestCase {
         for typedText in [" ", "x", " "] {
             textView.insertText(typedText, replacementRange: textView.selectedRange())
             XCTAssertEqual(clipView.bounds.minY, scrolledOffset, accuracy: 1, "Typing \"\(typedText)\" left the note where it was")
+        }
+    }
+
+    /// Clicks beside and between the pictures of a line put the cursor there, and what is typed lands there
+    /// (Docs/Inline-images-todo.md section 2). What the view does with a click is called: SwiftUI's taps in a block's view do not
+    /// answer clicks sent to a test's window, a formula's no more than these.
+    func testAClickBesideOrBetweenPicturesPutsTheCursorThere() async throws {
+        let line = "![[first.png|150]] ![[second.png|150]]"
+        let clicks: [(name: String, point: ([CGRect]) -> CGPoint, expected: String)] = [
+            ("beside the last", { frames in CGPoint(x: frames[1].maxX + 60, y: frames[1].midY) }, line + "typed"),
+            ("between the two", { frames in CGPoint(x: (frames[0].maxX + frames[1].minX) / 2, y: frames[0].midY) },
+             "![[first.png|150]]typed ![[second.png|150]]")
+        ]
+        for click in clicks {
+            let (coordinator, textView, _) = try await makeEditor(text: "Before.\n\n\(line)\n\nAfter.\n")
+            let vault = try XCTUnwrap(coordinator.environment?.root)
+            for name in ["first.png", "second.png"] { try writePicture(named: name, in: vault) }
+            coordinator.environment = LivePreviewEnvironment(root: vault, textSize: 17, colorsEnabled: true, paletteHexByName: [:], drawingVersion: 1,
+                                                             resolve: { target, _ in try? VaultPath(target) }, open: { _ in },
+                                                             follow: { _, _ in }, updateProperties: nil)
+            coordinator.refreshBlockViews(in: textView)
+            var frames: [CGRect] = []
+            try await awaitConditionAfterLayout {
+                let menu = (self.blockViews(in: textView).first as? RenderedBlockHostingView)?.blockMenu
+                frames = menu?.context.drawnPictures?.frames.map(\.frame) ?? []
+                return frames.count == 2 && frames.allSatisfy { frame in frame.width > 100 }
+            }
+            let hostingView = try XCTUnwrap(blockViews(in: textView).first as? RenderedBlockHostingView)
+            try XCTUnwrap(hostingView.blockMenu?.context.placeCaretBesidePicture, "The line's view takes clicks beside its pictures")(click.point(frames))
+            try await awaitConditionAfterLayout { textView.selectedRange().location > 0 }
+            type("typed", in: textView, coordinator)
+            XCTAssertEqual(textView.string, "Before.\n\n\(click.expected)\n\nAfter.\n", "A click \(click.name)")
         }
     }
 

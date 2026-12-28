@@ -85,6 +85,8 @@ struct ReadingImageActions: Equatable {
     var viewVideo: ((VaultPath, EmbeddedMediaPlayback) -> Void)? = nil
     /// Adds a picture to the photo library; nil where Graphite does not save to it (the Mac).
     var saveToPhotos: ((VaultPath) -> Void)? = nil
+    /// Takes a picture out of the note, or deletes its file; nil where the note is read, not written.
+    var removal: PictureRemovalActions? = nil
 
     static func == (leftActions: ReadingImageActions, rightActions: ReadingImageActions) -> Bool {
         leftActions.providerIdentity == rightActions.providerIdentity && (leftActions.editDrawing == nil) == (rightActions.editDrawing == nil)
@@ -92,6 +94,7 @@ struct ReadingImageActions: Equatable {
             && leftActions.tabOpening?.otherSideTitle == rightActions.tabOpening?.otherSideTitle
             && (leftActions.viewVideo == nil) == (rightActions.viewVideo == nil)
             && (leftActions.saveToPhotos == nil) == (rightActions.saveToPhotos == nil)
+            && (leftActions.removal == nil) == (rightActions.removal == nil)
     }
 
     /// The commands the picture at `path` offers, in menu order: zooming always, tabs where the window has them, saving

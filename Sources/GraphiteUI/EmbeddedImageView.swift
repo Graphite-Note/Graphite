@@ -276,6 +276,7 @@ struct EmbeddedImageView: View {
             .clipShape(RoundedRectangle(cornerRadius: showsDrawingOnWhite ? 6 : 0))
             // Where the phone's picture viewer zooms out of and back into.
             .pictureAnchor(path: picturePath, shownImage: shownDecodedImage))
+            .modifier(PictureEdgeTapBand())
             .modifier(EmbeddedImageResizeHandle(commitWidth: resizeWidth, isPointerOver: isHovered, columnWidth: columnWidth, draggedWidth: $draggedWidth))
             .frame(maxWidth: draggedWidth ?? displayWidth ?? .infinity, alignment: .leading)
             // The note now gives the dragged width, or the drag changed nothing.
