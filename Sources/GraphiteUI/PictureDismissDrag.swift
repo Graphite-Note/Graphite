@@ -6,8 +6,8 @@
  *              closes it, where a fitted picture sits and how the note scrolls to show a picture.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 28/12/2026
  */
 
 import CoreGraphics
@@ -60,6 +60,12 @@ struct PictureDismissDrag {
     /// How large the picture is drawn, as a share of its fitted size.
     func pictureScale(translation: CGPoint) -> CGFloat {
         1 - (1 - Self.smallestScale) * progress(translation: translation)
+    }
+
+    /// How much is left of the distance the picture was beside its place when the finger took it, for a swipe to it still
+    /// settling: all at the start, so nothing jumps, and none once letting go closes it.
+    func settlingShare(translation: CGPoint) -> CGFloat {
+        min(max(1 - translation.y / closeDistance, 0), 1)
     }
 
     /// Whether the picture is pulled past the point where letting go closes it, where the haptic plays.

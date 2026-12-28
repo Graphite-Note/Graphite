@@ -6,8 +6,8 @@
  *              that place and back into it, and scroll the note to it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 28/12/2026
  */
 
 import SwiftUI
@@ -18,15 +18,11 @@ import UIKit
 
 extension View {
     /// Marks this view as the place a picture of the vault is drawn, with the pixels it shows,
-    /// for the phone's picture viewer (`PictureAnchorView`). Nothing on the Mac, and nothing
-    /// without a path.
+    /// for the phone's picture viewer (`PictureAnchorView`). Nothing on the Mac, and no place
+    /// without a path, as before a picture is found; the view stays the same one when it is.
     @ViewBuilder func pictureAnchor(path: VaultPath?, shownImage: CGImage?) -> some View {
         #if canImport(UIKit)
-        if let path {
-            background { PictureAnchor(path: path, shownImage: shownImage) }
-        } else {
-            self
-        }
+        modifier(PictureAnchorModifier(path: path, shownImage: shownImage))
         #else
         self
         #endif
@@ -34,6 +30,21 @@ extension View {
 }
 
 #if canImport(UIKit)
+/// Puts the anchor behind a picture, and leaves the picture out while the viewer's copy of it travels.
+private struct PictureAnchorModifier: ViewModifier {
+    let path: VaultPath?
+    let shownImage: CGImage?
+    @State private var isPictureShown = true
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isPictureShown ? 1 : 0)
+            .background {
+                if let path { PictureAnchor(path: path, shownImage: shownImage, isPictureShown: $isPictureShown) }
+            }
+    }
+}
+
 /// An empty view behind a picture drawn in a note, as large as the picture. It costs nothing
 /// while the note scrolls: the viewer looks for these views in the window only when it opens,
 /// turns a page or closes, and reads their frames then. A row of a lazy stack or a block of the
@@ -42,6 +53,8 @@ final class PictureAnchorView: UIView {
     fileprivate(set) var path: VaultPath?
     /// The pixels the note shows, which the viewer starts from while it decodes the file.
     fileprivate(set) var shownImage: CGImage?
+    /// Whether the note draws the picture in front of this view.
+    fileprivate var isPictureShown: Binding<Bool>?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -51,6 +64,9 @@ final class PictureAnchorView: UIView {
     }
 
     required init?(coder: NSCoder) { nil }
+
+    /// Draws the picture in the note, or leaves its place empty while the viewer's copy travels.
+    func showsPicture(_ isShown: Bool) { isPictureShown?.wrappedValue = isShown }
 
     /// Whether the picture is on screen in the window: in a window, and neither it nor a view
     /// above it hidden, as a tab kept in the window but not shown is.
@@ -84,17 +100,18 @@ final class PictureAnchorView: UIView {
 private struct PictureAnchor: UIViewRepresentable {
     let path: VaultPath
     let shownImage: CGImage?
+    @Binding var isPictureShown: Bool
 
     func makeUIView(context: Context) -> PictureAnchorView {
         let anchor = PictureAnchorView()
-        anchor.path = path
-        anchor.shownImage = shownImage
+        updateUIView(anchor, context: context)
         return anchor
     }
 
     func updateUIView(_ anchor: PictureAnchorView, context: Context) {
         anchor.path = path
         anchor.shownImage = shownImage
+        anchor.isPictureShown = $isPictureShown
     }
 }
 #endif

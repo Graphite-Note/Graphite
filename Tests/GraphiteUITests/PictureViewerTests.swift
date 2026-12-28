@@ -6,8 +6,8 @@
  *              the note scrolls to show one, and the pictures swiped through.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 28/12/2026
  */
 
 import XCTest
@@ -52,6 +52,13 @@ final class PictureDismissDragTests: XCTestCase {
         XCTAssertTrue(drag.closesOnRelease(translation: CGPoint(x: 0, y: 200), velocity: .zero), "A long pull let go at rest closes")
         XCTAssertFalse(drag.closesOnRelease(translation: CGPoint(x: 0, y: 60), velocity: .zero), "A short pull let go at rest stays")
         XCTAssertFalse(drag.closesOnRelease(translation: CGPoint(x: 0, y: 200), velocity: CGVector(dx: 0, dy: -1_500)), "Flicked back up, it stays")
+    }
+
+    func testAPictureTakenWhileItsPageSettlesReachesItsPlaceByTheCloseDistance() {
+        XCTAssertEqual(drag.settlingShare(translation: .zero), 1, "Nothing jumps as the finger takes it")
+        XCTAssertEqual(drag.settlingShare(translation: CGPoint(x: 0, y: 48)), 0.5, accuracy: 0.001)
+        XCTAssertEqual(drag.settlingShare(translation: CGPoint(x: 0, y: 300)), 0)
+        XCTAssertEqual(drag.settlingShare(translation: CGPoint(x: 0, y: -50)), 1)
     }
 
     func testTheHapticPointIsTheCloseDistance() {

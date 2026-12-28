@@ -6,8 +6,8 @@
  *              Photos app shows them, each opening the picture when tapped, in the reading view and in Live Preview.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 28/12/2026
  */
 
 import SwiftUI
@@ -123,6 +123,8 @@ private struct PictureGridTile: View {
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 6))
+                // Where the picture viewer zooms out of and back into, known before the picture is decoded.
+                .pictureAnchor(path: picture?.path, shownImage: thumbnail?.image)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.pressedFeedback)
