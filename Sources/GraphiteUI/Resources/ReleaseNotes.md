@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-28 14:37
+
+- Fixed [Mac]: Text typed on a PDF page has its real size while typing.
+- Fixed [Mac]: Pages can be dragged to another place in a PDF's pages list, and the list follows Move Up afterwards.
+- Fixed [Mac]: The picture under the pointer shows the page while a page of a PDF is dragged.
+
 ### 2026-12-28 11:15
 
 - Added: A property can hold several values, links or places. Choose Add Another Value in its menu, or tap + on the iPhone.
