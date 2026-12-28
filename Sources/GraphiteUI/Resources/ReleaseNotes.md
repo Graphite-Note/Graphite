@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-28 18:40
+
+- Fixed [iPad, iPhone]: Graphite no longer closes when Edit Source or a sort is chosen on a picture inside a table.
+
 ### 2026-12-28 17:08
 
 - Fixed [iPhone, iPad]: Pulling a picture down to close it puts it back in its place, and the note no longer jumps, also right after a swipe.

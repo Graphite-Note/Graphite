@@ -6,8 +6,8 @@
  *              its text, a page that stays where it is as the keyboard rises, and one picture of a row lifted alone.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 28/12/2026
  */
 
 #if os(iOS)
@@ -105,6 +105,51 @@ final class NoteMotionPhoneHostedTests: XCTestCase {
         guard case .pictureInRow? = moving.move?.moved else { return XCTFail("One picture of the row is moved.") }
         XCTAssertNotNil(moving.draggedPreview(of: grid), "A small photo too has its picture under the finger.")
         moving.endMove()
+    }
+
+    /// Edit Source, or a sort, chosen on a picture in a table takes the table away while the menu closes, and the system then
+    /// asks where the lifted picture goes back to: told a table that had left the window, it stopped the app.
+    func testACommandThatReplacesATableLeavesItsPictureNothingToGoBackTo() async throws {
+        for command in ["Sort by column (A to Z)", nil] {
+            let hosted = try await HostedNoteEditor.open("| Plant | Picture |\n| --- | --- |\n| Hedge | ![[Red.png\\|80]] |\n| Tulip | ![[Blue.png\\|80]] |\n",
+                                                         pictures: ["Red.png": Self.picture(of: .red), "Blue.png": Self.picture(of: .blue)], for: self)
+            var shownTable: UIView?
+            try await waitUntil("the table's two pictures") {
+                hosted.editor.layoutIfNeeded()
+                shownTable = hosted.editor.subviews.first { view in self.pictures(of: view).count == 2 }
+                return shownTable != nil
+            }
+            let table = try XCTUnwrap(shownTable)
+            let menu = try XCTUnwrap(RenderedBlockEditSourceMenu.installed(on: table))
+            let frame = try XCTUnwrap(pictures(of: table).last?.frame)
+            let press = CGPoint(x: frame.midX, y: frame.midY)
+            let configuration = UIContextMenuConfiguration(identifier: NSValue(cgPoint: press), previewProvider: nil, actionProvider: nil)
+            XCTAssertNotNil(menu.pressedPicturePreview(in: table, for: configuration), "The picture is lifted alone.")
+            if let command {
+                try XCTUnwrap(menu.context.items(at: press).first { item in item.title == command }?.action)()
+            } else {
+                menu.revealSource()
+            }
+            try await expectThroughout(seconds: 0.3, "a picture goes back to its table only while the table is shown") {
+                menu.pressedPicturePreview(in: table, for: configuration) == nil || table.window != nil
+            }
+        }
+    }
+
+    /// Drawing the lifted copy can itself take the view away: SwiftUI applies a waiting edit then.
+    func testAViewThatLeavesWhileItsPictureIsCopiedLiftsNothing() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { scene in scene as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let view = LeavingWhenDrawnView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        window.addSubview(view)
+        XCTAssertNotNil(view.window)
+        XCTAssertNil(LiftedPictureImage.liftedView(of: CGRect(x: 10, y: 10, width: 50, height: 50), in: view))
+        XCTAssertNil(view.window)
+    }
+
+    private final class LeavingWhenDrawnView: UIView {
+        override func draw(_ layer: CALayer, in context: CGContext) { removeFromSuperview() }
+        override func draw(_ rect: CGRect) {}
     }
 
     private func pictures(of view: UIView) -> [ZoomablePictureFrame] {

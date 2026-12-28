@@ -6388,3 +6388,13 @@ Tests: Of the eight tests of `PictureViewerPullHostedTests` seven fail without t
 - [x] **HUNT-2113** (medium, bug, seen) After fast swipes a page whose picture was not read yet showed the one the viewer was opened on, and a pull carried that into the note. `PictureGalleryView.swift`, `FilePreviewPane.swift`.
   Cause: the page was filled with the picture that had travelled last, whichever it was.
   Done 2026-12-28: only with its own. A picture read during the pull is taken by the finger, at its size on the page. Tests: `PictureViewerPullHostedTests.testAPageStillReadingItsPictureDoesNotShowTheOneOpened`, `testAPictureJustReadIsMeasuredAsThePageFitsIt`.
+
+## 70. A command on a picture in a table ended the app (2026-12-28)
+
+Issue: [#604](https://github.com/Graphite-Note/Graphite/issues/604)
+
+Sections 68 and 69 are on branches of their own. Found while checking commands on held pictures by touch.
+
+- [x] **HUNT-2120** (high, bug, measured) On the iPhone and the iPad, holding a picture inside a table in Live Preview and choosing a command that replaces the table, as Edit Source or a sort, ended the app. `LiftedPictureImage.swift`, `RenderedBlockPictureMenu.swift`.
+  Cause: the menu lifts a copy of the picture, and as it closes the system asks where that copy goes back to. A picture in a table is copied by drawing the table's layers, and SwiftUI applies the waiting edit in that drawing, which takes the table out of the window. The place was then given in a view outside a window, which UIKit answers by ending the app.
+  Done 2026-12-28: `LiftedPictureImage.liftedView` gives nothing for a view that has left the window, asked after the drawing; dragging a picture uses it too. Tests: `NoteMotionPhoneHostedTests.testACommandThatReplacesATableLeavesItsPictureNothingToGoBackTo`, which ended the test app before the fix, and `testAViewThatLeavesWhileItsPictureIsCopiedLiftsNothing`, on the iPhone and iPad simulators (iOS 27.2). By touch on the iPhone simulator, Edit Source ended the app on main a28cee2f and shows the table's source with the fix.
