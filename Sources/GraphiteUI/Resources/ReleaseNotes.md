@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-28 11:15
+
+- Added: A property can hold several values, links or places. Choose Add Another Value in its menu, or tap + on the iPhone.
+- Added: A note with several places in one property has a marker for each of them on the map.
+- Fixed [iPhone]: Letters typed right after Return in a property's list are no longer lost.
+
 ### 2026-12-27 12:58
 
 - Changed [iPad, iPhone]: Graphite starts faster into the note you had open.
