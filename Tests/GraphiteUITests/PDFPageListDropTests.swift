@@ -7,8 +7,8 @@
  *              protected PDF refuses.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 28/12/2026
  */
 
 import XCTest
@@ -97,13 +97,13 @@ final class PDFPageListDropTests: XCTestCase {
 
     func testOnlyAnItemThatMayBeAPDFIsTaken() throws {
         let transfer = VaultItemTransfer(path: "Handout.pdf")
-        func mayBePDF(_ provider: NSItemProvider) -> Bool { PDFPageListDropReader.mayBePDF(provider, draggedFileAddresses: []) }
+        func mayBePDF(_ provider: NSItemProvider) -> Bool { PDFPageListDropReader.mayBePDF(provider) }
         XCTAssertTrue(mayBePDF(try vaultItem(named: "Handout.pdf", transfer: transfer)), "a PDF of the vault, by its name")
         XCTAssertFalse(mayBePDF(try vaultItem(named: "Diagram.png", transfer: transfer)), "a picture of the vault")
         XCTAssertTrue(mayBePDF(try vaultItem(named: nil, transfer: transfer)), "a vault item naming no file is read first")
         XCTAssertTrue(mayBePDF(pdfItem(try Self.pdfData(pageWidths: [300]))), "a PDF from Files")
         XCTAssertFalse(mayBePDF(NSItemProvider(object: "Some text" as NSString)))
-        XCTAssertFalse(PDFPageListDropReader.mayCarryPDF([], draggedFileAddresses: []))
+        XCTAssertFalse(PDFPageListDropReader.mayCarryPDF([]))
     }
 
     func testAPageOfTheListIsReadBack() async throws {
@@ -117,14 +117,47 @@ final class PDFPageListDropTests: XCTestCase {
         XCTAssertEqual(readBack.pageIndex, 4)
     }
 
-    func testAFinderFileIsTakenOnlyWhenTheDragsAddressesNameAPDF() throws {
-        let finderFile = NSItemProvider(object: URL(fileURLWithPath: "/Users/someone/Handout.pdf") as NSURL)
-        let picture = URL(fileURLWithPath: "/Users/someone/Diagram.png")
-        let handout = URL(fileURLWithPath: "/Users/someone/Handout.pdf")
-        XCTAssertFalse(PDFPageListDropReader.mayBePDF(finderFile, draggedFileAddresses: [picture]), "the Finder drags a picture")
-        XCTAssertTrue(PDFPageListDropReader.mayBePDF(finderFile, draggedFileAddresses: [picture, handout]), "a picture and a PDF")
-        XCTAssertTrue(PDFPageListDropReader.mayBePDF(finderFile, draggedFileAddresses: []), "no address to go by: read first")
+    #if os(macOS)
+    /// Whether the Mac's list takes a drag of `objects`, by its pasteboard.
+    private func isTaken(_ objects: [any NSPasteboardWriting]) -> Bool {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        XCTAssertTrue(pasteboard.writeObjects(objects))
+        return PDFPageListDropReader.mayCarryPageOrPDF(pasteboard)
     }
+
+    private func pasteboardItem(_ data: Data, as type: UTType) -> NSPasteboardItem {
+        let item = NSPasteboardItem()
+        item.setData(data, forType: NSPasteboard.PasteboardType(type.identifier))
+        return item
+    }
+
+    func testAFinderFileIsTakenOnlyWhenTheDragsAddressesNameAPDF() {
+        let picture = URL(fileURLWithPath: "/Users/someone/Diagram.png") as NSURL
+        let handout = URL(fileURLWithPath: "/Users/someone/Handout.pdf") as NSURL
+        XCTAssertFalse(isTaken([picture]), "the Finder drags a picture")
+        XCTAssertTrue(isTaken([picture, handout]), "a picture and a PDF")
+    }
+
+    func testTheMacsListTakesAPageAPDFAndAVaultsPDFByTheDragsPasteboard() throws {
+        let page = PDFPageDragItem(sessionIdentifier: UUID(), pageIndex: 4)
+        XCTAssertTrue(isTaken([pasteboardItem(try JSONEncoder().encode(page), as: .graphitePDFPage)]))
+        XCTAssertTrue(isTaken([pasteboardItem(try Self.pdfData(pageWidths: [300]), as: .pdf)]))
+        XCTAssertTrue(isTaken([pasteboardItem(try JSONEncoder().encode(VaultItemTransfer(path: "Week 1/Handout.pdf")), as: .graphiteVaultItem)]))
+        XCTAssertFalse(isTaken([pasteboardItem(try JSONEncoder().encode(VaultItemTransfer(path: "Diagram.png")), as: .graphiteVaultItem)]))
+        XCTAssertTrue(isTaken([NSFilePromiseProvider(fileType: UTType.pdf.identifier, delegate: promises)]), "a PDF Mail promises")
+        XCTAssertFalse(isTaken([NSFilePromiseProvider(fileType: UTType.png.identifier, delegate: promises)]), "a picture Mail promises")
+        XCTAssertFalse(isTaken(["Some text" as NSString]))
+    }
+
+    private let promises = FilePromises()
+
+    private final class FilePromises: NSObject, NSFilePromiseProviderDelegate {
+        func filePromiseProvider(_ filePromiseProvider: NSFilePromiseProvider, fileNameForType fileType: String) -> String { "Attachment" }
+        func filePromiseProvider(_ filePromiseProvider: NSFilePromiseProvider, writePromiseTo location: URL) async throws {}
+    }
+    #endif
 
     func testItemsAreReadInTheDropsOrder() async throws {
         let vault = try TemporaryVault.make(prefix: "PDFPageListDropRead", for: self).root

@@ -6,8 +6,8 @@
  *              between the pages.
  *
  * Authors: Bahey Shalash
- * Version: 0.16
- * Date: 23/12/2026
+ * Version: 0.17
+ * Date: 28/12/2026
  */
 
 import SwiftUI
@@ -38,6 +38,10 @@ struct PDFPagesSidebar: View {
     @State private var pageListDrop = PDFPageListDropTargeting()
     /// The list's visible height, so a drop below the last page, in the list's empty space, still lands on the list.
     @State private var pageListHeight: CGFloat = 0
+    @Environment(\.displayScale) private var displayScale
+    #if os(macOS)
+    @Environment(\.pageListDragPasteboard) private var pageListDragPasteboard
+    #endif
 
     private var shownViewer: PDFSessionViewer { viewer ?? session.viewerInUse }
     /// The page this side shows.
@@ -98,8 +102,7 @@ struct PDFPagesSidebar: View {
                     .frame(maxWidth: .infinity, minHeight: pageListHeight, alignment: .top)
                     .contentShape(Rectangle())
                     .overlay(alignment: .top) { PDFPageInsertionLine(targeting: pageListDrop) }
-                    .onDrop(of: PDFPageListDropReader.acceptedTypes,
-                            delegate: PDFPageListDropDelegate(session: session, commands: commands, targeting: pageListDrop))
+                    .onDrop(of: PDFPageListDropReader.acceptedTypes, delegate: pageListDropDelegate)
                     .coordinateSpace(.named(Self.pageListSpace))
                 }
                 .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.height } action: { height in pageListHeight = height }
@@ -110,6 +113,14 @@ struct PDFPagesSidebar: View {
             Divider()
             selectionBar
         }
+    }
+
+    private var pageListDropDelegate: PDFPageListDropDelegate {
+        #if os(macOS)
+        PDFPageListDropDelegate(session: session, commands: commands, targeting: pageListDrop, dragPasteboard: pageListDragPasteboard)
+        #else
+        PDFPageListDropDelegate(session: session, commands: commands, targeting: pageListDrop)
+        #endif
     }
 
     private func pageRow(page: PDFPage, pageIndex: Int, isBookmarked: Bool) -> some View {
@@ -165,6 +176,8 @@ struct PDFPagesSidebar: View {
             PDFSessionPageThumbnail(session: session, page: page, renderer: renderer, size: Self.thumbnailSize)
                 .scaleEffect(Self.dragPreviewSize.width / Self.thumbnailSize.width)
                 .frame(width: Self.dragPreviewSize.width, height: Self.dragPreviewSize.height)
+                // The row's own, so the preview finds the row's image: it is drawn once, before an image could be rendered.
+                .environment(\.displayScale, displayScale)
         }
     }
 

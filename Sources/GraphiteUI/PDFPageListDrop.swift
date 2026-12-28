@@ -7,8 +7,8 @@
  *              inserting their pages as one undo step; a page of the list dragged to another place in it moves there.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 25/12/2026
+ * Version: 0.4
+ * Date: 28/12/2026
  */
 
 import SwiftUI
@@ -106,27 +106,61 @@ enum PDFPageListDropReader {
     /// item the Finder drags says only "a file" until read. None on the iPad, whose Files says what a file is.
     static func draggedFileAddresses() -> [URL] {
         #if os(macOS)
-        NSPasteboard(name: .drag).readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        fileAddresses(on: NSPasteboard(name: .drag))
         #else
         []
         #endif
     }
 
-    /// Whether a drag may carry a PDF, as far as can be told before it is read; the list takes it only then.
-    static func mayCarryPDF(_ providers: [NSItemProvider], draggedFileAddresses: [URL]) -> Bool {
-        providers.contains { provider in mayBePDF(provider, draggedFileAddresses: draggedFileAddresses) }
+    #if os(macOS)
+    /// Whether a drag over the Mac's list carries a page of a list or may carry a PDF, by what its pasteboard says. The
+    /// drop's item providers are not asked for before the page is let go: SwiftUI begins to receive the files a drag
+    /// promises as it makes them, which AppKit allows only during the drop. Its exception ended the drag, and the list
+    /// was not drawn again after it (HUNT-2102, HUNT-2103).
+    static func mayCarryPageOrPDF(_ pasteboard: NSPasteboard) -> Bool {
+        pasteboard.pasteboardItems?.contains { item in mayBePageOrPDF(item, on: pasteboard) } == true
     }
 
-    /// An item of Graphite's sidebar that names its file is a PDF by that name; Files offers a PDF as one. A file the
-    /// Finder drags is one when the drag's addresses name a PDF; with no address to go by, it counts as one until read.
-    static func mayBePDF(_ provider: NSItemProvider, draggedFileAddresses: [URL]) -> Bool {
+    /// An item of Graphite's sidebar is a PDF by its path. A file the Finder drags is one when the drag's addresses name a
+    /// PDF; with no address to go by, it counts as one until read. Mail promises a PDF by its type.
+    private static func mayBePageOrPDF(_ item: NSPasteboardItem, on pasteboard: NSPasteboard) -> Bool {
+        if item.types.contains(.graphitePDFPage) { return true }
+        if let encoded = item.data(forType: NSPasteboard.PasteboardType(UTType.graphiteVaultItem.identifier)) {
+            guard let transfer = try? JSONDecoder().decode(VaultItemTransfer.self, from: encoded) else { return false } // Unreadable: not taken.
+            return isPDF(URL(fileURLWithPath: transfer.path))
+        }
+        let promisedType = item.string(forType: NSPasteboard.PasteboardType("com.apple.pasteboard.promised-file-content-type"))
+        let offeredTypes = item.types.map(\.rawValue) + [promisedType].compactMap { type in type }
+        if offeredTypes.contains(where: { type in UTType(type)?.conforms(to: .pdf) == true }) { return true }
+        guard item.types.contains(.fileURL) else { return false }
+        let fileAddresses = fileAddresses(on: pasteboard)
+        return fileAddresses.isEmpty || fileAddresses.contains(where: isPDF)
+    }
+
+    private static func fileAddresses(on pasteboard: NSPasteboard) -> [URL] {
+        pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+    }
+
+    /// The page of a list a drag over the Mac's list carries.
+    static func draggedPage(on pasteboard: NSPasteboard) -> PDFPageDragItem? {
+        pasteboard.data(forType: .graphitePDFPage).flatMap { encoded in
+            try? JSONDecoder().decode(PDFPageDragItem.self, from: encoded) // Unreadable: no move.
+        }
+    }
+    #endif
+
+    /// Whether a drag may carry a PDF, as far as can be told before it is read; the list takes it only then.
+    static func mayCarryPDF(_ providers: [NSItemProvider]) -> Bool { providers.contains(where: mayBePDF) }
+
+    /// An item of Graphite's sidebar that names its file is a PDF by that name; Files offers a PDF as one. A file's
+    /// address counts as one until read.
+    static func mayBePDF(_ provider: NSItemProvider) -> Bool {
         if isVaultItem(provider) {
             guard let name = provider.suggestedName, !name.isEmpty else { return true }
             return isPDF(URL(fileURLWithPath: name))
         }
         if provider.registeredContentTypes.contains(where: { type in type.conforms(to: .pdf) }) { return true }
-        guard provider.registeredContentTypes.contains(where: { type in type.conforms(to: .fileURL) }) else { return false }
-        return draggedFileAddresses.isEmpty || draggedFileAddresses.contains(where: isPDF)
+        return provider.registeredContentTypes.contains { type in type.conforms(to: .fileURL) }
     }
 
     /// Whether the drag is a page of a PDF's list, which moves within its own list.
@@ -249,6 +283,10 @@ struct PDFPageListDropDelegate: DropDelegate {
     let session: PDFSession
     let commands: PDFPageCommands
     let targeting: PDFPageListDropTargeting
+    #if os(macOS)
+    /// The pasteboard the drag is read from (`EnvironmentValues.pageListDragPasteboard`).
+    let dragPasteboard: NSPasteboard.Name
+    #endif
 
     private func insertionIndex(for info: DropInfo) -> Int {
         PDFPageListInsertion.insertionIndex(atY: info.location.y, rowFrames: targeting.rowFrames, pageCount: session.pageCount)
@@ -256,9 +294,12 @@ struct PDFPageListDropDelegate: DropDelegate {
 
     func validateDrop(info: DropInfo) -> Bool {
         guard !session.isProtected else { return false }
+        #if os(macOS)
+        return PDFPageListDropReader.mayCarryPageOrPDF(NSPasteboard(name: dragPasteboard))
+        #else
         let providers = info.itemProviders(for: PDFPageListDropReader.acceptedTypes)
-        return PDFPageListDropReader.carriesPage(providers)
-            || PDFPageListDropReader.mayCarryPDF(providers, draggedFileAddresses: PDFPageListDropReader.draggedFileAddresses())
+        return PDFPageListDropReader.carriesPage(providers) || PDFPageListDropReader.mayCarryPDF(providers)
+        #endif
     }
 
     func dropEntered(info: DropInfo) {
@@ -277,12 +318,18 @@ struct PDFPageListDropDelegate: DropDelegate {
     func performDrop(info: DropInfo) -> Bool {
         let insertionIndex = insertionIndex(for: info)
         targeting.target(nil)
+        #if os(macOS)
+        if let page = PDFPageListDropReader.draggedPage(on: NSPasteboard(name: dragPasteboard)) {
+            // Once the drag has ended: the move shows the PDF's document again.
+            Task { move(page, insertedAt: insertionIndex) }
+            return true
+        }
+        #endif
         let providers = info.itemProviders(for: PDFPageListDropReader.acceptedTypes)
         if PDFPageListDropReader.carriesPage(providers) {
-            Task { [session, commands] in
-                // A page's index means something only in the PDF it came from.
-                guard let page = await PDFPageListDropReader.draggedPage(providers), page.sessionIdentifier == session.identifier else { return }
-                commands.move(page: page.pageIndex, to: PDFPageListInsertion.moveDestination(ofPage: page.pageIndex, insertedAt: insertionIndex))
+            Task {
+                guard let page = await PDFPageListDropReader.draggedPage(providers) else { return }
+                move(page, insertedAt: insertionIndex)
             }
             return true
         }
@@ -297,7 +344,25 @@ struct PDFPageListDropDelegate: DropDelegate {
         }
         return true
     }
+
+    private func move(_ page: PDFPageDragItem, insertedAt insertionIndex: Int) {
+        // A page's index means something only in the PDF it came from.
+        guard page.sessionIdentifier == session.identifier else { return }
+        commands.move(page: page.pageIndex, to: PDFPageListInsertion.moveDestination(ofPage: page.pageIndex, insertedAt: insertionIndex))
+    }
 }
+
+#if os(macOS)
+extension NSPasteboard.PasteboardType {
+    static let graphitePDFPage = NSPasteboard.PasteboardType(UTType.graphitePDFPage.identifier)
+}
+
+extension EnvironmentValues {
+    /// The pasteboard a drag over the page list is read from. AppKit puts every drag on the one named `drag`; a test
+    /// gives the list one of its own, so it never touches a drag on the Mac it runs on.
+    @Entry var pageListDragPasteboard = NSPasteboard.Name.drag
+}
+#endif
 
 /// The line between two pages of the list where a dragged PDF's pages would go.
 struct PDFPageInsertionLine: View {

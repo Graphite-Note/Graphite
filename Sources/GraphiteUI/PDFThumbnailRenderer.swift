@@ -5,8 +5,8 @@
  * Description: Renders and caches small page images for the pages sidebar.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 22/12/2026
+ * Version: 0.13
+ * Date: 28/12/2026
  */
 
 import SwiftUI
@@ -112,6 +112,12 @@ final class PDFThumbnailRenderer {
         cacheKeys[cacheKey.identity] = cacheKey
         Self.cache.setObject(CachedThumbnail(version: version, image: image), forKey: cacheKey, cost: byteCost)
         return image
+    }
+
+    /// The image already drawn of the page as it is now, if it is still kept.
+    func drawnThumbnail(for page: PDFPage, version: Int, fitting pointSize: CGSize, scale: CGFloat) -> PDFThumbnailImage? {
+        let cached = Self.cache.object(forKey: cacheKey(for: page, outputSize: page.thumbnailSize(fitting: pointSize), scale: scale))
+        return cached?.version == version ? cached?.image : nil
     }
 
     /// Each pixel size has its own entry, so a small drag preview never stands in for a row.
@@ -443,7 +449,8 @@ struct PDFPageThumbnail: View {
 
     var body: some View {
         ZStack {
-            if let image {
+            // A drag's preview is drawn once, as it appears, so it shows the image its row already has.
+            if let image = image ?? renderer.drawnThumbnail(for: page, version: version, fitting: size, scale: displayScale) {
                 #if canImport(UIKit)
                 Image(uiImage: image).resizable().scaledToFit()
                 #else

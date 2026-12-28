@@ -2,12 +2,12 @@
  * File: MacPDFTextBoxEditor.swift
  * -------------------------------
  * Layer: UI
- * Description: Typing in one text box over a Mac PDF view: a text view at the box's place and the PDF's zoom, whose
+ * Description: Typing in one text box over a Mac PDF view: a text view at the box's place, magnified with the page, whose
  *              text the document takes as the box when typing ends.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 28/12/2026
  */
 
 #if os(macOS)
@@ -17,8 +17,9 @@ import GraphiteCore
 import GraphiteApple
 
 /// Types in one text box over a Mac PDF view, as `PDFTextBoxEditor` does on the iPad. The
-/// text view sits in the view's scrolling document, so it scrolls with the page; every size
-/// is the box's times the zoom, and the box grows downward as lines are added. The box's
+/// text view sits in the view's scrolling document, so it scrolls with the page and PDFKit's
+/// scroll view magnifies it with the page; every size is the box's times what that leaves of
+/// the zoom (`textScale(in:)`), and the box grows downward as lines are added. The box's
 /// own annotation is hidden meanwhile, so its text is not shown twice. Typing keeps its own
 /// undo history; the PDF's history takes the box as one step when typing ends.
 @MainActor
@@ -28,13 +29,13 @@ final class MacPDFTextBoxEditor: NSObject, NSTextViewDelegate {
     let step: PDFTextBoxEditStep
     /// The box as typed so far.
     private(set) var box: PDFTextBox
-    let textView = NSTextView(frame: .zero)
+    let textView: NSTextView = MacPDFTextBoxTextView(frame: .zero)
     private let typingUndoManager = UndoManager()
     /// The page typed on, to tell when another device's version of it took its place.
     private weak var typedPage: PDFPage?
     /// The annotation hidden while its box is typed in; nil for a new box.
     private var hiddenAnnotation: PDFAnnotation?
-    /// The zoom the text view's sizes are at.
+    /// What the text view's sizes are times the box's (`textScale(in:)`).
     private var scale: CGFloat = 1
     /// The looks new text takes where the box has none yet.
     private var typingLooks: PDFTextAttributes
@@ -62,7 +63,6 @@ final class MacPDFTextBoxEditor: NSObject, NSTextViewDelegate {
         textView.insertionPointColor = .black
         textView.wantsLayer = true
         textView.layer?.borderColor = NSColor.controlAccentColor.cgColor
-        textView.layer?.borderWidth = 1
         textView.setAccessibilityLabel("Text box")
         // The text view tells its delegate of typing only: Undo and Redo change its text without `textDidChange`.
         for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
@@ -76,7 +76,7 @@ final class MacPDFTextBoxEditor: NSObject, NSTextViewDelegate {
     func begin(caretAt viewPoint: CGPoint?) {
         guard let pdfView, let documentView = pdfView.documentView else { return }
         documentView.addSubview(textView)
-        scale = max(pdfView.scaleFactor, 0.01)
+        scale = Self.textScale(in: pdfView)
         showText()
         place()
         hideBoxAnnotation()
@@ -88,6 +88,15 @@ final class MacPDFTextBoxEditor: NSObject, NSTextViewDelegate {
             textView.setSelectedRange(NSRange(location: textView.string.utf16.count, length: 0))
         }
         session.registerPendingInkRecordWriter(for: self) { [weak self] in self?.commit(typingContinues: true) }
+    }
+
+    /// The part of the zoom the text has to take on itself. PDFKit's scroll view magnifies its document, and the text view in
+    /// it: with the whole zoom in its font as well, text typed at 200% was four times its size on the page (HUNT-2101).
+    private static func textScale(in pdfView: PDFView) -> CGFloat {
+        let zoom = max(pdfView.scaleFactor, 0.01)
+        guard let documentView = pdfView.documentView else { return zoom }
+        let documentPointsPerViewPoint = abs(documentView.convert(NSSize(width: 1, height: 1), from: pdfView).width)
+        return max(zoom * documentPointsPerViewPoint, 0.01)
     }
 
     private func showFill() {
@@ -104,14 +113,16 @@ final class MacPDFTextBoxEditor: NSObject, NSTextViewDelegate {
         if NSMaxRange(selection) <= textView.string.utf16.count { textView.setSelectedRange(selection) }
     }
 
-    /// Places the text view over the box as the PDF view shows it now; at another zoom its text is set again at that zoom.
+    /// Places the text view over the box as the PDF view shows it now; its text is set again when its scale changed.
     func place() {
         guard let pdfView, let documentView = pdfView.documentView, let page = step.page.page, page.document === session.document else { return }
-        let zoom = max(pdfView.scaleFactor, 0.01)
-        if abs(zoom - scale) > 0.001 {
-            scale = zoom
+        let currentScale = Self.textScale(in: pdfView)
+        if abs(currentScale - scale) > 0.001 {
+            scale = currentScale
             showText()
         }
+        // As thin on the screen at every zoom.
+        textView.layer?.borderWidth = scale / max(pdfView.scaleFactor, 0.01)
         let geometry = MacPDFTextBoxGeometry(box: box, page: page, pdfView: pdfView)
         textView.frame = documentView.convert(geometry.unrotatedFrame, from: pdfView)
         textView.textContainer?.containerSize = NSSize(width: textView.frame.width - 2 * textView.textContainerInset.width,
@@ -289,5 +300,11 @@ struct MacPDFTextBoxGeometry {
         let along = CGVector(dx: cos(angle) * halfWidth, dy: sin(angle) * halfWidth)
         return (CGPoint(x: middle.x - along.dx, y: middle.y - along.dy), CGPoint(x: middle.x + along.dx, y: middle.y + along.dy))
     }
+}
+
+/// Starts the text exactly at the box's padding. AppKit takes the padding down to whole points, and in the page's points,
+/// magnified with the page, the text jumped by up to one when typing ended.
+private final class MacPDFTextBoxTextView: NSTextView {
+    override var textContainerOrigin: NSPoint { NSPoint(x: textContainerInset.width, y: textContainerInset.height) }
 }
 #endif

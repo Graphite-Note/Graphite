@@ -7,8 +7,8 @@
  *              step of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 28/12/2026
  */
 
 #if os(macOS)
@@ -614,6 +614,33 @@ final class MacPDFPageToolsTests: XCTestCase {
         step(in: fixture.session) { textView.doCommand(by: #selector(NSResponder.cancelOperation(_:))) }
 
         XCTAssertEqual(try XCTUnwrap(boxes(fixture).first).plainText, "Pole zero")
+    }
+
+    /// PDFKit magnifies the view the box is typed in, and the zoom was put into the font as well: at 200% the text typed was
+    /// four times its size on the page, and jumped to its own size when typing ended.
+    func testTextIsTypedAtTheSizeThePageShowsItAtEveryZoom() throws {
+        let fixture = try makeFixture(tool: .textBox)
+        fixture.view.autoScales = false
+        for zoom in [0.5, 1, 2, 3, 3.34] {
+            fixture.view.scaleFactor = zoom
+            fixture.view.layoutDocumentView()
+            fixture.view.go(to: PDFDestination(page: fixture.page, at: CGPoint(x: 0, y: Self.pageSize.height)))
+            try drag(through: [CGPoint(x: 40, y: 560)], in: fixture)
+            typeInEditor("Pole", in: fixture)
+            let textView = try XCTUnwrap(fixture.window.firstResponder as? NSTextView)
+            let font = try XCTUnwrap(textView.textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
+            let sizeOnScreen = textView.convert(NSSize(width: font.pointSize, height: font.pointSize), to: fixture.view).height
+            let sizeOnPage = try XCTUnwrap(fixture.session.textBoxFormat).attributes.fontSize
+            let startOnScreen = textView.firstRect(forCharacterRange: NSRange(location: 0, length: 0), actualRange: nil).origin
+            let startInView = fixture.view.convert(fixture.window.convertPoint(fromScreen: startOnScreen), from: nil)
+            let startOnPage = fixture.view.convert(startInView, to: fixture.page)
+            XCTAssertEqual(abs(sizeOnScreen), sizeOnPage * zoom, accuracy: 0.05, "at \(zoom)")
+            step(in: fixture.session) { textView.doCommand(by: #selector(NSResponder.cancelOperation(_:))) }
+            let box = try XCTUnwrap(boxes(fixture).first)
+            XCTAssertEqual(box.runs.first?.attributes.fontSize ?? 0, sizeOnPage, accuracy: 0.01, "The page's own size at \(zoom).")
+            XCTAssertEqual(startOnPage.x, box.origin.x + box.style.padding, accuracy: 0.05, "The text starts where the page shows it at \(zoom).")
+            step(in: fixture.session) { try? fixture.session.deleteSelectedTextBox() }
+        }
     }
 
     /// Text deleted, then brought back with ⌘Z after a zoom, came back at half its size (HUNT-642).
