@@ -75,6 +75,8 @@ How to read the figures:
 | The same with the note in the first frame, until the note is there, iPad ([section 25](Snappiness-iPhone-and-iPad-todo.md)) | 896 ms | 654 ms |
 | Starting Graphite with a note in front, first frame, iPhone | 553 ms | 384 ms |
 | The same, until the note is there | 797 ms | 633 ms |
+| Turning a list of 7,000 open rows scrolled far down, iPad, measured with the list alone ([section 68](Bug-hunt-todo.md)) | 66 to 107 ms | 22 to 24 ms |
+| Opening a folder in that list | 222 ms | 46 ms |
 
 The start is counted from the app's own first step. The loading of the system's libraries comes before it, and in a simulator that says nothing about a device.
 
@@ -134,6 +136,10 @@ Measured on the Mac. The iPhone and the iPad run the same code.
 | The same for a list numbered anew, a block moved by its handle or a plugin's change | 1.6 to 7.8 ms | 0.03 to 0.2 ms |
 | Finding the downloaded videos among 70,000 files, at each return to the app with Offload Watched Videos on, not counting iCloud's answers ([section 8](Vault-index-speed-todo.md)) | 3.3 to 3.7 s | 0.4 s |
 | Saves of a note's text, with four properties in it, that made the graph and the lists of tags and properties load again ([section 65](Bug-hunt-todo.md)) | 3 of 20 | none of 20 |
+| 4,000 notes whose dates alone changed, as after a sync ([section 68](Bug-hunt-todo.md)) | 1.27 s | 0.73 s |
+| Written to the disk by that | 179 MB | 1 MB |
+| Written to the disk as 1,500 long notes with 52 MB of text arrive from iCloud | 713 MB | 472 MB |
+| Written to the disk to save a pen stroke in a PDF of 6.4 MB | 13.0 MB | 6.5 MB |
 
 A sync that only marks files, without changing them, no longer has the sidebars, bases and search panels read again ([section 8](Vault-index-speed-todo.md)). The panels of a closed right sidebar no longer read the note at each letter ([section 6](Snappiness-iPhone-and-iPad-todo.md)).
 
@@ -165,6 +171,7 @@ Notes, bases and diagrams leave memory when their tab is closed. Before, each no
 - The Mac app was 53.4 MB on 2026-12-23 and has grown since with what was added.
 - The first letter in the Mac's Files filter, and clearing the field after a name nothing has, take 4 to 5 % more instructions, in no more time.
 - The highest memory while the Mac app starts is 1 MB higher.
+- Saving a PDF of up to 32 MB takes more memory for that moment, 31 MB for one of 17 MB.
 - Scrolling up from a long table in Reading takes 3 % more instructions on the Mac, in no more time.
 
 ## Not established

@@ -5,8 +5,8 @@
  * Description: The edits of a PDF (`PDFEdit`) and how each is applied to a document.
  *
  * Authors: Bahey Shalash
- * Version: 0.34
- * Date: 25/12/2026
+ * Version: 0.35
+ * Date: 27/12/2026
  */
 import Foundation
 import PDFKit
@@ -642,31 +642,6 @@ public actor PDFFileService {
         }
     }
 
-    /// Writes the document, then rewrites the file without the objects nothing refers to
-    /// any more (see `PDFObjectCompaction`), and returns whether the file opens with every
-    /// page, each beginning where it did (`PDFPageOrigins`). A compacted file that does not is
-    /// not used; the file PDFKit wrote stays.
-    /// - Parameter writesPagesAnew: Whether pages or outline entries changed (`PDFPageManager.replay`); only then can a
-    ///   page begin elsewhere in the file, and only then is each page of the document looked at.
-    static func write(_ document: PDFDocument, to destination: URL, writesPagesAnew: Bool = true) -> Bool {
-        let pageOrigins = writesPagesAnew ? PDFPageOrigins(of: document) : nil
-        let carriedEntries = document.carriedAnnotationEntries
-        func isComplete(_ location: URL, withCarriedEntries: Bool = false) -> Bool {
-            guard let written = PDFDocument(url: location), written.pageCount == document.pageCount else { return false }
-            if withCarriedEntries, carriedEntries?.areKept(in: written) == false { return false }
-            return pageOrigins?.areKept(in: written) ?? true
-        }
-        guard document.write(to: destination) else { return false }
-        let compactedLocation = destination.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString)-compacted.pdf")
-        defer { try? FileManager.default.removeItem(at: compactedLocation) }
-        if (try? PDFObjectCompaction.compact(fileAt: destination, writingTo: compactedLocation, pageOrigins: pageOrigins,
-                                             carriedEntries: carriedEntries)) != nil,
-           isComplete(compactedLocation, withCarriedEntries: true),
-           (try? FileManager.default.replaceItemAt(destination, withItemAt: compactedLocation)) != nil {
-            return true
-        }
-        return isComplete(destination)
-    }
     public func export(baselineURL: URL, edits: [PDFEdit], pages: [Int]) throws -> Data {
         let document = try Self.snapshot(at: baselineURL)
         PDFPageManager.prepareForWriting(document)

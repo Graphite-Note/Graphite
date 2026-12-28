@@ -94,6 +94,82 @@ final class VaultIndexWorkCountTests: XCTestCase {
         XCTAssertFalse(report.changedAnything)
     }
 
+    // MARK: HUNT-2026
+
+    private func touch(_ relativePath: String) throws {
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: 3_600)], ofItemAtPath: vault.appendingPathComponent(relativePath).path)
+    }
+
+    /// A sync, or a tool that copies a folder over itself, moves the dates of files whose contents stay.
+    func testFilesWhoseDatesAloneMovedHaveOnlyTheirDatesWritten() async throws {
+        let noteCount = 300
+        for number in 0..<noteCount {
+            try write("---\nstatus: draft\naliases: [Other \(number)]\n---\n# Note \(number)\n[[Note 1]] #tag words", to: "Note \(number).md")
+        }
+        try write("not a note", to: "Picture.png")
+        _ = try await index.reconcile(root: vault)
+        let rowsBefore = try await derivedRows()
+        for number in 0..<noteCount { try touch("Note \(number).md") }
+        try touch("Picture.png")
+        let rowsWrittenBeforeScan = try rowsWrittenSoFar()
+
+        let report = try await index.reconcile(root: vault)
+
+        XCTAssertEqual(report.updatedFiles, noteCount + 1)
+        XCTAssertEqual(try rowsWrittenSoFar() - rowsWrittenBeforeScan, noteCount + 1, "One row a file: its dates.")
+        let rowsAfter = try await derivedRows()
+        XCTAssertEqual(rowsAfter, rowsBefore)
+        let nextReport = try await index.reconcile(root: vault)
+        XCTAssertFalse(nextReport.changedAnything, "The new dates are known.")
+    }
+
+    func testANoteOfTheSameSizeWithOtherTextIsWrittenWhole() async throws {
+        try write("[[First]] #early", to: "Note.md")
+        _ = try await index.reconcile(root: vault)
+        try write("[[Later]] #later", to: "Note.md")
+        try touch("Note.md")
+
+        _ = try await index.reconcile(root: vault)
+
+        let rows = try await derivedRows()
+        XCTAssertTrue(rows.contains("Later") && rows.contains("later") && !rows.contains("First"), rows.joined(separator: ", "))
+    }
+
+    /// A migration that has notes read again sets their size to -1: what is made of the same text may differ now.
+    func testANoteAMigrationHasReadAgainIsWrittenWhole() async throws {
+        try write("[[First]]", to: "Note.md")
+        _ = try await index.reconcile(root: vault)
+        try await index.databasePool.write { database in
+            try database.execute(sql: "UPDATE files SET size = -1")
+            try database.execute(sql: "UPDATE links SET target = 'As an earlier version stored it'")
+        }
+
+        _ = try await index.reconcile(root: vault)
+
+        let rows = try await derivedRows()
+        XCTAssertTrue(rows.contains("First") && !rows.contains("As an earlier version stored it"), rows.joined(separator: ", "))
+    }
+
+    func testACanvasWhoseDateMovedKeepsItsLinks() async throws {
+        try write(#"{"nodes":[{"id":"1","type":"file","file":"Note.md","x":0,"y":0,"width":1,"height":1}],"edges":[]}"#, to: "Board.canvas")
+        _ = try await index.reconcile(root: vault)
+        let rowsBefore = try await derivedRows()
+        try touch("Board.canvas")
+        _ = try await index.reconcile(root: vault)
+        let rowsAfter = try await derivedRows()
+        XCTAssertFalse(rowsBefore.isEmpty)
+        XCTAssertEqual(rowsAfter, rowsBefore)
+    }
+
+    /// What the index makes of the files' text.
+    private func derivedRows() async throws -> [String] {
+        try await index.databasePool.read { database in
+            try ["SELECT target FROM links ORDER BY rowid", "SELECT alias FROM aliases ORDER BY path", "SELECT tag FROM tags ORDER BY path",
+                 "SELECT heading FROM headings ORDER BY path", "SELECT key || node FROM properties ORDER BY path, position",
+                 "SELECT title || body FROM search ORDER BY rowid"].flatMap { query in try String.fetchAll(database, sql: query) }
+        }
+    }
+
     // MARK: HUNT-470
 
     /// iCloud reports a file several times while it uploads it, with nothing in the file changed.

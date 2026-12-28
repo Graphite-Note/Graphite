@@ -7,8 +7,8 @@
  *              in one turn, or the same file is asked for twice; and a folder opened as its row comes lists its contents.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 27/12/2026
  */
 
 #if os(iOS)
@@ -117,7 +117,7 @@ final class FileListRevealHostedTests: SettingsHostedTestCase {
         contents.setChildren([try entry(farNote)], of: birds)
         let state = RevealingListState()
         _ = try host(RevealingList(contents: contents, state: state), size: CGSize(width: 320, height: 820))
-        try await waitUntil("the list is laid out") { self.fileList?.numberOfItems(inSection: 0) == areas.count + 1 }
+        try await waitUntil("the list is laid out") { self.fileList.map(self.rowCount) == areas.count + 1 }
         let list = try XCTUnwrap(fileList)
         let top = list.contentOffset.y
         let animals = try (100..<140).map { number in try entry("Zoology/Animal \(number).md") }
@@ -138,7 +138,7 @@ final class FileListRevealHostedTests: SettingsHostedTestCase {
         let state = RevealingListState()
         state.isListShown = false
         _ = try host(RevealingList(contents: contents, state: state, slidesToFront: true), size: CGSize(width: 320, height: 820))
-        try await waitUntil("the list is laid out") { self.fileList?.numberOfItems(inSection: 0) == areas.count + 1 }
+        try await waitUntil("the list is laid out") { self.fileList.map(self.rowCount) == areas.count + 1 }
         let list = try XCTUnwrap(fileList)
         let top = list.contentOffset.y, zoology = try VaultPath("Zoology")
         // As on an iPhone whose list is sliding back from the note: the file is kept after the scroll.
@@ -152,6 +152,29 @@ final class FileListRevealHostedTests: SettingsHostedTestCase {
         state.fileToReveal = FileToReveal(path: zoology)
 
         try await waitUntil("the list is scrolled to the row again", timeoutSeconds: 10) { list.contentOffset.y > top + 200 }
+    }
+
+    /// The rows of a large folder are sections to the list (`FileTreeRowBlock`), which no one is to see: each row follows the
+    /// one before it, in the sidebar's style on the iPad and the plain one on the iPhone.
+    func testTheBlocksOfALargeFolderFollowOneAnotherWithoutRoomBetweenThem() async throws {
+        let workspace = device.makeWorkspace()
+        let files = Dictionary(uniqueKeysWithValues: (1_000..<2_000).map { number in ("Pictures/Picture \(number).md", "Text.\n") })
+        try await workspace.openFolderAsVault(try TemporaryVault.make(prefix: "FileListBlocks", files: files, for: self).root)
+        let controller = try hostWindow(of: workspace)
+        if !isPhone { try await showSidebarIfHidden(in: controller) }
+
+        workspace.expandedFolders = [try VaultPath("Pictures")]
+
+        try await waitUntil("the folder's rows are listed", timeoutSeconds: 20) { self.fileList.map { list in self.rowCount(of: list) >= 1_001 } == true }
+        let list = try XCTUnwrap(fileList)
+        list.layoutIfNeeded()
+        XCTAssertGreaterThan(list.numberOfSections, 3)
+        let rowFrames = (0..<list.numberOfSections).flatMap { section in
+            (0..<list.numberOfItems(inSection: section)).compactMap { item in list.layoutAttributesForItem(at: IndexPath(item: item, section: section))?.frame }
+        }
+        let folderRows = rowFrames.suffix(1_000)
+        XCTAssertEqual(folderRows.count, 1_000)
+        for (upperRow, lowerRow) in zip(folderRows, folderRows.dropFirst()) { XCTAssertEqual(lowerRow.minY, upperRow.maxY, accuracy: 0.5) }
     }
 
     /// A folder's row drawn from inside the notice that it was opened read it as closed and never listed it.

@@ -6,12 +6,13 @@
  *              finds them without the note being opened (Docs/Bases-speed-todo.md section 1).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 25/12/2026
+ * Version: 0.3
+ * Date: 27/12/2026
  */
 
 import XCTest
 import Synchronization
+import GRDB
 import GraphiteCore
 @testable import GraphiteIndex
 import GraphiteTestSupport
@@ -51,6 +52,33 @@ final class VaultCloudNotesTests: XCTestCase {
         XCTAssertEqual(restaurantsAfter, ["Pizza.md", "Sushi.md"])
         let notesStillInTheCloud = try await index.notesInTheCloud()
         XCTAssertEqual(notesStillInTheCloud, [])
+    }
+
+    /// HUNT-2026: SQLite moved its log into the index at nearly every batch of thousands of arriving notes, writing the same pages
+    /// again and again, and the notes came in no order, so that each batch touched most pages of the links. As in a scan, SQLite now
+    /// moves its log seldom until the last of them is in, by its own number afterwards, and the notes come in the order of their paths.
+    func testManyNotesArrivingTogetherAreAllReadAndSQLitesOwnNumberOfPagesIsPutBack() async throws {
+        let vault = try TemporaryVault.make(prefix: "ManyCloudNotesVault", for: self).root
+        let noteCount = VaultIndex.maximumBatchFileCount * 2 + 3
+        for number in 0..<noteCount { try Data("Text \(number) from [[Another device]].\n".utf8).write(to: vault.appendingPathComponent("Note \(number).md")) }
+        let isInTheCloud = Mutex(true)
+        let isAway: @Sendable (URL) -> Bool = { _ in isInTheCloud.withLock { value in value } }
+        let index = try VaultIndex(databaseURL: vault.appendingPathExtension("cache").appendingPathComponent("index.sqlite"),
+                                   cloudFileStatus: CloudFileStatus(isNotDownloaded: isAway, isDatalessPlaceholder: isAway, requestDownload: { _ in }))
+        _ = try await index.reconcile(root: vault)
+        let notes = try await index.notesInTheCloud()
+        XCTAssertEqual(notes.count, noteCount)
+        isInTheCloud.withLock { value in value = false }
+
+        let arrival = try await index.readNotesNowOnThisDevice(notes, root: vault)
+
+        XCTAssertEqual(arrival?.notes.count, noteCount)
+        let texts = try await index.databasePool.read { database in try Set(String.fetchAll(database, sql: "SELECT body FROM search")) }
+        XCTAssertEqual(texts, Set((0..<noteCount).map { number in "Text \(number) from [[Another device]].\n" }))
+        let sources = try await index.databasePool.read { database in try String.fetchAll(database, sql: "SELECT source FROM links ORDER BY rowid") }
+        XCTAssertEqual(sources, (0..<noteCount).map { number in "Note \(number).md" }.sorted(), "Written in the order of their paths, as by a scan.")
+        let checkpointPageCount = try await index.databasePool.writeWithoutTransaction { database in try Int.fetchOne(database, sql: "PRAGMA wal_autocheckpoint") }
+        XCTAssertEqual(checkpointPageCount, 1_000)
     }
 
     func testBasesInTheCloudAreFoundWithoutTheOnesOnThisDevice() async throws {

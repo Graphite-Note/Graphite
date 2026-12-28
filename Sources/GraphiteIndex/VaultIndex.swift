@@ -5,7 +5,7 @@
  * Description: The vault's SQLite index of files, text, links, tags and aliases, and how links resolve through it.
  *
  * Authors: Bahey Shalash
- * Version: 0.23
+ * Version: 0.24
  * Date: 27/12/2026
  */
 
@@ -414,6 +414,7 @@ public actor VaultIndex {
                     try generationTouch.execute(arguments: [generation, file.path.rawValue])
                     continue
                 }
+                if try Self.writesOnlyDates(of: prepared, generation: generation, in: database) { continue }
                 let earlierNamesAndLinks = hasNamesOrLinksChange ? nil : try Self.namesAndLinks(ofFileAt: file.path.rawValue, in: database)
                 let title = semantics?.headings.first ?? file.path.stem
                 try fileUpsert.execute(arguments: [file.path.rawValue, file.path.name, title, file.size, file.modified.timeIntervalSince1970, generation,
@@ -951,7 +952,7 @@ public actor VaultIndex {
         for failure in try writeScanBatch(entries, generation: generation) { state.recordFailure(failure) }
     }
 
-    /// A scan that writes more than one batch lets SQLite empty its log less often until it ends.
+    /// A scan or a refresh that writes more than one batch lets SQLite empty its log less often until it ends.
     private func spaceCheckpoints() throws {
         guard !hasSpacedCheckpoints else { return }
         try Self.spaceCheckpoints(of: databasePool)
@@ -1136,7 +1137,9 @@ public actor VaultIndex {
         var changedFiles: [IndexedFile] = []
         var changedContentBytes = 0
         var removedPaths: [String] = []
+        defer { if activeScanGeneration == nil { endSpacedCheckpoints() } } // A scan ends them itself.
         func writeChangedFiles() throws {
+            if hasWrittenRows { try spaceCheckpoints() } // More than one batch, as when thousands of notes arrive from iCloud (HUNT-2026).
             if !changedFiles.isEmpty { hasWrittenRows = true }
             try update(changedFiles, generation: generation)
             if activeScanGeneration != nil {
@@ -1145,7 +1148,9 @@ public actor VaultIndex {
             changedFiles.removeAll(keepingCapacity: true)
             changedContentBytes = 0
         }
-        for path in Set(paths) {
+        // In the order of their paths, as a scan meets them: notes that lie together share pages of the links' indexes, and thousands of
+        // arriving notes in no order wrote those pages again with every batch (HUNT-2026).
+        for path in Set(paths).sorted(by: { first, second in first.rawValue < second.rawValue }) {
             // Hidden files, such as Obsidian's settings, are not notes: a scan skips them, and
             // a change reported for one leaves it out of the index too.
             guard !path.isHidden else {

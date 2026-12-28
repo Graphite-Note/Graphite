@@ -642,7 +642,7 @@ struct VaultSidebar: View {
         .task { await workspace.fileTreeContents.follow(rootEntries: { workspace.rootEntries }, expandedFolders: { workspace.expandedFolders }) }
         // The sidebar style beside a document; on a phone, where it draws a card of rows
         // with separators, a plain list in the page's color, as Obsidian mobile's explorer.
-        .modifier(SidebarListStyle(isCompactWidth: isCompactWidth))
+        .modifier(VaultSidebarListStyle(isCompactWidth: isCompactWidth, joinsSections: panel == .files && workspace.searchQuery.isEmpty))
         // Denser than the system's sidebar on a touch screen, as Obsidian's file explorer, with room for a finger; the Mac takes
         // the system's sidebar row size, as its AppKit file tree does.
         .environment(\.defaultMinListRowHeight, FileTreeMetrics.rowHeight(for: horizontalSizeClass))
@@ -922,7 +922,15 @@ private struct FileTreeRows: View, Equatable {
 
     var body: some View {
         let shownItems = shownItems
+        #if os(macOS)
         ForEach(shownItems) { item in row(of: item) }
+        #else
+        // In blocks, so that a turn of a list scrolled far down does not count every row above the screen (`FileTreeRowBlock`).
+        ForEach(FileTreeRowBlock.blocks(of: shownItems)) { block in
+            Section { ForEach(block.rows) { item in row(of: item) } }
+                .listSectionSeparator(.hidden)
+        }
+        #endif
         // A phone's filter that matched no name: once the names are read, not while they are.
         if shownItems.isEmpty, horizontalSizeClass == .compact, contents.filter.isFiltering, contents.filter.result != nil {
             PhoneNoNameMatchesRow(filterText: contents.filter.text) { [workspace] in
@@ -1233,18 +1241,6 @@ struct FileTreeRowLabel<Marker: View, Title: View>: View {
             .accessibilityHidden(true)
         }
         .contentShape(Rectangle())
-    }
-}
-
-private struct SidebarListStyle: ViewModifier {
-    let isCompactWidth: Bool
-
-    func body(content: Content) -> some View {
-        if isCompactWidth {
-            content.listStyle(.plain)
-        } else {
-            content.listStyle(.sidebar)
-        }
     }
 }
 

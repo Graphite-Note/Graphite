@@ -168,6 +168,7 @@ Some of what got faster since 21 December 2026:
 | Jump to a heading far off in the reading view, longest stop, iPhone and iPad | 0.35 and 0.31 s | 0.10 and 0.12 s |
 | From Reading back to writing in a note of 1,500 sections, longest stop, iPhone and iPad | 0.38 to 0.63 and 0.49 to 0.50 s | 0.04 to 0.06 and 0.07 to 0.08 s |
 | Dragging the scroll bar of a base of 1,000 notes, work per step, iPad | 59 to 77 ms | 43 ms |
+| Turning an iPad with 7,000 files open in the file list, work for the list | 66 to 107 ms | 22 to 24 ms |
 | A note full of formulas on the Mac, a frame while scrolling and while resizing | 36 and 66 ms | 6 and 24 ms |
 | Opening a PDF on the Mac | 257 ms | 112 ms |
 | Searching 100,000 notes for a word none of them has | 21 ms | 4 ms |

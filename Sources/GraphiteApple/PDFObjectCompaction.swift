@@ -5,8 +5,8 @@
  * Description: Rewrites a PDF as PDFKit wrote it without the objects nothing refers to, and with its pictures as the JPEG they are.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 25/12/2026
+ * Version: 0.3
+ * Date: 27/12/2026
  */
 
 import Foundation
@@ -83,7 +83,13 @@ public enum PDFObjectCompaction {
     ///   - carriedEntries: What the document's annotations had in the file they were read from; nil leaves them as written.
     public static func compact(fileAt source: URL, writingTo destination: URL, pageOrigins: PDFPageOrigins? = nil,
                                carriedEntries: PDFCarriedAnnotationEntries? = nil) throws -> Report? {
-        let fileBytes = try Data(contentsOf: source, options: .alwaysMapped)
+        try compact(Data(contentsOf: source, options: .alwaysMapped), writingTo: destination, pageOrigins: pageOrigins, carriedEntries: carriedEntries)
+    }
+
+    /// The same for a PDF held in memory, so the one that is compacted never has to be written (HUNT-2028).
+    /// The parameters are those of `compact(fileAt:writingTo:pageOrigins:carriedEntries:)`.
+    static func compact(_ fileBytes: Data, writingTo destination: URL, pageOrigins: PDFPageOrigins? = nil,
+                        carriedEntries: PDFCarriedAnnotationEntries? = nil) throws -> Report? {
         let plan = fileBytes.withUnsafeBytes { buffer in
             CompactionPlanner(bytes: buffer, pageOrigins: pageOrigins, carriedEntries: carriedEntries).plan()
         }
