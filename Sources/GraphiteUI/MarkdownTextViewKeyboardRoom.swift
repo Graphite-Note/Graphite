@@ -42,9 +42,20 @@ extension MarkdownTextView {
     /// Once the keyboard is up the system scrolls the cursor's line into sight, and with it, when that line is the last, all
     /// the room kept below the text (`EditorRoomBelowText`): a note of two lines went up under the iPhone's navigation bar,
     /// and on the iPad a tap on the last line of a note that fits scrolled its heading away (HUNT-1911).
+    ///
+    /// UIKit's layout passes scroll to the cursor as well, once a block above or below it has taken another height: with the
+    /// keyboard up, a note scrolled down went back to its cursor thousands of points above (HUNT-2131). What brings the
+    /// cursor back on purpose, a letter typed or the cursor moved, ends `isScrolledFromCursor` first.
     override func scrollRectToVisible(_ place: CGRect, animated: Bool) {
+        if isScrolledFromCursor, isFirstResponder, isAtCursor(place) { return }
         let shownPlace = KeyboardRoom.withoutRoomBelowText(place, textBottom: contentSize.height - textContainerInset.bottom)
         super.scrollRectToVisible(shownPlace, animated: animated)
+    }
+
+    /// Whether `place` holds the cursor, and is not a match of a search or a heading elsewhere.
+    private func isAtCursor(_ place: CGRect) -> Bool {
+        guard let end = selectedTextRange?.end else { return false }
+        return caretRect(for: end).intersects(place.insetBy(dx: -1, dy: -1))
     }
 
     /// Hears a field of a rendered block (a property's value, a table's cell) take the keyboard. The text view scrolls to
@@ -58,6 +69,7 @@ extension MarkdownTextView {
 
     @objc private func textInputDidBeginEditing(_ notification: Notification) {
         guard phoneBars.covered != .zero, let input = notification.object as? UIView, input !== self, input.isDescendant(of: self) else { return }
+        isScrolledFromCursor = false
         showEditedPlace()
     }
 
@@ -66,7 +78,10 @@ extension MarkdownTextView {
     func keyboardRoomDidChange(from previousBottom: CGFloat) {
         setNeedsLayout()
         guard window != nil else { return }
-        if contentInset.bottom > previousBottom { return showEditedPlace() }
+        if contentInset.bottom > previousBottom {
+            if !isScrolledFromCursor { showEditedPlace() }
+            return
+        }
         guard !isTracking, !isDecelerating else { return }
         layoutIfNeeded()
         let highest = max(-adjustedContentInset.top, contentSize.height + adjustedContentInset.bottom - bounds.height)

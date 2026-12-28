@@ -96,6 +96,10 @@ final class MarkdownTextView: UITextView {
     }
     /// The scroll offset kept for a moment after a dropped embed (`MarkdownTextViewHeldOffset.swift`).
     var heldContentOffset: (offset: CGPoint, until: CFTimeInterval)?
+    /// Whether the person scrolled since the cursor was placed, a letter typed or a field entered: the page then stays
+    /// where they scrolled it (`scrollRectToVisible`).
+    var isScrolledFromCursor = false
+    var scrollBarDrag = ScrollBarDragToTheEnd()
     var didMoveIntoWindow: ((MarkdownTextView) -> Void)?
     /// When a touch last reached the view. SwiftUI's focus system also hands focus to text
     /// views on its own (for example when a search field ends editing), which would raise
@@ -217,6 +221,8 @@ final class MarkdownTextView: UITextView {
         // Setting equal insets would still invalidate the layout.
         if textContainerInset != insets { textContainerInset = insets }
         didLayout?(self)
+        reachEndOfText()
+        followEndAfterScrollBar()
     }
 
     // MARK: Find

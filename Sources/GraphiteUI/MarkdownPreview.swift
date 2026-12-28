@@ -1486,6 +1486,8 @@ struct MarkdownPreview: View {
     @State private var scrollState = ReadingScrollState()
     /// Counts the times the view lost every block, each of which may have left it below the text (`ReadingBelowTheText`).
     @State private var belowTextReturnCount = 0
+    /// Counts the jumps to the end that stopped before the note's (`ReadingJumpToTheEnd`).
+    @State private var shortJumpCount = 0
     /// Which stack of blocks this is: another one is made to find the way back from below the text.
     @State private var blockStackCount = 0
     /// Whether that stack makes the blocks out of sight too (`ReadingBelowTheText.mostBlocksMadeAtOnce`).
@@ -1578,8 +1580,10 @@ struct MarkdownPreview: View {
             .overlay { if let imageActions { ReadingPictureHoverLayer(hover: pictureHover, actions: imageActions) } }
             .coordinateSpace(.named(ReadingCoordinateSpace.name))
             .onScrollGeometryChange(for: ReadingViewport.self) { geometry in
+                // The container's size leaves out the insets already: counted again, the bars of the iPhone put the end 208
+                // points below the last place the view can scroll to.
                 ReadingViewport(verticalOffset: max(0, geometry.contentOffset.y + geometry.contentInsets.top),
-                                maximumVerticalOffset: max(0, geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom - geometry.containerSize.height),
+                                maximumVerticalOffset: max(0, geometry.contentSize.height - geometry.containerSize.height),
                                 topInset: geometry.contentInsets.top, height: geometry.containerSize.height, width: geometry.containerSize.width)
             } action: { _, viewport in
                 follow(viewport)
@@ -1602,11 +1606,13 @@ struct MarkdownPreview: View {
                 savedPosition?.verticalOffset = viewport.verticalOffset
             }
             .onScrollPhaseChange { _, phase in
+                scrollState.isScrolledByHand = phase == .tracking || phase == .interacting || phase == .decelerating
                 // Direct scrolling always takes precedence over an old checkpoint,
                 // including when edits have shortened the document since it was read.
                 if phase == .interacting {
                     pendingRestorationOffset = nil
                     scrollState.handScrollCount += 1
+                    scrollState.jumpToTheEnd.end()
                     linkPreviews?.close()
                     pictureHover.hide()
                 }
@@ -1670,6 +1676,7 @@ struct MarkdownPreview: View {
             }
             .onChange(of: savedPosition?.blocksLoss.count) { if !scrollState.isReturningFromBelowTheText { belowTextReturnCount += 1 } }
             .task(id: belowTextReturnCount) { await returnFromBelowTheText(scrollProxy: scrollProxy) }
+            .task(id: shortJumpCount) { await finishJumpToTheEnd(scrollProxy: scrollProxy) }
         }
         .task(id: buildRequest) {
             if let shownBuildKey, shownBuildKey.describesBuild(of: source, path: path, root: root, configuration: configuration) { return }
@@ -1714,8 +1721,15 @@ struct MarkdownPreview: View {
     /// The reading follow's viewport, and the top held while the width changes, unless the person scrolled meanwhile or
     /// the view places a saved position or the editor's text.
     private func follow(_ viewport: ReadingViewport) {
+        let formerViewport = scrollState.viewport
         scrollState.viewport = viewport
         let isHoldingTop = hasRestoredPosition && pendingRestorationOffset == nil && isPlacingShownText != true
+        if !isHoldingTop || topHold.isPaused {
+            scrollState.jumpToTheEnd.end()
+        } else if scrollState.jumpToTheEnd.isShort(from: formerViewport.verticalOffset, end: formerViewport.maximumVerticalOffset,
+                                                   to: viewport.verticalOffset, end: viewport.maximumVerticalOffset, height: viewport.height) {
+            shortJumpCount += 1
+        }
         let widthAndOffset = ReadingWidthAndOffset(width: viewport.width, verticalOffset: viewport.verticalOffset)
         if topHold.follow(widthAndOffset, isEnabled: isHoldingTop, handScrollCount: scrollState.handScrollCount) { scrollPosition.scrollTo(y: 0) }
     }
@@ -1753,21 +1767,36 @@ struct MarkdownPreview: View {
         return true
     }
 
+    /// The view after the stack had time to lay out; nil once a jump to a heading or the place the note was left at shows
+    /// its own block, or a scroll by hand since `handScrollCount` wins.
+    private func settledPosition(sinceHandScroll handScrollCount: Int) async -> ReadingPosition? {
+        do { try await headingScrollClock.sleep(for: Self.headingScrollSettlingDelay) } catch { return nil }
+        guard hasRestoredPosition, !topHold.isPaused, scrollState.handScrollCount == handScrollCount else { return nil }
+        return savedPosition
+    }
+
+    /// Waits until no finger moves the view any more, false when a newer request takes over. A finger still on the scroll
+    /// bar set the view back to where the finger was, over every scroll made here: the note went to and fro between its
+    /// end and its top, and stayed at the top (HUNT-2132).
+    private func scrollByHandEnds() async -> Bool {
+        while scrollState.isScrolledByHand {
+            do { try await headingScrollClock.sleep(for: Self.headingScrollSettlingDelay) } catch { return false }
+        }
+        return true
+    }
+
+    /// The last of the note's blocks that no fold hides.
+    private var lastShownBlock: String? { ReadingBlocksView.visible(blocks, folding: folding, foldKeys: foldKeys).last?.block.id }
+
     /// Shows the note's end when the view stays on the empty page below it (`ReadingBelowTheText`). Nothing when a block came
     /// meanwhile, as in any other scroll.
     private func returnFromBelowTheText(scrollProxy: ScrollViewProxy) async {
+        guard belowTextReturnCount > 0, await scrollByHandEnds() else { return }
         let handScrollCount = scrollState.handScrollCount
-        /// The view after the stack had time to lay out; nil once a jump to a heading or the place the note was left at shows
-        /// its own block, or a scroll by hand wins.
-        func settledPosition() async -> ReadingPosition? {
-            do { try await headingScrollClock.sleep(for: Self.headingScrollSettlingDelay) } catch { return nil }
-            guard hasRestoredPosition, !topHold.isPaused, scrollState.handScrollCount == handScrollCount else { return nil }
-            return savedPosition
-        }
-        guard belowTextReturnCount > 0, isPlacingShownText != true, let position = await settledPosition(), !position.hasLaidOutBlocks,
+        guard isPlacingShownText != true, let position = await settledPosition(sinceHandScroll: handScrollCount), !position.hasLaidOutBlocks,
               ReadingBelowTheText.isPast(verticalOffset: scrollState.viewport.verticalOffset, maximumVerticalOffset: scrollState.viewport.maximumVerticalOffset,
                                          height: scrollState.viewport.height),
-              let lastBlock = ReadingBlocksView.visible(blocks, folding: folding, foldKeys: foldKeys).last?.block.id else { return }
+              let lastBlock = lastShownBlock else { return }
         // Unseen meanwhile, as the way goes over the note's top. The stack finds no block from where it lost them all, and asked
         // for one it went to and fro without end. A stack made anew at the top finds the last block, as when a note opens, and
         // one that makes every block knows how high they are from then on.
@@ -1775,19 +1804,32 @@ struct MarkdownPreview: View {
         isPlacingShownText = true
         defer { scrollState.isReturningFromBelowTheText = false; isPlacingShownText = false }
         scrollPosition.scrollTo(y: 0)
-        guard await settledPosition() != nil else { return }
+        guard await settledPosition(sinceHandScroll: handScrollCount) != nil else { return }
         makesEveryBlock = blocks.count <= ReadingBelowTheText.mostBlocksMadeAtOnce
         blockStackCount += 1
-        guard await settledPosition() != nil else { return }
-        var frame = position.frame(ofBlock: lastBlock)
+        guard await settledPosition(sinceHandScroll: handScrollCount) != nil else { return }
+        await show(lastBlock: lastBlock, sinceHandScroll: handScrollCount, scrollProxy: scrollProxy)
+    }
+
+    /// Goes on to the note's end after a jump that stopped where the stack took the end to be (`ReadingJumpToTheEnd`).
+    /// Without any block on screen the view is below the text, which `returnFromBelowTheText` looks into.
+    private func finishJumpToTheEnd(scrollProxy: ScrollViewProxy) async {
+        guard shortJumpCount > 0, await scrollByHandEnds() else { return }
+        let handScrollCount = scrollState.handScrollCount
+        guard let position = await settledPosition(sinceHandScroll: handScrollCount), position.hasLaidOutBlocks,
+              !scrollState.isReturningFromBelowTheText, let lastBlock = lastShownBlock else { return }
+        await show(lastBlock: lastBlock, sinceHandScroll: handScrollCount, scrollProxy: scrollProxy)
+    }
+
+    /// Scrolls to the note's last block until it is made, in sight, and where it was a moment ago: the stack corrects its
+    /// count of the heights above it as it makes them.
+    private func show(lastBlock: String, sinceHandScroll handScrollCount: Int, scrollProxy: ScrollViewProxy) async {
+        var frame = savedPosition?.frame(ofBlock: lastBlock)
         for _ in 0..<Self.rowScrollAttemptLimit {
             scrollProxy.scrollTo(lastBlock, anchor: (frame?.height ?? 0) > scrollState.viewport.height ? .bottom : .top)
-            // A stack of every block goes there at once.
-            if makesEveryBlock, frame != nil { return }
-            guard await settledPosition() != nil else { return }
+            guard let position = await settledPosition(sinceHandScroll: handScrollCount) else { return }
             let settledFrame = position.frame(ofBlock: lastBlock)
-            // Made, and where it was a moment ago.
-            if let settledFrame, settledFrame == frame { return }
+            if let settledFrame, settledFrame == frame, settledFrame.minY < scrollState.viewport.height { return }
             frame = settledFrame
         }
     }
@@ -1865,6 +1907,9 @@ fileprivate final class ReadingScrollState {
     var viewport = ReadingViewport(verticalOffset: 0, maximumVerticalOffset: 0, topInset: 0)
     /// How many times the person began scrolling by hand, so a scroll still settling gives way.
     var handScrollCount = 0
+    /// While fingers are on the page or its scroll bar, or the scroll they began runs out.
+    var isScrolledByHand = false
+    var jumpToTheEnd = ReadingJumpToTheEnd()
     /// While the view goes from the empty page below the text to the note's end (`ReadingBelowTheText`).
     var isReturningFromBelowTheText = false
 }

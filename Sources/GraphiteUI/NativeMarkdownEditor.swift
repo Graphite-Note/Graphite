@@ -1325,6 +1325,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             guard !isApplyingInsertion else { return }
             // Text taken from the session was typed in another window, or changed on disk: this window is not the one in use.
             let isChangedHere = session.text.isExactly(lastSynchronizedText)
+            if isChangedHere { (textView as? MarkdownTextView)?.isScrolledFromCursor = false }
             settleTextChange(in: textView)
             publish(textView)
             // Typing can carry the cursor into code, as a fence's closing line does.
@@ -1335,6 +1336,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         }
 
         func textViewDidBeginEditing(_ textView: UITextView) {
+            // Also when the tap found the cursor where it already was, which is no change of the selection.
+            (textView as? MarkdownTextView)?.isScrolledFromCursor = false
             // The cursor is kept in sight from now on, not a heading jumped to.
             pinnedHeading = nil
             topLineSinceWidthChange = nil
@@ -1565,6 +1568,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 return
             }
             lastSelectionLocation = textView.selectedRange.location
+            (textView as? MarkdownTextView)?.isScrolledFromCursor = false
             if textView.isFirstResponder {
                 session.hasPlacedCursor = true
                 topLineSinceWidthChange = nil
@@ -1729,6 +1733,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
         func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
             letGoOfHeldPlace()
+            (scrollView as? MarkdownTextView)?.isScrolledFromCursor = true
         }
 
         /// A tap on the status bar is a scroll by hand that starts no drag: a line a jump or a reopened note keeps at the

@@ -17,7 +17,9 @@ extension NativeMarkdownEditor.Coordinator {
     /// Scrolls only when the cursor is outside the visible part of the note.
     func keepSelectionVisible(in textView: UITextView) {
         guard let end = textView.selectedTextRange?.end, let caret = caret(at: end, in: textView) else { return }
-        if !isInSight(caret, in: textView) { textView.scrollRectToVisible(caret.insetBy(dx: 0, dy: -40), animated: false) }
+        guard !isInSight(caret, in: textView) else { return }
+        (textView as? MarkdownTextView)?.isScrolledFromCursor = false
+        textView.scrollRectToVisible(caret.insetBy(dx: 0, dy: -40), animated: false)
     }
 
     /// Scrolls to `range` unless both its ends are in sight. UIKit's scroll to the note's last line also brings in all the
@@ -29,6 +31,7 @@ extension NativeMarkdownEditor.Coordinator {
            let end = textView.position(from: start, offset: range.length),
            let startCaret = caret(at: start, in: textView), let endCaret = caret(at: end, in: textView),
            isInSight(startCaret, in: textView), isInSight(endCaret, in: textView) { return }
+        (textView as? MarkdownTextView)?.isScrolledFromCursor = false
         textView.scrollRangeToVisible(range)
     }
 
