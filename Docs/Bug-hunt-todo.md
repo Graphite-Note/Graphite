@@ -6368,3 +6368,23 @@ Found in a crash report sent through TestFlight on 2026-12-27 (iPad Pro 11-inch,
 - [x] **HUNT-2028** (medium, bug, measured) Every save of a PDF wrote it to the disk twice, and writing in a PDF saves it two seconds after each pause. `Sources/GraphiteApple/PDFFileWriting.swift`.
   Cause: in the report of 10 December, 78 of 87 samples are saves of PDFs: 45 PDFKit writing its file, 33 the compacted one written beside it (`PDFObjectCompaction`).
   Done 2026-12-28: PDFKit's file stays in memory and only the compacted one is written, for a PDF of at most 32 MB that is not encrypted; a larger one goes through the disk as before. Saving takes up to twice the PDF's size more memory for that moment (31 MB for one of 17 MB). By the samples of the report, that evening would have written about half. Tests: `PDFSaveDiskWritesTests` (2; the first fails without the repair), and the PDF tests of the package.
+
+## 69. Pulling a picture down in the viewer (2026-12-28)
+
+Issue: [#603](https://github.com/Graphite-Note/Graphite/issues/603)
+
+Reported on 2026-12-28 from an iPhone: a picture opened in a note of many pictures and pulled down to close hangs over the note, which jumps up and down behind it.
+
+Tests: Of the eight tests of `PictureViewerPullHostedTests` seven fail without the repair; all pass with it, five times in a row on an iPhone 17 Pro and once on an iPad Pro 11-inch simulator (27.2). The other hosted tests of the viewer, of pictures side by side and of the phone's grid pass (17 on the iPhone, 8 of them on the iPad too), and 35 picture tests on the Mac. Looked at in the running app on the iPhone simulator, with real touches and frame recordings, in a note of 100 generated pictures laid out as in the report: a picture of a grid pulled down, a pull right after three swipes, and one right after eight, in Live Preview and in the reading view. The whole suites were not run, and it was not tried on a device.
+
+- [x] **HUNT-2110** (high, bug, seen) A picture opened from a grid of square tiles (a line of pictures on the iPhone) and pulled down hung where it was let go, while the note behind it scrolled up and down, up to 60 times. `Sources/GraphiteUI/PictureGrid.swift`, `PictureNoteReturn.swift`.
+  Cause: a tile did not tell the viewer where it is. The search for it went down in the grid, where it knew no picture, and up again at the pictures below.
+  Done 2026-12-28: a tile is a place the picture zooms out of and back into. A search turns round twice at most, and a note without a place for the picture stays where it was. Tests: `PictureViewerPullHostedTests.testAPictureOfAGridGoesBackIntoItsSquareAndTheNoteStaysStill`, `testANoteWithoutAPlaceForThePictureStaysWhereItWas`.
+- [x] **HUNT-2111** (medium, bug, measured) A pull down right after a swipe was ignored, and could turn the page back. `PictureGalleryView.swift`.
+  Cause: a finger that lands on pages still settling begins a new swipe at once, and a pull was refused during a swipe.
+  Done 2026-12-28: the pull takes the picture the swipe was heading to, from where it is on screen. Tests: `PictureViewerPullHostedTests.testAPullDownRightAfterASwipeClosesOnThePictureSwipedTo`, `testSwipesInQuickSuccessionKeepTurningPages`, `PictureDismissDragTests.testAPictureTakenWhileItsPageSettlesReachesItsPlaceByTheCloseDistance`.
+- [x] **HUNT-2112** (medium, bug, measured) During a pull the note was seen scrolling to a picture far from the one it showed, and the picture was seen twice, under the finger and in the note. `PicturePull.swift` (new), `PictureAnchor.swift`.
+  Done 2026-12-28: the backdrop stays black until the note stands where the picture lands, and the note leaves the picture's place empty until it is back. Tests: `PictureViewerPullHostedTests.testTheNoteShowsThroughOnlyOnceItStandsAtThePulledPicture`, `testThePulledPictureLeavesItsPlaceInTheNoteEmptyUntilItIsBack`.
+- [x] **HUNT-2113** (medium, bug, seen) After fast swipes a page whose picture was not read yet showed the one the viewer was opened on, and a pull carried that into the note. `PictureGalleryView.swift`, `FilePreviewPane.swift`.
+  Cause: the page was filled with the picture that had travelled last, whichever it was.
+  Done 2026-12-28: only with its own. A picture read during the pull is taken by the finger, at its size on the page. Tests: `PictureViewerPullHostedTests.testAPageStillReadingItsPictureDoesNotShowTheOneOpened`, `testAPictureJustReadIsMeasuredAsThePageFitsIt`.

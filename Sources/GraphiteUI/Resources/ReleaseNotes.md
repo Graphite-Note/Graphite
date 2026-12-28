@@ -2,7 +2,11 @@
 
 ## 1.0.3
 
-### 2026-12-28 16:45
+### 2026-12-28 17:08
+
+- Fixed [iPhone, iPad]: Pulling a picture down to close it puts it back in its place, and the note no longer jumps, also right after a swipe.
+
+### 2026-12-28 17:07
 
 - Added [iPad]: Tap a PDF's page number to go to another page.
 - Added [iPad]: Selected text or an area of one PDF can be dragged onto a page of another PDF.
@@ -11,7 +15,7 @@
 - Fixed [iPad]: A live view copied from a PDF can be pasted on a page of another PDF with a tap.
 - Fixed [iPad]: A pen keeps its size when its ink is changed and changed back.
 
-### 2026-12-28 16:40
+### 2026-12-28 17:06
 
 - Changed [iPad]: Turning the iPad with thousands of files open in the file list is quicker, and Graphite is less likely to be closed in the background there.
 - Changed: Notes arriving from iCloud and writing in PDFs write less to the disk.

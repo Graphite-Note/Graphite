@@ -6,8 +6,8 @@
  *              the picture back into its place: unfolds what hides it and scrolls the note only as far as needed.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 28/12/2026
  */
 
 #if canImport(UIKit)
@@ -30,19 +30,25 @@ final class PictureNoteReturn {
     /// What was unfolded to show a picture, by its place in the gallery.
     private var unfolded: (index: Int, places: PictureNoteFolds.Unfolded)?
     private var preparation: (index: Int, task: Task<Void, Never>)?
-    /// The picture last shown in the note, where a search for one off screen starts.
-    private var lastShownIndex: Int
+    /// The note's own picture, not drawn while the viewer's copy of it travels.
+    private weak var hiddenAnchor: PictureAnchorView?
+    /// The picture last shown in the note, where a search for one off screen starts. Its path, as its index changes when
+    /// the note's other pictures are found.
+    private var lastShownPath: VaultPath?
 
     /// The room kept between a picture and the bars over the note, in points.
     static let edgeMargin: CGFloat = 16
     /// The most pages of the note scrolled through looking for a picture far from the screen.
     static let searchStepLimit = 60
+    /// How often a search may turn round: a picture still being looked up as the note scrolled past it is found on the
+    /// way back, and one the note has no place for is not looked for up and down.
+    static let searchTurnLimit = 2
 
     init(gallery: PictureGallery, viewer: UIView, clock: any ApplicationClock = LiveApplicationClock()) {
         self.gallery = gallery
         self.viewer = viewer
         self.clock = clock
-        lastShownIndex = gallery.currentIndex
+        lastShownPath = gallery.current.path
     }
 
     /// The picture of the note the viewer opens from: the shown one with the picture's file, in
@@ -60,11 +66,32 @@ final class PictureNoteReturn {
         preparation = (index, Task { [weak self] in await self?.bringIntoView(index) })
     }
 
+    /// Gets the note ready to show the picture at `index`, and returns once it is.
+    func finishReturn(to index: Int) async {
+        prepareReturn(to: index)
+        await preparation?.task.value
+    }
+
+    /// Leaves the picture at `index` out of the note while the viewer's copy of it travels to or from its place, so it is
+    /// not seen twice.
+    func hidePictureInNote(at index: Int) {
+        let anchor = anchor(for: index)
+        guard anchor !== hiddenAnchor else { return }
+        showPictureInNote()
+        anchor?.showsPicture(false)
+        hiddenAnchor = anchor
+    }
+
+    /// Draws again the picture `hidePictureInNote` left out.
+    func showPictureInNote() {
+        hiddenAnchor?.showsPicture(true)
+        hiddenAnchor = nil
+    }
+
     /// The frame, in `view`'s coordinates, of the picture at `index` in the note, once the note
     /// shows it; nil when the note cannot show it, as for a picture drawn among a line's text.
     func returnFrame(for index: Int, in view: UIView) async -> CGRect? {
-        prepareReturn(to: index)
-        await preparation?.task.value
+        await finishReturn(to: index)
         guard let anchor = anchor(for: index) else { return nil }
         return anchor.convert(anchor.bounds, to: view)
     }
@@ -111,16 +138,31 @@ final class PictureNoteReturn {
         }
         if noteScrollView == nil { noteScrollView = shownAnchors().first?.enclosingScrollView }
         guard let scrollView = noteScrollView else { return }
+        let startOffset = scrollView.contentOffset
+        if let anchor = await searchedAnchor(for: index, in: scrollView) {
+            scroll(scrollView, toShow: anchor)
+            lastShownPath = anchor.path
+        } else if !Task.isCancelled {
+            // The note has no place for it, and stays where it was.
+            scrollView.setContentOffset(startOffset, animated: false)
+        }
+    }
+
+    /// The picture at `index` in the note, scrolled to screen by screen when it is off screen; nil when the note has no
+    /// place for it, or when another preparation took over.
+    private func searchedAnchor(for index: Int, in scrollView: UIScrollView) async -> PictureAnchorView? {
+        var direction: CGFloat?
+        var turnCount = 0
         for _ in 0..<Self.searchStepLimit {
-            guard !Task.isCancelled else { return }
-            if let anchor = anchor(for: index) {
-                scroll(scrollView, toShow: anchor)
-                lastShownIndex = index
-                return
-            }
-            guard let direction = searchDirection(for: index), step(scrollView, direction: direction) else { return }
+            guard !Task.isCancelled else { return nil }
+            if let anchor = anchor(for: index) { return anchor }
+            guard let nextDirection = searchDirection(for: index, onTheWay: direction) else { return nil }
+            if let direction, direction != nextDirection { turnCount += 1 }
+            guard turnCount <= Self.searchTurnLimit, step(scrollView, direction: nextDirection) else { return nil }
+            direction = nextDirection
             await settle()
         }
+        return nil
     }
 
     /// Lets the note lay out what an unfold or a scroll brought into view: a lazy stack and the
@@ -131,12 +173,17 @@ final class PictureNoteReturn {
     }
 
     /// Down (1) or up (-1) to find the picture at `index`, from the pictures of the note around the
-    /// screen; nil when it lies between two of them but has no place of its own to zoom into.
-    private func searchDirection(for index: Int) -> CGFloat? {
+    /// screen, or on in the direction `current` where none is there; nil when it lies between two of them, or is the one
+    /// the note shows already, but has no place of its own to zoom into.
+    private func searchDirection(for index: Int, onTheWay current: CGFloat?) -> CGFloat? {
         let shownIndexes = shownAnchors().compactMap { anchor in
             gallery.pictures.firstIndex { picture in picture.path != nil && picture.path == anchor.path }
         }
-        if shownIndexes.isEmpty { return index > lastShownIndex ? 1 : -1 }
+        if shownIndexes.isEmpty {
+            if let current { return current }
+            let lastShownIndex = gallery.pictures.firstIndex { picture in picture.path != nil && picture.path == lastShownPath } ?? 0
+            return index == lastShownIndex ? nil : index > lastShownIndex ? 1 : -1
+        }
         if shownIndexes.allSatisfy({ shownIndex in shownIndex < index }) { return 1 }
         if shownIndexes.allSatisfy({ shownIndex in shownIndex > index }) { return -1 }
         return nil

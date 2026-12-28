@@ -7,8 +7,8 @@
  *              videos.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 09/12/2026
+ * Version: 0.3
+ * Date: 28/12/2026
  */
 
 #if canImport(UIKit)
@@ -32,6 +32,18 @@ protocol PictureGalleryPage: UIView {
 extension ZoomingImageScrollView: PictureGalleryPage {
     var stillImage: UIImage? { image }
     func showsAsCurrent(_ isCurrent: Bool) {}
+
+    /// Says that the page's file cannot be read as a picture.
+    func showFailure() {
+        let label = UILabel()
+        label.text = "Can't Show This Image"
+        label.textColor = .secondaryLabel
+        label.font = .preferredFont(forTextStyle: .headline)
+        label.adjustsFontForContentSizeCategory = true
+        label.sizeToFit()
+        label.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        addSubview(label)
+    }
 }
 
 /// A video page: the video's poster until the page is the one shown, then the system's player with its controls, playing.

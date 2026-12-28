@@ -6,8 +6,8 @@
  *              (EmbeddedImageView), and other files through Quick Look (FilePreviewPane).
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 23/12/2026
+ * Version: 0.11
+ * Date: 28/12/2026
  */
 import SwiftUI
 import QuickLook
@@ -277,7 +277,10 @@ final class ZoomingImageScrollView: UIScrollView, UIScrollViewDelegate {
     var isFitted: Bool { zoomScale <= minimumZoomScale + 0.001 }
 
     /// The picture's frame in `view`'s coordinates, at the present zoom.
-    func shownImageFrame(in view: UIView) -> CGRect { imageView.convert(imageView.bounds, to: view) }
+    func shownImageFrame(in view: UIView) -> CGRect {
+        layoutIfNeeded() // A picture just set has its pixel size until it is fitted.
+        return imageView.convert(imageView.bounds, to: view)
+    }
 
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard leavesEdgePansToPager, gestureRecognizer === panGestureRecognizer else { return super.gestureRecognizerShouldBegin(gestureRecognizer) }

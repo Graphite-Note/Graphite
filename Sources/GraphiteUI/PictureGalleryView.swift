@@ -7,8 +7,8 @@
  *              back into it, or pulled down to close.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 23/12/2026
+ * Version: 0.6
+ * Date: 28/12/2026
  */
 
 #if canImport(UIKit)
@@ -36,7 +36,10 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
     private var pages: [Int: any PictureGalleryPage] = [:]
     /// The picture while it travels between the note and the viewer, or follows a finger pulling it down.
     private let travellingPicture = UIImageView()
+    /// The file of the picture that travelled last.
+    private var travellingFile: URL?
     private lazy var noteReturn = PictureNoteReturn(gallery: gallery, viewer: self)
+    private lazy var pull = PicturePull(picture: travellingPicture, backdrop: backdrop, noteReturn: noteReturn)
     private let images = PictureGalleryImages()
     private let dismissPan = UIPanGestureRecognizer()
     private lazy var haptics = HapticPlayer(view: self, currentSeconds: { CACurrentMediaTime() })
@@ -45,8 +48,8 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
     private var hasOpened = false
     private var isClosing = false
     private var isPastCloseDistance = false
-    /// Where the picture was when the finger took it.
-    private var pullStartFrame: CGRect = .zero
+    /// The page a swipe let go of is settling on; nil while the pages rest.
+    private var settlingIndex: Int?
     private var laidOutSize: CGSize = .zero
     /// The page an animated page turn (`turnPage`) scrolls to: the offsets it passes on the way turn no page.
     private var animatedTurnTarget: Int?
@@ -99,9 +102,18 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
         if !hasOpened { open() }
     }
 
+    /// The note shows its own picture again however the viewer goes.
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        guard newWindow == nil else { return }
+        pull.end()
+        noteReturn.showPictureInNote()
+    }
+
     /// Lays the pages out for the present size and shows the picture shown.
     private func layOutPages() {
         isLayingOutPages = true
+        settlingIndex = nil
         defer { isLayingOutPages = false }
         pager.frame = CGRect(x: 0, y: 0, width: pageWidth, height: bounds.height)
         pager.contentSize = CGSize(width: pageWidth * CGFloat(shownPictures.count), height: bounds.height)
@@ -167,7 +179,7 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
         let fileLocation = shownPictures[index].fileLocation
         if let picture = images.picture(at: fileLocation) {
             show(picture, on: page)
-        } else if index == gallery.currentIndex, let travellingImage = travellingPicture.image {
+        } else if fileLocation == travellingFile, let travellingImage = travellingPicture.image {
             // The picture opened or pulled, shown while its file decodes, as the note's pictures come in.
             page.image = travellingImage
             page.showsWhitePage = travellingPicture.backgroundColor == .white
@@ -176,7 +188,10 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
         images.load(fileLocation) { [weak self, weak page] picture in
             guard let self, let page, self.pages[index] === page else { return }
             if let picture, page.image?.cgImage !== picture.image, page.isFitted { self.show(picture, on: page) }
-            if picture == nil { self.showFailure(on: page) }
+            if picture == nil { page.showFailure() }
+            // Pulled before it was read: the finger takes it now.
+            let isPulled = dismissPan.state == .began || dismissPan.state == .changed
+            if isPulled, !isClosing, travellingPicture.isHidden, index == gallery.currentIndex { takePictureFromPage() }
         }
         return page
     }
@@ -191,21 +206,11 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
         PicturePage.isWhiteInZoom(isSeeThrough: image.maySeeThrough, isDrawing: false, isNoteDark: isNoteDark)
     }
 
-    private func showFailure(on page: ZoomingImageScrollView) {
-        let label = UILabel()
-        label.text = "Can't Show This Image"
-        label.textColor = .secondaryLabel
-        label.font = .preferredFont(forTextStyle: .headline)
-        label.adjustsFontForContentSizeCategory = true
-        label.sizeToFit()
-        label.center = CGPoint(x: page.bounds.midX, y: page.bounds.midY)
-        page.addSubview(label)
-    }
-
     /// Shows the picture `offset` pages away, as the arrow keys and VoiceOver's scroll turn pages.
     func turnPage(by offset: Int) {
         let index = gallery.currentIndex + offset
         guard shownPictures.indices.contains(index), !isClosing else { return }
+        settlingIndex = nil
         animatedTurnTarget = GraphiteMotion.isReduced ? nil : index
         pager.setContentOffset(CGPoint(x: pageWidth * CGFloat(index), y: 0), animated: !GraphiteMotion.isReduced)
         pageDidChange(to: index)
@@ -215,7 +220,7 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard scrollView === pager, pageWidth > 0, !shownPictures.isEmpty, animatedTurnTarget == nil, !isLayingOutPages else { return }
-        let index = min(max(Int((pager.contentOffset.x / pageWidth).rounded()), 0), shownPictures.count - 1)
+        let index = pageIndex(atOffset: pager.contentOffset.x)
         if index != gallery.currentIndex { pageDidChange(to: index) }
     }
 
@@ -230,10 +235,28 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
         settleOnCurrentPage()
     }
 
+    func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
+                                   targetContentOffset: UnsafeMutablePointer<CGPoint>) {
+        guard scrollView === pager, pageWidth > 0, !shownPictures.isEmpty else { return }
+        settlingIndex = pageIndex(atOffset: targetContentOffset.pointee.x)
+    }
+
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate: Bool) {
+        if scrollView === pager, !willDecelerate { swipeDidSettle() }
+    }
+
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
-        guard scrollView === pager else { return }
+        if scrollView === pager { swipeDidSettle() }
+    }
+
+    private func swipeDidSettle() {
+        settlingIndex = nil
         settleOnCurrentPage()
         noteReturn.prepareReturn(to: gallery.currentIndex)
+    }
+
+    private func pageIndex(atOffset offset: CGFloat) -> Int {
+        min(max(Int((offset / pageWidth).rounded()), 0), shownPictures.count - 1)
     }
 
     private func pageDidChange(to index: Int) {
@@ -294,19 +317,27 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
             picturePage.showsWhitePage = isOnWhite(shownInNote: shownImage)
         }
         travellingPicture.image = UIImage(cgImage: shownImage)
+        travellingFile = gallery.current.fileLocation
         travellingPicture.backgroundColor = isOnWhite(shownInNote: shownImage) ? .white : .clear
         travellingPicture.frame = anchor.convert(anchor.bounds, to: self)
         travellingPicture.isHidden = false
+        noteReturn.hidePictureInNote(at: gallery.currentIndex)
         let fitted = PictureViewerGeometry.fittedFrame(imageSize: CGSize(width: shownImage.width, height: shownImage.height), in: bounds)
         animate(GraphiteMotion.spring(for: .surface)) {
             self.travellingPicture.frame = fitted
             self.backdrop.alpha = 1
         } completion: {
-            guard !self.isClosing else { return }
-            self.pager.isHidden = false
-            self.travellingPicture.isHidden = true
-            self.settleOnCurrentPage()
+            self.showPagesAgain()
         }
+    }
+
+    /// Shows the page in place of the picture that travelled to it.
+    private func showPagesAgain() {
+        guard !isClosing else { return }
+        pager.isHidden = false
+        travellingPicture.isHidden = true
+        noteReturn.showPictureInNote()
+        settleOnCurrentPage()
     }
 
     /// Closes the viewer: the picture shown zooms back into its place in the note, which scrolls
@@ -314,7 +345,9 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
     func closeToNote(velocity: CGVector = .zero) {
         guard !isClosing else { return }
         isClosing = true
+        pull.end()
         pager.isUserInteractionEnabled = false
+        turnToSettlingPage()
         for (index, page) in pages { (page as? GalleryVideoPage)?.letGoOfPlayer(keepsPlaying: index == gallery.currentIndex) }
         if travellingPicture.isHidden { takePictureFromPage() }
         Task { @MainActor [weak self] in
@@ -332,9 +365,11 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
             : (GraphiteMotion.thrown(relativeVelocity: relativeVelocity) ?? GraphiteMotion.spring(for: .surface))
         withAnimation(GraphiteMotion.animation(for: .control)) { gallery.chromeOpacity = 0 }
         if GraphiteMotion.isReduced {
+            noteReturn.showPictureInNote()
             animate(GraphiteMotion.spring(for: .control)) { self.alpha = 0 } completion: { self.close() }
             return
         }
+        if destination != nil, !travellingPicture.isHidden { noteReturn.hidePictureInNote(at: gallery.currentIndex) }
         animate(animation) {
             if let destination {
                 self.travellingPicture.frame = destination
@@ -344,20 +379,41 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
                 self.travellingPicture.alpha = 0
             }
             self.backdrop.alpha = 0
+            self.pager.alpha = 0
         } completion: {
+            self.noteReturn.showPictureInNote()
             self.close()
         }
     }
 
-    /// Shows the page's picture as the travelling picture, where the page shows it, and hides the pages.
+    /// Makes the page a swipe is settling on the one shown.
+    private func turnToSettlingPage() {
+        if let settlingIndex, settlingIndex != gallery.currentIndex { pageDidChange(to: settlingIndex) }
+    }
+
+    /// Ends a swipe or an animated turn where it was heading, whether or not a finger caught it on the way.
+    private func stopOnCurrentPage() {
+        pager.panGestureRecognizer.isEnabled = false // Cancels the swipe the finger began by catching the moving pages.
+        pager.panGestureRecognizer.isEnabled = true
+        settlingIndex = nil
+        animatedTurnTarget = nil
+        pager.setContentOffset(CGPoint(x: pageWidth * CGFloat(gallery.currentIndex), y: 0), animated: false)
+    }
+
+    /// Shows the page's picture as the travelling picture, where the page shows it, and hides the pages, which come
+    /// to rest behind it.
     private func takePictureFromPage() {
+        turnToSettlingPage()
         guard let page = currentPage else { return }
         let image = page.stillImage
+        let frameOnScreen = page.shownImageFrame(in: self)
+        stopOnCurrentPage()
+        pull.take(from: frameOnScreen, placedAt: page.shownImageFrame(in: self))
         // A picture still decoding stays on its page; a video whose poster is not read yet travels as a black frame.
         guard image != nil || page is GalleryVideoPage else { return }
         travellingPicture.image = image
+        travellingFile = gallery.current.fileLocation
         travellingPicture.backgroundColor = image == nil ? .black : (page as? ZoomingImageScrollView)?.showsWhitePage == true ? .white : .clear
-        travellingPicture.frame = page.shownImageFrame(in: self)
         travellingPicture.alpha = 1
         travellingPicture.isHidden = false
         pager.isHidden = true
@@ -378,12 +434,15 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard gestureRecognizer === dismissPan else { return super.gestureRecognizerShouldBegin(gestureRecognizer) }
         let velocity = dismissPan.velocity(in: self)
-        return !isClosing && !pager.isHidden && (currentPage?.isFitted ?? true) && !pager.isDragging
+        // The pager may be dragging already: a finger that lands on pages still settling catches them before it has moved.
+        // A pull down closes then too. A swipe sideways never gets here: `dismissPan` failed at its first movement.
+        return !isClosing && !pager.isHidden && (pages[settlingIndex ?? gallery.currentIndex]?.isFitted ?? true)
             && PictureDismissDrag.beginsDismissal(velocity: CGVector(dx: velocity.x, dy: velocity.y))
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherRecognizer: UIGestureRecognizer) -> Bool {
-        otherRecognizer === (currentPage as? ZoomingImageScrollView)?.panGestureRecognizer
+        otherRecognizer === pager.panGestureRecognizer
+            || pages.values.contains { page in (page as? ZoomingImageScrollView)?.panGestureRecognizer === otherRecognizer }
     }
 
     @objc private func pullChanged(_ recognizer: UIPanGestureRecognizer) {
@@ -394,8 +453,10 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
         switch recognizer.state {
         case .began:
             takePictureFromPage()
-            pullStartFrame = travellingPicture.frame
             isPastCloseDistance = false
+            pull.showNoteThroughOnceReady(at: gallery.currentIndex) { fade in
+                self.animate(GraphiteMotion.spring(for: .control), changes: fade)
+            }
         case .changed:
             follow(translation, drag: drag)
             let isPast = drag.isPastCloseDistance(translation: translation)
@@ -410,32 +471,26 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
         }
     }
 
-    /// Moves and shrinks the picture with the finger, and fades the backdrop and the buttons.
+    /// Moves the picture with the finger and fades the buttons with the backdrop.
     private func follow(_ translation: CGPoint, drag: PictureDismissDrag) {
-        let offset = drag.pictureOffset(translation: translation)
-        let scale = drag.pictureScale(translation: translation)
-        let size = CGSize(width: pullStartFrame.width * scale, height: pullStartFrame.height * scale)
-        travellingPicture.frame = CGRect(x: pullStartFrame.midX + offset.x - size.width / 2, y: pullStartFrame.midY + offset.y - size.height / 2,
-                                         width: size.width, height: size.height)
-        let opacity = drag.backdropOpacity(translation: translation)
-        backdrop.alpha = opacity
+        let opacity = pull.follow(translation, drag: drag)
+        if travellingPicture.isHidden { pager.alpha = opacity } // Not decoded yet: its page goes with the backdrop.
         gallery.chromeOpacity = opacity
     }
 
     /// Springs the picture back to its place, keeping the finger's speed.
     private func putBack(velocity: CGVector) {
+        pull.end()
         let start = travellingPicture.center
-        let end = CGPoint(x: pullStartFrame.midX, y: pullStartFrame.midY)
+        let end = CGPoint(x: pull.startFrame.midX, y: pull.startFrame.midY)
         let animation = GraphiteMotion.thrown(relativeVelocity: GestureMotion.relativeVelocity(velocity: velocity, from: start, to: end))
         withAnimation(animation) { gallery.chromeOpacity = 1 }
         animate(animation) {
-            self.travellingPicture.frame = self.pullStartFrame
+            self.travellingPicture.frame = self.pull.startFrame
             self.backdrop.alpha = 1
+            self.pager.alpha = 1
         } completion: {
-            guard !self.isClosing else { return }
-            self.pager.isHidden = false
-            self.travellingPicture.isHidden = true
-            self.settleOnCurrentPage()
+            self.showPagesAgain()
         }
     }
 }
