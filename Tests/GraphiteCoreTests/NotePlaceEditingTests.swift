@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.2
- * Date: 27/12/2026
+ * Date: 28/12/2026
  */
 
 import XCTest
@@ -104,8 +104,21 @@ final class NotePlaceEditingTests: XCTestCase {
         XCTAssertFalse(NotePlaceEditing.isWrittenAsPlaces(.list(["3", "5"])), "Elsewhere they can be a score,")
         XCTAssertFalse(NotePlaceEditing.isWrittenAsPlaces(.list(["3.5", "4.5", "2.5", "5"])), "or ratings.")
         XCTAssertTrue(NotePlaceEditing.isWrittenAsPlaces(.list(["48.85837", "2.294481", "46.2044", "6.1432"])))
-        XCTAssertTrue(NotePlaceEditing.isWrittenAsPlaces(.list(["48.85, 2.29", "46.2, 6.1"])))
-        XCTAssertTrue(NotePlaceEditing.isWrittenAsPlaces(.text("48.85, 2.29")))
+        XCTAssertTrue(NotePlaceEditing.isWrittenAsPlaces(.list(["48.85837, 2.294481", "46.2044, 6.1432"])))
+        XCTAssertTrue(NotePlaceEditing.isWrittenAsPlaces(.text("48.85837, 2.294481")))
+        XCTAssertTrue(NotePlaceEditing.isWrittenAsPlaces(.text("[-33.8568, 151.2153]")), "The brackets some notes write around a place.")
+    }
+
+    func testPairsOfPlainNumbersInOneTextArePlacesOnlyInAPlaceProperty() {
+        let gridSquares = PropertyValue.list(["3, 4", "5, 6"])
+        XCTAssertTrue(NotePlaceEditing.holdsOnlyPlaces(gridSquares), "In a property that places notes they are places.")
+        XCTAssertFalse(NotePlaceEditing.isWrittenAsPlaces(gridSquares), "Elsewhere they stay the list they are.")
+        XCTAssertFalse(NotePlaceEditing.isWrittenAsPlaces(.list(["3.5, 4.5", "2.25, 5"])))
+        XCTAssertFalse(NotePlaceEditing.isWrittenAsPlaces(.list(["48.85837, 2.294481", "5, 6"])), "One pair that may be a score is enough.")
+        XCTAssertFalse(NotePlaceEditing.isWrittenAsPlaces(.text("3, 4")), "A score takes another value, not another place.")
+        XCTAssertFalse(NotePlaceEditing.canBePickedOnMap(gridSquares), "The place chosen would replace every pair.")
+        XCTAssertTrue(NotePlaceEditing.canBePickedOnMap(.text("48.85, 2.29")), "One place can be, however few its decimals.")
+        XCTAssertTrue(NotePlaceEditing.canBePickedOnMap(.list(["48.85837, 2.294481", "46.2044, 6.1432"])))
     }
 
     func testMovingOneOfSeveralPlacesKeepsTheOthers() throws {

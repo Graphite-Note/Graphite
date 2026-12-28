@@ -7,8 +7,8 @@
  *              or a new note's text.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 27/12/2026
+ * Version: 0.3
+ * Date: 28/12/2026
  */
 
 import Foundation
@@ -83,14 +83,29 @@ public enum NotePlaceEditing {
         return !places.isEmpty && (items.count == places.count * 2 || items.count == places.count)
     }
 
-    /// Whether `value` is places whatever its property is called. Two numbers can also be a score, so numbers count only
-    /// when each has the three decimals or more a place on a map has.
+    /// Whether `value` is places whatever its property is called. Two numbers can also be a score or a grid square, written
+    /// one by one (`3`, `5`) or as one text (`"3, 5"`), so they count only when each has the three decimals or more a
+    /// place on a map has.
     public static func isWrittenAsPlaces(_ value: PropertyValue) -> Bool {
         guard holdsOnlyPlaces(value) else { return false }
-        guard case .list(let items) = value else { return true }
-        return items.allSatisfy { item in
-            if item.contains(",") { return true }
-            return item.split(separator: ".").last.map { decimals in item.contains(".") && decimals.count >= 3 } ?? false
+        switch value {
+        case .text(let text): return hasDecimalsOfPlaces(text)
+        case .list(let items): return items.allSatisfy(hasDecimalsOfPlaces)
+        case .empty, .number, .checkbox, .date, .dateTime, .unsupported: return false
+        }
+    }
+
+    /// Whether `value` can be picked on the map whatever its property is called: it reads as one place, or is written as
+    /// places. In a list of other pairs, such as scores, the place chosen would replace every one of them.
+    public static func canBePickedOnMap(_ value: PropertyValue) -> Bool {
+        places(in: value).count == 1 || isWrittenAsPlaces(value)
+    }
+
+    /// Whether every number in `text`, one or a `"lat, lng"` pair, is written with three decimals or more.
+    private static func hasDecimalsOfPlaces(_ text: String) -> Bool {
+        text.split(separator: ",").allSatisfy { number in
+            guard let point = number.firstIndex(of: ".") else { return false }
+            return number[number.index(after: point)...].prefix { character in character.isNumber }.count >= 3
         }
     }
 

@@ -6,8 +6,8 @@
  *              on Map after a place's value. A property with one value takes another (`PropertyAnotherValue`).
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.13
- * Date: 27/12/2026
+ * Version: 0.14
+ * Date: 28/12/2026
  */
 
 import SwiftUI
@@ -254,7 +254,7 @@ struct PropertyRow: View {
             if phoneControls != nil, showsEditingControls, !isAddingListItem, let anotherValue {
                 PropertyAddValueButton(title: anotherValue.title, add: anotherValue.begin)
             }
-            if isEditable, isPlaceProperty || placePick != nil || NotePlaceEditing.isPlace(property.value) {
+            if isEditable, isPlaceProperty || placePick != nil || NotePlaceEditing.canBePickedOnMap(property.value) {
                 PropertyPlacePickButton(property: property, declaredType: declaredType, suggestions: suggestions,
                                         canAddPlaces: showsPlaces, pick: Binding { placePick } set: { pick in openPlacePick(pick) },
                                         commit: commitPerhapsAsList)

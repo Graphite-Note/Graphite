@@ -7,8 +7,8 @@
  *              Pictures are written when `GRAPHITE_PAGE_LOOK_PICTURES` names a folder.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/12/2026
+ * Version: 0.2
+ * Date: 28/12/2026
  */
 
 #if os(macOS)
@@ -131,6 +131,16 @@ final class PropertyAnotherValueMacTests: XCTestCase {
         try await type("[[Lyon]]", startingWith: "[[", in: hosting)
         try await waitUntil("both links are written") { note.properties.first?.value == .list(["[[Paris]]", "[[Lyon]]"]) }
         try savePicture(of: hosting, named: "another-link")
+    }
+
+    /// Two plain numbers in one text read as a place, but outside a place property they can as well be a score.
+    func testAPairOfPlainNumbersTakesAnotherValueNotAnotherPlace() async throws {
+        let note = Note(properties: [NoteProperty(key: "score", value: .text("3, 4"))])
+        let hosting = showPanel(of: note)
+        try choose("Add Another Value", in: hosting)
+        try await type("5, 6", startingWith: "", in: hosting)
+        try await waitUntil("both scores are written") { note.properties.first?.value == .list(["3, 4", "5, 6"]) }
+        try savePicture(of: hosting, named: "another-score")
     }
 
     /// A field left empty leaves the note as it was.
