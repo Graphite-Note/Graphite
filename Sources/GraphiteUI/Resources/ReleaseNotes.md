@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-28 15:34
+
+- Changed [iPad]: Graphite starts with the note you had open already on the page, and it is there sooner.
+
 ### 2026-12-28 14:37
 
 - Fixed [Mac]: Text typed on a PDF page has its real size while typing.
