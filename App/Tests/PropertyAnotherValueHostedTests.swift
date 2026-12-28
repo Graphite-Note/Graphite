@@ -6,8 +6,8 @@
  *              a property as chips.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -20,6 +20,7 @@ import GraphiteCore
 final class PropertyAnotherValueHostedTests: SettingsHostedTestCase {
     private var committed: [[NoteProperty]] = []
     private var vaultTypes: [String: PropertyType] = [:]
+    private var textTypedBeforeLeaving = ""
 
     private func panel(_ property: NoteProperty, declaredTypes: [String: PropertyType] = [:]) throws -> UIHostingController<AnyView> {
         let entry = PropertyEntryRequest()
@@ -85,6 +86,43 @@ final class PropertyAnotherValueHostedTests: SettingsHostedTestCase {
         }
         XCTAssertTrue(committed.isEmpty)
         XCTAssertTrue(vaultTypes.isEmpty)
+    }
+
+    /// Leaves the next field that takes the keyboard within the same turn, before SwiftUI draws the row with it.
+    private func leaveTheNextFieldAtOnce(typing text: String) {
+        textTypedBeforeLeaving = text
+        NotificationCenter.default.addObserver(self, selector: #selector(leaveField), name: UITextField.textDidBeginEditingNotification, object: nil)
+        addTeardownBlock { @MainActor in NotificationCenter.default.removeObserver(self) }
+    }
+
+    @objc private func leaveField(_ notification: Notification) {
+        guard let field = notification.object as? PropertyListItemTextField else { return }
+        if !textTypedBeforeLeaving.isEmpty { field.insertText(textTypedBeforeLeaving) }
+        field.resignFirstResponder()
+    }
+
+    func testAFieldLeftBeforeTheRowIsDrawnWithItGoesAway() async throws {
+        guard isPhone else { return }
+        let controller = try panel(NoteProperty(key: "city", value: .text("Lyon")))
+        let add = try await element(in: controller, "the +") { object in object.accessibilityLabel == "Add Another Value" }
+        leaveTheNextFieldAtOnce(typing: "")
+        XCTAssertTrue(add.accessibilityActivate())
+        try await waitUntil("the field for another value shows", timeoutSeconds: 10) {
+            self.textFields(in: controller.view).contains { field in field is PropertyListItemTextField }
+        }
+        try await waitUntil("the value is one text again", timeoutSeconds: 10) {
+            self.textFields(in: controller.view).contains { field in field.text == "Lyon" }
+        }
+        XCTAssertTrue(committed.isEmpty)
+    }
+
+    func testAValueTypedAndLeftBeforeTheRowIsDrawnIsKept() async throws {
+        guard isPhone else { return }
+        let controller = try panel(NoteProperty(key: "city", value: .text("Lyon")))
+        let add = try await element(in: controller, "the +") { object in object.accessibilityLabel == "Add Another Value" }
+        leaveTheNextFieldAtOnce(typing: "Geneva")
+        XCTAssertTrue(add.accessibilityActivate())
+        try await waitUntil("both values are written", timeoutSeconds: 10) { self.committed.last?.first?.value == .list(["Lyon", "Geneva"]) }
     }
 
     func testBesideALinkTheNotesToLinkToAreListedAtOnce() async throws {

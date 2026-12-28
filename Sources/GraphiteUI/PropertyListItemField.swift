@@ -5,9 +5,19 @@
  * Description: The phone's field for a list's next item, which keeps the keyboard as Return adds one item after another.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
+
+/// Whether the field for a list's next item has the keyboard, and how often it was left. A field that takes the keyboard
+/// and loses it before SwiftUI draws the row again reads as never having had it: the count is what tells the row to keep
+/// what was typed and to put the field away.
+struct PropertyListItemFocus: Equatable {
+    var hasKeyboard = false {
+        didSet { if !hasKeyboard { timesLeft += 1 } }
+    }
+    private(set) var timesLeft = 0
+}
 
 #if canImport(UIKit)
 import SwiftUI
