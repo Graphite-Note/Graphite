@@ -6352,3 +6352,13 @@ Tests: 363 tests of the Mac's PDF pages, tools and drops passed on the Mac, and 
 - [x] **HUNT-2104** (low, bug, seen in the running app) The picture under the pointer while a page is dragged was an empty white sheet. `PDFThumbnailRenderer.swift`, `PDFPagesSidebar.swift`.
   Cause: the preview is drawn once, before its picture is rendered.
   Done 2026-12-28: it shows the picture its row already has. No test, and the new preview was not looked at during a drag.
+
+## 70. A command on a picture in a table ended the app (2026-12-28)
+
+Issue: [#604](https://github.com/Graphite-Note/Graphite/issues/604)
+
+Sections 68 and 69 are on branches of their own. Found while checking commands on held pictures by touch.
+
+- [x] **HUNT-2120** (high, bug, measured) On the iPhone and the iPad, holding a picture inside a table in Live Preview and choosing a command that replaces the table, as Edit Source or a sort, ended the app. `LiftedPictureImage.swift`, `RenderedBlockPictureMenu.swift`.
+  Cause: the menu lifts a copy of the picture, and as it closes the system asks where that copy goes back to. A picture in a table is copied by drawing the table's layers, and SwiftUI applies the waiting edit in that drawing, which takes the table out of the window. The place was then given in a view outside a window, which UIKit answers by ending the app.
+  Done 2026-12-28: `LiftedPictureImage.liftedView` gives nothing for a view that has left the window, asked after the drawing; dragging a picture uses it too. Tests: `NoteMotionPhoneHostedTests.testACommandThatReplacesATableLeavesItsPictureNothingToGoBackTo`, which ended the test app before the fix, and `testAViewThatLeavesWhileItsPictureIsCopiedLiftsNothing`, on the iPhone and iPad simulators (iOS 27.2). By touch on the iPhone simulator, Edit Source ended the app on main a28cee2f and shows the table's source with the fix.

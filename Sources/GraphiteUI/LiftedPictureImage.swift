@@ -6,8 +6,8 @@
  *              while it is dragged: drawn from the picture's own pixels, not copied from the screen.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 28/12/2026
  */
 
 #if canImport(UIKit)
@@ -51,9 +51,11 @@ enum LiftedPictureImage {
     }
 
     /// A view of the picture alone, as large as it is drawn, for the system to lift in place of the block's view, which
-    /// it would hide with the block's other pictures.
+    /// it would hide with the block's other pictures. Nil for a view outside a window: nothing can be lifted from it or go
+    /// back to it, and the system stops the app when told to. Asked after the drawing, which can itself take the view away:
+    /// a command chosen on a picture of a table replaces the table, and SwiftUI applies that edit while the layers are drawn.
     static func liftedView(of frame: CGRect, in view: UIView) -> UIView? {
-        guard let image = image(in: frame, of: view, size: frame.size) else { return nil }
+        guard let image = image(in: frame, of: view, size: frame.size), view.window != nil else { return nil }
         let imageView = UIImageView(image: image)
         imageView.frame = CGRect(origin: .zero, size: frame.size)
         return imageView
