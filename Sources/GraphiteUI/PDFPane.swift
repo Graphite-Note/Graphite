@@ -6,8 +6,8 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.53
- * Date: 27/12/2026
+ * Version: 0.54
+ * Date: 28/12/2026
  */
 
 import SwiftUI
@@ -99,6 +99,7 @@ private struct PDFPaneContent: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.sideBarsEdge) private var sideBarsEdge
     @Environment(\.usesDocumentControlRow) private var usesDocumentControlRowSetting
+    @Environment(\.pageNumberPlace) private var pageNumberPlace
     @Environment(\.foldsSecondaryToolbarActions) private var foldsSecondaryToolbarActions
     @Environment(\.foldsFindAndPagesFromToolbar) private var foldsFindAndPagesFromToolbar
     @Environment(\.showsDocumentControlsInTabBar) private var showsDocumentControlsInTabBar
@@ -222,7 +223,7 @@ private struct PDFPaneContent: View {
                             Group {
                                 UndoRedoButtons(availability: session.undoAvailability)
                                 if pagesButtonIsBesidePen {
-                                    PDFPageNumberButton(session: session, viewer: viewer)
+                                    if pageNumberPlace == .withControls { PDFPageNumberButton(session: session, viewer: viewer) }
                                     PDFPagesListButton(viewer: viewer)
                                 }
                             }
@@ -236,7 +237,7 @@ private struct PDFPaneContent: View {
                     DocumentControlRow(isWriting: $session.isWriting, meaning: .ink) {
                         UndoRedoButtons(availability: session.undoAvailability)
                         if pagesButtonIsBesidePen {
-                            PDFPageNumberButton(session: session, viewer: viewer)
+                            if pageNumberPlace == .withControls { PDFPageNumberButton(session: session, viewer: viewer) }
                             PDFPagesListButton(viewer: viewer)
                         }
                     }
@@ -536,7 +537,9 @@ private struct PDFPaneContent: View {
         #endif
     }
 
-    /// Whether the page shown is a button on the bars: beside the button of the pages, where there is room for it.
+    /// Whether the page shown is a button on the bars, where there is room for it, rather than the title's subtitle. Also
+    /// where a narrow side in Focus names it in More alone: a window being laid out passes through that state, and a
+    /// subtitle given and taken away in one frame stayed.
     private var showsPageNumberButton: Bool {
         #if canImport(UIKit)
         pagesButtonIsBesidePen || !(foldsSecondaryActions || foldsFindAndPages)

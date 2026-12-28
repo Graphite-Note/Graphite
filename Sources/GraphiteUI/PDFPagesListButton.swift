@@ -6,8 +6,8 @@
  *              menu of that PDF's writing guides.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 27/12/2026
+ * Version: 0.3
+ * Date: 28/12/2026
  */
 
 import SwiftUI
@@ -60,6 +60,23 @@ struct PDFPageNumberButton: View {
             }
             .padding(16)
             .presentationCompactAdaptation(.popover)
+        }
+    }
+}
+
+/// The page number of a side's PDF in its tab bar, where the row of the Pencil's tools has no room for it
+/// (`DocumentToolbarLayout.pageNumberPlace`).
+struct TabBarPageNumber: View {
+    let tab: WorkspaceTab
+    let document: TabDocument
+
+    var body: some View {
+        // A tab whose file is still loading has the sessions of the file before it.
+        if tab.path != nil, document.loadedPath == tab.path, let session = document.pdfSession, !session.isProtected {
+            PDFPageNumberButton(session: session, viewer: document.pdfViewer)
+                .buttonStyle(.borderless)
+                .tint(.secondary)
+                .padding(.horizontal, 4)
         }
     }
 }

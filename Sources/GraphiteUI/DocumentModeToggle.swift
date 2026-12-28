@@ -8,8 +8,8 @@
  *              on a card.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 1.9
- * Date: 27/12/2026
+ * Version: 1.10
+ * Date: 28/12/2026
  */
 
 import SwiftUI
@@ -249,6 +249,24 @@ enum DocumentToolbarLayout {
         guard usesControlRow, showsTabBar, let tabBarWidth else { return false }
         return tabBarWidth >= minimumTabBarWidthForControls(on: device)
     }
+
+    /// Where a side shows the page number of its PDF.
+    enum PageNumberPlace {
+        /// With Undo, Redo and the button of the pages, wherever those are.
+        case withControls
+        /// In the side's tab bar, alone.
+        case tabBar
+        /// Only in the More menu, whose Go to Page… names it.
+        case moreMenu
+    }
+
+    /// A side of an 11-inch iPad's split is about 410 points wide: its controls share the fixed bar's row there, and the
+    /// number took the room of a tool or two. Its tab bar, too narrow for the controls, has room for the number.
+    /// - Parameter sideWidth: The width of that side, nil when unknown.
+    static func pageNumberPlace(usesControlRow: Bool, showsTabBar: Bool, sideWidth: CGFloat?, on device: SettingsDevice) -> PageNumberPlace {
+        guard usesControlRow, device == .pad, let sideWidth, sideWidth < minimumTabBarWidthForControls(on: device) else { return .withControls }
+        return showsTabBar ? .tabBar : .moreMenu
+    }
 }
 
 extension EnvironmentValues {
@@ -259,6 +277,8 @@ extension EnvironmentValues {
     /// True where the side's tab bar shows those controls (`TabBarDocumentControls`), so
     /// the document shows no row for them.
     @Entry var showsDocumentControlsInTabBar = false
+    /// Where this side shows its PDF's page number (`DocumentToolbarLayout.pageNumberPlace`).
+    @Entry var pageNumberPlace = DocumentToolbarLayout.PageNumberPlace.withControls
     /// True where the window shows two sides at once, so the system's Pencil palette, which
     /// hangs from the window, gives way to the fixed bar (`PencilToolbarStyle.inEffect`).
     @Entry var sharesWindowWithOtherSide = false

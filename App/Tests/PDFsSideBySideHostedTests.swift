@@ -6,8 +6,8 @@
  *              number that asks for a page, and a page that takes no line of Apple Pencil put right.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/12/2026
+ * Version: 0.2
+ * Date: 28/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -64,9 +64,12 @@ final class PDFsSideBySideHostedTests: XCTestCase {
         coordinator.toolbox.usePreset(at: 0)
         let canvas = try await firstCanvas(of: left)
         try await waitUntil("the canvas has the pen") { canvas.tool is PKInkingTool }
-        let middle = left.convert(CGPoint(x: left.bounds.midX, y: left.bounds.midY), to: window)
+        // Of the first page, not of the pane: on a side of an 11-inch iPad the page ends just below the pane's middle, and a
+        // line beside every page rightly draws nothing.
+        let middle = canvas.convert(CGPoint(x: canvas.bounds.midX, y: canvas.bounds.midY), to: window)
         for lineNumber in 1...3 {
             let start = CGPoint(x: middle.x - 60, y: middle.y + CGFloat(lineNumber) * 20)
+            XCTAssertTrue(canvas.convert(canvas.bounds, to: window).contains(CGRect(x: start.x, y: start.y, width: 120, height: 1)), "Drawn on the page")
             await SynthesizedTouches(window: window, touchType: .pencil).drag(from: start, to: CGPoint(x: start.x + 120, y: start.y), steps: 10, holdSeconds: 0)
             // The monitor looks once a second.
             try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 1_700)
