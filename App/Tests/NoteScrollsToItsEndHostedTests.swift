@@ -70,6 +70,40 @@ final class NoteScrollsToItsEndHostedTests: XCTestCase {
             let visibleTop = textView.contentOffset.y + textView.adjustedContentInset.top
             return lastLine > visibleTop && lastLine <= textView.contentOffset.y + textView.bounds.height - textView.adjustedContentInset.bottom
         }
+        await expectNoLayoutAtRest(of: textView, in: pass.window)
+    }
+
+    /// The note's height is put right in the layout pass itself (`reachEndOfText`): were UIKit to lower it again each time, the
+    /// main thread would be busy for as long as the note is open.
+    func testANoteAtItsEndIsLaidOutNoFurther() async throws {
+        let guide = try await openedNoteOfTables(in: .livePreview)
+        let guideTextView = try XCTUnwrap(ReleaseVaultViews.noteTextView(in: guide.window))
+        try await flingUntilNothingMoves(guideTextView, in: guide.window)
+        await expectNoLayoutAtRest(of: guideTextView, in: guide.window)
+
+        let tables = try await openedNoteWithTablesLast(in: .livePreview)
+        let tablesTextView = try XCTUnwrap(ReleaseVaultViews.noteTextView(in: tables.window))
+        try await flingUntilNothingMoves(tablesTextView, in: tables.window)
+        await expectNoLayoutAtRest(of: tablesTextView, in: tables.window)
+    }
+
+    /// Counts the layout passes of two seconds, after one in which the last blocks may still settle.
+    private func expectNoLayoutAtRest(of textView: MarkdownTextView, in window: UIWindow, file: StaticString = #filePath, line: UInt = #line) async {
+        let time = SynthesizedTouches(window: window)
+        await time.hold(seconds: 1)
+        let didLayout = textView.didLayout
+        defer { textView.didLayout = didLayout }
+        var passCount = 0
+        textView.didLayout = { textView in
+            passCount += 1
+            didLayout?(textView)
+        }
+        await time.hold(seconds: 2)
+        XCTAssertLessThanOrEqual(passCount, 5, "A note at rest is not laid out over and over.", file: file, line: line)
+        let restingPassCount = passCount
+        textView.setNeedsLayout()
+        textView.layoutIfNeeded()
+        XCTAssertGreaterThan(passCount, restingPassCount, "The passes are counted.", file: file, line: line)
     }
 
     /// The rendered blocks take their heights as they come on screen, and a layout pass after such a change, as after this one

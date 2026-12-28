@@ -9,7 +9,7 @@ Last updated: 2026-12-28.
 [Bug-hunt-todo.md](Bug-hunt-todo.md) section 72 ([#606](https://github.com/Graphite-Note/Graphite/issues/606)).
 
 - **Built:** in Live Preview on the iPhone and the iPad a note is always as high as its text (`MarkdownTextViewContentHeight`), stays where a finger scrolled it while the keyboard is up, and stays at its end once the scroll bar was dragged there (`ScrollBarDragToTheEnd`). Reading lets the finger go before it looks for the way back from below the text, and a jump to the end goes on to the last block (`ReadingJumpToTheEnd`).
-- **Automated:** `NoteScrollsToItsEndHostedTests` with synthesized flings and drags of the scroll bar, part of 153 hosted tests on an iPhone and 153 on an iPad simulator (iOS 27.2), and 687 package tests on the Mac.
+- **Automated:** `NoteScrollsToItsEndHostedTests` with synthesized flings and drags of the scroll bar, part of 154 hosted tests on an iPhone and 154 on an iPad simulator (iOS 27.2), and 687 package tests on the Mac.
 - **Not established:** a real iPhone or iPad, the End key itself, and whether the editor of the Mac can miss a height in the same way; the fix of the height is for the iPhone and the iPad only.
 
 ## Two PDFs side by side: tools of each side, new colors, pasting and page numbers: 2026-12-28
