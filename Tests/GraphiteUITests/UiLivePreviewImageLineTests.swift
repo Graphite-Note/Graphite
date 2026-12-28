@@ -8,8 +8,8 @@
  *              under the first (issue #102).
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 03/12/2026
+ * Version: 0.5
+ * Date: 28/12/2026
  */
 
 import XCTest
@@ -262,6 +262,39 @@ final class UiLivePreviewImageLineTests: XCTestCase {
         }
         XCTAssertEqual(drawnPictures, 0, "No picture is left among the text.")
         try await awaitConditionAfterLayout { self.blockViews(in: textView).count == 1 }
+    }
+
+    /// The cursor reached a line of photos before their view had read them, as right after the note opens: the photos
+    /// stayed as their text until the cursor left the line (HUNT-2121).
+    func testPicturesNotReadYetAsTheCursorEntersTheLineAreDrawnOnceRead() async throws {
+        for name in ["Left.png", "Middle.png", "Right.png"] { try writeRedImage(named: name) }
+        let (coordinator, textView, _) = try await makeEditor(text: Self.threePicturesNote)
+        defer { withExtendedLifetime(coordinator) {} }
+        let source = Self.threePicturesNote as NSString
+        let (left, middle, right) = (source.range(of: "![[Left.png|300]]"), source.range(of: "![[Middle.png|200]]"), source.range(of: "![[Right.png|100]]"))
+        moveCursor(to: NSRange(location: middle.location + 5, length: 0), in: textView, coordinator)
+        XCTAssertNil(picture(at: left, in: textView), "No picture has been read yet.")
+        try await awaitConditionAfterLayout { self.picture(at: left, in: textView) != nil && self.picture(at: right, in: textView) != nil }
+        XCTAssertEqual(picture(at: left, in: textView)?.size, CGSize(width: 300, height: 150))
+        XCTAssertTrue(showsSource(middle, in: textView), "The embed the cursor is in still shows its source.")
+        XCTAssertEqual(textView.selectedRange(), NSRange(location: middle.location + 5, length: 0), "The cursor stays where it was.")
+        XCTAssertEqual(textView.string, Self.threePicturesNote, "The note's text is unchanged.")
+    }
+
+    /// The picture cache lets pictures go in a note of many: one that is gone is read again each time the cursor comes to the line.
+    func testAPictureLetGoIsReadAgainEachTimeTheCursorComesToTheLine() async throws {
+        let (coordinator, textView, _) = try await makeEditorWithThreePictures()
+        defer { withExtendedLifetime(coordinator) {} }
+        let source = Self.threePicturesNote as NSString
+        let left = source.range(of: "![[Left.png|300]]"), middle = source.range(of: "![[Middle.png|200]]")
+        let leftEmbed = try XCTUnwrap(images(in: try imageLinePieces(Self.threePictures)).first)
+        for visit in 1...2 {
+            moveCursor(to: NSRange(location: source.range(of: "After").location, length: 0), in: textView, coordinator)
+            LivePreviewEmbedImageLocations.forget(leftEmbed, in: vault)
+            moveCursor(to: NSRange(location: middle.location + 5, length: 0), in: textView, coordinator)
+            XCTAssertNil(picture(at: left, in: textView), "Visit \(visit): the picture is not at hand.")
+            try await awaitConditionAfterLayout { self.picture(at: left, in: textView) != nil }
+        }
     }
 
     /// The right arrow walks through the line embed by embed: wherever the cursor is, exactly the embed it is in

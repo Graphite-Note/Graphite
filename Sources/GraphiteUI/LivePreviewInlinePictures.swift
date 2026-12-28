@@ -7,8 +7,8 @@
  *              task's pictures are drawn among their text at all times.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 26/12/2026
+ * Version: 0.6
+ * Date: 28/12/2026
  */
 
 #if canImport(UIKit)
@@ -57,7 +57,7 @@ struct InlinePicture: Equatable {
 enum LivePreviewInlinePictures {
     /// The pictures of the image lines in `entries` that `revealedMarkup`'s selection is on,
     /// leaving out the embeds the selection touches, whose source shows. An embed whose
-    /// picture no view has decoded yet keeps its text, as before the line showed pictures.
+    /// picture is not at hand keeps its text until it is, and `missing` is told of it.
     /// - Parameters:
     ///   - zoomScale: How much the note's text is zoomed (`NoteFontSize.zoomScale`), which a `|width` follows.
     ///   - indentation: The room the line of a location loses to its markers (`WrappedLineIndentation`), which a picture as
@@ -65,7 +65,7 @@ enum LivePreviewInlinePictures {
     ///   - thumbnail: The decoded picture of an embed, nil when there is none at hand.
     static func pictures(in entries: [LivePreviewBlockEntry], revealedMarkup: RevealedMarkup, source: NSString, columnWidth: CGFloat,
                          zoomScale: Double = 1, indentation: (Int) -> CGFloat = { _ in 0 },
-                         thumbnail: (EmbedReference) -> ReadingThumbnail?) -> [InlinePicture] {
+                         thumbnail: (EmbedReference) -> ReadingThumbnail?, missing: (EmbedReference) -> Void = { _ in }) -> [InlinePicture] {
         guard columnWidth > 0 else { return [] }
         let selection = revealedMarkup.selection
         var pictures: [InlinePicture] = []
@@ -75,8 +75,8 @@ enum LivePreviewInlinePictures {
                   LivePreviewBlockActivity.isActive(blockRange: entry.range, selection: selection, in: source) else { continue }
             for case .image(let embed) in pieces {
                 let range = NSRange(location: entry.range.location + embed.range.location, length: embed.range.length)
-                guard !revealedMarkup.showsInlineElement(at: range), isEmbed(embed, at: range, in: source),
-                      let found = thumbnail(embed) else { continue }
+                guard !revealedMarkup.showsInlineElement(at: range), isEmbed(embed, at: range, in: source) else { continue }
+                guard let found = thumbnail(embed) else { missing(embed); continue }
                 let pictureSize = size(of: embed, aspectRatio: found.aspectRatio, columnWidth: columnWidth - indentation(range.location), zoomScale: zoomScale)
                 pictures.append(InlinePicture(range: range, layout: InlinePictureLayout(picture: found, size: pictureSize)))
             }

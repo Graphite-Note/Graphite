@@ -9,8 +9,8 @@
  *              line's other pictures staying drawn (issue #102).
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 28/12/2026
  */
 
 #if os(iOS)
@@ -164,25 +164,17 @@ final class InlineImagesSideBySideHostedTests: XCTestCase {
         textView.selectedRange = NSRange(location: NSMaxRange(photos[1]), length: 0)
         textView.delegate?.textViewDidChangeSelection?(textView)
         let storage = textView.textStorage
-        func pictureSize(at range: NSRange) -> CGSize? {
-            var pictureRange = NSRange(location: NSNotFound, length: 0)
-            let layout = storage.attribute(ConcealedReplacement.pictureAttributeKey, at: range.location, longestEffectiveRange: &pictureRange,
-                                           in: NSRange(location: 0, length: storage.length)) as? InlinePictureLayout
-            return pictureRange == range ? layout?.size : nil
+        try await waitUntil("the second photo shows its source") { self.showsSource(photos[1], in: storage) }
+        // On a busy machine a photo can still be being read here: it is drawn as soon as it has been (HUNT-2121).
+        try await waitUntil("the other nine are pictures") {
+            photos.indices.allSatisfy { index in index == 1 || self.pictureSize(at: photos[index], in: storage) != nil }
         }
-        func showsSource(_ range: NSRange) -> Bool {
-            (range.location..<NSMaxRange(range)).allSatisfy { location in
-                ((storage.attribute(.font, at: location, effectiveRange: nil) as? UIFont)?.pointSize ?? 0) > 5
-                    && storage.attribute(ConcealedReplacement.pictureAttributeKey, at: location, effectiveRange: nil) == nil
-            }
-        }
-        try await waitUntil("the second photo shows its source") { showsSource(photos[1]) }
         // The ten photos are 4:3: each picture left drawn is 250 by 187.5 points.
         for (index, photo) in photos.enumerated() where index != 1 {
-            XCTAssertEqual(pictureSize(at: photo), CGSize(width: 250, height: 187.5), "Photo \(index + 1) stays a picture.")
+            XCTAssertEqual(pictureSize(at: photo, in: storage), CGSize(width: 250, height: 187.5), "Photo \(index + 1) stays a picture.")
         }
-        XCTAssertNil(pictureSize(at: photos[1]))
-        XCTAssertTrue(showsSource(photos[1]), "The embed the cursor is in shows its source.")
+        XCTAssertNil(pictureSize(at: photos[1], in: storage))
+        XCTAssertTrue(showsSource(photos[1], in: storage), "The embed the cursor is in shows its source.")
         let caret = textView.caretRect(for: try XCTUnwrap(textView.selectedTextRange).start)
         // The keyboard covers the screen's lower part: the line's first picture at the top shows the next lines below it.
         try await attachScreenshot(named: "The cursor in the second photo of the line", showingContentFrom: caret.minY - 20, of: scrollView)
@@ -190,12 +182,51 @@ final class InlineImagesSideBySideHostedTests: XCTestCase {
         // The cursor leaving the line draws its view again, every photo a picture.
         textView.selectedRange = NSRange(location: source.range(of: "The end.").location, length: 0)
         textView.delegate?.textViewDidChangeSelection?(textView)
-        XCTAssertNil(pictureSize(at: photos[0]), "No picture is left among the text.")
+        XCTAssertNil(pictureSize(at: photos[0], in: storage), "No picture is left among the text.")
         XCTAssertEqual(((storage.attribute(.paragraphStyle, at: photos[1].location, effectiveRange: nil) as? NSParagraphStyle)?.maximumLineHeight ?? 0), 0.01,
                        accuracy: 0.001, "The line is concealed under its view again.")
     }
 
+    /// The cursor reaches the ten-photo line before any of its photos was on screen, so none has been read: the nine it is
+    /// not in were left as their text until it moved off the line (HUNT-2121).
+    func testPhotosNotReadYetAsTheCursorReachesTheirLineAreDrawnOnceRead() async throws {
+        let (workspace, picturePaths) = try await makeWorkspace(viewMode: .livePreview)
+        let controller = try host(workspace)
+        let scrollView = try await noteScrollView(in: controller)
+        let textView = try XCTUnwrap(scrollView as? MarkdownTextView, "Live Preview's text view")
+        let source = textView.text as NSString
+        let photos = (6652...6661).map { number in source.range(of: "![[IMG_\(number).JPG|250]]") }
+        XCTAssertFalse(photos.contains { range in range.location == NSNotFound })
+        try await indexThePictures(picturePaths, of: workspace)
+        textView.beginEditing()
+        textView.selectedRange = NSRange(location: NSMaxRange(photos[1]), length: 0)
+        textView.delegate?.textViewDidChangeSelection?(textView)
+        let storage = textView.textStorage
+        try await waitUntil("the other nine are pictures") {
+            photos.indices.allSatisfy { index in index == 1 || self.pictureSize(at: photos[index], in: storage) == CGSize(width: 250, height: 187.5) }
+        }
+        XCTAssertTrue(showsSource(photos[1], in: storage), "The embed the cursor is in shows its source.")
+        XCTAssertEqual(textView.selectedRange, NSRange(location: NSMaxRange(photos[1]), length: 0), "The cursor stays where it was.")
+        XCTAssertEqual(textView.text as NSString, source, "The note's text is unchanged.")
+    }
+
     // MARK: Helpers
+
+    /// The size of the picture drawn over all of `range`, when one is.
+    private func pictureSize(at range: NSRange, in storage: NSTextStorage) -> CGSize? {
+        var pictureRange = NSRange(location: NSNotFound, length: 0)
+        let layout = storage.attribute(ConcealedReplacement.pictureAttributeKey, at: range.location, longestEffectiveRange: &pictureRange,
+                                       in: NSRange(location: 0, length: storage.length)) as? InlinePictureLayout
+        return pictureRange == range ? layout?.size : nil
+    }
+
+    /// Whether every character of `range` is text of a readable size, none hidden or under a picture.
+    private func showsSource(_ range: NSRange, in storage: NSTextStorage) -> Bool {
+        (range.location..<NSMaxRange(range)).allSatisfy { location in
+            ((storage.attribute(.font, at: location, effectiveRange: nil) as? UIFont)?.pointSize ?? 0) > 5
+                && storage.attribute(ConcealedReplacement.pictureAttributeKey, at: location, effectiveRange: nil) == nil
+        }
+    }
 
     /// What was seen of the note's pictures while it scrolled: the pictures inside text by label, their frames
     /// in the note's content, Live Preview's embedded pictures by frame, and the labels of links.
