@@ -6,8 +6,8 @@
  *              Application Support folder and never in a vault, so it outlives the app.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 25/12/2026
+ * Version: 0.4
+ * Date: 28/12/2026
  */
 
 import CryptoKit
@@ -74,6 +74,11 @@ final class UnsavedDocumentDraftStore {
         return await enqueue { Self.readDraft(at: location) }.value
     }
 
+    /// Whether the path has a draft on disk now, asked before anything was written or removed: as Graphite starts.
+    nonisolated func hasDraft(of path: VaultPath, inVault vaultIdentifier: UUID) -> Bool {
+        FileManager.default.fileExists(atPath: Self.location(of: path, in: folder(ofVault: vaultIdentifier)).path)
+    }
+
     /// Every draft of the vault, read after every write and removal asked for so far. A file
     /// that cannot be read is left on disk, untouched.
     func drafts(inVault vaultIdentifier: UUID) async -> [UnsavedDocumentDraft] {
@@ -108,7 +113,7 @@ final class UnsavedDocumentDraftStore {
         for path in paths { draftsToldAbout[vaultIdentifier]?[path] = nil }
     }
 
-    private func folder(ofVault vaultIdentifier: UUID) -> URL {
+    private nonisolated func folder(ofVault vaultIdentifier: UUID) -> URL {
         directory.appendingPathComponent(vaultIdentifier.uuidString, isDirectory: true)
     }
 

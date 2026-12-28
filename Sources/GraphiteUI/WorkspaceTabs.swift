@@ -5,8 +5,8 @@
  * Description: Each tab's documents and opening a file in a tab.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.45
- * Date: 25/12/2026
+ * Version: 0.46
+ * Date: 28/12/2026
  */
 
 import Foundation
@@ -660,11 +660,8 @@ extension WorkspaceModel {
             // The editor of the note this tab showed before goes with its session.
             markdownEditorRetention.discardStaleEditors()
             showLoaded(path, inTab: tabID, recordsHistory: recordsHistory, filling: filling)
-            recentFiles.record(path)
-            recordFileUse(path)
-            if let currentVaultIdentifier { vaultLibrary.setLastOpenedDocument(path, inVault: currentVaultIdentifier) }
+            noteFileShown(path)
             releaseHiddenPDFSessions()
-            checkConflictVersions(of: [path])
             if let newOversizedNote { await tellAboutDraft(ofOversizedNote: newOversizedNote) }
             return true
         } catch let passwordRequired as PDFPasswordRequired {

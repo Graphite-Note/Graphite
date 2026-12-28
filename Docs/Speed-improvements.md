@@ -72,6 +72,7 @@ How to read the figures:
 | Opening a note of twelve tables that fit, main thread, iPad | 245 ms | 204 ms |
 | Starting Graphite with a note in front, first frame, iPad held upright ([section 24](Snappiness-iPhone-and-iPad-todo.md)) | 564 ms | 422 ms |
 | The same, until the note is there | 918 ms | 756 ms |
+| The same with the note in the first frame, until the note is there, iPad ([section 25](Snappiness-iPhone-and-iPad-todo.md)) | 896 ms | 654 ms |
 | Starting Graphite with a note in front, first frame, iPhone | 553 ms | 384 ms |
 | The same, until the note is there | 797 ms | 633 ms |
 

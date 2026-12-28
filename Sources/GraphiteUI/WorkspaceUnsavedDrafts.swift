@@ -7,8 +7,8 @@
  *              tells what an ended app left, and what a vault taken off the list would lose.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 25/12/2026
+ * Version: 0.13
+ * Date: 28/12/2026
  */
 
 import Foundation
@@ -22,11 +22,13 @@ extension WorkspaceModel {
         }
     }
 
+    /// Lets a note keep what cannot be saved.
+    func giveDraftKeeper(to session: MarkdownSession) { session.draftKeeper = draftKeeper(for: session.path) }
+
     /// Gives a note that just opened its draft, and the text an ended app could not save.
     func restoreUnsavedDraft(into session: MarkdownSession) async {
-        guard let keeper = draftKeeper(for: session.path) else { return }
-        session.draftKeeper = keeper
-        guard let draft = await keeper.storedDraft(), session.restore(draft) else { return }
+        giveDraftKeeper(to: session)
+        guard let draft = await session.draftKeeper?.storedDraft(), session.restore(draft) else { return }
         tellAboutRestoredDraft(of: session.path, isConflict: session.hasExternalConflict)
     }
 

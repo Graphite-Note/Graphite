@@ -662,6 +662,27 @@ The rules touched: none. Checked 2026-12-27: the 11 classes of package tests on 
 
 The vault, the look and lists changed as a whole, timed the same day (the benchmark's vaults, medians of six, longest frame on the iPad and the iPhone): another vault opened 79 and 106 ms for the large one, 102 and 107 for the small one; every heading of the long note folded 108 and 82, unfolded 50 and 38; the dark look 116 and 30 in Live Preview, 132 and 36 in Reading, the light look 116 and 29, 149 and 33; the daily note 44 and 62; a bookmark 32 and 32; the files' extensions shown 41 and 32; one heading folded and a file changed by another app 17 and 17. Nearly all of it is the system drawing the window again, so nothing was changed there.
 
+## 25. Starting Graphite on the iPad: the note in the first frame
+
+Issue: [#598](https://github.com/Graphite-Note/Graphite/issues/598)
+
+The first frame of a start had the vault and its tabs, and an empty page where the note goes. The note's file was read once the window had drawn, and the bars, the page and the window around them were then made ready a second time. On the iPad that second round took about 400 ms.
+
+- [x] Read the note in front together with the vault, while the window is made, and draw it in the first frame.
+  Done 2026-12-28: `LastVaultReading.readFrontNote` and `WorkspaceModel.showNoteReadAtStart`, on the iPad. A note with text that was not saved, one only in iCloud, one over 200,000 bytes, any other file, and a window with another file in front load as before, after the first frame. What another app writes to the note between the reading and the watching of the vault's folder is taken in at once. Tests: `LastVaultReadingTests` (5 new), `FileListAfterFirstFileHostedTests.testAWindowGivenItsNoteAtFirstDrawsItWithNoEmptyPageBefore`.
+
+Cold starts before and with it in turns in one build, 16 of each on each device (2026-12-28, the simulators, no hardware keyboard, the vault of section 24, load 18 to 9), milliseconds after `GraphiteApp.init`, median (middle half of the starts):
+
+| Start | iPad held upright, now so | iPhone, tried |
+| --- | --- | --- |
+| The note is there | 896 (867 to 930); now 654 (636 to 743) | 688 (666 to 804); 661 (621 to 777) with it |
+| First frame | 478 (466 to 506), an empty page; now 652 (633 to 740), the note in it | 428 (408 to 550); 658 (618 to 773) with it |
+| Instructions until the note is there, millions | 16,734 (15,534 to 17,285); now 12,906 (12,569 to 13,171) | 12,196 (11,132 to 12,513); 11,724 (10,466 to 12,124) with it |
+
+On the iPhone the note came hardly sooner and the first frame 230 ms later, so an iPhone starts as before. The trial of 2026-12-23, which read the text before the window was made and found no gain, still loaded it after the first frame.
+
+The rules touched: none. Checked 2026-12-28: 15 groups of package tests on the Mac that touch the start, the tabs, drafts and long notes, without a failure; the Mac app's build; 35 hosted tests of six classes (the list, the tabs, the note at a start, the reading view) on the iPad, the iPhone and the Duo, without a failure on the first two and with one on the Duo under heavy load (`FileListPhoneAccessibilityHostedTests.testAListChosenInTheSearchEndsTheSearchAndHasItsBar`), which passed six times of six alone; every check script. Not checked: a device, and a vault in iCloud.
+
 ## Measured without a gain, not kept
 
 - 2026-12-22, opening a note and going back on the iPhone: the list without its selection; the note without its toolbar, its bottom bar, its search field and suggestions; the More menu's actions compared before they are made again; the menu bar's second build left out; plain rows in the list. Each moved the main thread's time by less than the runs differ.
@@ -711,3 +732,4 @@ The vault, the look and lists changed as a whole, timed the same day (the benchm
 - 2026-12-26, a round on marks, pictures and slides, with nothing in it worth a change (medians of six, load 3 to 75). Marking a line or a passage of a PDF and undoing it take one frame, adding a page to it 33 to 41 ms, the next place found 33. The Find bar of a PDF takes 228 ms on the iPhone and 352 on the iPad, the system making the keyboard. A picture enlarged 33 to 58 ms, a picture file opened 46 to 70. Presenting a note begins with 48 and 72 ms and ends with 33 and 66, the next slide takes 33. The slash commands and each letter typed in them 33.
 - 2026-12-27, the whole benchmark again on the code of that day (load 21 to 157), and a short note's opening taken apart (load 20 to 38), with nothing in them worth a change. Files opened from the iPhone's list: longest frame 119 to 238 ms, going back 97 to 140. From the tap to the first movement 150 to 165 ms pass in one frame: about 30 are the system's slide of a page, 60 SwiftUI's updates and 11 the menu bar, and the longest function of Graphite's own takes 4.5. On the iPad opening a file takes 48 to 200 ms in its longest frame, a large canvas 284.
 - 2026-12-27, a round of notes with tables, pictures and formulas, a long note and a short one, opened on the iPhone and the iPad (medians of twelve, load 44 to 194), of which section 23 came. On the iPhone the longest frame is 176 ms for a short note and 182 to 204 for the others, nearly all of it the system's: making the bars, sliding the note in and SwiftUI's own updates. Graphite's own part of it is about 5 ms for the picture of the list and 4 for the menu bar. The long note's text takes 11 ms to style on the iPad and 9 on the iPhone.
+- 2026-12-28, what is left of a start on the iPhone. Between the first frame and the note the main thread works about 260 ms (4 starts, the simulator, load 8 to 48): 70 are the note's editor, 28 of them the styling of its text and 9 its formulas, and nearly all the rest SwiftUI and UIKit making the page and its bars once. No part of Graphite's own is done twice.

@@ -6,8 +6,8 @@
  *              the usual opening.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 28/12/2026
  */
 
 import XCTest
@@ -40,6 +40,14 @@ final class LastVaultReadingTests: XCTestCase {
         return reading
     }
 
+    /// The same with the note in front, read as at a start.
+    private func readingWithNote(of vault: KnownVault) async throws -> LastVaultReading {
+        let reading = await reading(of: vault), services = try testBed.isolatedDevice().makeServices()
+        await reading.readFrontNote(of: vault, layoutData: services.defaults.data(forKey: WorkspaceModel.tabLayoutKey(for: vault.id)),
+                                    drafts: services.unsavedDrafts)
+        return reading
+    }
+
     private func vaultAtFirst(_ reading: LastVaultReading) -> LastVaultReading.InWindow { LastVaultReading.InWindow(reading: reading, tabs: .vaultsLast) }
 
     func testTheFirstFrameHasTheNoteItsFontsAndTheFileListAndTheRestFollows() async throws {
@@ -66,6 +74,68 @@ final class LastVaultReadingTests: XCTestCase {
         XCTAssertEqual(workspace.templateSettings.folder, "Models")
         XCTAssertEqual(workspace.selection?.rawValue, "Lecture.md")
         XCTAssertNil(workspace.errorMessage)
+    }
+
+    func testTheFirstFrameHasTheTextOfTheNoteAndTheTabLoadsItNoSecondTime() async throws {
+        let (vault, folder) = try await closedVault()
+        let reading = try await readingWithNote(of: vault)
+        let workspace = try testBed.isolatedDevice().makeWorkspace(vaultAtFirst: vaultAtFirst(reading))
+
+        let session = try XCTUnwrap(workspace.markdownSession, "The note is there before anything was waited for.")
+        XCTAssertEqual(session.text, "A lecture.\n")
+        XCTAssertNil(workspace.documentsOnTheirWay.tabBeingRestored)
+        XCTAssertFalse(workspace.documentsOnTheirWay.isFirstFileAwaited)
+        XCTAssertEqual(workspace.recentFiles.paths.first?.rawValue, "Lecture.md")
+
+        await workspace.loadDocumentIfNeeded(for: workspace.layout.activeTab.id)
+        await workspace.restoreVault()
+        XCTAssertTrue(workspace.markdownSession === session)
+        session.text = "A lecture, written on.\n"
+        try await session.save()
+        XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("Lecture.md"), encoding: .utf8), "A lecture, written on.\n")
+    }
+
+    func testANoteAnotherAppWroteAfterTheReadingShowsWhatItWrote() async throws {
+        let (vault, folder) = try await closedVault()
+        let reading = try await readingWithNote(of: vault)
+        try Data("Written elsewhere.\n".utf8).write(to: folder.appendingPathComponent("Lecture.md"))
+        let workspace = try testBed.isolatedDevice().makeWorkspace(vaultAtFirst: vaultAtFirst(reading))
+        let session = try XCTUnwrap(workspace.markdownSession)
+        try await waitUntil("the note shows the new text") { session.text == "Written elsewhere.\n" }
+        XCTAssertFalse(session.hasExternalConflict)
+    }
+
+    func testANoteWithTextThatWasNotSavedOpensInTheUsualWayWithIt() async throws {
+        let (vault, folder) = try await closedVault()
+        let lecture = try VaultPath("Lecture.md"), services = try testBed.isolatedDevice().makeServices()
+        let draft = UnsavedDocumentDraft(path: lecture, contents: Data("Kept text.\n".utf8),
+                                         baseRevision: try FileRevision.read(folder.appendingPathComponent("Lecture.md")), date: .now)
+        let isKept = await services.unsavedDrafts.keep(draft, inVault: vault.id)
+        XCTAssertTrue(isKept)
+        let reading = try await readingWithNote(of: vault)
+        let workspace = try testBed.isolatedDevice().makeWorkspace(vaultAtFirst: vaultAtFirst(reading))
+        XCTAssertNil(workspace.markdownSession, "The draft is read first.")
+        await workspace.loadDocumentIfNeeded(for: workspace.layout.activeTab.id)
+        XCTAssertEqual(workspace.markdownSession?.text, "Kept text.\n")
+    }
+
+    func testALongNoteDoesNotHoldTheFirstFrameBack() async throws {
+        let (vault, _) = try await closedVault(files: ["Lecture.md": String(repeating: "A long lecture.\n", count: 13_000)])
+        let reading = try await readingWithNote(of: vault)
+        let workspace = try testBed.isolatedDevice().makeWorkspace(vaultAtFirst: vaultAtFirst(reading))
+        XCTAssertNil(workspace.markdownSession)
+        XCTAssertNotNil(workspace.documentsOnTheirWay.tabBeingRestored, "The tab loads it after the first frame.")
+    }
+
+    func testAWindowWithAnotherFileInFrontLoadsItsOwn() async throws {
+        let (vault, _) = try await closedVault()
+        let reading = try await readingWithNote(of: vault)
+        let tabs = SavedTabLayout(groups: [SavedTabLayout.Group(tabs: [SavedTabLayout.Tab(path: "Second.md", isPinned: false)], activeTabIndex: 0)],
+                                  focusedGroupIndex: 0, splitFraction: 0.5)
+        let workspace = try testBed.isolatedDevice().makeWorkspace(vaultAtFirst: LastVaultReading.InWindow(reading: reading, tabs: .window(tabs)))
+        XCTAssertEqual(workspace.selection?.rawValue, "Second.md")
+        XCTAssertNil(workspace.markdownSession)
+        XCTAssertNotNil(workspace.documentsOnTheirWay.tabBeingRestored)
     }
 
     func testAVaultReadOnlyOnceTheWindowIsMadeShowsWhenItStartsToOpenIt() async throws {

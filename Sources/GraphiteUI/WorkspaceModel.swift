@@ -5,8 +5,8 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.182
- * Date: 25/12/2026
+ * Version: 0.183
+ * Date: 28/12/2026
  */
 
 import Foundation
@@ -839,7 +839,7 @@ final class WorkspaceModel {
     /// shows another one.
     func showVaultReadAtStart() {
         guard let vaultAtFirst = vaultReadAtStart, folderAccess == nil, !vaultSwitches.isBusy,
-              let (vault, rootListing) = vaultAtFirst.reading.take() else { return }
+              let (vault, rootListing, frontNote) = vaultAtFirst.reading.take() else { return }
         vaultReadAtStart = nil
         // At the place it had, the folder of another known vault may be by now, which opens as itself.
         guard vaultLibrary.existingIdentifier(identifier: vault.identifier, root: vault.access.root, location: vault.location,
@@ -850,6 +850,7 @@ final class WorkspaceModel {
         vaultLibrary.recordOpening(identifier: vault.identifier, root: vault.access.root, location: vault.location,
                                    folderIdentity: vault.access.folderIdentity)
         layOutTabs(vaultAtFirst.tabs)
+        if let frontNote { showNoteReadAtStart(frontNote) }
         if let rootListing {
             rootDateAtLastListing = rootListing.date
             adoptRootListing(rootListing.entries)

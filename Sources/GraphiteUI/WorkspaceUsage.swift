@@ -7,8 +7,8 @@
  *              searches are chosen.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 28/12/2026
  */
 
 import Foundation
@@ -31,6 +31,14 @@ extension WorkspaceModel {
     func recordFileUse(_ path: VaultPath) {
         guard let currentVaultIdentifier else { return }
         processServices.vaultUsageStore.record(path.rawValue, in: .files, forVault: currentVaultIdentifier, at: .now)
+    }
+
+    /// What Graphite keeps of a file that shows in its tab, and whether iCloud has other versions of it.
+    func noteFileShown(_ path: VaultPath) {
+        recentFiles.record(path)
+        recordFileUse(path)
+        if let currentVaultIdentifier { vaultLibrary.setLastOpenedDocument(path, inVault: currentVaultIdentifier) }
+        checkConflictVersions(of: [path])
     }
 
     /// The folders of `folders` that Move to… moved items into, most used lately as of `now` first; a folder never moved into
