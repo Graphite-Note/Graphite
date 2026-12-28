@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-28 16:40
+
+- Changed [iPad]: Turning the iPad with thousands of files open in the file list is quicker, and Graphite is less likely to be closed in the background there.
+- Changed: Notes arriving from iCloud and writing in PDFs write less to the disk.
+
 ### 2026-12-28 15:34
 
 - Changed [iPad]: Graphite starts with the note you had open already on the page, and it is there sooner.
