@@ -6,8 +6,8 @@
  *              summaries and what each view type needs besides its columns.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 23/12/2026
+ * Version: 0.10
+ * Date: 27/12/2026
  */
 
 import Foundation
@@ -62,6 +62,35 @@ public struct BaseCoordinate: Hashable, Sendable {
             return nil
         }
     }
+
+    /// Every place a value holds, each once, in its order: one in the formats above, or several, written as pairs one after
+    /// the other (`[lat, lng, lat, lng]`) or as a list of `"lat, lng"` texts. The first is the one Obsidian's Maps plugin
+    /// reads from the pairs; it reads a list of texts wrongly, so Graphite writes pairs (`NotePlaceEditing`).
+    public static func places(in value: BaseValue) -> [BaseCoordinate] {
+        guard case .list(let elements) = value else { return BaseCoordinate(value: value).map { place in [place] } ?? [] }
+        let places = placesWrittenAsTexts(elements) ?? placesWrittenAsPairs(elements) ?? BaseCoordinate(value: value).map { place in [place] } ?? []
+        var listedPlaces: Set<BaseCoordinate> = []
+        return places.filter { place in listedPlaces.insert(place).inserted }
+    }
+
+    /// The places of a list whose every item is a `"lat, lng"` text; nil for any other list.
+    private static func placesWrittenAsTexts(_ elements: [BaseValue]) -> [BaseCoordinate]? {
+        guard !elements.isEmpty else { return nil }
+        let places = elements.compactMap { element -> BaseCoordinate? in
+            guard case .string = element else { return nil }
+            return BaseCoordinate(value: element)
+        }
+        return places.count == elements.count ? places : nil
+    }
+
+    /// The places of a list of two or more pairs of numbers; nil when a number is left over or a pair is no place.
+    private static func placesWrittenAsPairs(_ elements: [BaseValue]) -> [BaseCoordinate]? {
+        guard elements.count >= 4, elements.count.isMultiple(of: 2) else { return nil }
+        let places = stride(from: 0, to: elements.count, by: 2).compactMap { pairStart in
+            BaseCoordinate(value: .list(Array(elements[pairStart...pairStart + 1])))
+        }
+        return places.count * 2 == elements.count ? places : nil
+    }
 }
 
 /// Where a card's cover comes from.
@@ -75,7 +104,10 @@ public enum BaseImageReference: Hashable, Sendable {
 /// Values a view needs besides its columns: card covers, map markers and calendar dates.
 public struct BaseRowPresentation: Hashable, Sendable {
     public var coverImage: BaseImageReference?
-    public var coordinate: BaseCoordinate?
+    /// The places the row's coordinates property holds, a marker each.
+    public var coordinates: [BaseCoordinate] = []
+    /// The first of them.
+    public var coordinate: BaseCoordinate? { coordinates.first }
     public var markerIcon: String?
     public var markerColor: String?
     /// A calendar view's `startDate` and `endDate`, when they hold dates.
@@ -418,7 +450,7 @@ public struct BaseQueryEngine {
             if presentation.coverImage == nil, DocumentKind(path: record.path) == .image { presentation.coverImage = .vaultFile(record.path) }
         case .map:
             if let coordinatesProperty = view.map.coordinatesProperty, let value = try? evaluator.value(of: coordinatesProperty, for: record) {
-                presentation.coordinate = BaseCoordinate(value: value)
+                presentation.coordinates = BaseCoordinate.places(in: value)
             }
             // A view that names no icon property draws each note's own icon (`BaseMarkerIconTarget`).
             if let value = try? evaluator.value(of: BaseMarkerIconTarget.drawnProperty(of: view.map), for: record), value.isTruthy {

@@ -8,8 +8,8 @@
  *              grouped with the notes at its place only.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/12/2026
+ * Version: 0.2
+ * Date: 27/12/2026
  */
 
 #if os(macOS)
@@ -44,6 +44,25 @@ final class UiMapPlaceGroupsTests: XCTestCase {
         XCTAssertEqual(BaseMapPin.accessibilityName(of: map.places[2]), "Library")
     }
 
+    /// Written as pairs of numbers, or as one text each.
+    func testANoteWithSeveralPlacesHasAPinAtEach() throws {
+        let definition = try BaseDefinition.parse("views:\n  - type: map\n    name: Map\n    order: [file.name]\n    coordinates: note.coordinates\n")
+        let records = try [("Bakery.md", "coordinates: [46.5200, 6.5668]"),
+                           ("Walk.md", "coordinates: [\"46.5200\", \"6.5668\", \"46.5218\", \"6.5668\"]"),
+                           ("Trip.md", "coordinates: [\"46.5300, 6.5668\", \"46.53001, 6.5668\"]")].map { name, yaml in
+            BaseFileRecord(path: try VaultPath(name), size: 1, createdDate: .now, modifiedDate: .now,
+                           properties: try XCTUnwrap(BaseFrontmatter.entries(fromYAML: yaml)))
+        }
+        let result = BaseQueryEngine(definition: definition, environment: BaseEvaluationEnvironment(), thisRecord: nil).run(viewIndex: 0, records: records)
+
+        let map = BaseMapView(result: result, actions: inertActions, vaultPlaces: { [] })
+
+        XCTAssertEqual(map.markers.count, 5)
+        XCTAssertEqual(Set(map.markers.map(\.id)).count, 5, "Each place is a marker of its own.")
+        XCTAssertEqual(map.places.map { place in place.markers.map(\.row.path.stem) }, [["Bakery", "Walk"], ["Trip"], ["Walk"]],
+                       "A note with two places a metre apart is in their pin's card once.")
+    }
+
     func testThePagersPositionCountsFromOne() {
         XCTAssertEqual(MapPlaceCardPager<EmptyView>.positionText(pageNumber: 0, count: 3), "1 of 3")
         XCTAssertEqual(MapPlaceCardPager<EmptyView>.positionText(pageNumber: 2, count: 3), "3 of 3")
@@ -72,8 +91,8 @@ final class UiMapPlaceGroupsTests: XCTestCase {
             tileTemplates: [], annotations: [BaseMapMarkerAnnotation(memberPaths: paths, coordinate: shop, title: "Bakery photos and 2 other notes here")],
             cameraTarget: .region(MKCoordinateRegion(center: shop, latitudinalMeters: 2_000, longitudinalMeters: 2_000)),
             cameraConfiguration: 1, cameraLayout: 1, cameraDistances: 50...1_000_000, selectedPath: selection,
-            pinImage: { path, isSelected in
-                pinsDrawn.append((path, isSelected))
+            pinImage: { identifier, isSelected in
+                pinsDrawn.append((identifier.path, isSelected))
                 return nil
             }, locationControl: MapUserLocationControl(), deviceLocation: nil))
 

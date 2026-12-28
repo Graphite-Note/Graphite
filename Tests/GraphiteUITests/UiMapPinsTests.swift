@@ -10,8 +10,8 @@
  *              every marker again.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 21/12/2026
+ * Version: 0.5
+ * Date: 27/12/2026
  */
 
 #if os(macOS)
@@ -252,6 +252,40 @@ final class UiMapPinsTests: XCTestCase {
         shown.notes.append(PlacedNote(path: try VaultPath("Lima.md"), coordinate: try XCTUnwrap(BaseCoordinate(latitude: -12.0464, longitude: -77.0428))))
         try await waitUntil("a third note builds the markers again") { mapView.annotations.filter { annotation in annotation is PlacedNoteAnnotation }.count == 3 }
         XCTAssertFalse(mapView.annotations.contains { annotation in annotation === lausanneMarker })
+    }
+
+    func testDraggingOneMarkerOfANoteWithSeveralPlacesMovesThatPlaceAndUndoPutsItBack() async throws {
+        let workspace = try await makeWorkspace()
+        let trip = try VaultPath("Lausanne.md")
+        let geneva = try XCTUnwrap(BaseCoordinate(latitude: 46.2044, longitude: 6.1432))
+        let cairo = try XCTUnwrap(BaseCoordinate(latitude: 30.0444, longitude: 31.2357))
+        try Data("---\ncoordinates: [46.5197, 6.6323, 46.2044, 6.1432]\n---\nTrip\n".utf8).write(to: vault.appendingPathComponent("Lausanne.md"))
+        let undo = FileUndoModel()
+
+        let isMoved = await workspace.movePlace(ofNoteAt: trip, from: geneva, to: cairo, undo: undo)
+        XCTAssertTrue(isMoved)
+        let movedText = try text(at: "Lausanne.md")
+        XCTAssertTrue(movedText.contains("46.5197") && movedText.contains("30.0444") && !movedText.contains("46.2044"), movedText)
+
+        await workspace.undoLastAction(of: undo)
+        let restoredText = try text(at: "Lausanne.md")
+        XCTAssertTrue(restoredText.contains("46.5197") && restoredText.contains("46.2044") && !restoredText.contains("30.0444"), restoredText)
+    }
+
+    func testANoteWithSeveralPlacesHasAMarkerForEachWhichMovesAlone() async throws {
+        let trip = try VaultPath("Trip.md")
+        let places = [(46.5197, 6.6323), (30.0444, 31.2357)]
+        let shown = ShownNotes()
+        shown.notes = try places.enumerated().map { placeIndex, place in
+            PlacedNote(path: trip, coordinate: try XCTUnwrap(BaseCoordinate(latitude: place.0, longitude: place.1)), placeIndex: placeIndex)
+        }
+        let (mapView, _) = try await show(ShownNotesHost(shown: shown))
+        func latitudes() -> [Double] {
+            mapView.annotations.compactMap { annotation in (annotation as? PlacedNoteAnnotation)?.coordinate.latitude }.sorted()
+        }
+        try await waitUntil("both places have a marker") { latitudes() == [30.0444, 46.5197] }
+        shown.notes[1] = PlacedNote(path: trip, coordinate: try XCTUnwrap(BaseCoordinate(latitude: -12.0464, longitude: -77.0428)), placeIndex: 1)
+        try await waitUntil("only the second marker moved") { latitudes() == [-12.0464, 46.5197] }
     }
 
     func testShowOnMapOpensTheMapCentredOnTheNoteAndShowAllFramesEveryNote() async throws {

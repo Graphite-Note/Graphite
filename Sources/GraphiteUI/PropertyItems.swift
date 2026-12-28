@@ -5,8 +5,8 @@
  * Description: The items of a list property as chips and links, and the layout that wraps them like words.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -23,6 +23,8 @@ struct PropertyItems: View {
     let follow: ((String, Bool) -> Void)?
     /// The phone's remove buttons take a 44-point square, Apple's minimum touch target.
     var hasLargeRemoveTargets = false
+    /// What a tap on an item's words does, such as a place's chip opening the map; nil leaves them as text.
+    var choose: ((_ itemIndex: Int) -> Void)? = nil
     let commit: ([String]) -> Void
     @State private var repeatedClick = RepeatedClick()
     @Environment(\.accent) private var accent
@@ -57,7 +59,7 @@ struct PropertyItems: View {
                 }
             } else {
                 HStack(spacing: 5) {
-                    Text(style == .tags && item.hasPrefix("#") ? String(item.dropFirst()) : item).lineLimit(1)
+                    chipText(style == .tags && item.hasPrefix("#") ? String(item.dropFirst()) : item, itemIndex: itemIndex)
                     removeButton(for: itemIndex, item: item)
                 }
                 .font(.subheadline)
@@ -67,6 +69,17 @@ struct PropertyItems: View {
                             in: Capsule())
                 .contextMenu { if style == .tags { tagMenu(for: itemIndex, item: item) } }
             }
+        }
+    }
+
+    @ViewBuilder private func chipText(_ text: String, itemIndex: Int) -> some View {
+        if let choose {
+            Button { choose(itemIndex) } label: {
+                Text(text).lineLimit(1).contentShape(Rectangle().inset(by: -8))
+            }
+            .buttonStyle(.plain)
+        } else {
+            Text(text).lineLimit(1)
         }
     }
 
@@ -148,6 +161,7 @@ struct PropertyLink: View {
                 }
                 Button("Change Link", systemImage: "link", action: editing.change)
                 Button("Edit Text", systemImage: "character.cursor.ibeam", action: editing.editText)
+                if let addAnother = editing.addAnother { Button(PropertyAnotherValue.linkTitle, systemImage: "plus", action: addAnother) }
             } label: {
                 content(label)
             }
@@ -171,10 +185,11 @@ struct PropertyLink: View {
 }
 
 /// What a link's menu does besides opening it: `change` lists the notes and pictures to link to instead, `editText`
-/// edits the written `[[…]]`.
+/// edits the written `[[…]]`, `addAnother` lists the notes for a second link beside it (nil where there can be none).
 struct PropertyLinkEditing {
     let change: () -> Void
     let editText: () -> Void
+    var addAnother: (() -> Void)? = nil
 }
 
 /// Places its views left to right like words, starting a new row when the next one does

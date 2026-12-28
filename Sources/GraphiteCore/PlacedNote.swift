@@ -5,8 +5,8 @@
  * Description: A note the map places, with its icon, and the properties a vault places notes by.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 27/12/2026
  */
 
 import Foundation
@@ -17,12 +17,26 @@ public struct PlacedNote: Hashable, Sendable, Identifiable {
     public let coordinate: BaseCoordinate
     /// The icon the note's `icon` property names, which its marker draws; nil draws the plain marker.
     public let icon: NoteIcon?
-    public var id: VaultPath { path }
+    /// Which of the note's places this is, counted from 0: a note with several has a marker for each.
+    public let placeIndex: Int
+    public var id: Identifier { Identifier(path: path, placeIndex: placeIndex) }
 
-    public init(path: VaultPath, coordinate: BaseCoordinate, icon: NoteIcon? = nil) {
+    /// One place of one note.
+    public struct Identifier: Hashable, Sendable {
+        public let path: VaultPath
+        public let placeIndex: Int
+
+        public init(path: VaultPath, placeIndex: Int = 0) {
+            self.path = path
+            self.placeIndex = placeIndex
+        }
+    }
+
+    public init(path: VaultPath, coordinate: BaseCoordinate, icon: NoteIcon? = nil, placeIndex: Int = 0) {
         self.path = path
         self.coordinate = coordinate
         self.icon = icon
+        self.placeIndex = placeIndex
     }
 
     /// The property that places a note in any vault: `coordinates`, which Bases' map view and
@@ -76,17 +90,24 @@ public struct PlacedNote: Hashable, Sendable, Identifiable {
         return nil
     }
 
-    /// The place a note's properties give, or nil. The first of `propertyNames` that reads
-    /// as a coordinate wins; a value that is not one, such as an address or a city written as
-    /// text, places nothing rather than being guessed at.
+    /// The first place a note's properties give, or nil (`coordinates(in:propertyNames:source:calendar:)`).
     public static func coordinate(in properties: [BaseFrontmatterEntry], propertyNames: [String], source: VaultPath,
                                   calendar: Calendar = .current) -> BaseCoordinate? {
+        coordinates(in: properties, propertyNames: propertyNames, source: source, calendar: calendar).first
+    }
+
+    /// The places a note's properties give. The first of `propertyNames` that reads
+    /// as a place, or as several, wins; a value that is none, such as an address or a city written as
+    /// text, places nothing rather than being guessed at.
+    public static func coordinates(in properties: [BaseFrontmatterEntry], propertyNames: [String], source: VaultPath,
+                                   calendar: Calendar = .current) -> [BaseCoordinate] {
         for name in propertyNames {
             for entry in properties where entry.key.caseInsensitiveCompare(name) == .orderedSame {
                 let value = BaseFrontmatter.value(of: entry.node, declaredType: nil, source: source, calendar: calendar)
-                if let coordinate = BaseCoordinate(value: value) { return coordinate }
+                let places = BaseCoordinate.places(in: value)
+                if !places.isEmpty { return places }
             }
         }
-        return nil
+        return []
     }
 }

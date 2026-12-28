@@ -7,8 +7,8 @@
  *              note, Show on Map, and a marker dragged to another place with Undo.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.16
- * Date: 25/12/2026
+ * Version: 0.17
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -75,8 +75,8 @@ struct LocalMapPanel: View {
                                     setIcon: { icon, path in Task { await workspace.setIcon(icon, ofNoteAt: path) } },
                                     saveSticker: { sticker, path in Task { await workspace.saveStickerIcon(sticker, forNoteAt: path) } },
                                     report: { error in workspace.errorMessage.report(error) }))
-        .modifier(MapNotePlacePicker(request: $placePickerRequest, placedNotes: placedNotes) { place, path in
-            Task { await workspace.setPlace(place, ofNoteAt: path) }
+        .modifier(MapNotePlacePicker(request: $placePickerRequest, placedNotes: placedNotes) { place, previousPlace, path in
+            Task { await workspace.setPlace(place, movedFrom: previousPlace, ofNoteAt: path) }
         })
     }
 
@@ -197,8 +197,8 @@ struct VaultMapScreen: View {
                                     setIcon: { icon, path in Task { await workspace.setIcon(icon, ofNoteAt: path) } },
                                     saveSticker: { sticker, path in Task { await workspace.saveStickerIcon(sticker, forNoteAt: path) } },
                                     report: { error in workspace.errorMessage.report(error) }))
-        .modifier(MapNotePlacePicker(request: $placePickerRequest, placedNotes: placedNotes) { place, path in
-            Task { await workspace.setPlace(place, ofNoteAt: path) }
+        .modifier(MapNotePlacePicker(request: $placePickerRequest, placedNotes: placedNotes) { place, previousPlace, path in
+            Task { await workspace.setPlace(place, movedFrom: previousPlace, ofNoteAt: path) }
         })
     }
 
@@ -220,7 +220,7 @@ struct VaultMapScreen: View {
                      })
         .mapLocationRefusalNotice(of: locationControl)
         .overlay(alignment: .top) { if shownNotes.isEmpty, newNotePlace == nil { NotesMapAddPlaceHint() } }
-        .overlay(alignment: .bottomLeading) { if newNotePlace == nil, pinMoveUndo.offer == nil { notesCount(shownNotes.count) } }
+        .overlay(alignment: .bottomLeading) { if newNotePlace == nil, pinMoveUndo.offer == nil { notesCount(Set(shownNotes.map(\.path)).count) } }
         .modifier(NotesMapNewNoteCard(place: $newNotePlace, focus: $newNoteFocus, padding: 12) { name, place in
             let failure = await workspace.createNote(named: name, placedAt: place)
             if failure == nil { showTheNotes() }
@@ -298,16 +298,17 @@ private struct MapNoteIconPicker: ViewModifier {
 }
 
 /// Pick on Map for a note of the vault's or the sidebar's map (Move Pin, Place This Note): the place chosen is written into
-/// that note (`WorkspaceModel.setPlace(_:ofNoteAt:)`), framing the vault's placed notes when the note has no place.
+/// that note (`WorkspaceModel.setPlace(_:movedFrom:ofNoteAt:)`), framing the vault's placed notes when the note has no place.
 private struct MapNotePlacePicker: ViewModifier {
     @Binding var request: PlacePickerRequest?
     let placedNotes: [PlacedNote]?
-    let setPlace: (BaseCoordinate, VaultPath) -> Void
+    /// The place chosen, the one it replaces, and the note.
+    let setPlace: (BaseCoordinate, BaseCoordinate?, VaultPath) -> Void
 
     func body(content: Content) -> some View {
         content.modifier(PlacePickerPresentation(request: $request, framedPlaces: (placedNotes ?? []).map(\.coordinate)) { place, request in
             guard let notePath = request.notePath else { return }
-            setPlace(place, notePath)
+            setPlace(place, request.startingPlace, notePath)
         })
     }
 }

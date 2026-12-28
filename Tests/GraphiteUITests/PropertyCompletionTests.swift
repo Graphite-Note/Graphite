@@ -6,8 +6,8 @@
  *              property's values, the vault's tags under `tags`, the note's own left out, and the text a choice writes.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 16/11/2026
+ * Version: 0.2
+ * Date: 27/12/2026
  */
 
 import XCTest
@@ -129,6 +129,18 @@ final class PropertyCompletionTests: XCTestCase {
         let notes = await workspace.propertySuggestions(linkingFrom: try VaultPath("Editing.md")).notes(matching: "Arch")
         XCTAssertEqual(notes.map(\.text), ["Arch 1"], "The vault's shortest link format names the note alone.")
         XCTAssertEqual(notes.map(\.shownTitle), ["Arch 1"])
+    }
+
+    /// A link's field starts as `[[`: nothing was listed under it until a letter was typed.
+    func testBeforeAnythingIsTypedAfterTheBracketsTheVaultsNotesAreListed() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["Trip.md": "", "Geneva.md": "", "Paris.md": "", "Map.png": ""])
+        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
+        await workspace.open(try VaultPath("Paris.md"))
+        let notes = await workspace.propertySuggestions(linkingFrom: try VaultPath("Trip.md")).notes(matching: "")
+        XCTAssertEqual(notes.map(\.text).first, "Paris", "The note opened last comes first.")
+        XCTAssertTrue(notes.map(\.text).contains("Geneva"))
+        XCTAssertFalse(notes.map(\.text).contains("Map.png"), "Notes only, before a name is typed.")
+        XCTAssertFalse(notes.map(\.text).contains("Trip"), "A note is not offered to itself.")
     }
 
     /// HUNT-877: `[[C#/Topic]]` means a heading of a note `C`, and reached nothing.

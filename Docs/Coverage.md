@@ -2,7 +2,17 @@
 
 What Graphite does today, how each part is verified, and what is still missing. `OBJECTIVE.md` describes the complete product; this file tracks progress toward it. Update it with every change that adds, removes, or re-verifies behavior.
 
-Last updated: 2026-12-26.
+Last updated: 2026-12-27.
+
+## Several values in one property: 2026-12-27
+
+[Property-editing-todo.md](Property-editing-todo.md) section 3 ([#591](https://github.com/Graphite-Note/Graphite/issues/591)).
+
+- **Built:** a property with one text, link, number or place takes another without Source mode (`PropertyAnotherValue`), from a + on the iPhone and from the property's menu on every device. Several places in one property are one chip and one marker each. Return in the iPhone's list field keeps the keyboard (`PropertyListItemField`).
+- **Automated:** the package suites on the Mac without the tests that make sounds (9,876 tests), among them the Mac's right-click menu opened and its commands chosen (`PropertyAnotherValueMacTests`). 31 hosted tests of properties, maps and bases on an iPhone and an iPad simulator; three of the four of a second value run on the iPhone only.
+- **Seen in the simulators:** on the iPhone a second city, link and place, a place changed and removed, the note's file after each, and the vault's map with both places. On the iPad a second value, link and place from the menus. On the Mac, pictures of the panel its tests draw.
+- **Not established:** a real iPhone or iPad, the Mac app itself, and Obsidian's Maps plugin opening a note with several places, whose form follows how that plugin reads a list.
+- **Not offered:** a second value for a Select, a Status, a date, a checkbox, a property typed as a number, the icon and the cover. Coordinates shown as chips are changed on the map, not typed.
 
 ## A zoom that stays put, and a page pulled up with two fingers: 2026-12-26
 

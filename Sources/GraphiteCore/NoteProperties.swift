@@ -1,3 +1,15 @@
+/**
+ * File: NoteProperties.swift
+ * --------------------------
+ * Layer: Core
+ * Description: A note's frontmatter as Obsidian reads it: the property types, the values, and writing one property
+ *              back without touching the others.
+ *
+ * Authors: Bahey Shalash, felixchvl
+ * Version: 0.1
+ * Date: 27/12/2026
+ */
+
 import Foundation
 import Yams
 
@@ -141,13 +153,18 @@ public enum NoteProperties {
     /// and an ID longer than a Double holds has other last digits.
     public static func keepingNumberSpellings(of noteText: String, in properties: [NoteProperty],
                                               declaredTypes: [String: PropertyType] = [:]) -> [NoteProperty] {
-        guard properties.contains(where: { property in numberTurnedIntoText(property.value) != nil }),
+        /// The text of a value that may have been a number: the first item too of a list the number was the only value of.
+        func numberText(of value: PropertyValue) -> String? {
+            guard case .list(let items) = value, let firstItem = items.first else { return numberTurnedIntoText(value) }
+            return numberTurnedIntoText(.text(firstItem))
+        }
+        guard properties.contains(where: { property in numberText(of: property.value) != nil }),
               let yaml = BasePropertyEditing.frontmatterYAML(in: noteText) else { return properties }
         let writtenNumbers = writtenNumbers(ofYAML: yaml, declaredTypes: declaredTypes)
         return properties.map { property in
-            guard let text = numberTurnedIntoText(property.value), let written = writtenNumbers[property.key], written.value.displayText == text,
+            guard let text = numberText(of: property.value), let written = writtenNumbers[property.key], written.value.displayText == text,
                   written.spelling != text else { return property }
-            if case .list = property.value { return NoteProperty(key: property.key, value: .list([written.spelling])) }
+            if case .list(let items) = property.value { return NoteProperty(key: property.key, value: .list([written.spelling] + items.dropFirst())) }
             return NoteProperty(key: property.key, value: .text(written.spelling))
         }
     }

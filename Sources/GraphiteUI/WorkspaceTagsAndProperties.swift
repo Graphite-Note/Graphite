@@ -5,8 +5,8 @@
  * Description: The vault's tags and properties for the sidebar lists, and searching for one.
  *
  * Authors: Bahey Shalash
- * Version: 0.16
- * Date: 25/12/2026
+ * Version: 0.17
+ * Date: 27/12/2026
  */
 
 import Foundation
@@ -72,8 +72,8 @@ extension WorkspaceModel {
             await self?.cachedPropertySummaries() ?? []
         })
         suggestions.vaultNotes = { [weak self] query, limit in
-            guard let self, !query.isEmpty else { return [] }
-            let matches = (try? await self.index?.quickSwitcherMatches(for: query, limit: limit)) ?? [] // No answer, no notes.
+            guard let self else { return [] }
+            let matches = await self.filesToSuggest(for: query, linkingFrom: notePath, limit: limit)
             let settings = self.vaultSettings
             let root = self.folderAccess?.root
             var suggestedNotes: [PropertySuggestions.VaultNoteSuggestion] = []
@@ -94,6 +94,17 @@ extension WorkspaceModel {
 
     /// `propertySuggestions` for the Properties panel and the Bases sheet.
     var propertySuggestionLookup: PropertySuggestionLookup { PropertySuggestionLookup(suggestions: propertySuggestions) }
+
+    /// The files a `[[` link can name, with the alias that matched: those `query` finds, and before anything is typed the
+    /// notes opened lately and then the vault's, without the note itself.
+    private func filesToSuggest(for query: String, linkingFrom notePath: VaultPath?, limit: Int) async -> [(path: VaultPath, alias: String?)] {
+        if query.trimmingCharacters(in: .whitespaces).isEmpty {
+            let notes = (try? await notesToLink(matching: "", from: notePath)) ?? [] // No answer, no notes.
+            return notes.filter { path in path != notePath }.prefix(limit).map { path in (path, nil) }
+        }
+        let matches = (try? await index?.quickSwitcherMatches(for: query, limit: limit)) ?? [] // No answer, no notes.
+        return matches.map { match in (match.path, match.alias) }
+    }
 
     /// `propertySuggestionLookup` for a note's Properties panel, whose `[[` links name notes from `notePath`, with the
     /// vault's Select and Status choices and the type menu's writing of `.obsidian/types.json`.

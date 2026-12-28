@@ -5,8 +5,8 @@
  * Description: Every note one of `propertyNames` places (`PlacedNote.propertyNames(vaultRoot:)`), with its icon, for the map.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.7
+ * Date: 27/12/2026
  */
 
 import Foundation
@@ -37,11 +37,12 @@ extension VaultIndex {
                 if entriesByPath[pathText] == nil { orderedPaths.append(pathText) }
                 entriesByPath[pathText, default: []].append(BaseFrontmatterEntry(key: row["key"], node: node))
             }
-            return orderedPaths.compactMap { pathText in
+            return orderedPaths.flatMap { pathText -> [PlacedNote] in
                 let entries = entriesByPath[pathText] ?? []
-                guard let path = try? VaultPath(pathText),
-                      let coordinate = PlacedNote.coordinate(in: entries, propertyNames: propertyNames, source: path) else { return nil }
-                return PlacedNote(path: path, coordinate: coordinate, icon: PlacedNote.icon(in: entries))
+                guard let path = try? VaultPath(pathText) else { return [] } // No path: a stale cache entry.
+                let places = PlacedNote.coordinates(in: entries, propertyNames: propertyNames, source: path)
+                let icon = places.isEmpty ? nil : PlacedNote.icon(in: entries)
+                return places.enumerated().map { placeIndex, place in PlacedNote(path: path, coordinate: place, icon: icon, placeIndex: placeIndex) }
             }
         }
     }

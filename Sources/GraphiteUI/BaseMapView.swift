@@ -9,8 +9,8 @@
  *              and the place suggestions of both (`PlaceSuggestions`), kept here with the other MapKit code.
  *
  * Authors: Bahey Shalash
- * Version: 0.14
- * Date: 22/12/2026
+ * Version: 0.15
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -73,14 +73,22 @@ struct BaseMapView: View {
         let icon: NoteIcon?
         let glyph: MapMarkerGlyph?
         let place: BaseCoordinate
-        var id: VaultPath { row.path }
+        /// Which of the note's places this is: a note with several has a marker for each.
+        let placeIndex: Int
+        var id: PlacedNote.Identifier { PlacedNote.Identifier(path: row.path, placeIndex: placeIndex) }
     }
 
     /// The notes at one place, drawn as the first one's pin with their count.
     struct Place: Identifiable {
         let markers: [Marker]
         var first: Marker { markers[0] }
-        var id: VaultPath { first.id }
+        var id: PlacedNote.Identifier { first.id }
+
+        /// A note with two places a few metres apart is one of the notes here once.
+        init(markers: [Marker]) {
+            var listedPaths: Set<VaultPath> = []
+            self.markers = markers.filter { marker in listedPaths.insert(marker.row.path).inserted }
+        }
 
         func contains(_ path: VaultPath?) -> Bool { markers.contains { marker in marker.row.path == path } }
     }
@@ -108,11 +116,11 @@ struct BaseMapView: View {
         self.vaultPlaces = vaultPlaces
         self.markerIconChange = markerIconChange
         self.newNote = newNote
-        markers = result.groups.flatMap(\.rows).compactMap { row in
-            row.presentation.coordinate.map { coordinate in
-                let icon = row.presentation.markerIcon.flatMap(MapMarkerGlyph.icon(forMarkerText:))
-                return Marker(row: row, coordinate: CLLocationCoordinate2D(latitude: coordinate.latitude, longitude: coordinate.longitude),
-                              icon: icon, glyph: MapMarkerGlyph(icon: icon), place: coordinate)
+        markers = result.groups.flatMap(\.rows).flatMap { row in
+            let icon = row.presentation.markerIcon.flatMap(MapMarkerGlyph.icon(forMarkerText:))
+            return row.presentation.coordinates.enumerated().map { placeIndex, coordinate in
+                Marker(row: row, coordinate: CLLocationCoordinate2D(latitude: coordinate.latitude, longitude: coordinate.longitude),
+                       icon: icon, glyph: MapMarkerGlyph(icon: icon), place: coordinate, placeIndex: placeIndex)
             }
         }
         places = MapPlaceGrouping.groups(of: markers, coordinate: \.place).map(Place.init(markers:))
@@ -289,15 +297,15 @@ struct BaseMapView: View {
         return BaseTiledMapView(
             tileTemplates: tileTemplates,
             annotations: places.map { place in
-                BaseMapMarkerAnnotation(memberPaths: place.markers.map(\.row.path), coordinate: place.first.coordinate,
-                                        title: BaseMapPin.accessibilityName(of: place))
+                BaseMapMarkerAnnotation(memberPaths: place.markers.map(\.row.path), placeIndex: place.first.placeIndex,
+                                        coordinate: place.first.coordinate, title: BaseMapPin.accessibilityName(of: place))
             },
             cameraTarget: cameraTarget(size: size),
             cameraConfiguration: cameraConfiguration,
             cameraLayout: layoutHasher.finalize(),
             cameraDistances: cameraDistances(for: size),
             selectedPath: $selectedPath,
-            pinImage: { path, isSelected in pinImage(for: path, isSelected: isSelected) },
+            pinImage: { identifier, isSelected in pinImage(for: identifier, isSelected: isSelected) },
             markerLookSignature: markerLookSignature,
             locationControl: locationControl, deviceLocation: deviceLocation,
             newNotePin: newNote.map { _ in
@@ -326,8 +334,8 @@ struct BaseMapView: View {
             .background(.regularMaterial, in: Capsule())
     }
 
-    private func pinImage(for path: VaultPath, isSelected: Bool) -> CGImage? {
-        guard let place = places.first(where: { place in place.id == path }) else { return nil }
+    private func pinImage(for identifier: PlacedNote.Identifier, isSelected: Bool) -> CGImage? {
+        guard let place = places.first(where: { place in place.id == identifier }) else { return nil }
         let renderer = ImageRenderer(content: BaseMapPin(place: place, isSelected: isSelected, accent: accent))
         renderer.scale = displayScale
         return renderer.cgImage
@@ -436,7 +444,7 @@ struct BaseMapView: View {
     }
 
     @ViewBuilder private var notices: some View {
-        let missingCount = result.displayedCount - markers.count
+        let missingCount = result.displayedCount - markers.count { marker in marker.placeIndex == 0 }
         VStack(alignment: .leading, spacing: 6) {
             if let refusal = locationControl.refusal {
                 MapLocationRefusalNotice(refusal: refusal) { locationControl.dismissRefusal() }
