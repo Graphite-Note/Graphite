@@ -281,9 +281,10 @@ struct LivePreviewWidgetView: View {
         .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
         .modifier(CaretBesidePictures(block: block, sourceEditing: sourceEditing, runsFromRightToLeft: environment.runsFromRightToLeft))
         // The block's menu gives points in this space, the hosting view's own.
-        .modifier(RenderedBlockPictureMenu(embedLocation: { index, fileNames in
-            guard let location = currentLocation?(), let noteText = environment.noteText?() else { return nil }
-            return PictureRemoval.location(ofDrawnPicture: index, among: fileNames, inBlock: NSRange(location: location, length: block.range.length),
+        // The menu keeps this: with the view itself in it, which holds the menu, neither was let go, nor the closed note.
+        .modifier(RenderedBlockPictureMenu(embedLocation: { [currentLocation, noteText = environment.noteText, length = block.range.length] index, fileNames in
+            guard let location = currentLocation?(), let noteText = noteText?() else { return nil }
+            return PictureRemoval.location(ofDrawnPicture: index, among: fileNames, inBlock: NSRange(location: location, length: length),
                                            of: noteText as NSString)
         }))
         .coordinateSpace(.named(LivePreviewTableEditor.blockCoordinateSpaceName))

@@ -30,7 +30,7 @@ struct CaretBesidePictures: ViewModifier {
     func body(content: Content) -> some View {
         // A block's view keeps its kind and its editing, so the choice never changes for a view.
         if let sourceEditing, block.kind.showsPicturesOfALine {
-            let _ = menuContext?.placeCaretBesidePicture = { [weak menuContext] point in
+            let _ = menuContext?.placeCaretBesidePicture = { [weak menuContext, runsFromRightToLeft] point in
                 Self.placeCaret(at: point, among: menuContext?.drawnPictures?.frames.map(\.frame) ?? [], runsFromRightToLeft: runsFromRightToLeft,
                                 sourceEditing: sourceEditing)
             }

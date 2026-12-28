@@ -96,8 +96,14 @@ struct PictureViewerRemoval {
 
 extension WorkspaceModel {
     func pictureRemovalActions(for session: MarkdownSession) -> PictureRemovalActions {
-        PictureRemovalActions(remove: { path, location in self.removePicture(path, embeddedAt: location, from: session) },
-                              delete: { path in Task { await self.askToDeletePicture(path, shownIn: session) } })
+        // Weakly: a rendered block's menu keeps these, and a menu can outlive its note's tab.
+        PictureRemovalActions(remove: { [weak self, weak session] path, location in
+            guard let self, let session else { return }
+            self.removePicture(path, embeddedAt: location, from: session)
+        }, delete: { [weak self, weak session] path in
+            guard let self, let session else { return }
+            Task { await self.askToDeletePicture(path, shownIn: session) }
+        })
     }
 
     /// What the viewer offers for the picture it shows; nil for a video, a picture that is not the note's own, and a note
