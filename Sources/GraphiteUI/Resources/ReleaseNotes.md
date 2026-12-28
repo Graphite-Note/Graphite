@@ -2,6 +2,15 @@
 
 ## 1.0.3
 
+### 2026-12-28 13:09
+
+- Added [iPad]: Tap a PDF's page number to go to another page.
+- Added [iPad]: Selected text or an area of one PDF can be dragged onto a page of another PDF.
+- Fixed [iPad]: With two PDFs side by side, each side keeps its own Pencil tool and writing guides.
+- Fixed [iPad]: A new color from the plus or from Other Color stays on the Pencil bar and comes into view.
+- Fixed [iPad]: A live view copied from a PDF can be pasted on a page of another PDF with a tap.
+- Fixed [iPad]: A pen keeps its size when its ink is changed and changed back.
+
 ### 2026-12-28 11:15
 
 - Added: A property can hold several values, links or places. Choose Add Another Value in its menu, or tap + on the iPhone.
