@@ -7,8 +7,8 @@
  *              colors with its plus, the ruler and Add Image staying on the bar, then a condensed form.
  *
  * Authors: Bahey Shalash
- * Version: 0.21
- * Date: 24/12/2026
+ * Version: 0.22
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -91,11 +91,16 @@ struct PencilToolRow: View {
     var offersTextBoxes = false
     /// The text highlighter, on PDF pages.
     var offersTextMarking = false
-    @State private var showsInkOptions = false
+    /// The ink whose options are open, opened by a second tap on it. Held by the ink rather than as "options are open": with
+    /// the options open, an ink taken up another way, such as by Apple Pencil's double tap, opened its own at the moment
+    /// the first ones closed, and UIKit was left with a popover it neither showed nor took down, which took every touch.
+    @State private var presetWithOptions: UUID?
     /// The Lasso panel, opened by a second tap on the lasso in use.
     @State private var showsLassoOptions = false
     @AppStorage(GraphitePreferences.highlighterPaletteKey) private var storedHighlighterPalette: Data?
     @AppStorage(GraphitePreferences.colorPaletteKey) private var storedColorPalette: Data?
+    /// The picking of a new color, which goes on while the row changes form around the swatch it adds.
+    @State private var newColorPicking = PencilNewColorPicking()
     /// The size whose width is open for changing.
     @State private var adjustedSize: PencilSizeChoice?
     /// The width the row is offered, which sets how many colors a scrolling strip shows.
@@ -127,8 +132,21 @@ struct PencilToolRow: View {
         .onGeometryChange(for: Double.self) { geometry in Double(geometry.size.width) } action: { width in availableWidth = width }
         .frame(height: rowHeight)
         .tint(.primary)
+        // The options are of the tool they were opened from: another tool taken up starts with none open.
+        .onChange(of: toolbox.toolTakenUp) { _, _ in
+            presetWithOptions = nil
+            showsLassoOptions = false
+            adjustedSize = nil
+        }
         // Apple's palette answers Apple Pencil's double tap and squeeze; the row takes its place.
         .background { PencilGestureReceiver(toolbox: toolbox, undoAvailability: undoAvailability) }
+        .background { PencilColorPickerAnchor(presenter: newColorPicking.plusPicker, outlastsTheRow: true) }
+        .background { PencilColorPickerAnchor(presenter: newColorPicking.otherColorPicker, outlastsTheRow: true) }
+    }
+
+    /// The bar's colors where they are kept, for a picker that is still open when the row has changed form.
+    private var palettes: PencilBarPalettes {
+        PencilBarPalettes(storedFavorites: $storedColorPalette, storedHighlighterColors: $storedHighlighterPalette)
     }
 
     /// What the row holds, counted for the scrolling strip's width; the other forms are measured by `ViewThatFits`.
@@ -177,7 +195,8 @@ struct PencilToolRow: View {
     /// it shows, the plus, and Other Color where the form keeps it.
     private func colorControls(_ placement: PencilToolRowLayout.Placement) -> some View {
         PencilColorButtons(toolbox: toolbox, rowHeight: rowHeight, density: placement.density,
-                           controls: placement.showsOtherColor ? .all : .stripAndAdd, visibleSwatchCount: placement.scrollingSwatchCount)
+                           controls: placement.showsOtherColor ? .all : .stripAndAdd, visibleSwatchCount: placement.scrollingSwatchCount,
+                           picking: newColorPicking, rowPalettes: palettes)
     }
 
     /// The folded row's More control: what the form's fold stage moved off the bar, in the bar's order: the tools used
@@ -192,7 +211,7 @@ struct PencilToolRow: View {
             if !placement.showsToolChoices { HStack(spacing: 2) { toolChoices } }
             HStack(spacing: 2) {
                 if !placement.showsOtherColor, Self.offersColors(toolInUse: toolbox.toolInUse) {
-                    PencilColorButtons(toolbox: toolbox, rowHeight: rowHeight, controls: .otherColor)
+                    PencilColorButtons(toolbox: toolbox, rowHeight: rowHeight, controls: .otherColor, picking: newColorPicking, rowPalettes: palettes)
                 }
                 if !placement.showsShapes { shapesToggle(density: .regular) }
                 if !placement.showsAddImage { addImageButton(density: .regular) }
@@ -324,7 +343,7 @@ struct PencilToolRow: View {
                 if includesSizes { sizeButtons(opensWidth: false, density: .regular) }
             }
             if Self.offersColors(toolInUse: toolbox.toolInUse) {
-                HStack(spacing: 2) { PencilColorButtons(toolbox: toolbox, rowHeight: rowHeight) }
+                HStack(spacing: 2) { PencilColorButtons(toolbox: toolbox, rowHeight: rowHeight, picking: newColorPicking, rowPalettes: palettes) }
             }
             HStack(spacing: 2) {
                 shapesToggle(density: .regular)
@@ -369,8 +388,9 @@ struct PencilToolRow: View {
 
     private func presetButton(_ preset: InkPreset, at presetIndex: Int, density: Density) -> some View {
         let isInUse = toolbox.toolInUse == .ink && toolbox.presetInUseIndex == presetIndex
-        return buttons(density).presetButton(preset, at: presetIndex) { showsInkOptions = true }
-            .popover(isPresented: Binding(get: { showsInkOptions && isInUse }, set: { isPresented in showsInkOptions = isPresented })) {
+        return buttons(density).presetButton(preset, at: presetIndex) { presetWithOptions = preset.id }
+            .popover(isPresented: Binding(get: { presetWithOptions == preset.id && isInUse },
+                                          set: { isPresented in if !isPresented, presetWithOptions == preset.id { presetWithOptions = nil } })) {
                 PencilInkOptions(toolbox: toolbox)
                     .presentationCompactAdaptation(.popover)
             }

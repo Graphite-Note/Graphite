@@ -6,8 +6,8 @@
  *              selected text and highlights.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.6
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -64,7 +64,10 @@ import UIKit
 
 extension PDFLinkActions {
     /// The menu items for text selected in a PDF; none without any.
-    @MainActor func menuElements(for selection: PDFSelection, in document: PDFDocument) -> [UIMenuElement] {
+    ///
+    /// - Parameter picture: A part of a page as a picture, for a live view copied to where only a picture goes.
+    @MainActor func menuElements(for selection: PDFSelection, in document: PDFDocument,
+                                 picture: @escaping @MainActor (PDFLinkPlace) -> UIImage? = { _ in nil }) -> [UIMenuElement] {
         guard let selectedText = PDFLinkedText(selection: selection, in: document),
               let page = document.page(at: selectedText.pageIndex) else { return [] }
         var elements: [UIMenuElement] = [
@@ -78,7 +81,7 @@ extension PDFLinkActions {
         if let quoteInNote, let noteName {
             elements.append(UIAction(title: "Quote in “\(noteName)”", image: UIImage(systemName: "text.badge.plus")) { _ in quoteInNote(selectedText) })
         }
-        if let liveView, let place = selectedText.place { elements.append(liveView.menuElement(for: place)) }
+        if let liveView, let place = selectedText.place { elements.append(liveView.menuElement(for: place) { picture(place) }) }
         return elements
     }
 

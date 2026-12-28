@@ -6,8 +6,8 @@
  *              move and after Graphite quits.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 24/12/2026
+ * Version: 0.2
+ * Date: 27/12/2026
  */
 
 import XCTest
@@ -94,6 +94,24 @@ final class PDFWritingGuidesTests: XCTestCase {
         session.writingGuides.chosen = ruled
         let openedAgain = try await workspace.openPDFSession(at: vault.location(of: "Archive/Exercises.pdf"), password: nil)
         XCTAssertEqual(openedAgain.writingGuides.chosen, ruled, "Guides chosen after the move are remembered for the new place.")
+    }
+
+    /// The same PDF on both sides of a split (issue #403): each side goes on showing the guides chosen on it.
+    func testGuidesChosenOnOneSideLeaveTheOtherSides() async throws {
+        let vault = try TemporaryVault.make(prefix: "PDFWritingGuides", for: self)
+        try vault.writeFile("Notebook.pdf", data: PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .blank), pageCount: 1))
+        let session = try await PDFSession.open(vault.location(of: "Notebook.pdf"))
+        let left = session.viewerInUse, right = PDFSessionViewer()
+        session.use(right)
+        XCTAssertEqual(session.shownViewers.count, 2)
+        session.chooseWritingGuides(squared, in: left)
+        XCTAssertEqual(session.writingGuides(in: left), squared)
+        XCTAssertEqual(session.writingGuides(in: right), .plain)
+        let ruled = WritingGuides(pattern: .ruled, spacing: .standard)
+        session.chooseWritingGuides(ruled, in: right)
+        XCTAssertEqual(session.writingGuides(in: left), squared)
+        XCTAssertEqual(session.writingGuides(in: right), ruled)
+        XCTAssertEqual(session.writingGuides.chosen, ruled, "The PDF remembers the last ones chosen.")
     }
 
     func testAPDFOutsideAVaultKeepsItsGuidesWhileItIsOpen() {

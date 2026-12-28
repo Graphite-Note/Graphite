@@ -7,8 +7,8 @@
  *              floating toolbar `LassoSelectionToolbar`.
  *
  * Authors: Bahey Shalash
- * Version: 0.24
- * Date: 26/12/2026
+ * Version: 0.25
+ * Date: 27/12/2026
  */
 import Foundation
 import Observation
@@ -920,12 +920,12 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
         let pictures = selectedPictures
         guard !strokes.isEmpty || !pictures.isEmpty else { return }
         let shapes = content?.copiedLassoShapes(selectedShapeIdentifiers) ?? []
-        var pasteboardItem: [String: Any] = hasSelectedImages ? [:] : LassoPasteboard.representations(of: PKDrawing(strokes: strokes), shapes: shapes)
+        var pasteboardItem: [String: Data] = hasSelectedImages ? [:] : LassoPasteboard.representations(of: PKDrawing(strokes: strokes), shapes: shapes)
         if let picture = selectionPicture(), let pictureData = picture.pngData() {
             pasteboardItem[UTType.png.identifier] = pictureData
             LassoPasteboard.rememberScreenshot(picture)
         }
-        LassoPasteboard.pasteboard.items = [pasteboardItem]
+        LassoPasteboard.copy(pasteboardItem)
     }
 
     /// The selected ink and pictures alone, see-through where nothing is drawn and turned as the page is shown: what Copy
@@ -949,7 +949,7 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
         switch LassoPasteboard.content() {
         case .ink(let strokes): pasteInk(strokes, at: point)
         case .image(let imageData): content?.pastePicture(imageData, centeredAt: drawingPoint(fromCanvas: point))
-        case nil: break
+        case nil: return
         }
     }
 

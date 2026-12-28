@@ -6,8 +6,8 @@
  *              embed of that part of the page, and other apps take the text or a picture.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 27/12/2026
  */
 
 import Foundation
@@ -29,13 +29,16 @@ import UniformTypeIdentifiers
 import GraphiteApple
 
 extension PDFLiveViewActions {
-    /// The menu item for a part of a page: into the note beside the PDF, or, without one, to the pasteboard.
-    @MainActor func menuElement(for place: PDFLinkPlace) -> UIAction {
+    /// The menu item for a part of a page: into the note beside the PDF, or, without one, to the pasteboard, where the
+    /// part is also a picture, for a page of a PDF or a drawing, which hold no live views.
+    @MainActor func menuElement(for place: PDFLinkPlace, picture: @escaping @MainActor () -> UIImage?) -> UIAction {
         if let addToNote, let noteName {
             return UIAction(title: "Add Live View to “\(noteName)”", image: UIImage(systemName: "rectangle.badge.plus")) { _ in addToNote(place) }
         }
         return UIAction(title: "Copy Live View", image: UIImage(systemName: "rectangle.on.rectangle")) { _ in
-            Task { Pasteboard.copy(await embed(place)) }
+            // Drawn now: the marked area can be gone once the embed is written.
+            let pictureOfPlace = picture()
+            Task { LassoPasteboard.copyLiveView(await embed(place), picture: pictureOfPlace) }
         }
     }
 }
@@ -47,11 +50,14 @@ final class DraggedPDFPlace {
     let actions: PDFLiveViewActions
     /// The view it came from, which does not take its own area back as a picture.
     private(set) weak var sourceView: PDFView?
+    /// The part as a picture, for a page of another PDF.
+    let picture: @MainActor () -> UIImage?
 
-    init(place: PDFLinkPlace, actions: PDFLiveViewActions, sourceView: PDFView) {
+    init(place: PDFLinkPlace, actions: PDFLiveViewActions, sourceView: PDFView, picture: @escaping @MainActor () -> UIImage? = { nil }) {
         self.place = place
         self.actions = actions
         self.sourceView = sourceView
+        self.picture = picture
     }
 
     /// The places a drag carries, when it began in this app.
@@ -81,6 +87,8 @@ final class PDFLiveViewDrag: NSObject, UIDragInteractionDelegate {
     var actions: PDFLiveViewActions?
     /// The marked area at a point of the view, from the canvas that shows it.
     private let markedArea: (CGPoint) -> PDFDraggablePart?
+    /// The picture of a place, its ink included, from the canvas of its page.
+    private let pictureOfPlace: (PDFLinkPlace) -> UIImage?
     /// The part lifted, from the touch that found it to the end of the drag.
     private var lifted: PDFDraggablePart?
     /// How far beside selected text a finger still holds it, in the view's points.
@@ -92,9 +100,10 @@ final class PDFLiveViewDrag: NSObject, UIDragInteractionDelegate {
     /// touch first, so a drag changed the selection instead of carrying the text (2026-12-24).
     let handleGuard = SelectionHandleGuard()
 
-    init(pdfView: PDFView, markedArea: @escaping (CGPoint) -> PDFDraggablePart?) {
+    init(pdfView: PDFView, markedArea: @escaping (CGPoint) -> PDFDraggablePart?, pictureOfPlace: @escaping (PDFLinkPlace) -> UIImage? = { _ in nil }) {
         self.pdfView = pdfView
         self.markedArea = markedArea
+        self.pictureOfPlace = pictureOfPlace
         super.init()
         replacedInteractions = pdfView.interactions.compactMap { interaction in interaction as? UIDragInteraction }.filter(\.isEnabled)
         for replacedInteraction in replacedInteractions { replacedInteraction.isEnabled = false }
@@ -150,7 +159,8 @@ final class PDFLiveViewDrag: NSObject, UIDragInteractionDelegate {
         guard let pdfView, let actions, let part = part(at: session.location(in: pdfView)) else { return [] }
         lifted = part
         let item = UIDragItem(itemProvider: part.itemProvider)
-        item.localObject = DraggedPDFPlace(place: part.place, actions: actions, sourceView: pdfView)
+        item.localObject = DraggedPDFPlace(place: part.place, actions: actions, sourceView: pdfView,
+                                           picture: { [pictureOfPlace] in pictureOfPlace(part.place) })
         return [item]
     }
 
@@ -253,7 +263,17 @@ extension PDFPageCanvasView {
 
     func lassoLiveViewElement(of region: CGRect) -> UIAction? {
         guard let actions = annotationCoordinator?.linkActions?.liveView, let place = linkPlace(ofDrawing: region) else { return nil }
-        return actions.menuElement(for: place)
+        return actions.menuElement(for: place) { [weak self] in self?.picture(of: place) }
+    }
+
+    /// A part of this page as a picture, its ink included; nil for a place without a region.
+    func picture(of place: PDFLinkPlace) -> UIImage? {
+        guard let region = place.region, let coordinates = pageCoordinates else { return nil }
+        let corner = coordinates.overlayPoint(fromPDF: CGPoint(x: region.minX, y: region.minY))
+        let oppositeCorner = coordinates.overlayPoint(fromPDF: CGPoint(x: region.maxX, y: region.maxY))
+        let drawingRegion = CGRect(x: min(corner.x, oppositeCorner.x), y: min(corner.y, oppositeCorner.y),
+                                   width: abs(corner.x - oppositeCorner.x), height: abs(corner.y - oppositeCorner.y))
+        return LassoAreaCapture.image(of: drawingRegion, drawing: drawing, content: self, screenPixelsPerPoint: LassoAreaCapture.preferredPixelsPerPoint)
     }
 }
 #endif

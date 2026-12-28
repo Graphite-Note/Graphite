@@ -6,8 +6,8 @@
  *              the coordinator they make have files of their own.
  *
  * Authors: Bahey Shalash
- * Version: 0.71
- * Date: 26/12/2026
+ * Version: 0.72
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -47,6 +47,8 @@ struct GraphitePDFView: UIViewRepresentable {
     /// Where the view is kept while its tab is hidden, to come back as it was; nil outside a
     /// window, where it goes. An embed's view always goes with its note.
     @Environment(\.hiddenPDFViews) private var hiddenViews
+    /// The Pencil toolbox of the side the view is on; nil outside a window's sides.
+    @Environment(\.sidePencilToolbox) private var sidePencilToolbox
     /// Settings › General › Live Text in Every PDF, read here so a change reaches the PDFs already open.
     @AppStorage(PDFPageAnalysisPreference.key) private var analysesEveryPDF = false
 
@@ -125,6 +127,8 @@ struct GraphitePDFView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: GraphitePDFDisplayView, context: Context) {
+        // Before the input: a view kept while its tab was hidden can come back on another side.
+        context.coordinator.toolbox = sidePencilToolbox ?? .shared
         context.coordinator.stickers = context.environment.stickers
         context.coordinator.hiddenViews = isEmbedded ? nil : hiddenViews
         context.coordinator.pageAnalysis?.update(analysesEveryPDF: analysesEveryPDF)

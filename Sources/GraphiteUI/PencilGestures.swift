@@ -6,8 +6,8 @@
  *              view behind the bar that receives them without ever taking a touch.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 27/12/2026
  */
 
 #if canImport(UIKit)
@@ -45,12 +45,16 @@ struct PencilGestureReceiver: UIViewRepresentable {
 }
 
 final class PencilGestureReceiverView: UIView, UIPencilInteractionDelegate {
+    /// Every bar on screen hears a gesture; one of them answers it (`receiverOfSideInUse`).
+    private static let receivers = NSHashTable<PencilGestureReceiverView>.weakObjects()
+
     var toolbox: PencilToolbox?
     var undoAvailability: UndoAvailability?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         addInteraction(UIPencilInteraction(delegate: self))
+        Self.receivers.add(self)
     }
 
     required init?(coder: NSCoder) { fatalError("PencilGestureReceiverView is created in code.") }
@@ -73,7 +77,24 @@ final class PencilGestureReceiverView: UIView, UIPencilInteractionDelegate {
     /// Answers a gesture made at `timestamp`; `hoverLocation` is where the Pencil's tip
     /// hovered, in this view's coordinates, when it hovered at all, and `barrelDirection`
     /// where its barrel pointed from the tip.
+    ///
+    /// With a bar on each side of a split, the gesture is the side's last written on, tapped or given a tool: the Pencil
+    /// names no side, and the tool of the other side stays as it is.
     func respond(_ response: PencilGestureResponse, at timestamp: TimeInterval, hoverLocation: CGPoint?, barrelDirection: CGVector? = nil) {
+        let answeringReceiver = receiverOfSideInUse
+        answeringReceiver.answer(response, at: timestamp, hoverLocation: hoverLocation.map { location in answeringReceiver.convert(location, from: self) },
+                                 barrelDirection: barrelDirection)
+    }
+
+    private var receiverOfSideInUse: PencilGestureReceiverView {
+        guard let window else { return self }
+        func lastUse(_ receiver: PencilGestureReceiverView) -> Int { receiver.toolbox?.lastUse ?? -1 }
+        let latestUse = Self.receivers.allObjects.filter { receiver in receiver.window === window }.max { first, second in lastUse(first) < lastUse(second) }
+        guard let latestUse, lastUse(latestUse) > lastUse(self) else { return self }
+        return latestUse
+    }
+
+    private func answer(_ response: PencilGestureResponse, at timestamp: TimeInterval, hoverLocation: CGPoint?, barrelDirection: CGVector?) {
         guard let toolbox, toolbox.acceptsPencilGesture(at: timestamp) else { return }
         switch response {
         case .switchToEraser: toolbox.switchToEraser()

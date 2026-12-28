@@ -5,8 +5,8 @@
  * Description: Live Preview's rendered blocks: their hosted views, heights and the environment they are given.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.46
- * Date: 24/12/2026
+ * Version: 0.47
+ * Date: 27/12/2026
  */
 
 #if canImport(UIKit)
@@ -863,7 +863,7 @@ final class LivePreviewRenderedBlocks {
                                            sourceEditing: entry.block.editsSourceInItsView ? sourceEditing : nil,
                                            currentLocation: currentLocation)
             .environment(\.lassoNoteDestination, environment.lassoNoteDestination)
-            .environment(\.stickers, environment.stickers)
+            .environment(\.stickers, environment.stickers).environment(\.sidePencilToolbox, environment.sidePencilToolbox)
             .environment(\.embeddedPDFSessions, environment.embeddedPDFSessions)
             .environment(\.readingMediaPlayers, environment.mediaPlayers).environment(\.transcribeRecording, environment.transcribeRecording)
             // Pictures inside a table or a sentence zoom when tapped, as in the reading view.

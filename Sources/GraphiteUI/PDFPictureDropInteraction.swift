@@ -7,8 +7,8 @@
  *              over a page are refused with the reason in the banner.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 27/12/2026
  */
 
 #if canImport(UIKit)
@@ -49,6 +49,26 @@ final class PDFPictureDropInteraction: NSObject, UIDropInteractionDelegate {
             let kind = PDFPictureDropReader.kind(of: provider)
             return kind == .picture || (kind == .sectionLink && sectionLinks != nil)
         }
+    }
+
+    /// The parts of another PDF's pages in a drag from beside this one, which are placed here as pictures of them.
+    private func partsOfOtherPDFs(in dropSession: any UIDropSession) -> [DraggedPDFPlace] {
+        guard !session.isProtected else { return [] }
+        return DraggedPDFPlace.places(in: dropSession).filter { dragged in dragged.sourceView !== pdfView }
+    }
+
+    /// Places parts of another PDF's pages where they landed, as they look now, their ink included.
+    ///
+    /// - Returns: How many were placed.
+    @discardableResult
+    func placePictures(ofParts parts: [DraggedPDFPlace], atViewPoint viewPoint: CGPoint) async -> Int {
+        guard let location = pdfView?.dropLocation(atViewPoint: viewPoint) else { return 0 }
+        let imagesData = parts.compactMap { part in part.picture()?.pngData() }
+        guard !imagesData.isEmpty else {
+            session.errorMessage = "The dropped part of the page couldn't be drawn."
+            return 0
+        }
+        return await session.placeDroppedPictures(imagesData, at: location)
     }
 
     /// Whether a drag the PDF does not take is one a person expects to land, so letting go over
@@ -116,12 +136,17 @@ final class PDFPictureDropInteraction: NSObject, UIDropInteractionDelegate {
     func dropInteraction(_ interaction: UIDropInteraction, canHandle dropSession: any UIDropSession) -> Bool {
         // An area dragged out of these pages is on its way to a note.
         if DraggedPDFPlace.places(in: dropSession).contains(where: { dragged in dragged.sourceView === pdfView }) { return false }
+        if !partsOfOtherPDFs(in: dropSession).isEmpty { return true }
         let providers = dropSession.items.map(\.itemProvider)
         return takesDrop(of: providers) || isRefusedWithReason(providers)
     }
 
     func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate dropSession: any UIDropSession) -> UIDropProposal {
         guard let pdfView else { return UIDropProposal(operation: .forbidden) }
+        if !partsOfOtherPDFs(in: dropSession).isEmpty {
+            let isOverPage = pdfView.page(for: dropSession.location(in: pdfView), nearest: true) != nil
+            return UIDropProposal(operation: isOverPage ? .copy : .forbidden)
+        }
         return UIDropProposal(operation: operation(forDragOf: dropSession.items.map(\.itemProvider), atViewPoint: dropSession.location(in: pdfView)))
     }
 
@@ -133,6 +158,11 @@ final class PDFPictureDropInteraction: NSObject, UIDropInteractionDelegate {
     func dropInteraction(_ interaction: UIDropInteraction, performDrop dropSession: any UIDropSession) {
         guard let pdfView else { return }
         let viewPoint = dropSession.location(in: pdfView)
+        let parts = partsOfOtherPDFs(in: dropSession)
+        guard parts.isEmpty else {
+            Task { await placePictures(ofParts: parts, atViewPoint: viewPoint) }
+            return
+        }
         let providers = dropSession.items.map(\.itemProvider)
         Task { await placePictures(of: providers, atViewPoint: viewPoint) }
     }

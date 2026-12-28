@@ -6,8 +6,8 @@
  *              three-finger tap redoes in the drawing's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.32
- * Date: 24/12/2026
+ * Version: 0.33
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -343,7 +343,7 @@ struct DrawingEditor: View {
                     Button("Photo Library…", systemImage: "photo.on.rectangle") { showsPhotoPicker = true }
                     Button("Choose File…", systemImage: "folder") { showsImageFilePicker = true }
                     StickerMenuButton { showsStickers = true }
-                    if UIPasteboard.general.hasImages {
+                    if LassoPasteboard.hasPicture {
                         Button("Paste Image", systemImage: "doc.on.clipboard") { Task { await addPictureFromPasteboard() } }
                     }
                 }

@@ -8,8 +8,8 @@
  *              on a card.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 1.8
- * Date: 24/12/2026
+ * Version: 1.9
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -318,7 +318,10 @@ struct TabBarDocumentControls: View {
                                                                 horizontalSizeClass: horizontalSizeClass, isFocused: isFocused) {
                             UndoRedoButtons(availability: session.undoAvailability)
                         }
-                        if PDFPagesListButton.isBesidePen(usesDocumentControlRow: true) { PDFPagesListButton(viewer: document.pdfViewer) }
+                        if PDFPagesListButton.isBesidePen(usesDocumentControlRow: true) {
+                            PDFPageNumberButton(session: session, viewer: document.pdfViewer)
+                            PDFPagesListButton(viewer: document.pdfViewer)
+                        }
                     }
                 }
                 #endif
