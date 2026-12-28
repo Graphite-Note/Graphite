@@ -389,7 +389,7 @@ public enum EmbedMoveEditing {
     }
 
     /// The line with its line break, or, for the note's last line, with the line break before it.
-    private static func wholeLine(_ line: NSRange, in text: NSString) -> NSRange {
+    static func wholeLine(_ line: NSRange, in text: NSString) -> NSRange {
         let lineRange = text.lineRange(for: line)
         guard NSMaxRange(lineRange) == NSMaxRange(line), line.location > 0 else { return lineRange }
         let previousLine = text.lineRange(for: NSRange(location: line.location - 1, length: 0))
@@ -399,7 +399,7 @@ public enum EmbedMoveEditing {
 
     /// A picture of a row with the spaces that part it from the picture before it, or, for the row's first
     /// picture, from the one after it: the row keeps one space between the pictures that stay.
-    private static func pictureWithItsSpace(_ embed: NSRange, onLine line: NSRange, in text: NSString) -> NSRange {
+    static func pictureWithItsSpace(_ embed: NSRange, onLine line: NSRange, in text: NSString) -> NSRange {
         let lineText = text.substring(with: line)
         let contentStart = line.location + (MarkdownListSyntax.listLine(lineText).map { listLine in listLine.isListItem ? listLine.prefixLength : 0 } ?? 0)
         var start = embed.location
@@ -423,7 +423,7 @@ public enum EmbedMoveEditing {
     }
 
     /// The `>` markers a line of a quote or callout starts with, each with the space after it.
-    private static func quotePrefix(of line: String) -> String {
+    static func quotePrefix(of line: String) -> String {
         var prefix = String(line.prefix { character in character == " " || character == "\t" })
         var rest = line.dropFirst(prefix.count)
         while rest.first == ">" {

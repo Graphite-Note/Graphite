@@ -3,7 +3,7 @@
  * ---------------------------------
  * Layer: UI
  * Description: The picture viewer of the phone and the iPad over the window: the pages of pictures, with Close, the picture's name,
- *              "3 of 7" and Draw on Image above them, and the decoding of the pictures around the one shown.
+ *              "3 of 7", Draw on Image and More above them, and the decoding of the pictures around the one shown.
  *
  * Authors: Bahey Shalash
  * Version: 0.3
@@ -23,6 +23,8 @@ struct PictureGalleryOverlay: View {
     let gallery: PictureGallery
     /// Opens the drawing editor over the picture shown; nil where it cannot be drawn on.
     var drawOnImage: (() -> Void)?
+    /// Takes the picture shown out of its note, or deletes its file; nil where neither can be done.
+    var removal: PictureViewerRemoval?
     /// Whether the note behind the viewer is dark, which itself always is.
     let isNoteDark: Bool
     let close: () -> Void
@@ -56,7 +58,7 @@ struct PictureGalleryOverlay: View {
             .onAppear { hasKeyboardFocus = true }
     }
 
-    /// Close at the left, the picture's name and its place among the note's in the middle, Draw on Image at the right.
+    /// Close at the left, the picture's name and its place among the note's in the middle, Draw on Image and More at the right.
     private var topBar: some View {
         HStack(spacing: 12) {
             Button("Close", systemImage: "xmark") { viewer.view?.closeToNote() }
@@ -79,7 +81,9 @@ struct PictureGalleryOverlay: View {
             .accessibilityElement(children: .combine)
             if let drawOnImage {
                 Button("Draw on Image", systemImage: "pencil.tip.crop.circle.badge.plus", action: drawOnImage)
-            } else {
+            }
+            if let removal { PictureViewerMoreMenu(removal: removal) }
+            if drawOnImage == nil, removal == nil {
                 // Keeps the name in the middle.
                 Color.clear.frame(width: Self.buttonSide, height: Self.buttonSide).accessibilityHidden(true)
             }

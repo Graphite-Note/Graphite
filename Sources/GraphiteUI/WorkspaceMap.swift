@@ -54,7 +54,7 @@ extension WorkspaceModel {
     /// note: through the note's editor when it is open, so the change can be undone there, else into its file only if
     /// it did not change since it was read. The map draws the icon once the index has it.
     func setIcon(_ icon: NoteIcon?, ofNoteAt path: VaultPath) async {
-        _ = await editFrontmatter(ofNoteAt: path, purpose: "give it an icon") { text, selection, declaredTypes in
+        _ = await editText(ofNoteAt: path, purpose: "give it an icon") { text, selection, declaredTypes in
             try NoteIconEditing.edit(setting: icon, in: text, selection: selection, declaredTypes: declaredTypes)
         }
     }
@@ -65,7 +65,7 @@ extension WorkspaceModel {
     /// - Returns: Whether the place was written; a failure is reported.
     @discardableResult func setPlace(_ coordinate: BaseCoordinate, movedFrom previousPlace: BaseCoordinate? = nil, ofNoteAt path: VaultPath) async -> Bool {
         let propertyNames = await placePropertyNames()
-        return await editFrontmatter(ofNoteAt: path, purpose: "give it a place") { text, selection, declaredTypes in
+        return await editText(ofNoteAt: path, purpose: "give it a place") { text, selection, declaredTypes in
             try NotePlaceEditing.edit(setting: coordinate, movedFrom: previousPlace, in: text, placePropertyNames: propertyNames, selection: selection,
                                       declaredTypes: declaredTypes)
         }
@@ -107,8 +107,8 @@ extension WorkspaceModel {
 
     /// Applies the edit `makeEdit` gives for the note's text: through its open editor, so it can be undone there, else
     /// into its file only if it did not change since it was read. Returns whether the text changed.
-    private func editFrontmatter(ofNoteAt path: VaultPath, purpose: String,
-                                 makeEdit: (String, NSRange, [String: PropertyType]) throws -> MarkdownTextEdit?) async -> Bool {
+    func editText(ofNoteAt path: VaultPath, purpose: String,
+                  makeEdit: (String, NSRange, [String: PropertyType]) throws -> MarkdownTextEdit?) async -> Bool {
         if let session = openNoteTakingChanges(at: path) {
             do {
                 guard let edit = try makeEdit(session.text, session.selection, session.declaredPropertyTypes) else { return false }

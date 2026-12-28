@@ -70,6 +70,10 @@ struct FileManagementPresentation: ViewModifier {
             } message: { _ in
                 Text(workspace.vaultSettings.deletionMethod.confirmationExplanation(itemCount: 1))
             }
+            .modifier(PictureDeletionConfirmation(question: $workspace.pendingPictureDeletion,
+                                                  deletionMethod: workspace.vaultSettings.deletionMethod) { question in
+                Task { await workspace.deletePicture(question) }
+            })
             .modifier(ItemsDeletionConfirmation(pendingPaths: $workspace.pendingDeletionOfItems,
                                                 deletionMethod: workspace.vaultSettings.deletionMethod) { paths in
                 Task { await workspace.delete(paths) }
@@ -113,6 +117,28 @@ struct LinkUpdateQuestion: ViewModifier {
         let links = linkCount == 1 ? "1 link" : "\(linkCount.formatted()) links"
         let notes = noteCount == 1 ? "1 note" : "\(noteCount.formatted()) notes"
         return "\(change) changes \(links) in \(notes). Without the update, those links stop working."
+    }
+}
+
+/// The question before a picture's file is deleted from the note that shows it (`WorkspaceModel.pendingPictureDeletion`).
+private struct PictureDeletionConfirmation: ViewModifier {
+    @Binding var question: PictureDeletionQuestion?
+    let deletionMethod: DeletionMethod
+    let delete: (PictureDeletionQuestion) -> Void
+
+    private var isPresented: Binding<Bool> {
+        Binding(get: { question != nil }, set: { isPresented in if !isPresented { question = nil } })
+    }
+
+    func body(content: Content) -> some View {
+        content
+            // An alert, not a confirmation dialog: iOS leaves the dialog's Cancel out, and Delete would be its only button.
+            .alert("Delete “\(question?.picture.name ?? "")”?", isPresented: isPresented, presenting: question) { question in
+                Button("Delete Picture", role: .destructive) { delete(question) }
+                Button("Cancel", role: .cancel) {}
+            } message: { question in
+                Text(question.message(for: deletionMethod))
+            }
     }
 }
 

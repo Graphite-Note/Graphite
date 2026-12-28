@@ -63,7 +63,9 @@ extension VaultSidebar {
     /// A phone shows them above its search field, the iPad at the bottom of the sidebar, above the vault switcher.
     var fileStatusBars: some View {
         VStack(spacing: 0) {
-            FileUndoBar(model: workspace.fileUndo) { Task { await workspace.undoLastFileAction() } }
+            FileUndoBar(model: workspace.fileUndo, shows: { offer in offer.action.noteOfRemovedPicture == nil }) {
+                    Task { await workspace.undoLastFileAction() }
+                }
             IndexingProgressLine(progress: workspace.indexingProgress)
         }
     }

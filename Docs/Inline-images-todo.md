@@ -41,3 +41,47 @@ Issue: [#102](https://github.com/Graphite-Note/Graphite/issues/102)
   Not done: needs the real note on the Mac and the iPad.
   Looked at 2026-11-12 in the iPad simulator (iPad Pro 11-inch, iOS 27.2, Debug of main 21ea6b1a with the release test vault): Pictures.md's three pictures on one line (`|100`, `|100`, `|160`) and the two in a list item are drawn side by side at their widths in both views; in Live Preview the list item's bullet is a small dot at the bottom left of the row, in the reading view it sits at the pictures' middle. Left: the real note, the Mac
   Done 2026-11-16, with a made-up note of the same shape (not the real note): a line of nine `![[Photo n.PNG|200]]` embeds and a lone picture above, in Live Preview in a re-signed Mac Debug copy (nine 200-point pictures three to a row, the lone picture whole) and in the iPad simulator (`InlineImagesSideBySideHostedTests`, 3 passing, pictures looked at: the rows side by side in Live Preview and the reading view). Bug-hunt HUNT-323 records the same check.
+
+## 2. The cursor beside pictures
+
+Issue: [#601](https://github.com/Graphite-Note/Graphite/issues/601)
+
+Requested 2026-12-27: "When you have multiple pictures, on mobile; it is very difficult to put or get the cursor where you want it to be, so we need to fix that by clicking, you know, next on the right next section."
+
+What was there (2026-12-27): a picture takes every tap on it to open it, and the room beside, between and around the pictures of a line belongs to the line's view, which had no tap there. Two photos of a line are 4 points apart, photos written one under another 8.
+
+Decisions (2026-12-27):
+
+- A tap on a picture still opens it. A tap beside, between, above or below the pictures of a line puts the cursor there: right before or after the nearest picture, on the side tapped; above and below, on the empty line there when the note has one, so that what is typed stands on its own.
+- On the iPhone and the iPad the outer 12 points of a picture (at most 12 % of a small one) count as the room beside it, which makes about 28 points between two pictures. On the Mac a click on a picture's edge is still the picture's: a pointer hits the room beside it.
+- The tap never changes the note. Return starts a new line from there.
+- The corner handle, the Edit button of a drawing and the long press (the menu, moving the picture) keep their places on top of the band.
+
+- [x] A tap beside, between, above or below pictures puts the cursor there, on the iPhone, the iPad and the Mac.
+  Done 2026-12-28: `PictureCaretPlace` (Core) names the place, `CaretBesidePictures` (UI) takes the tap in the line's view. Tests: `PictureCaretPlaceTests` and the UI tests on the Mac, `CaretBesidePicturesHostedTests` (6) on the iPhone and iPad simulators (iOS 27.2). `UiEditorMacRenderedBlocksTests.testAClickBesideOrBetweenPicturesPutsTheCursorThere` types where the cursor lands on the Mac; the click itself goes through the same SwiftUI tap as every other block and was not tried by hand there, nor a tap on the iPad.
+- [x] Looked at with real touches on the iPhone.
+  Done 2026-12-28: iPhone simulator (iOS 27.2), made-up note: to the right of a picture, between two pictures written one under another (what was typed landed there) and between two of a row; a tap in the middle still opens the picture.
+
+## 3. Removing a picture from a note
+
+Issue: [#602](https://github.com/Graphite-Note/Graphite/issues/602)
+
+Requested 2026-12-27: "if you click on the embed picture, could be a nice to have like a remove embed or like delete picture kind of thing, so we need to think about that first". Decided 2026-12-27 after a tappable preview: both commands, "only thing is maybe the size and placement of the remove from note and delete to avoid any accidental deletes or removes".
+
+Decisions (2026-12-27):
+
+- **Remove from Note** takes out that picture's embed only, and its line when the picture was alone on it. The file stays in the vault. No question is asked: a bar over the note says what was removed and offers Undo for 8 seconds, and the note's own Undo brings the picture back as well.
+- **Delete Picture…** removes every embed of the picture in the note and moves the file to the trash the vault is set to use. It always asks first, whatever the vault's setting for deleting files is, and says how many other notes use the picture, with a Cancel button beside it. The same Undo brings back the file and the embeds, where the trash can be undone from.
+- Neither can be hit by accident. In the menu of a held picture (a secondary click on the Mac) the two stand in a group of their own at the very bottom, away from Copy Image, Delete Picture… red and last. On the iPhone and the iPad a menu that opens above the picture is turned around, so that the two are the farthest from the finger there as well. The viewer shows neither: they are behind its More button, two taps away, under a title that takes the second tap of a double tap, with a line between them. A tap on a picture keeps opening it.
+- Neither is offered where it cannot act or would have to guess: the reading view, videos, pictures from the web, and, in the viewer, a picture the note shows more than once (its menu in the note offers it, as there it is known which one is meant).
+
+- [x] Remove from Note in the picture's menu and in the viewer's More menu, with the Undo bar, on the iPhone, the iPad and the Mac.
+  Done 2026-12-28: `PictureRemoval` (Core) makes the edit, `WorkspacePictureRemoval` runs it, `PictureUndoBar` offers Undo. Tests: `PictureRemovalTests`, `WorkspacePictureRemovalTests` and the viewer's tests on the Mac, `PictureRemovalHostedTests` on the iPhone and iPad simulators. Not tried by hand on the Mac or the iPad.
+- [x] Delete Picture… in the same two places, with the question and Undo of file and embeds.
+  Done 2026-12-28: an alert with Cancel (`PictureDeletionConfirmation`) that counts the other notes; the same tests.
+- [x] Looked at with real touches on the iPhone.
+  Done 2026-12-28: iPhone simulator, made-up notes: the menu below and above a picture, Remove from Note there, in the viewer and in a table cell, with the bar's Undo and the note's own (the file was the same as before each time), the bar above the keyboard, Delete Picture… cancelled, and confirmed with Undo bringing back file and note, a quick second tap on More landing on the title.
+- [x] Closing the viewer on a picture of a row leaves the note where it was: near a note's end it scrolled a page on, as the viewer could not find the picture in the note (found while checking this section).
+  Done 2026-12-28 with HUNT-2110 (Docs/Bug-hunt-todo.md section 69): `PictureViewerPullHostedTests.testAPictureOfAGridGoesBackIntoItsSquareAndTheNoteStaysStill`.
+- [x] A command that replaces a table, chosen on a picture inside it, no longer stops the app on the iPhone and the iPad (found while checking this section: Edit Source there did it before the two commands existed; the menu looked for the place the lifted picture goes back to in a table that had already left the window).
+  Done 2026-12-28 as HUNT-2120 (Docs/Bug-hunt-todo.md section 70). For Remove from Note: `PictureRemovalHostedTests.testACommandOnAPictureInATableThatReplacesTheTableLeavesNothingToShrinkBackTo`, and tried in a table on the iPhone simulator.

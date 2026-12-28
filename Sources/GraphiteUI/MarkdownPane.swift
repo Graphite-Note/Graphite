@@ -619,7 +619,7 @@ struct MarkdownPane: View {
             noteAdditions: noteAdditions,
             baseContext: workspace.baseEmbedContext(for: notePath, inTab: tabID),
             viewImage: pictureActions.viewImage, viewVideo: pictureActions.viewVideo, saveImageToPhotos: workspace.savePictureToPhotos,
-            editDrawing: pictureActions.editDrawing, drawOnImage: pictureActions.drawOnImage,
+            pictureRemoval: workspace.pictureRemovalActions(for: session), editDrawing: pictureActions.editDrawing, drawOnImage: pictureActions.drawOnImage,
             pictureTabOpening: workspace.pictureTabOpening(fromTab: tabID), noteLinkOpening: noteLinkOpening(from: notePath),
             indexVersion: workspace.indexVersion, isReadingVault: { [workspace] in !workspace.isIndexUsable },
             // Reading view's column, a little wider than Live Preview's, bounds the decode.

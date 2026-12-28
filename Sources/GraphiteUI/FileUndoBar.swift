@@ -18,7 +18,7 @@ struct FileUndoBar: View {
     let model: FileUndoModel
     /// The offers this bar shows: the list's shows every one, the one over a new note only that note's.
     var shows: (FileUndoOffer) -> Bool = { _ in true }
-    /// The bar over a new note stands in a capsule of its own over the page, and says nothing by itself: the list's bar has.
+    /// The bar over a note stands in a capsule of its own over the page; of a new note it says nothing by itself: the list's bar has.
     var isOverNote = false
     let undo: () -> Void
     @AccessibilityFocusState private var isAccessibilityFocused: Bool
@@ -52,7 +52,8 @@ struct FileUndoBar: View {
                 .id(offer.id)
                 .transition(GraphiteMotion.slide(from: .bottom).combined(with: .opacity))
                 .onAppear {
-                    if !isOverNote { AccessibilityNotification.Announcement(offer.message + ". Undo is available.").post() }
+                    guard !isOverNote || offer.action.noteOfRemovedPicture != nil else { return }
+                    AccessibilityNotification.Announcement(offer.message + ". Undo is available.").post()
                 }
             }
         }
@@ -80,7 +81,8 @@ private struct FileUndoBarCapsule: ViewModifier {
 
     func body(content: Content) -> some View {
         if isShown {
-            content.background(.regularMaterial, in: Capsule()).padding(.horizontal, 16).padding(.bottom, 8)
+            // No wider than a phone: on the iPad and the Mac, Undo then stays beside its sentence.
+            content.frame(maxWidth: 420).background(.regularMaterial, in: Capsule()).padding(.horizontal, 16).padding(.bottom, 8)
         } else {
             content
         }
@@ -88,6 +90,11 @@ private struct FileUndoBarCapsule: ViewModifier {
 }
 
 extension WorkspaceModel {
+    /// Whether the offer puts back a picture taken out of the note in front.
+    func isOfferForPictureOfOpenNote(_ offer: FileUndoOffer) -> Bool {
+        offer.action.noteOfRemovedPicture.map { note in note == selection } ?? false
+    }
+
     /// Whether the offer takes back the note in front, just made and still empty.
     func isOfferForEmptyOpenNote(_ offer: FileUndoOffer) -> Bool {
         guard case .newNote(let path) = offer.action, path == selection, let session = markdownSession, session.path == path else { return false }
@@ -105,5 +112,18 @@ struct FileUndoBarLeavesOnScroll: ViewModifier {
         content.onScrollPhaseChange { _, phase in
             if isEnabled, phase == .interacting, model.offer != nil { model.leaveBecauseTheListScrolled() }
         }
+    }
+}
+
+/// Undo of a picture just removed from the note in front, or deleted from it, on every device: a picture taken away by accident
+/// comes back with one tap where it was.
+struct PictureUndoBar: View {
+    let model: FileUndoModel
+    /// Whether an offer is for a picture of the note in front.
+    let shows: (FileUndoOffer) -> Bool
+    let undo: () async -> Void
+
+    var body: some View {
+        FileUndoBar(model: model, shows: shows, isOverNote: true) { Task { await undo() } }
     }
 }

@@ -908,11 +908,20 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         /// Shows a block's source with the cursor at its start, after a click on its view;
         /// the cursor in the block keeps its source shown until it leaves.
         func revealSource(ofBlockWithKey key: LivePreviewBlockKey, in textView: NSTextView) {
+            if textState.blockEntries.first(where: { candidate in candidate.key == key })?.block.kind == .frontmatter {
+                if !textView.hasMarkedText(), !textState.cachesDescribeOldText { showPropertiesSource(in: textView) }
+                return
+            }
+            placeCaret(forBlockWithKey: key, in: textView) { _, blockRange in blockRange.location }
+        }
+
+        /// Gives the note's text the keyboard, the caret where a click on a rendered block's view puts it.
+        private func placeCaret(forBlockWithKey key: LivePreviewBlockKey, in textView: NSTextView,
+                                at caretLocation: (_ source: NSString, _ blockRange: NSRange) -> Int) {
             guard !textView.hasMarkedText(), !textState.cachesDescribeOldText,
                   let entry = textState.blockEntries.first(where: { candidate in candidate.key == key }) else { return }
-            if entry.block.kind == .frontmatter { return showPropertiesSource(in: textView) }
             textView.window?.makeFirstResponder(textView)
-            textView.setSelectedRange(NSRange(location: entry.range.location, length: 0))
+            textView.setSelectedRange(NSRange(location: caretLocation(currentSource(of: textView), entry.range), length: 0))
         }
 
         /// Gives the blocks' views the current environment and appearance in place, keeping
@@ -1041,6 +1050,12 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             }, placeCaretBesideBlock: { [weak self, weak textView] editor, side in
                 guard let self, let textView else { return }
                 self.placeCaret(besideBlockWithKey: key, editedBy: editor, side: side, in: textView)
+            }, placeCaretInNote: { [weak self, weak textView] caretLocation in
+                // Not from inside the view's own action, as for showing its source.
+                DispatchQueue.main.async { [weak self, weak textView] in
+                    guard let self, let textView else { return }
+                    self.placeCaret(forBlockWithKey: key, in: textView, at: caretLocation)
+                }
             }, undoInNote: { [weak self] isRedo in
                 if isRedo { self?.noteUndoManager.redo() } else { self?.noteUndoManager.undo() }
             }), currentLocation: { [weak self] in
