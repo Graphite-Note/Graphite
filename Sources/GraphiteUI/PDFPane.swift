@@ -6,8 +6,8 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.52
- * Date: 26/12/2026
+ * Version: 0.54
+ * Date: 28/12/2026
  */
 
 import SwiftUI
@@ -87,7 +87,9 @@ private struct PDFPaneContent: View {
     #if canImport(UIKit)
     @AppStorage(PDFAnnotationPreferenceKey.drawsShapes) private var drawsShapes = false
     @AppStorage(PencilToolbarStyle.preferenceKey) private var chosenToolbarStyle = PencilToolbarStyle.floating
-    @State private var toolbox = PencilToolbox.shared
+    /// This side's own tool: the PDF on the other side keeps the one it has (`SidePencilToolboxes`).
+    @Environment(\.sidePencilToolbox) private var sidePencilToolbox
+    private var toolbox: PencilToolbox { sidePencilToolbox ?? .shared }
     @State private var pictureSource: PDFPictureSource?
     @Environment(\.sharesWindowWithOtherSide) private var sharesWindowWithOtherSide
     /// The style that shows: the one chosen in Settings, except in a split (`PencilToolbarStyle.inEffect`).
@@ -97,6 +99,7 @@ private struct PDFPaneContent: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.sideBarsEdge) private var sideBarsEdge
     @Environment(\.usesDocumentControlRow) private var usesDocumentControlRowSetting
+    @Environment(\.pageNumberPlace) private var pageNumberPlace
     @Environment(\.foldsSecondaryToolbarActions) private var foldsSecondaryToolbarActions
     @Environment(\.foldsFindAndPagesFromToolbar) private var foldsFindAndPagesFromToolbar
     @Environment(\.showsDocumentControlsInTabBar) private var showsDocumentControlsInTabBar
@@ -219,7 +222,10 @@ private struct PDFPaneContent: View {
                         HStack(spacing: 12) {
                             Group {
                                 UndoRedoButtons(availability: session.undoAvailability)
-                                if pagesButtonIsBesidePen { PDFPagesListButton(viewer: viewer) }
+                                if pagesButtonIsBesidePen {
+                                    if pageNumberPlace == .withControls { PDFPageNumberButton(session: session, viewer: viewer) }
+                                    PDFPagesListButton(viewer: viewer)
+                                }
                             }
                             .labelStyle(.iconOnly)
                             .buttonStyle(.borderless)
@@ -230,7 +236,10 @@ private struct PDFPaneContent: View {
                 } else if showsControlRow {
                     DocumentControlRow(isWriting: $session.isWriting, meaning: .ink) {
                         UndoRedoButtons(availability: session.undoAvailability)
-                        if pagesButtonIsBesidePen { PDFPagesListButton(viewer: viewer) }
+                        if pagesButtonIsBesidePen {
+                            if pageNumberPlace == .withControls { PDFPageNumberButton(session: session, viewer: viewer) }
+                            PDFPagesListButton(viewer: viewer)
+                        }
                     }
                 } else if showsFixedToolbar {
                     PencilToolbar(toolbox: toolbox, drawsShapes: $drawsShapes,
@@ -270,7 +279,13 @@ private struct PDFPaneContent: View {
         #endif
         // The side focused is the one the toolbar's page commands, Undo and the place to remember act on, when the
         // PDF shows on both sides (`PDFSessionViewer`).
-        .onChange(of: isFocused, initial: true) { _, isFocused in if isFocused { session.use(viewer) } }
+        .onChange(of: isFocused, initial: true) { _, isFocused in
+            guard isFocused else { return }
+            session.use(viewer)
+            #if canImport(UIKit)
+            toolbox.wasUsed()
+            #endif
+        }
         .onAppear {
             // Maps the snapshot now, before an autosave can replace it, so thumbnails are
             // drawn from the file rather than from the live document.
@@ -309,9 +324,9 @@ private struct PDFPaneContent: View {
                 .padding(20)
                 .presentationDetents([.height(140)])
         }
-        // The page shown sits under the title rather than in the toolbar, which leaves the
+        // The page shown sits under the title where no button on the bars shows it, which leaves the
         // title room; a phone shows it in More, beside Go to Page.
-        .modifier(PDFPageSubtitle(session: session, viewer: viewer, isShown: isFocused && !isCompactWidthOnAnyPlatform))
+        .modifier(PDFPageSubtitle(session: session, viewer: viewer, isShown: isFocused && !isCompactWidthOnAnyPlatform && !showsPageNumberButton))
         .modifier(PDFPageCommandDialogs(commands: commands, isPresenting: !(viewer.showsPagesList && presentsPagesAsSheet)))
         .modifier(PDFTemplateDraftPresentation(commands: commands, isPresenting: !(viewer.showsPagesList && presentsPagesAsSheet)))
         .confirmationDialog(session.hasExternalConflict ? "Reload the PDF and discard the unsaved edits in this editor?" : "Discard the edits that could not be saved and reload the PDF?",
@@ -334,7 +349,7 @@ private struct PDFPaneContent: View {
                                       && session.textBoxActivity == .idle,
                                   drawsShapes: drawsShapes, isFocused: isFocused && isAnnotating,
                                   fixedTool: usesFixedToolbar ? toolbox.selection : nil,
-                                  writingGuides: session.writingGuides.chosen.paper, locksZoom: locksZoom,
+                                  writingGuides: session.writingGuides(in: viewer).paper, locksZoom: locksZoom,
                                   markupStyle: markupStyle)
         #else
         return PDFAnnotationInput(isEnabled: isAnnotating, drawsWithFinger: drawsWithFinger, showsToolPicker: false,
@@ -373,6 +388,9 @@ private struct PDFPaneContent: View {
             }
             #endif
             if !foldsFindAndPages {
+                #if canImport(UIKit)
+                if !pagesButtonIsBesidePen && !foldsSecondaryActions { PDFPageNumberButton(session: session, viewer: viewer) }
+                #endif
                 if !pagesButtonIsBesidePen { PDFPagesListButton(viewer: viewer) }
                 #if canImport(UIKit)
                 Button("Find in PDF", systemImage: "magnifyingglass") { presentFindNavigator() }
@@ -467,7 +485,8 @@ private struct PDFPaneContent: View {
             }
             Toggle("Draw with Finger", systemImage: "hand.draw", isOn: $drawsWithFinger)
             Toggle("Draw Shapes", systemImage: "square.on.circle", isOn: $drawsShapes)
-            PDFWritingGuidesMenu(guides: session.writingGuides)
+            PDFWritingGuidesMenu(guides: Binding(get: { session.writingGuides(in: viewer) },
+                                                 set: { guides in session.chooseWritingGuides(guides, in: viewer) }))
             if session.isWriting {
                 Menu("Add Image", systemImage: "photo.badge.plus") {
                     PDFAddImageMenuContent(session: session, source: $pictureSource)
@@ -513,6 +532,17 @@ private struct PDFPaneContent: View {
     private var foldsSecondaryActions: Bool {
         #if canImport(UIKit)
         isCompactWidth || foldsSecondaryToolbarActions
+        #else
+        false
+        #endif
+    }
+
+    /// Whether the page shown is a button on the bars, where there is room for it, rather than the title's subtitle. Also
+    /// where a narrow side in Focus names it in More alone: a window being laid out passes through that state, and a
+    /// subtitle given and taken away in one frame stayed.
+    private var showsPageNumberButton: Bool {
+        #if canImport(UIKit)
+        pagesButtonIsBesidePen || !(foldsSecondaryActions || foldsFindAndPages)
         #else
         false
         #endif

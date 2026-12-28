@@ -7,8 +7,8 @@
  *              tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.73
- * Date: 25/12/2026
+ * Version: 0.75
+ * Date: 28/12/2026
  */
 
 import SwiftUI
@@ -41,6 +41,8 @@ struct WorkspacePanes: View {
     @State private var splitLength = SplitLength()
     /// Where each side is in the window, to focus the side a touch lands on.
     @State private var groupFrames: [UUID: CGRect] = [:]
+    /// The Pencil tool of each side, its own (`SidePencilToolboxes`).
+    @State private var pencilToolboxes = SidePencilToolboxes()
     /// The documents area's width, which decides where documents put Write, Undo and Redo:
     /// the window's toolbar spans this area, whichever side is focused. Kept as its band
     /// (`DocumentToolbarLayout.widthBand`), which changes only where a rule's answer does.
@@ -163,6 +165,7 @@ struct WorkspacePanes: View {
                      showsBothGroups: showsBothGroups, showsLinksInspector: $showsLinksInspector,
                      create: create, showQuickSwitcher: showQuickSwitcher, showsTabBar: showsTabBar)
             .id(group.id)
+            .environment(\.sidePencilToolbox, pencilToolboxes.toolbox(ofSide: group.id, amongOpenSides: workspace.layout.groups.map(\.id)))
             #if canImport(UIKit)
             // The side that opens fades in; the one that stays takes its new width at once, so its text is laid out once
             // and not for every frame of a slide. A side that closes is gone at once.
@@ -256,19 +259,19 @@ private struct TabGroupPane: View {
         let showsOwnTabBar = showsTabBar && TabBarVisibility.isShown(on: SettingsDevice.current, tabCount: group.tabs.count, isSplit: workspace.layout.isSplit,
                                                                      isStacked: group.isStacked, showsLibraryHome: showsLibraryHomeButton,
                                                                      holdsDocumentControls: usesControlRow, barsStandOnSide: sideBarsEdge != nil)
-        let showsDocumentControlsInTabBar = DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: usesControlRow, showsTabBar: showsOwnTabBar,
-                                                                                        tabBarWidth: width, on: SettingsDevice.current)
+        let showsDocumentControlsInTabBar = showsControlsInTabBar(usesControlRow: usesControlRow, showsTabBar: showsOwnTabBar)
+        let pageNumberPlace = pageNumberPlace(usesControlRow: usesControlRow, showsTabBar: showsOwnTabBar)
         VStack(spacing: 0) {
             if showsOwnTabBar {
                 TabBar(workspace: workspace, group: group, isFocused: isFocused, showsBothGroups: showsBothGroups,
-                       showsDocumentControls: showsDocumentControlsInTabBar)
+                       showsDocumentControls: showsDocumentControlsInTabBar, showsPageNumber: pageNumberPlace == .tabBar)
                 Hairline()
             }
             if let library, isLibraryOverDocuments {
                 libraryHome(library)
             } else {
                 ConflictVersionsBanner(workspace: workspace, path: tab.path)
-                tabDocuments(activeTab: tab, showsTabBar: showsOwnTabBar)
+                tabDocuments(activeTab: tab, showsTabBar: showsOwnTabBar).environment(\.pageNumberPlace, pageNumberPlace)
                 .environment(\.showsDocumentControlsInTabBar, showsDocumentControlsInTabBar)
                 .environment(\.keepsToolbarForSideStillLoading, keepsToolbarForSideStillLoading)
                 // The area the tab overview's thumbnail of this side is captured from.
@@ -298,6 +301,14 @@ private struct TabGroupPane: View {
 }
 
 extension TabGroupPane {
+    fileprivate func showsControlsInTabBar(usesControlRow: Bool, showsTabBar: Bool) -> Bool {
+        DocumentToolbarLayout.showsControlsInTabBar(usesControlRow: usesControlRow, showsTabBar: showsTabBar, tabBarWidth: width, on: SettingsDevice.current)
+    }
+
+    fileprivate func pageNumberPlace(usesControlRow: Bool, showsTabBar: Bool) -> DocumentToolbarLayout.PageNumberPlace {
+        DocumentToolbarLayout.pageNumberPlace(usesControlRow: usesControlRow, showsTabBar: showsTabBar, sideWidth: width, on: SettingsDevice.current)
+    }
+
     /// In place of the document, so its toolbar items and the Pencil palette go with it; the
     /// document's session stays open and shows again at once.
     fileprivate func libraryHome(_ library: LibraryModel) -> some View {
@@ -353,6 +364,8 @@ private struct TabBar: View {
     let showsBothGroups: Bool
     /// Whether the bar ends with Undo, Redo and Write of the active tab's document.
     let showsDocumentControls: Bool
+    /// Whether it ends with the page number of the active tab's PDF instead.
+    let showsPageNumber: Bool
 
     @State private var isDropTargeted = false
     /// Where a tab dragged over the row would go.
@@ -418,6 +431,9 @@ private struct TabBar: View {
             }
             if showsDocumentControls && !isLibraryHomeShown {
                 Hairline(axis: .vertical).frame(height: 18)
+            }
+            if showsPageNumber && !isLibraryHomeShown {
+                TabBarPageNumber(tab: group.activeTab, document: workspace.document(for: group.activeTabID))
             }
             groupButtons
                 .padding(.leading, 2).padding(.trailing, 8)

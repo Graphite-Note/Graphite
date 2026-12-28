@@ -5,8 +5,8 @@
  * Description: The Pencil bar's popovers for the tool in use: the width of one of its sizes, and the ink's options.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -49,6 +49,8 @@ struct PencilSizeEditor: View {
         .padding(16)
         .frame(width: 320)
         .tint(.primary)
+        // A slider let go of as its popover closes reports no end, and nothing would be saved from then on.
+        .onDisappear { toolbox.isAdjustingWidth = false }
     }
 
     private var title: String {

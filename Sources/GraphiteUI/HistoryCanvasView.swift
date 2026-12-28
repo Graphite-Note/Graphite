@@ -5,8 +5,8 @@
  * Description: A PencilKit canvas whose undo history belongs to its document rather than to the canvas.
  *
  * Authors: Bahey Shalash
- * Version: 0.41
- * Date: 24/12/2026
+ * Version: 0.42
+ * Date: 27/12/2026
  */
 #if canImport(UIKit)
 import UIKit
@@ -89,6 +89,8 @@ class HistoryCanvasView: PKCanvasView {
     /// Whether the canvas takes its tool from the floating palette.
     private(set) var followsToolPicker = false
     private var fixedTool: PencilToolSelection?
+    /// The fixed bar's tools where the canvas is, told how large its ink shows and that it was written on.
+    var pencilToolbox = PencilToolbox.shared
     /// The palette followed, to draw with its tool again when `toolForDrawing` changes.
     private(set) weak var followedToolPicker: PKToolPicker?
     /// Gives the canvas the palette's tool, as `toolForDrawing` makes it, whenever it changes.
@@ -163,7 +165,7 @@ class HistoryCanvasView: PKCanvasView {
     /// pixel eraser at a width PencilKit's cannot make on the screen.
     private func drawWith(_ chosenTool: PKTool) {
         tool = toolForDrawing(chosenTool)
-        if window != nil { PencilToolbox.shared.followInkScale(onScreen: Double(screenPointsPerDrawingPoint)) }
+        if window != nil { pencilToolbox.followInkScale(onScreen: Double(screenPointsPerDrawingPoint)) }
         let graphiteEraserWidth = PixelEraserController.widthBeyondPencilKit(of: chosenTool, barTool: fixedTool,
                                                                              screenPointsPerDrawingPoint: screenPointsPerDrawingPoint)
         if graphiteEraserWidth != nil || hasPixelEraser { pixelEraser.chosenWidth = graphiteEraserWidth; applyDrawingEnabled() }
@@ -194,9 +196,14 @@ class HistoryCanvasView: PKCanvasView {
         return Self.selectedTool(of: followedToolPicker)
     }
 
+    /// How many strokes PencilKit began on the canvas, for telling a line that drew nothing (`PencilAnswerWatch`).
+    private(set) var strokesBegun = 0
+
     /// PencilKit began a stroke with the canvas's tool (`PKCanvasViewDelegate.canvasViewDidBeginUsingTool`).
     func toolUseDidBegin() {
-        if window != nil { PencilToolbox.shared.followInkScale(onScreen: Double(screenPointsPerDrawingPoint)) }
+        strokesBegun += 1
+        pencilToolbox.wasUsed()
+        if window != nil { pencilToolbox.followInkScale(onScreen: Double(screenPointsPerDrawingPoint)) }
         changeFollowsInkingStroke = tool is PKInkingTool
         // A stroke begun while the canvas is covered shows at once, never under the cover's mask.
         renderCover.strokeDidBegin()

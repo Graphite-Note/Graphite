@@ -5,7 +5,7 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 1.13
+ * Version: 1.14
  * Date: 27/12/2026
  */
 
@@ -47,6 +47,7 @@ struct MarkdownPane: View {
     @Environment(\.windowPaletteCommands) private var windowPaletteCommands
     @Environment(\.noteIcons) private var noteIcons
     @Environment(\.stickers) private var stickers
+    @Environment(\.sidePencilToolbox) private var sidePencilToolbox
 
     init(session: MarkdownSession, workspace: WorkspaceModel, document: TabDocument, tabID: UUID, isFocused: Bool, showsLinksInspector: Binding<Bool>) {
         self.session = session
@@ -623,7 +624,7 @@ struct MarkdownPane: View {
             indexVersion: workspace.indexVersion, isReadingVault: { [workspace] in !workspace.isIndexUsable },
             // Reading view's column, a little wider than Live Preview's, bounds the decode.
             embeddedImageColumnWidth: workspace.usesReadableLineLength ? ReadingConfiguration.readableColumnWidth(forTextSize: noteTextSize) : nil,
-            lassoNoteDestination: LassoNoteDestination.note(session, in: workspace), stickers: stickers,
+            lassoNoteDestination: LassoNoteDestination.note(session, in: workspace), stickers: stickers, sidePencilToolbox: sidePencilToolbox,
             pluginCodeBlocks: workspace.communityPlugins.hostWhilePluginsAreOn,
             pluginsTurnOnOffer: workspace.communityPlugins.turnOnOfferWhilePluginsAreOff,
             pluginCodeBlockLanguages: workspace.communityPlugins.codeBlockLanguages,

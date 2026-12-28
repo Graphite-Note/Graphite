@@ -5,8 +5,8 @@
  * Description: An Obsidian-style PDF embed for `![[lecture.pdf]]` in the reading view: a framed,
  *
  * Authors: Bahey Shalash
- * Version: 0.29
- * Date: 25/12/2026
+ * Version: 0.30
+ * Date: 27/12/2026
  */
 
 import SwiftUI
@@ -87,7 +87,9 @@ struct EmbeddedPDFViewer: View {
     #if canImport(UIKit)
     @AppStorage(PencilToolbarStyle.preferenceKey) private var toolbarStyle = PencilToolbarStyle.floating
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @State private var toolbox = PencilToolbox.shared
+    /// The tool of the side the note is on (`SidePencilToolboxes`).
+    @Environment(\.sidePencilToolbox) private var sidePencilToolbox
+    private var toolbox: PencilToolbox { sidePencilToolbox ?? .shared }
     @State private var pictureSource: PDFPictureSource?
     /// The fixed bar takes the place of the floating palette; a phone's compact layout keeps the palette.
     private var usesFixedToolbar: Bool { toolbarStyle.shown(horizontalSizeClass: horizontalSizeClass, isPhone: PencilToolbarStyle.isPhone) == .fixed }

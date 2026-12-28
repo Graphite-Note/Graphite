@@ -6,8 +6,8 @@
  *              a two-finger tap undoes and a three-finger tap redoes in the PDF's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.81
- * Date: 26/12/2026
+ * Version: 0.82
+ * Date: 27/12/2026
  */
 
 #if canImport(UIKit)
@@ -33,6 +33,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     private static let textSelectionPressDuration: TimeInterval = 0.35
     private static let selectionMenuIdentifier = "GraphiteTextSelection" as NSString
     private static let markupMenuIdentifier = "GraphiteMarkup" as NSString
+    /// How often a tap here has offered what is on the pasteboard.
+    var pasteOffers = PasteOffers()
 
     let session: PDFSession
     /// An embed sits inside the note's own scroll view, which annotating restricts too.
@@ -62,7 +64,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     private var pencilWhileReadingRecognizer: PencilTouchDownRecognizer?
     /// The iPad's hint that the Pencil writes on the page at once (`InteractionHints`).
     private var pencilHintWatcher: InteractionHintPDFWatcher?
-    private weak var pdfView: GraphitePDFDisplayView?
+    weak var pdfView: GraphitePDFDisplayView?
     /// Canvases whose drawing recognizer is left finished with no touch down (`CanvasLeftDrawingWatch`).
     private var leftDrawingWatch = CanvasLeftDrawingWatch()
     /// The pictures of the combined ink groups of the pages shown (`PDFCombinedInkPictures`), made with the first page shown.
@@ -83,7 +85,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     var otherSideInk = OtherSideInkReading()
     private(set) var displayedPages: Set<ObjectIdentifier> = []
     private var hiddenCanvasOrder: [ObjectIdentifier] = []
-    private var input = PDFAnnotationInput(isEnabled: false, drawsWithFinger: false, showsToolPicker: false)
+    private(set) var input = PDFAnnotationInput(isEnabled: false, drawsWithFinger: false, showsToolPicker: false)
     private var markupTapRecognizer: UITapGestureRecognizer?
     private var textSelectionRecognizer: UILongPressGestureRecognizer?
     /// Takes a resting hand's touches on the pages, which the page's scrolling, zooming,
@@ -91,7 +93,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     private var palmRejection: PalmRejectionInstallation?
     /// A two-finger tap undoes and a three-finger tap redoes in the PDF's history; nil on a phone.
     private(set) var touchUndoTaps: TouchUndoTaps?
-    private var editMenuInteraction: UIEditMenuInteraction?
+    private(set) var editMenuInteraction: UIEditMenuInteraction?
     private var tappedMarkup: (annotation: PDFAnnotation, page: PDFPage)?
     /// Opens a note's text when its icon is tapped (`PDFNoteReading`).
     private(set) var noteReading: PDFNoteReading?
@@ -126,7 +128,15 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     private(set) var pictureDrops: PDFPictureDropInteraction?
     /// Drags what is selected on the pages out to a note; a PDF embedded in a note leaves drags to the note.
     private(set) var liveViewDrag: PDFLiveViewDrag?
-    private var toolboxObserver: NSObjectProtocol?
+    var toolboxObserver: NSObjectProtocol?
+    /// The fixed bar's tools on this view's side of the window (`SidePencilToolboxes`).
+    var toolbox = PencilToolbox.shared {
+        didSet {
+            guard toolbox !== oldValue else { return }
+            for canvas in canvasesByPage.values { canvas.pencilToolbox = toolbox }
+            if toolboxObserver != nil { followToolbox() }
+        }
+    }
     private var zoomObserver: NSObjectProtocol?
     /// Draws the canvases at the zoom once it has settled, not at every step of a pinch.
     private var renderingScaleUpdate: DispatchWorkItem?
@@ -257,9 +267,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         editMenuInteraction = menuInteraction
         pageObserver = PDFViewPageObserver(session: session, view: view)
         healthMonitor = PDFPaneHealthMonitor(coordinator: self, pdfView: view)
-        toolboxObserver = NotificationCenter.default.addObserver(forName: PencilToolbox.selectionDidChange, object: PencilToolbox.shared, queue: nil) { [weak self] _ in
-            MainActor.assumeIsolated { self?.takeFixedToolFromToolbox() }
-        }
+        followToolbox()
         let pictureSelection = PDFPictureSelectionController(session: session, pdfView: view)
         self.pictureSelection = pictureSelection
         viewer.visiblePageCenter = { [weak pictureSelection] in pictureSelection?.visiblePageCenter() }
@@ -286,6 +294,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         liveViewDrag = PDFLiveViewDrag(pdfView: view) { [weak self, weak view] viewPoint in
             guard let self, let view else { return nil }
             return canvasesByPage.values.lazy.compactMap { canvas in canvas.markedArea(at: viewPoint, in: view) }.first
+        } pictureOfPlace: { [weak self] place in
+            self?.picture(of: place)
         }
     }
 
@@ -579,9 +589,9 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
 
     /// With the fixed tool bar, a canvas draws with the bar's tool from the moment it is
     /// chosen; SwiftUI's update of this view would come a moment later.
-    private func takeFixedToolFromToolbox() {
+    func takeFixedToolFromToolbox() {
         guard input.fixedTool != nil else { return }
-        input.fixedTool = PencilToolbox.shared.selection
+        input.fixedTool = toolbox.selection
         for canvas in canvasesByPage.values { canvas.takeTool(from: toolPicker, fixedTool: input.fixedTool) }
     }
 
@@ -599,7 +609,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
 
     /// The canvas shown at a point, while writing or reading, also while its stored ink is
     /// decoded: what it draws then is recorded after that ink (`mergeStoredInk`).
-    private func shownCanvas(at point: CGPoint, in view: PDFView) -> PDFPageCanvasView? {
+    func shownCanvas(at point: CGPoint, in view: PDFView) -> PDFPageCanvasView? {
         for identifier in displayedPages {
             guard let canvas = canvasesByPage[identifier], canvas.window != nil, !canvas.isHidden else { continue }
             if canvas.bounds.contains(canvas.convert(point, from: view)) { return canvas }
@@ -898,6 +908,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         canvas.textToolTapped = { [weak self] windowPoint in self?.textBoxInteraction?.handleTextToolTap(atWindowPoint: windowPoint) }
         canvas.textHighlighterDragged = { [weak self] dragEvent in self?.handleTextHighlighterDrag(dragEvent) }
         canvas.tapeDragged = { [weak self] dragEvent in self?.handleTapeDrag(dragEvent) }
+        canvas.pencilToolbox = toolbox
         canvas.takeTool(from: toolPicker, fixedTool: input.fixedTool)
         canvas.drawingPolicy = input.drawsWithFinger ? .anyInput : .pencilOnly
         canvas.showWritingGuides(input.writingGuides)
@@ -1332,7 +1343,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         guard let selection = pdfView?.currentSelection, let selectedText = selection.string, !selectedText.isEmpty else { return nil }
         let copy = UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { _ in UIPasteboard.general.string = selectedText }
         var children: [UIMenuElement] = [copy] + textMarkingItems
-        let linkElements = linkActions?.menuElements(for: selection, in: session.document) ?? []
+        let linkElements = linkActions?.menuElements(for: selection, in: session.document) { [weak self] place in self?.picture(of: place) } ?? []
         if !linkElements.isEmpty { children.append(UIMenu(options: .displayInline, children: linkElements)) }
         return UIMenu(children: children)
     }
@@ -1379,6 +1390,8 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         // A tap outside a crop frame ends the crop and does nothing else: the picture stays selected.
         if pictureSelection?.keepCropUnderWay() == true { return }
         guard presentMarkupMenu(at: viewPoint) else {
+            // A tap that ends a selection or arranging does that alone.
+            let offersPaste = offersPaste(at: viewPoint)
             pdfView.clearSelection()
             // A tap on a shape that is the topmost object there selects it and shows its menu.
             if input.isEnabled, !placesTextBoxes, shapeSelection?.selectShape(at: viewPoint) == true {
@@ -1398,6 +1411,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
             // A tap on the picture already selected shows or hides its menu; a newly selected one opens it.
             if tappedPicture != nil, session.selectedPicture == tappedPicture { pictureSelection?.selectedPictureWasTapped() }
             if session.selectedPicture != tappedPicture { session.selectedPicture = tappedPicture }
+            if tappedPicture == nil, offersPaste { offerPaste(at: viewPoint) }
             return
         }
     }
@@ -1465,7 +1479,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         if fingerLaysTape, tapeInteraction?.tape(at: viewPoint) != nil { return false }
         return markup(at: viewPoint) != nil || pdfView.currentSelection != nil || session.selectedPicture != nil
             || pictureSelection?.picture(at: viewPoint) != nil || madeShapeSelection?.isShapeSelected == true || shapeSelection?.shape(at: viewPoint) != nil
-            || (!placesTextBoxes && textBoxInteraction?.takesTap(at: viewPoint) == true)
+            || (!placesTextBoxes && textBoxInteraction?.takesTap(at: viewPoint) == true) || offersPaste(at: viewPoint)
     }
 
     /// What a double tap that begins with `touch` does.
@@ -1503,7 +1517,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     }
 
     /// Whether the text tool is in use, whose own taps place and type in text boxes.
-    private var placesTextBoxes: Bool {
+    var placesTextBoxes: Bool {
         input.fixedTool.map { tool in tool.kind == .text } ?? PaletteInkSelection.of(pdfView?.window?.windowScene).placesTextBoxes
     }
 
@@ -1526,6 +1540,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration, suggestedActions: [UIMenuElement]) -> UIMenu? {
         if configuration.identifier as? NSString == Self.selectionMenuIdentifier { return selectionMenu() }
+        if configuration.identifier as? NSString == Self.pasteMenuIdentifier { return pasteMenu(at: configuration.sourcePoint) }
         guard let (annotation, page) = tappedMarkup, let kind = PDFMarkupKind(annotationType: annotation.type) else { return nil }
         let colorMenu = PDFMarkMenus.colorMenu(for: kind, currentColor: PDFMarkup(annotation: annotation)?.color, savedColors: savedTextMarkColors,
                                                recolor: { [weak self] color in

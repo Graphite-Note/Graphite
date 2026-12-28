@@ -6,8 +6,8 @@
  *              documents area narrows on the iPad and the Mac.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 28/12/2026
  */
 
 import XCTest
@@ -61,6 +61,23 @@ final class WorkspaceFocusModeTests: XCTestCase {
         XCTAssertTrue(PDFPagesListButton.isBesidePen(usesDocumentControlRow: true, on: .pad))
         XCTAssertFalse(PDFPagesListButton.isBesidePen(usesDocumentControlRow: false, on: .pad))
         XCTAssertFalse(PDFPagesListButton.isBesidePen(usesDocumentControlRow: true, on: .phone))
+    }
+
+    /// On a side of an 11-inch iPad's split the tools' row has no room for the page number, and the tab bar above it has.
+    func testThePageNumberOfANarrowSideIsInItsTabBar() {
+        func place(sideWidth: CGFloat?, usesControlRow: Bool = true, showsTabBar: Bool = true, on device: SettingsDevice = .pad) -> DocumentToolbarLayout.PageNumberPlace {
+            DocumentToolbarLayout.pageNumberPlace(usesControlRow: usesControlRow, showsTabBar: showsTabBar, sideWidth: sideWidth, on: device)
+        }
+        XCTAssertEqual(place(sideWidth: 411), .tabBar, "Half of an 11-inch iPad upright")
+        XCTAssertEqual(place(sideWidth: 411, showsTabBar: false), .moreMenu, "Focus hides the tab bar")
+        XCTAssertEqual(place(sideWidth: 510), .withControls, "Half of a 13-inch iPad upright, whose tab bar holds the controls")
+        XCTAssertEqual(place(sideWidth: nil), .withControls, "Not measured yet")
+        XCTAssertEqual(place(sideWidth: 411, usesControlRow: false), .withControls)
+        XCTAssertEqual(place(sideWidth: 330, on: .phone), .withControls)
+        // A side keeps the band of its width, which gives the same answer.
+        for width in stride(from: CGFloat(300), through: 700, by: 10) {
+            XCTAssertEqual(place(sideWidth: DocumentToolbarLayout.widthBand(of: width)), place(sideWidth: width))
+        }
     }
 
     /// The Mac's toolbar has no Undo and Redo and holds Write whole in a narrower documents area, so the right sidebar
