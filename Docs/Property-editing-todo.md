@@ -61,3 +61,40 @@ Decisions:
   Done 2026-12-27: `NotePlaceEditing` reads, writes, moves and removes the places of a value, `PropertyPlacesList` shows them as chips, and `PlacedNote.Identifier` tells the markers of one note apart. After a place was added with the keyboard up, the iPhone's bottom bar stayed where the keyboard had been; the field gives the keyboard up before the map opens (`openPlacePick`). Tests: `NotePlaceEditingTests`, `NotePropertiesTests`, `VaultPlacesTests`, `UiMapPinsTests`, `UiMapPlaceGroupsTests`, `MapPinsHostedTests`, `PropertyAnotherValueHostedTests`. Checked in the simulators: on the iPhone a place added, changed by its chip and removed, the YAML in pairs, and the vault's map with a marker for each; on the iPad a place added from the map's popover.
 - [x] A list of plain number pairs, such as the scores `"3, 4"` and `"5, 6"`, stays a list outside the place properties: it was drawn as place chips, moving or removing one rewrote the others as single numbers, and a lone `"3, 4"` offered Add Another Place.
   Done 2026-12-28: `NotePlaceEditing.isWrittenAsPlaces` asks for three decimals in every form, and Pick on Map is offered only for one place or for values written as places (`canBePickedOnMap`), as the place chosen would replace every pair. Tests: `NotePlaceEditingTests.testPairsOfPlainNumbersInOneTextArePlacesOnlyInAPlaceProperty`, `PropertyAnotherValueMacTests.testAPairOfPlainNumbersTakesAnotherValueNotAnotherPlace`. Seen in the picture the Mac test draws; not opened in a simulator.
+
+## 4. Choosing a value: every match, and a picture picker (2026-12-29)
+
+Issue: [#609](https://github.com/Graphite-Note/Graphite/issues/609)
+
+Requested 2026-12-29: "you can add a file, usually an image … it's kind of annoying how you cannot scroll after that bunch, and they just look so narrow … when it's empty, you need to show everything, starting with the things already in [that] file … or an option to get something from the photo library".
+
+What was there (2026-12-29, main dea2f614): eight suggestions at most, in a box as wide as the value's column, so photos on an iPhone all read "IMG_482…", the last two behind the keyboard. An empty text property listed nothing until something was typed, and a bare `[[` only notes.
+
+Decisions (2026-12-29):
+
+- The list under a field is as wide as the panel, scrolls through every match, shows a file's folder, and stays above the keyboard. An empty field lists at once: a text or tag property the vault's values, a link the notes linked in this note, then the recent ones, then the rest. Typing a plain value costs no extra tap, and Return on the iPhone still writes what was typed.
+- A property that holds pictures opens a picture picker instead: a sheet on the iPhone, a popover on the iPad and the Mac. It has a search field, Photo Library, Files and Paste, then In This Note (in reading order, embedded or linked), then All Pictures, newest first. A single value is chosen with one tap; a list takes several and writes them once, as one Undo.
+- A property holds pictures when its value, or each item of its list, links to a picture; when most of the vault's links under that name do; or, without any values yet, when its name is cover, image, photo, picture, poster, thumbnail or banner, or the plural of one. This only chooses what opens: no type is written that Obsidian does not know. Type Instead goes to the text field.
+- Pictures only in iCloud show the system's thumbnail. Looking through the picker downloads nothing.
+
+- [ ] Thumbnails of pictures only in iCloud without downloading them.
+- [ ] The list under a field: as wide as the panel, scrolling, with folders, above the keyboard, and filled before anything is typed.
+- [ ] The picture picker, with this note's pictures first and every picture of the vault after them.
+- [ ] Photo Library, Files and Paste into a property.
+- [ ] Looked at with real touches on the iPhone, and on the iPad and the Mac.
+
+## 5. Dropping pictures onto a property (2026-12-29)
+
+Issue: [#610](https://github.com/Graphite-Note/Graphite/issues/610)
+
+Requested 2026-12-29: "a photo from outside the app, you can just drop it into the property and it won't be just embedded there". A photo dropped on a property was embedded at the top of the note's text.
+
+Decisions (2026-12-29):
+
+- A picture or file dropped on a property's row is saved where the vault keeps attachments and linked in that property, not embedded in the text. One already in the vault, from the file list or this note, is linked without a copy, and stays where it is in the note.
+- A list gets it as its next item. A single value is replaced, and Undo brings it back. Several pictures on one value make a list, but a cover or an icon keeps the first.
+- A number, a date, a checkbox, a Select or Status and a place take no picture: the drop goes to the note as before. Moving a property by its name works as before.
+
+- [ ] Pictures and files from other apps dropped on a property, on the iPhone, the iPad and the Mac.
+- [ ] Files of the file list and pictures of the note dropped on a property.
+- [ ] A real drag tried on the iPad simulator and on the Mac.

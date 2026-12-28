@@ -85,3 +85,44 @@ Decisions (2026-12-27):
   Done 2026-12-28 with HUNT-2110 (Docs/Bug-hunt-todo.md section 69): `PictureViewerPullHostedTests.testAPictureOfAGridGoesBackIntoItsSquareAndTheNoteStaysStill`.
 - [x] A command that replaces a table, chosen on a picture inside it, no longer stops the app on the iPhone and the iPad (found while checking this section: Edit Source there did it before the two commands existed; the menu looked for the place the lifted picture goes back to in a table that had already left the window).
   Done 2026-12-28 as HUNT-2120 (Docs/Bug-hunt-todo.md section 70). For Remove from Note: `PictureRemovalHostedTests.testACommandOnAPictureInATableThatReplacesTheTableLeavesNothingToShrinkBackTo`, and tried in a table on the iPhone simulator.
+
+## 4. Writing between the photos of a grid
+
+Issue: [#607](https://github.com/Graphite-Note/Graphite/issues/607)
+
+Requested 2026-12-29: "you cannot click in between them to add a space, write something, whatever", of photos added together on the iPhone, whose compact grid "is fine, that's how it should be". Four mockups were shown and their marked choices approved the same day.
+
+What was there (2026-12-29, seen on the iPhone simulator with main dea2f614): section 2's band at a picture's edges is on `EmbeddedImageView` only, not on the tiles of a grid (`PictureGridTile`), so a tap 4 points inside a tile and one in the middle of the 4-point gap both opened a photo. With the cursor on the photos' line (a tap after the last tile) the grid was replaced by photos as wide as the column and the source of one embed, `![[IMG_4824.jpg]]`.
+
+Decisions (2026-12-29):
+
+- A tap between two tiles leaves the grid as it is and shows a cursor as high as the tile in the gap, with the keyboard up. The outer band of a tile (section 2's 12 points) counts as the gap. A tap on the rest of a tile opens the photo as before.
+- The tap never changes the note. The first letter or Return splits the row there: the photos before, an empty line, what is typed on a line of its own, an empty line, the photos after, with no space left at the start of the second row. Before the first or after the last photo it adds a line above or below the row. One Undo puts the row back.
+- Backspace at that cursor marks the photo before it, and a second one takes it out of the note (the embed, not the file). It never deletes a single bracket of an embed.
+- Write Before and Write After in the menu of a held picture (a secondary click on the Mac) make the same split at once, on every device, and put the cursor on the new line.
+- A photo left alone on its line is as wide as the column, as a single photo is today.
+- Nothing is added to the page: no permanent + or handle, no wider gaps, no captions, no sizes written into the embeds.
+
+- [ ] The edit that splits a line of pictures at a gap (Core), used by every way of writing between them.
+- [ ] Write Before and Write After in a held picture's menu, on the iPhone, the iPad and the Mac.
+- [ ] The cursor between the tiles of a grid on the iPhone, with typing, Return, Backspace, composed text (Japanese, dictation) and Undo.
+- [ ] Looked at with real touches on the iPhone, with photos that have no size, and in the reading view.
+
+## 5. A picture's name: rename, copy, cover
+
+Issue: [#608](https://github.com/Graphite-Note/Graphite/issues/608)
+
+Requested 2026-12-29: "when you click on the picture … you cannot copy the title, like the name of the picture. Let's say you want to change it or copy it … use it somewhere else or as a cover".
+
+Decisions (2026-12-29):
+
+- The name at the top of the picture viewer is a menu, as a document's title is on iOS: the whole name, Rename…, Copy Name, Copy Link, and Use as Cover. More keeps Remove from Note and Delete Picture….
+- Rename… turns the name into a field in its place, with the extension shown after it and never edited. Links in notes follow under the vault's own setting, with no question of its own. A name that is taken or cannot be used is said under the field, and the keyboard stays. Undo is offered where the picture is shown.
+- Copy Link writes `[[picture.jpg]]` in the vault's link format, as the file menus' Copy Link does, which a property takes as its value.
+- The held picture's menu offers the same: Copy with Image, Link and Name in it, Rename…, and Use as Cover.
+- Use as Cover is not offered where the cover cannot be edited (the reading view), nor any of these for a picture from the web.
+
+- [ ] The name's menu in the viewer with Copy Name, Copy Link and Use as Cover, on the iPhone, the iPad and the Mac.
+- [ ] Rename in place in the viewer, which stays on the picture with its place in the note, and Undo.
+- [ ] The same commands in the menu of a held picture and in VoiceOver's actions.
+- [ ] Looked at with real touches on the iPhone.
