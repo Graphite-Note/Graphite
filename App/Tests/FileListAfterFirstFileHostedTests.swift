@@ -6,8 +6,8 @@
  *              and on the iPad held upright; the list is there soon after, and at once when it is asked for.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/12/2026
+ * Version: 0.2
+ * Date: 28/12/2026
  */
 
 #if os(iOS)
@@ -51,6 +51,29 @@ final class FileListAfterFirstFileHostedTests: SettingsHostedTestCase {
 
         workspace.fileRevealRequest = FileRevealRequest(path: try VaultPath("Left here.md"), showsHiddenSidebar: true)
         _ = try await element(in: controller, "the folder's row") { object in object.accessibilityLabel == "Recipes" }
+    }
+
+    /// As an iPad starts: the note was read with the vault while the window was made.
+    func testAWindowGivenItsNoteAtFirstDrawsItWithNoEmptyPageBefore() async throws {
+        let vault = try TemporaryVault.make(prefix: "NoteAtFirst", files: ["Left here.md": "# Left here\n\nText.\n"], for: self).root
+        let windowBefore = device.makeWorkspace()
+        try await windowBefore.openFolderAsVault(vault)
+        await windowBefore.open(try VaultPath("Left here.md"))
+        await windowBefore.saveAndLetGoOfClosedWindow()
+
+        let services = device.makeServices()
+        let knownVault = try XCTUnwrap(services.vaultLibrary.list.mostRecentlyOpened)
+        let reading = LastVaultReading(vaultIdentifier: knownVault.id)
+        await reading.read(knownVault, updatesLinksWhenKeyIsAbsent: false)
+        await reading.readFrontNote(of: knownVault, layoutData: services.defaults.data(forKey: WorkspaceModel.tabLayoutKey(for: knownVault.id)),
+                                    drafts: services.unsavedDrafts)
+        let workspace = device.makeWorkspace(vaultAtFirst: LastVaultReading.InWindow(reading: reading, tabs: .vaultsLast))
+        let size = isPhone ? CGSize(width: 402, height: 874) : CGSize(width: 834, height: 1_194)
+        let controller = try host(GraphiteRootView(workspace: workspace), size: size, horizontalSizeClass: isPhone ? .compact : .regular)
+        controller.view.layoutIfNeeded()
+        let note = try XCTUnwrap(window.flatMap { window in ReleaseVaultViews.noteTextView(in: window) }, "The first layout has the note.")
+        XCTAssertTrue(note.text.contains("Left here"))
+        XCTAssertTrue(workspace.documentsOnTheirWay.isFileListHeldBack || !isPhone)
     }
 
     /// The list itself, in place of one that says when it is made.

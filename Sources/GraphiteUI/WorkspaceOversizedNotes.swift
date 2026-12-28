@@ -6,8 +6,8 @@
  *              for editing when the person asks, and opened again as its file changes.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 28/12/2026
  */
 
 import Foundation
@@ -22,16 +22,27 @@ extension WorkspaceModel {
 
     /// The session of a note that was just read, with its draft, view, folds and place.
     func openNoteSession(at path: VaultPath, snapshot: FileSnapshot, store: VaultStore, maximumBytesRead: Int) async throws -> MarkdownSession {
+        let session = try noteSession(at: path, snapshot: snapshot, store: store)
+        await restoreUnsavedDraft(into: session)
+        returnToHowItWasLeft(session)
+        session.maximumBytesRead = maximumBytesRead
+        if snapshot.data.count > MarkdownSession.maximumEditableBytes { session.errorMessage = MarkdownSession.grownTooLargeMessage }
+        return session
+    }
+
+    /// The session of a note that was just read, and nothing kept of the note yet.
+    func noteSession(at path: VaultPath, snapshot: FileSnapshot, store: VaultStore) throws -> MarkdownSession {
         let session = try MarkdownSession(path: path, snapshot: snapshot, store: store, openNotes: processServices.openNotes) { [weak self] savedPath in
             self?.refreshIndex(for: [savedPath])
         }
         session.didLoseFileToMove = { [weak self] session, copyPath in self?.noteLostItsFile(session, keptIn: copyPath) }
-        await restoreUnsavedDraft(into: session)
+        return session
+    }
+
+    /// Gives a note its view, folds and place back.
+    func returnToHowItWasLeft(_ session: MarkdownSession) {
         restoreViewMode(of: session); restoreFolds(of: session)
         returnToRememberedPlace(of: session); watchForRecovery(session)
-        session.maximumBytesRead = maximumBytesRead
-        if snapshot.data.count > MarkdownSession.maximumEditableBytes { session.errorMessage = MarkdownSession.grownTooLargeMessage }
-        return session
     }
 
     /// Edit Anyway: loads the note the tab shows read-only into the normal editor, so a note
