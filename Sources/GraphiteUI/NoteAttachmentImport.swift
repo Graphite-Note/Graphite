@@ -33,6 +33,8 @@ struct NoteAttachmentImport: ViewModifier {
     /// Saves several pictures as attachments of the note, embedded on one line at the cursor (the phone's grid,
     /// `PictureRows`); how many were saved. Nil where each picture goes on a line of its own (the iPad and the Mac).
     var savePictureRow: (@MainActor ([PickedPicture]) async -> Int)? = nil
+    /// The time a picked video is named after.
+    var currentDate: @MainActor () -> Date = { .now }
     @State private var pickedPhotos: [PhotosPickerItem] = []
     /// Counts the pickings that landed in the note, for the haptic.
     @State private var insertionCount = 0
@@ -105,8 +107,8 @@ struct NoteAttachmentImport: ViewModifier {
     /// file, never as bytes in memory: it can be several gigabytes.
     private func insertVideo(from item: PhotosPickerItem) async throws -> Bool {
         guard let video = try await item.loadTransferable(type: PickedVideoFile.self) else { return false }
-        defer { try? FileManager.default.removeItem(at: video.location.deletingLastPathComponent()) }
-        return await importFile(video.location)
+        defer { try? FileManager.default.removeItem(at: video.location.deletingLastPathComponent()) }  // A temporary copy: the system clears it later.
+        return await importFile(try video.named(at: currentDate()))
     }
 
     /// A picked photo's file, named as a pasted image is.
@@ -135,8 +137,8 @@ struct NoteAttachmentImport: ViewModifier {
     #endif
 }
 
-/// A picked video's file, copied to a temporary folder of its own under the name the vault gets ("Video 2026-09-23
-/// 22.18.05"): the system removes the file it offers as soon as it has been received.
+/// A picked video's file, copied to a temporary folder of its own: the system removes the file it offers as soon as it
+/// has been received.
 struct PickedVideoFile: Transferable {
     let location: URL
 
@@ -144,17 +146,24 @@ struct PickedVideoFile: Transferable {
         FileRepresentation(importedContentType: .movie) { received in try PickedVideoFile(copying: received.file) }
     }
 
-    init(copying source: URL, at date: Date = .now) throws {
+    init(copying source: URL) throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let stem = "Video" + AttachmentResolver().drawingFileStem(createdAt: date).dropFirst("Drawing".count)
-        location = directory.appending(path: stem).appendingPathExtension(source.pathExtension.lowercased())
+        location = directory.appending(path: source.lastPathComponent)
         do {
             try FileManager.default.copyItem(at: source, to: location)
         } catch {
-            try? FileManager.default.removeItem(at: directory)
+            try? FileManager.default.removeItem(at: directory)  // The copy's own error is the one to report; this folder is temporary.
             throw error
         }
+    }
+
+    /// Renames the copy to the name the vault gets ("Video 2026-09-23 22.18.05") and returns where it now is.
+    func named(at date: Date) throws -> URL {
+        let stem = "Video" + AttachmentResolver().drawingFileStem(createdAt: date).dropFirst("Drawing".count)
+        let renamed = location.deletingLastPathComponent().appending(path: stem).appendingPathExtension(location.pathExtension.lowercased())
+        try FileManager.default.moveItem(at: location, to: renamed)
+        return renamed
     }
 }
 

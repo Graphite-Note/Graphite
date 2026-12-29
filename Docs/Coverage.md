@@ -2,7 +2,14 @@
 
 What Graphite does today, how each part is verified, and what is still missing. `OBJECTIVE.md` describes the complete product; this file tracks progress toward it. Update it with every change that adds, removes, or re-verifies behavior.
 
-Last updated: 2026-12-29.
+Last updated: 2026-12-30.
+
+## Videos from the photo library into a note: 2026-12-30
+
+- **Built:** Photos in a note's Attach and Add menus offers videos beside photos. Each picked video is copied into the attachment folder as "Video <date and time>" and embedded at the cursor, never read into memory (`PickedVideoFile`). A pick with a video in it puts each item on a line of its own; photos alone still make a row on the iPhone.
+- **Automated:** `PickedVideoFileTests` on the Mac.
+- **Seen in the simulator:** on an iPhone 17 Pro simulator, a video and a photo picked together were both saved and embedded in the order picked, the video with its play button. The copy was then named as it arrived; it has since been named at insertion (`named(at:)`), which only the test covers.
+- **Not established:** a real device, an iPad, the Mac by hand, a large video or one only in iCloud. Take Photo still takes photos only, and the other photo pickers (covers, properties, drawings, PDF pages, the New menu) offer pictures only.
 
 ## A note comes back at the text it was left at in Reading: 2026-12-29
 
