@@ -6,8 +6,8 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.81
- * Date: 27/12/2026
+ * Version: 0.82
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -579,6 +579,8 @@ struct VaultSidebar: View {
                 MacFileTree(workspace: workspace, typography: typography, fileToReveal: $fileToReveal) { kind, directory in
                     creation = workspace.creationSheet(kind, in: directory)
                 }
+            } else if workspace.isFileTreeOnItsWay(in: panel, isReopening: vaultNameBeingRestored != nil) {
+                SidebarWaitingForFiles(isVaultOpen: workspace.store != nil).modifier(workspace.rootDropDestination(isTargeted: $isRootDropTargeted))
             } else {
                 swiftUIList
             }
@@ -652,7 +654,7 @@ struct VaultSidebar: View {
         .environment(\.defaultMinListRowHeight, FileTreeMetrics.rowHeight(for: horizontalSizeClass))
         // Dropping on the list outside any folder or file moves the item to the vault's root;
         // a file from another app (Files, Photos, Safari, Mail) is copied there.
-        .modifier(LibraryDropDestination(folder: .root, actions: LibraryDropActions(receive: workspace.receiveDrop), isTargeted: $isRootDropTargeted))
+        .modifier(workspace.rootDropDestination(isTargeted: $isRootDropTargeted))
         .overlay { FileListRootDropRing(isListTargeted: isRootDropTargeted, contents: workspace.fileTreeContents) }
     }
 
