@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-29 20:34
+
+- Changed [Mac]: Graphite shows your last note sooner when it starts. The toolbar's buttons follow a moment later.
+- Fixed: Switching vaults while one is being indexed no longer leaves the other vault's progress on screen.
+
 ### 2026-12-29 15:08
 
 - Fixed [iPad, iPhone]: On iOS 26 and iPadOS 26, a vault you open for the first time can be searched almost at once.
