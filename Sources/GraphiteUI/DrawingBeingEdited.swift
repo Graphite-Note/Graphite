@@ -30,7 +30,7 @@ final class DrawingBeingEdited {
         newDrawingsNote?.requestIdentifier == request.id ? newDrawingsNote?.text : nil
     }
 
-    /// The drawing is in its note.
+    /// The drawing is saved, so its embed is placed no more.
     func forgetNoteText(of request: DrawingEditorRequest) {
         if newDrawingsNote?.requestIdentifier == request.id { newDrawingsNote = nil }
     }

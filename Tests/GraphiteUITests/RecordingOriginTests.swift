@@ -96,6 +96,24 @@ final class RecordingOriginTests: XCTestCase {
         XCTAssertEqual(taken, ["First.m4a", "Second.m4a"])
     }
 
+    // MARK: Unfinished ones
+
+    func testTheFirstUnfinishedRecordingIsOfferedAndOneThatFailedIsPassedOver() {
+        let offers = RecordingRecoveryOffers()
+        let first = makeUnfinishedRecording("First.m4a"), second = makeUnfinishedRecording("Second.m4a")
+        offers.offerFirst(of: [first, second])
+        XCTAssertEqual(offers.current, first)
+        offers.doNotOfferAgain(first)
+        offers.offerFirst(of: [first, second])
+        XCTAssertEqual(offers.current, second)
+        offers.offerFirst(of: [first])
+        XCTAssertNil(offers.current, "The one that failed waits for the next launch.")
+    }
+
+    private func makeUnfinishedRecording(_ name: String) -> RecoverableRecording {
+        RecoverableRecording(mediaLocation: URL(fileURLWithPath: "/unfinished/" + name), manifest: nil, startedAt: .now, byteCount: 1)
+    }
+
     // MARK: Drawings
 
     func testANewDrawingKnowsTheTextOfItsNoteUntilItIsSaved() {

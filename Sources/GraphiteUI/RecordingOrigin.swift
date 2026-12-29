@@ -52,7 +52,7 @@ final class RecordingOrigin {
     }
 }
 
-/// Takes in a finished recording once, however often it is told of.
+/// Takes in the recording that finished last once, however often it is told of.
 @MainActor
 final class FinishedRecordingWork {
     /// The recording told of last, and the work of taking it in.
