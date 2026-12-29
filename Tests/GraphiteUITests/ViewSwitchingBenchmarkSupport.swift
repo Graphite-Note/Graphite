@@ -7,8 +7,8 @@
  *              Mac's and the iPad's switching tests and benchmarks.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 28/11/2026
+ * Version: 0.4
+ * Date: 28/12/2026
  */
 
 import Foundation
@@ -102,6 +102,10 @@ struct MainThreadQuietWatch {
         /// The main thread's own processor time in the longest step: near its length when the thread worked through it,
         /// near zero when the thread was free and only the watch's next poll came late.
         var longestStepMainThreadProcessor: Duration = .zero
+        /// What the change itself held of the main thread, which a time limit belongs on: its longest stop, or all its work
+        /// where that is more. `busy` also grows while other programs make the watch's polls late: at a load of about 70 it
+        /// was 4.95 s for a switch shown after 0.10 s, with no stop over 0.10 s and 0.71 s of work (2026-12-28).
+        var heldMainThread: Duration { max(longestStep, mainThreadProcessor) }
     }
 
     let window: Window
