@@ -175,6 +175,7 @@
 				GraphiteUITests/AddToNoteActivityTypeTests.swift,
 				GraphiteUITests/DrawingCanvasControllerNewPictureWidthTests.swift,
 				GraphiteUITests/FakeInkReplay.swift,
+				GraphiteUITests/FirstViewInTree.swift,
 				GraphiteUITests/GraphBenchmarkTests.swift,
 				GraphiteUITests/GuideVaultPassTests.swift,
 				GraphiteUITests/InkReplayTestNotebook.swift,

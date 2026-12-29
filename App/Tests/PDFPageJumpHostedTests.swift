@@ -5,10 +5,11 @@
  * Description: Goes to pages of a PDF at several zooms in Graphite's own view.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 24/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
+#if os(iOS)
 import GraphiteCore
 @testable import GraphiteUI
 import PDFKit
@@ -63,3 +64,4 @@ final class PDFPageJumpHostedTests: XCTestCase {
         }
     }
 }
+#endif
