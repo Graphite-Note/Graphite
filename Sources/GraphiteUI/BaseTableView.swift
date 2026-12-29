@@ -125,6 +125,8 @@ struct BaseTableView: View {
             table().frame(maxWidth: .infinity, alignment: .leading)
         } else {
             ScrollView(scrollsVertically ? [.horizontal, .vertical] : .horizontal) { table() }
+                // Few rows start at the top: iOS 26 set them in the middle of the view, under an empty band.
+                .defaultScrollAnchor(.topLeading, for: .alignment)
         }
     }
 

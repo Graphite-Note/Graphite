@@ -191,6 +191,10 @@ final class PDFObjectCompactionTests: XCTestCase {
                                      rotationRadians: rotationRadians)
             try PDFPageManager.replay([.addPicture(page: 0, picture: picture)], on: blank)
             let pixelsPDF = try XCTUnwrap(blank.dataRepresentation())
+            if PDFKeptFile.isNeeded { // iOS 26 writes the JPEG itself.
+                XCTAssertNotNil(pixelsPDF.range(of: jpegData))
+                continue
+            }
             let compacted = try XCTUnwrap(PDFObjectCompaction.compacted(pixelsPDF), "PDFKit wrote the turned picture as pixels (\(rotationRadians), \(quarterTurns))")
             XCTAssertEqual(compacted.report.picturesStoredAsJPEG, 1)
             XCTAssertEqual(compacted.report.pictureMarkupCopiesRemoved, 1)
@@ -382,6 +386,10 @@ final class PDFObjectCompactionTests: XCTestCase {
             let picture = PDFPicture(imageData: jpegData, bounds: CGRect(x: 100, y: 300, width: 360, height: 240), quarterTurns: 0)
             try PDFPageManager.replay([.addPicture(page: 0, picture: picture)], on: blank)
             let pixelsPDF = try XCTUnwrap(blank.dataRepresentation())
+            if PDFKeptFile.isNeeded { // iOS 26 writes the JPEG itself.
+                XCTAssertNotNil(pixelsPDF.range(of: jpegData))
+                continue
+            }
             let compacted = try XCTUnwrap(PDFObjectCompaction.compacted(pixelsPDF), "PDFKit wrote the picture as pixels")
             XCTAssertEqual(compacted.report.picturesStoredAsJPEG, 1)
             XCTAssertLessThan(compacted.data.count, pixelsPDF.count)

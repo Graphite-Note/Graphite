@@ -174,8 +174,11 @@ struct QuickPalette: View {
             // The room changed (the keyboard came up): count again from the height of the whole list, which a list already cut
             // down does not show.
             guard isLeavingOutRowsThatDoNotFit, paletteAvailableHeight != nil else { return }
-            droppedRowCount = PalettePhoneLayout.rowsToDrop(contentHeight: fullResultsHeight, maximumHeight: maximumResultsHeight,
-                                                            rowCount: items.count)
+            let rowsToDrop = PalettePhoneLayout.rowsToDrop(contentHeight: fullResultsHeight, maximumHeight: maximumResultsHeight,
+                                                           rowCount: items.count)
+            // As many as are out already leaves the list as tall as it is, and nothing would look at it again: in a room that
+            // shrank twice, as over iOS 26's keyboard (`clearOfKeyboard`), the first heading stayed out of sight.
+            if rowsToDrop == droppedRowCount { dropRowsThatDoNotFit() } else { droppedRowCount = rowsToDrop }
         }
         .onChange(of: isUpdating) { _, isStillUpdating in
             if !isStillUpdating, let submission = submissions.takeWaiting(for: query) { runSelected(placement: submission.placement) }
@@ -454,6 +457,7 @@ struct PaletteOverlay<Palette: View>: View {
                 .padding(.top, isCompactWidth ? 8 : 70).padding(.bottom, isCompactWidth ? 8 : 0)
                 .placedBesideDisplayFold(alignment: isCompactWidth ? .bottom : .top)
                 .modifier(PaletteKeptWithoutKeyboard(isCompactWidth: isCompactWidth, closingFromMenu: closingFromMenu, availableSize: $availableSize))
+                .clearOfKeyboard()
         }
         .environment(\.paletteAvailableHeight, availableSize?.height)
         .environment(\.paletteClosingFromMenu, closingFromMenu)

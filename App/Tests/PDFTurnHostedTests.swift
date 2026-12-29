@@ -7,8 +7,8 @@
  *              stays fitted, and the Pencil bar stays a centered row over the page (HUNT-311, HUNT-317).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 05/11/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -94,6 +94,9 @@ final class PDFTurnHostedTests: XCTestCase {
         let split = try XCTUnwrap(controllers(in: controller).lazy.compactMap { $0 as? UISplitViewController }.first)
         print("PDF-TURN sideways PDF \(sidewaysFrame), upright PDF \(uprightFrame), split behavior \(split.splitBehavior.rawValue) "
               + "(preferred \(split.preferredSplitBehavior.rawValue)), display mode \(split.displayMode.rawValue), row \(String(describing: PencilToolRowForm.lastShown))")
+        if #unavailable(iOS 27) {
+            XCTAssertEqual(split.displayModeButtonVisibility, .always, "The button that brings the files back is there after the turn.")
+        }
         // On the physical iPad (2026-11-05) the sidebar beside the documents sideways stayed beside them upright, the page
         // 514 of 834 points wide and the bar folded. Upright it is put away, as Notes and Files put theirs away.
         XCTAssertEqual(uprightFrame.width, window.bounds.width, accuracy: 1, "Upright the page keeps the window's width (sideways the sidebar was beside it: \(isSidebarBesideSideways))")

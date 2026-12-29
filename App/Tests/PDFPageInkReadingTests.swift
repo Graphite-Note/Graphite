@@ -7,8 +7,8 @@
  *              drawn while that ink is decoded, which are kept.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 15/12/2026
+ * Version: 0.7
+ * Date: 28/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -112,7 +112,11 @@ final class PDFPageInkReadingTests: XCTestCase {
         XCTAssertEqual(CountingInkAnnotation.readsByKey[PDFPageManager.drawingKey.rawValue], 1, "The record is read once")
         XCTAssertEqual(CountingInkAnnotation.readsByKey[PDFPageManager.strokeNamesKey.rawValue], 1)
         let walks = (CountingInkAnnotation.readsByKey[PDFPageManager.groupKey.rawValue] ?? 0) / groupReadsPerWalk
-        XCTAssertLessThanOrEqual(walks, 3, "Read once, annotations shown under the page, annotations hidden under the canvas")
+        // Before iOS 27 the More menu makes its items, among them the page's Ink to Front and Ink to Back, with the bar
+        // rather than when it is opened. On pages of 6,000 strokes no frame of a scroll took over 6 ms with it (iOS 26.5).
+        var allowedWalks = 4
+        if #available(iOS 27, *) { allowedWalks = 3 }
+        XCTAssertLessThanOrEqual(walks, allowedWalks, "Read once, annotations shown under the page, annotations hidden under the canvas")
         XCTAssertFalse(page.annotations.contains { annotation in annotation.shouldDisplay }, "The canvas shows the ink")
 
         // Going from reading to writing changes nothing of the annotations: nothing walks them.

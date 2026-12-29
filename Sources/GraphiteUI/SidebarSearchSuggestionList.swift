@@ -34,6 +34,13 @@ struct SidebarSearchSuggestionList: View {
                              offeredPanels: offeredPanels)
     }
 
+    /// Whether there is nothing to suggest, so the system shows the list behind.
+    var isEmpty: Bool {
+        let currentPlan = plan
+        return (vaultCompletion == nil || vaultSuggestions.isEmpty) && currentPlan.panels.isEmpty && currentPlan.recentSearches.isEmpty
+            && !currentPlan.offersOperatorList && currentPlan.operators.isEmpty
+    }
+
     var body: some View {
         vaultRows
         let currentPlan = plan

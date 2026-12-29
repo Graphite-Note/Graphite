@@ -6,8 +6,8 @@
  *              that such a change updates them and not the whole window.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 27/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -20,7 +20,7 @@ struct WindowRequests {
     let searchResultsAndFileFilter: [Int]
     let pluginSidebarView: CommunityPluginSidebarRequest?
     /// "Reveal current file", from the palette, a tab's menu or the file list's menu.
-    let fileReveal: FileRevealRequest?
+    let fileReveal: Int
     /// A file a link opened that was already the selection, as with the list in front (iPhone review, 2026-12-02).
     let linkedFile: Int
     let coreView: WorkspaceTab.CoreView?
@@ -30,7 +30,7 @@ struct WindowRequests {
 extension WorkspaceModel {
     var windowRequests: WindowRequests {
         WindowRequests(searchFocus: searchFocusRequest, searchResultsAndFileFilter: [searchResultsRevealRequest, fileTreeContents.filter.focusRequest],
-                       pluginSidebarView: communityPlugins.sidebarViewRequest, fileReveal: fileRevealRequest, linkedFile: linkedFileShowRequest,
+                       pluginSidebarView: communityPlugins.sidebarViewRequest, fileReveal: fileRevealCount, linkedFile: linkedFileShowRequest,
                        coreView: activeCoreView, savedLayoutChangeCount: savedLayoutChangeCount)
     }
 
@@ -69,7 +69,7 @@ struct WindowRequestsFollowing: ViewModifier {
                 showPluginView(request.viewIdentifier)
                 showSidebar()
             }
-            .onChange(of: requests.fileReveal) { _, request in if request?.showsHiddenSidebar == true { showSidebar() } }
+            .onChange(of: requests.fileReveal) { showSidebar() }
             .onChange(of: requests.linkedFile) { showLinkedFile() }
             // The graph, opened from the file list's button or the palette.
             .onChange(of: requests.coreView) { _, coreView in if coreView != nil { showDocumentColumn() } }

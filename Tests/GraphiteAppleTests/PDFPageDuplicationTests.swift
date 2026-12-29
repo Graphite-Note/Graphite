@@ -12,7 +12,9 @@
 import XCTest
 import PDFKit
 import GraphiteCore
+#if canImport(GraphiteTestSupport)
 import GraphiteTestSupport
+#endif
 @testable import GraphiteApple
 
 /// Package tests only: `TemporaryVault` comes from `GraphiteTestSupport`, which the hosted iPad bundle does not build.

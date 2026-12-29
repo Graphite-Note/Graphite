@@ -5,8 +5,8 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.183
- * Date: 28/12/2026
+ * Version: 0.184
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -262,13 +262,18 @@ final class WorkspaceModel {
     /// Increases when results the sidebar shows were asked for from a view outside it, such as a tag
     /// in the note's inspector; the root view brings the sidebar forward, without focusing its field.
     var searchResultsRevealRequest = 0
-    /// A file "Reveal current file" asked the sidebar to show; the root view shows the sidebar,
+    /// A file "Reveal current file" asked the sidebar to show; the root view shows the sidebar (`fileRevealCount`),
     /// and the sidebar scrolls to the file and clears the request. Told twice, as `FileTreeContents.rows`: a sidebar first
-    /// drawn from inside the first notice read no request and never scrolled. Not stored before the first notice, or that
-    /// sidebar would clear the request before the root view read it.
+    /// drawn from inside the first notice read no request and never scrolled.
     var fileRevealRequest: FileRevealRequest? {
-        didSet { withMutation(keyPath: \.fileRevealRequest) {} }
+        didSet {
+            withMutation(keyPath: \.fileRevealRequest) {}
+            if fileRevealRequest?.showsHiddenSidebar == true { fileRevealCount += 1 }
+        }
     }
+    /// Increases when a file reveal asks for a hidden sidebar. The root view follows this and not the request: a file list
+    /// made at that moment, as after a start, could clear the request before the root view read it, and stayed hidden.
+    private(set) var fileRevealCount = 0
     /// Increases when a `graphite://` link opened a file: the root view shows it on a phone even when it was the file
     /// already selected, whose selection does not change.
     var linkedFileShowRequest = 0

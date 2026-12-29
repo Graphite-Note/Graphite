@@ -37,6 +37,7 @@ struct MarkdownPane: View {
     @Environment(\.showCommandPalette) private var showCommandPalette
     @Environment(\.renameDocument) private var renameDocument
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.usesDocumentControlRow) private var usesDocumentControlRowSetting
     @Environment(\.sideBarsEdge) private var sideBarsEdge
@@ -735,7 +736,7 @@ struct MarkdownPane: View {
         // Back and Home, Add goes into ••• and the view control stays (2026-12-04). The iPad keeps it in the window's
         // bar also where Undo and Redo move to the tab bar: the title shortens first, and the bar's other buttons go
         // to ••• before it.
-        if usesPhoneNoteBar {
+        if usesPhoneNoteBar && !addsFromMoreMenu {
             ToolbarItem(placement: .primaryAction) { NoteBarAddMenu(runner: addEntryRunner(actions: editorActions)).tint(.primary) }
         }
         ToolbarItem(placement: .primaryAction) { viewModeItem.tint(.primary) }
@@ -750,8 +751,20 @@ struct MarkdownPane: View {
         // bar has no room for, so there is one such menu, also on iPhone Duo's side bar.
         // Its icons take the tint of the items themselves: the column's accent, faint on the menu's
         // material in the dark, reached them past the bar's own (HUNT-280).
-        ToolbarOverflowMenu { noteMenuItems.tint(.primary) }
+        MoreToolbarMenu {
+            Group {
+                if addsFromMoreMenu { NoteBarAddMenu(runner: addEntryRunner(actions: editorActions)) }
+                noteMenuItems
+            }.tint(.primary)
+        }
         #endif
+    }
+
+    /// Whether Add opens from the phone's note menu, where iOS 27 moves it by itself beside Back and Home: before iOS 27 the
+    /// system gave up the view control and kept Add. An upright phone has room for one of the two.
+    private var addsFromMoreMenu: Bool {
+        if #available(iOS 27, *) { return false }
+        return usesPhoneNoteBar && verticalSizeClass == .regular && workspace.history.entry(steps: -1) != nil
     }
 
     /// The three views side by side, or one button where the bars stand on the side.

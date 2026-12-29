@@ -3,11 +3,12 @@
  * --------------------------
  * Layer: Tests
  * Description: Reads the entries of the More menu of a hosted window's bar, with the submenus that hold them,
- *              as opening the menu fills it: the system's overflow menu (•••) of the bar, and the menu of one of its buttons.
+ *              as opening the menu fills it: the system's overflow menu (•••) of the bar, on iOS 26
+ *              the bar's own More button, and the menu of one of its buttons.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -18,9 +19,13 @@ import ObjectiveC
 @MainActor
 final class MoreMenuReader {
     /// The More menu's entries: on the iPad its items are the system's overflow menu (•••) of the note's bar, which
-    /// the navigation item holds as a deferred element filled when the menu opens, as it is filled here.
+    /// the navigation item holds as a deferred element filled when the menu opens, as it is filled here. iOS 26 has no
+    /// such menu: More is a button of the bar (`MoreToolbarMenu`), whose menu is read instead.
     func entries(in controller: UIViewController) -> [(path: [String], action: UIAction)] {
-        navigationItems(in: controller.view).compactMap(\.additionalOverflowItems).flatMap { overflow in actions(in: [overflow]) }
+        if #available(iOS 27, *) {
+            return navigationItems(in: controller.view).compactMap(\.additionalOverflowItems).flatMap { overflow in actions(in: [overflow]) }
+        }
+        return entries(ofBarButton: "More", in: controller)
     }
 
     /// The entries of a bar button's own menu, such as a PDF's Add Page; empty while the bar has no such button.
@@ -29,7 +34,12 @@ final class MoreMenuReader {
             (item.leadingItemGroups + item.trailingItemGroups).flatMap(\.barButtonItems)
         }
         let menus = buttons.filter { button in button.title == title || button.accessibilityLabel == title }.compactMap(\.menu)
-        return menus.first.map { menu in actions(in: menu.children) } ?? []
+        return menus.first.map(entries(of:)) ?? []
+    }
+
+    /// The entries of a menu, such as a button's in a sheet.
+    func entries(of menu: UIMenu) -> [(path: [String], action: UIAction)] {
+        actions(in: menu.children)
     }
 
     private func navigationItems(in view: UIView) -> [UINavigationItem] {

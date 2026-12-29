@@ -7,8 +7,8 @@
  *              above their menu, and Select moves or deletes several files with one Undo.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.6
+ * Date: 28/12/2026
  */
 
 #if os(iOS)
@@ -119,6 +119,8 @@ final class FileListPadUndoHostedTests: SettingsHostedTestCase {
     }
 
     func testARowOfTheSidebarHasTheSwipeActionsOfThePhone() async throws {
+        // Before iOS 27 the list shows its swipe actions to a real swipe alone; seen by hand on iPadOS 26.5.
+        guard #available(iOS 27, *) else { return }
         let (_, controller) = try await openSidebar(files: ["Soup.md": "# Soup\n", "Bread.md": "# Bread\n"])
         let row = try await element(in: controller, "the Soup row") { object in object.accessibilityLabel == "Soup" }
         let names = collectionCellActionNames(containing: row)

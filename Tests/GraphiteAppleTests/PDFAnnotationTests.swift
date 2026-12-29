@@ -66,7 +66,10 @@ final class PDFAnnotationTests: XCTestCase {
         let annotation = try XCTUnwrap(page.annotations.first)
         XCTAssertEqual(annotation.type, "Ink")
         XCTAssertEqual(annotation.paths?.count, 1)
-        XCTAssertEqual(annotation.value(forAnnotationKey: .name) as? String, "stroke-1", "The standard /NM name is written.")
+        XCTAssertEqual(annotation.persistentName, "stroke-1")
+        if !PDFKeptFile.isNeeded { // On iOS 26 `PDFKeptFileWriter` writes the standard name.
+            XCTAssertEqual(annotation.value(forAnnotationKey: .name) as? String, "stroke-1", "The standard /NM name is written.")
+        }
         XCTAssertLessThan(annotation.bounds.width, 330, "The annotation rectangle fits the stroke, not the page.")
         // The tall outline is visible 8 points above the 1-point center line.
         let image = page.thumbnail(of: CGSize(width: 595, height: 842), for: .cropBox)
@@ -118,7 +121,7 @@ final class PDFAnnotationTests: XCTestCase {
                                  editableRecord: PDFEditableInkRecord(drawingData: Data([1]), strokeNames: ["A", "B"]))
         try PDFPageManager.apply(.updateInk(first), to: document)
         let page = try XCTUnwrap(document.page(at: 0))
-        let annotationB = try XCTUnwrap(page.annotations.first { annotation in annotation.value(forAnnotationKey: .name) as? String == "B" })
+        let annotationB = try XCTUnwrap(page.annotations.first { annotation in annotation.persistentName == "B" })
         let second = PDFInkUpdate(pageIndex: 0, group: "ink", removal: .strokes(["A"]),
                                   addedStrokes: [stroke(named: "C", from: CGPoint(x: 50, y: 300), to: CGPoint(x: 150, y: 300))],
                                   editableRecord: PDFEditableInkRecord(drawingData: Data([2]), strokeNames: ["B", "", "C"]))
@@ -172,7 +175,7 @@ final class PDFAnnotationTests: XCTestCase {
         let page = try XCTUnwrap(edited.page(at: 0))
         XCTAssertNotNil(PDFInkGroups.editableGroup(on: page))
         // Another application deletes stroke B.
-        let annotationB = try XCTUnwrap(page.annotations.first { annotation in annotation.value(forAnnotationKey: .name) as? String == "B" })
+        let annotationB = try XCTUnwrap(page.annotations.first { annotation in annotation.persistentName == "B" })
         page.removeAnnotation(annotationB)
         let externallyEditedPage = try XCTUnwrap(reopened(edited).page(at: 0))
         XCTAssertNil(PDFInkGroups.editableGroup(on: externallyEditedPage), "Stroke data no longer matches the visible ink.")

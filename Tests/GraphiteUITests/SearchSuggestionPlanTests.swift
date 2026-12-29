@@ -6,8 +6,8 @@
  *              operators one tap away, and what a search that found nothing suggests.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 28/12/2026
  */
 
 import XCTest
@@ -52,6 +52,17 @@ final class SearchSuggestionPlanTests: XCTestCase {
         XCTAssertTrue(typing.recentSearches.isEmpty)
         XCTAssertFalse(typing.offersOperatorList)
         XCTAssertTrue(typing.operators.isEmpty)
+    }
+
+    /// While there is nothing to suggest the results stay in view: iOS 26 hides the list behind the suggestions
+    /// (`SidebarSearchFallbacks`).
+    @MainActor func testTheSuggestionsAreEmptyWhileAWordIsTypedAndNotBefore() {
+        func suggestions(query: String) -> SidebarSearchSuggestionList {
+            SidebarSearchSuggestionList(query: query, recentSearches: searches, vaultSuggestions: [], vaultCompletion: nil, usesPhoneLayout: true,
+                                        isOperatorListOpen: false, offeredPanels: [], showPanel: { _ in }, clearRecentSearches: {})
+        }
+        XCTAssertFalse(suggestions(query: "").isEmpty)
+        XCTAssertTrue(suggestions(query: "pack").isEmpty)
     }
 
     func testAfterASpaceTheOperatorsCanBeOpenedButNoRecentSearchIsOffered() {

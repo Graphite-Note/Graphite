@@ -3,7 +3,9 @@ import PDFKit
 import CoreGraphics
 import GraphiteCore
 @testable import GraphiteApple
+#if canImport(GraphiteFixtures)
 import GraphiteFixtures
+#endif
 
 /// Documents and boxes the text box tests share.
 enum PDFTextBoxTestDocuments {
