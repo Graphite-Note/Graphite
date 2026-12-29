@@ -6,8 +6,8 @@
  *              a two-finger tap undoes and a three-finger tap redoes in the PDF's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.82
- * Date: 27/12/2026
+ * Version: 0.83
+ * Date: 29/12/2026
  */
 
 #if canImport(UIKit)
@@ -35,6 +35,10 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     private static let markupMenuIdentifier = "GraphiteMarkup" as NSString
     /// How often a tap here has offered what is on the pasteboard.
     var pasteOffers = PasteOffers()
+    /// The offer that waits to see whether its tap is the first of two (`offerPasteUnlessTappedAgain`).
+    var waitingPasteOffer: Timer?
+    /// Whether the finger's tap under way came while an offer waited, so it is the second of two.
+    var followsWaitingPasteOffer = false
 
     let session: PDFSession
     /// An embed sits inside the note's own scroll view, which annotating restricts too.
@@ -1186,6 +1190,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     }
 
     func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
+        withdrawWaitingPasteOffer()
         (canvasView as? HistoryCanvasView)?.toolUseDidBegin()
         (canvasView as? PDFPageCanvasView)?.mayHoldUnrecordedInk = true
         if let canvas = canvasView as? PDFPageCanvasView {
@@ -1411,7 +1416,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
             // A tap on the picture already selected shows or hides its menu; a newly selected one opens it.
             if tappedPicture != nil, session.selectedPicture == tappedPicture { pictureSelection?.selectedPictureWasTapped() }
             if session.selectedPicture != tappedPicture { session.selectedPicture = tappedPicture }
-            if tappedPicture == nil, offersPaste { offerPaste(at: viewPoint) }
+            if tappedPicture == nil, offersPaste { offerPasteUnlessTappedAgain(at: viewPoint) }
             return
         }
     }
@@ -1467,19 +1472,25 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         if let touchedView = touch.view, touchedView is SelectionFrameView || touchedView.superview is SelectionFrameView { return false }
         // A touch on the selected shape moves it or shows its menu (`PDFShapeFrameView`).
         if touch.view is PDFShapeFrameView { return false }
+        followsWaitingPasteOffer = withdrawWaitingPasteOffer()
         return takesTap(at: touch.location(in: pdfView), in: pdfView)
+    }
+
+    /// Whether a finger's tap does something there: what `isTapAnswered` tells, or an offer to paste.
+    private func takesTap(at viewPoint: CGPoint, in pdfView: PDFView) -> Bool {
+        isTapAnswered(at: viewPoint, in: pdfView) || offersPaste(at: viewPoint)
     }
 
     /// The tap acts on markup or a picture under it, clears a text selection, and ends
     /// arranging a picture; any other tap is left to the pen. While reading, only a mark takes one.
-    private func takesTap(at viewPoint: CGPoint, in pdfView: PDFView) -> Bool {
+    private func isTapAnswered(at viewPoint: CGPoint, in pdfView: PDFView) -> Bool {
         guard input.isEnabled else { return offersMarkMenuWhileReading(at: viewPoint) }
         if endsLassoSelection(at: viewPoint, in: pdfView) { return true }
         // The Tape tool uncovers the strip there itself, or covers it again; selecting it too would put its frame in the tool's way.
         if fingerLaysTape, tapeInteraction?.tape(at: viewPoint) != nil { return false }
         return markup(at: viewPoint) != nil || pdfView.currentSelection != nil || session.selectedPicture != nil
             || pictureSelection?.picture(at: viewPoint) != nil || madeShapeSelection?.isShapeSelected == true || shapeSelection?.shape(at: viewPoint) != nil
-            || (!placesTextBoxes && textBoxInteraction?.takesTap(at: viewPoint) == true) || offersPaste(at: viewPoint)
+            || (!placesTextBoxes && textBoxInteraction?.takesTap(at: viewPoint) == true)
     }
 
     /// What a double tap that begins with `touch` does.
@@ -1491,8 +1502,9 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     }
 
     /// Whether what is there answers taps itself: a mark, a picture, a box or, while reading, a word, which PDFKit selects.
+    /// An offer to paste is made anywhere on a page, so it does not count.
     private func answersTaps(at viewPoint: CGPoint, in pdfView: PDFView) -> Bool {
-        if takesTap(at: viewPoint, in: pdfView), !endsLassoSelection(at: viewPoint, in: pdfView) { return true }
+        if isTapAnswered(at: viewPoint, in: pdfView), !endsLassoSelection(at: viewPoint, in: pdfView) { return true }
         guard !input.isEnabled, let page = pdfView.page(for: viewPoint, nearest: false) else { return false }
         return !(page.selectionForWord(at: pdfView.convert(viewPoint, to: page))?.string ?? "").isEmpty
     }

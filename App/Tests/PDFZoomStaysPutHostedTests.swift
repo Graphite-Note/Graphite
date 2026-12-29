@@ -3,11 +3,12 @@
  * --------------------------------------
  * Layer: Tests
  * Description: The zoom saved for writing stays as the window changes width and a PDF is opened, a locked zoom takes no
- *              pinch, a double tap goes between two zooms, and a pinch shows its percentage.
+ *              pinch, a double tap goes between two zooms, also while a copy waits to be pasted, and a pinch shows its
+ *              percentage.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -23,6 +24,8 @@ final class PDFZoomStaysPutHostedTests: XCTestCase {
     private var restorePreferences: () -> Void = {}
 
     override func setUp() async throws {
+        // A copy left on the system's pasteboard is offered to these tests' taps.
+        try usePrivateLassoPasteboard()
         restorePreferences = HostedDevicePreferences.saving([PDFWritingZoom.scaleKey, PDFWritingZoom.showsWhenWritingStartsKey,
                                                              PDFAnnotationPreferenceKey.locksZoom, PDFAnnotationPreferenceKey.drawsWithFinger])
         _ = HostedDevicePreferences.set(0.0, forKey: PDFWritingZoom.scaleKey)
@@ -74,14 +77,16 @@ final class PDFZoomStaysPutHostedTests: XCTestCase {
     }
 
     private func doubleTap(at point: CGPoint, in window: UIWindow, touchType: UITouch.TouchType = .direct) async throws {
-        for _ in 0..<2 {
-            let touches = SynthesizedTouches(window: window, touchType: touchType)
-            touches.begin(at: [point])
-            try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 40)
-            touches.end()
-            try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 80)
-        }
+        for _ in 0..<2 { try await tap(at: point, in: window, touchType: touchType) }
         try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 500)
+    }
+
+    private func tap(at point: CGPoint, in window: UIWindow, touchType: UITouch.TouchType = .direct) async throws {
+        let touches = SynthesizedTouches(window: window, touchType: touchType)
+        touches.begin(at: [point])
+        try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 40)
+        touches.end()
+        try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 80)
     }
 
     private func attachPicture(of window: UIWindow, named name: String) {
@@ -192,6 +197,53 @@ final class PDFZoomStaysPutHostedTests: XCTestCase {
         try await waitUntil("a finger draws") { view.pagesScrollView?.panGestureRecognizer.minimumNumberOfTouches == 2 }
         try await doubleTap(at: tapped, in: window)
         XCTAssertEqual(view.scaleFactor, fitted, accuracy: 0.005)
+    }
+
+    /// Something copied in Graphite is offered to a tap anywhere on a page, which made each double tap PDFKit's own zoom.
+    func testADoubleTapGoesToTheSavedZoomWhileACopyWaitsToBePasted() async throws {
+        XCTAssertNil(SynthesizedTouches.unavailableReason)
+        guard SynthesizedTouches.unavailableReason == nil else { return }
+        LassoPasteboard.copyLiveView("![[Sheet.pdf#page=1&rect=60,300,260,400]]", picture: copiedPicture())
+        XCTAssertTrue(LassoPasteboard.holdsCopyMadeHere)
+        let (_, view, window) = try await show(isWriting: true)
+        let coordinator = try XCTUnwrap(view.annotationCoordinator)
+        let fitted = view.scaleFactor, saved = fitted * 1.5
+        let tapped = middle(of: view, in: window)
+        try await waitUntil("a tap there offers Paste") { coordinator.offersPaste(at: view.convert(tapped, from: window)) }
+
+        // Before a zoom is saved the double tap is PDFKit's.
+        try await doubleTap(at: tapped, in: window)
+        XCTAssertGreaterThan(view.scaleFactor, fitted * 1.2)
+        XCTAssertEqual(coordinator.pasteOffers.offerCount, 0, "The first tap of PDFKit's double tap opens no menu.")
+        view.fitWidth()
+
+        PDFWritingZoom().save(saved)
+        try await doubleTap(at: tapped, in: window)
+        XCTAssertEqual(view.scaleFactor, saved, accuracy: 0.001)
+        try await doubleTap(at: tapped, in: window)
+        XCTAssertEqual(view.scaleFactor, fitted, accuracy: 0.005)
+        XCTAssertEqual(coordinator.pasteOffers.offerCount, 0, "The first of two taps opens no menu.")
+        attachPicture(of: window, named: "After double taps with a copy waiting")
+
+        // A stroke begun right after a tap is not met by the menu.
+        try await tap(at: tapped, in: window)
+        XCTAssertNotNil(coordinator.waitingPasteOffer)
+        coordinator.canvasViewDidBeginUsingTool(try XCTUnwrap(coordinator.shownCanvas(at: view.convert(tapped, from: window), in: view)))
+        XCTAssertNil(coordinator.waitingPasteOffer)
+        try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 500)
+        XCTAssertEqual(coordinator.pasteOffers.offerCount, 0, "The stroke took the offer back.")
+
+        try await tap(at: tapped, in: window)
+        try await waitUntil("a single tap offers Paste") { coordinator.pasteOffers.offerCount == 1 }
+        XCTAssertEqual(view.scaleFactor, fitted, accuracy: 0.005)
+        coordinator.editMenuInteraction?.dismissMenu()
+    }
+
+    private func copiedPicture() -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 200, height: 100)).image { context in
+            UIColor.systemOrange.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 200, height: 100))
+        }
     }
 
     /// PDFKit zooms at a double tap by itself, which a locked zoom does not.

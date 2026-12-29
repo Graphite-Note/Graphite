@@ -6,8 +6,8 @@
  *              number that asks for a page, and a page that takes no line of Apple Pencil put right.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 28/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -23,6 +23,11 @@ import GraphiteIndex
 @MainActor
 final class PDFsSideBySideHostedTests: XCTestCase {
     private var windows: [UIWindow] = []
+
+    override func setUp() async throws {
+        // A copy left on the system's pasteboard is offered to later tests' taps.
+        try usePrivateLassoPasteboard()
+    }
 
     override func tearDown() async throws {
         for window in windows { window.isHidden = true; window.rootViewController = nil }

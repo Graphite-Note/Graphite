@@ -6,14 +6,18 @@
  *              doesn't go on offering it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
+
+import Foundation
 
 /// Counts the times one copy was offered. The lasso's tap and ⌘V paste it at any time.
 struct PasteOffers {
     /// A tap in the wrong place, or one that closed the menu, leaves another try.
     static let limit = 3
+    /// How long the menu waits for a second tap, about as long as a double tap's taps may be apart.
+    static let secondTapWait: TimeInterval = 0.35
 
     /// The pasteboard's count of changes, which tells one copy from the next.
     private(set) var changeCount = 0

@@ -312,7 +312,7 @@ Decisions:
 - Each side of a split has its own tool in use, ruler and Shapes. The pens themselves (their colors and sizes), the eraser's sizes and the saved colors are one set for both, as the pens of one pencil case. A side opened starts with the tool last taken up.
 - With the same PDF on both sides, each side has its own writing guides. The ones chosen last are remembered for the PDF. Whether the PDF is written on stays one setting for both of its sides.
 - A color chosen in Other Color is kept as a swatch, as one from the plus is. Colors tried one after another in one opening of the picker leave one swatch, the last.
-- A finger's tap on a page offers Paste for something copied in Graphite, at most three times for one copy, and not again once it was pasted. The lasso's tap and ⌘V paste at any time, as before.
+- A finger's tap on a page offers Paste for something copied in Graphite, at most three times for one copy, and not again once it was pasted. Since 2026-12-29 the menu waits a third of a second, so a double tap zooms and opens none (HUNT-2140). The lasso's tap and ⌘V paste at any time, as before.
 - A page of a PDF holds no live view, so one pasted or dropped there is its picture. A note takes the live view. Text taken from a PDF still leaves for other apps as text.
 - The page number is a button beside Show Pages, on each side, which opens a field for the page. On a side too narrow for Undo, Redo and Write in its tab bar, such as half of an 11-inch iPad, the number is in the tab bar: in the tools' row it took the room of the tools. In Focus, which hides the tab bar, such a side has Go to Page… in More alone.
 - A pen turned into another ink and back has the size it had as that ink. Before, a change of ink gave it the ink's middle size.
