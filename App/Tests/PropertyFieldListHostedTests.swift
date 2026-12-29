@@ -7,7 +7,7 @@
  *              leave fewer matches.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 29/12/2026
  */
 
@@ -34,7 +34,9 @@ final class PropertyFieldListHostedTests: SettingsHostedTestCase {
         type("[[IMG", in: field)
         let list = try await list(under: field, in: editor)
         attachWhatIsOnScreen(in: controller, named: "The list under the field")
-        XCTAssertGreaterThan(list.frame.width, editor.bounds.width * 0.75, "As wide as the panel, not as the value's column.")
+        // The panel is as wide as the note's column, which a 13-inch iPad's page leaves wide margins around.
+        let panelWidth = min(editor.bounds.width - 2 * MarkdownTextView.minimumHorizontalInset, editor.readableColumnWidth)
+        XCTAssertGreaterThan(list.frame.width, panelWidth * 0.9, "As wide as the panel, not as the value's column.")
         XCTAssertGreaterThan(list.contentSize.height, 40 * 44, "Every one of the forty pictures.")
         XCTAssertEqual((list.bounds.height - 8) / 52, ((list.bounds.height - 8) / 52).rounded(.down) + 0.5, accuracy: 0.02, "Half a row says that more follow.")
 
