@@ -731,6 +731,27 @@ The work is in the background, so nobody saw a stutter from it: what is gained i
 
 D-18 holds: asking still never starts a download, and only files that can have no versions from another device are left out. Checked 2026-12-29: 140 package tests on the Mac of versions, listings, handed-over files and files in the cloud, without a failure; the five hosted tests of the versions on the iPhone and the iPad with iOS 27.2 and with 26.5, without a failure; the iOS build, its hosted tests' build and the Mac app's build; every check script. Not checked: a real conflict in iCloud Drive on a device, as that needs an account.
 
+## 28. The library's tiles of a vault in Graphite's own folder: iCloud is not asked about each file
+
+Issue: [#621](https://github.com/Graphite-Note/Graphite/issues/621)
+
+Before the library draws a file's tile it asks the system whether iCloud has still to download the file, so that a tile never starts a download. In Graphite's own folder on the device ("On My iPhone › Graphite") every file is here, yet on iOS 26.5 the answer takes 10 ms or more, and four tiles asking at once wait for each other. A page of the library stood there with empty tiles for more than a second. The cards of the tab overview are drawn by the same loader.
+
+- [x] Do not ask iCloud about the files of a folder that no provider syncs before their tiles are drawn.
+  Done 2026-12-29: `LibraryPreviewLoader.isOnThisDevice` takes a file in the app's own folder on iPhone and iPad (`FileProviderConflictVersions.applicationFolder`, section 27) to be here, and a link in it only if what it leads to is in that folder too. Files in iCloud Drive and in other apps' folders are asked about as before, and on the Mac every file is. Tests: `LibraryPreviewLoaderTests.testOnlyAFileThatAProviderCanSyncIsAskedAbout` and, on the iPhone and the iPad, `LibraryPreviewLoaderHostedTests.testAVaultInGraphitesOwnFolderIsNotAskedAbout`.
+
+A page of 32 tiles from Graphite's own folder until the last one is made, four at a time as the library makes them, asked as before and now in turns in one build, five of each (2026-12-29, release build, the simulators, two at a time; medians, load 269 with iOS 26.5 and 554 with 27.2 at the end):
+
+| 32 tiles, iOS 26.5 | iPhone before | iPhone now | iPad before | iPad now |
+| --- | --- | --- | --- | --- |
+| Notes | 1,524 ms | 55 ms | 1,551 ms | 61 ms |
+| Pictures | 1,116 ms | 147 ms | 1,818 ms | 83 ms |
+| PDFs | 1,264 ms | 72 ms | 372 ms | 72 ms |
+
+The first tile came after 34 to 96 ms before and 6 to 17 now. The rounds before differed much, from 0.33 to 2.75 s for a page, those now from 0.03 to 0.15 s. On iOS 27.2 a page took 64 to 156 ms before and 58 to 156 now. In the temporary folder, where the hosted tests keep their vaults, both ways took the same.
+
+Checked 2026-12-29 and 2026-12-30: 43 hosted tests of the library, its grid and its layouts passed on each of four simulators (iPhone and iPad, iOS 26.5 and 27.2), 49 package tests of the library, covers, tab overview and opened files passed, and the iOS and Mac apps build. Not checked: a vault in iCloud Drive on a device, where the question is asked as before.
+
 ## Measured without a gain, not kept
 
 - 2026-12-22, opening a note and going back on the iPhone: the list without its selection; the note without its toolbar, its bottom bar, its search field and suggestions; the More menu's actions compared before they are made again; the menu bar's second build left out; plain rows in the list. Each moved the main thread's time by less than the runs differ.
