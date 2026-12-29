@@ -4,7 +4,7 @@ What got faster or lighter since 2026-12-21, with the figures from before and af
 
 A change that makes Graphite faster or lighter adds its row here in the commit that ticks its item, once it is on `main`. The README is changed with it when the change moves a figure the README shows.
 
-Last updated: 2026-12-29, for main dea2f614, the sizes for a84c1d10. The README's figures for the Mac, with their conditions, are in [Implementation coverage](Coverage.md).
+Last updated: 2026-12-29, for main 317a96a5, the sizes for a84c1d10. The README's figures for the Mac, with their conditions, are in [Implementation coverage](Coverage.md).
 
 How to read the figures:
 
@@ -110,6 +110,8 @@ The start is counted from the app's own first step. The loading of the system's 
 | A letter there that leaves fewer rows | 36 ms | 29 ms |
 | From the start of the app to a note a key can be typed in ([section 9](Snappiness-Mac-todo.md)) | 779 ms | 683 ms |
 | Starting with a note in front, processor instructions up to the first window ([section 12](Snappiness-Mac-todo.md)) | 5.19 billion | 4.83 billion |
+| Starting with a note in front until its text is there, a small and a large vault ([section 13](Snappiness-Mac-todo.md)) | 714 and 708 ms | 661 and 640 ms |
+| The same, memory once the start has settled | 83 and 86 MB | 80 and 82 MB |
 | The same start until everything rests, the main thread's processor time | 803 ms | 757 ms |
 
 ## Every device: the index, search and typing
@@ -180,6 +182,7 @@ Notes, bases and diagrams leave memory when their tab is closed. Before, each no
 - Scrolling up from a long table in Reading takes 3 % more instructions on the Mac, in no more time.
 - The program of the iPhone and iPad app is 0.1 MB larger with types asked for directly, and the Mac app takes about 1 MB more memory at rest with a large vault.
 - A gallery that runs again at once, with nothing changed, takes 12 to 13 ms, before 9 to 11.
+- The first search after the Mac app starts stops the main thread for 72 ms in its longest stretch, before 62, and the first Tags panel for 58 ms, before 52. Later ones take the same work as before.
 
 ## Not established
 
