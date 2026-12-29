@@ -36,8 +36,7 @@ final class NoteScrollsToItsEndHostedTests: XCTestCase {
     func testFlingsReachTheEndOfANoteOfTablesInReading() async throws {
         let pass = try await openedNoteOfTables(in: .reading)
         let session = try XCTUnwrap(pass.workspace.markdownSession)
-        try await waitUntil("the note is read") { session.readingPosition.hasLaidOutBlocks && ReleaseVaultScrolling.pageScroller(in: pass.window) != nil }
-        let scroller = try XCTUnwrap(ReleaseVaultScrolling.pageScroller(in: pass.window))
+        let scroller = try await shownReadingPage(in: pass.window)
         try await flingUntilNothingMoves(scroller, in: pass.window)
         let lastBlock = try XCTUnwrap(session.readingPosition.blockLocations.last?.blockIdentifier)
         let frame = try XCTUnwrap(session.readingPosition.frame(ofBlock: lastBlock), "The note's last block is laid out")
@@ -50,8 +49,7 @@ final class NoteScrollsToItsEndHostedTests: XCTestCase {
     func testTheScrollBarDraggedToTheEndShowsTheLastWordsInReading() async throws {
         let pass = try await openedNoteWithTablesLast(in: .reading)
         let session = try XCTUnwrap(pass.workspace.markdownSession)
-        try await waitUntil("the note is read") { session.readingPosition.hasLaidOutBlocks && ReleaseVaultScrolling.pageScroller(in: pass.window) != nil }
-        let scroller = try XCTUnwrap(ReleaseVaultScrolling.pageScroller(in: pass.window))
+        let scroller = try await shownReadingPage(in: pass.window)
         try await dragScrollBarToTheEnd(of: scroller, in: pass.window, fingerAboveBottom: 2)
         let lastBlock = try XCTUnwrap(session.readingPosition.blockLocations.last?.blockIdentifier)
         try await waitUntil("the last words are in sight") {
@@ -189,14 +187,29 @@ final class NoteScrollsToItsEndHostedTests: XCTestCase {
         return pass
     }
 
-    private func flingUntilNothingMoves(_ scroller: UIScrollView, in window: UIWindow) async throws {
-        var restingOffset = scroller.contentOffset.y
+    /// The reading view's scroll view once it shows the note. It is hidden while its text is placed, with its first blocks laid
+    /// out already, and the strip of tabs in the window's bar is then the scroll view that covers the most.
+    private func shownReadingPage(in window: UIWindow) async throws -> UIScrollView {
+        func page() -> UIScrollView? {
+            guard let scroller = ReleaseVaultScrolling.pageScroller(in: window), !(scroller is MarkdownTextView),
+                  scroller.contentSize.height > scroller.bounds.height else { return nil }
+            return scroller
+        }
+        try await waitUntil("the reading view shows the note") { page() != nil }
+        return try XCTUnwrap(page())
+    }
+
+    private func flingUntilNothingMoves(_ scroller: UIScrollView, in window: UIWindow, file: StaticString = #filePath, line: UInt = #line) async throws {
+        let startOffset = scroller.contentOffset.y
+        var restingOffset = startOffset
         for _ in 1...Self.mostFlings {
             try await fling(scroller, in: window)
-            if abs(scroller.contentOffset.y - restingOffset) < 1 { return }
+            if abs(scroller.contentOffset.y - restingOffset) < 1 {
+                return XCTAssertNotEqual(restingOffset, startOffset, accuracy: 1, "A fling moves the note at first.", file: file, line: line)
+            }
             restingOffset = scroller.contentOffset.y
         }
-        XCTFail("The note still scrolls after \(Self.mostFlings) flings.")
+        XCTFail("The note still scrolls after \(Self.mostFlings) flings.", file: file, line: line)
     }
 
     /// One quick stroke up the note's left margin, where no table takes it, and the scroll that follows.
