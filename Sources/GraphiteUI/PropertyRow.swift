@@ -6,8 +6,8 @@
  *              on Map after a place's value. A property with one value takes another (`PropertyAnotherValue`).
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.14
- * Date: 28/12/2026
+ * Version: 0.15
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -50,8 +50,8 @@ struct PropertyRow: View {
     @State private var draftName = ""
     @FocusState private var isTextFocused: Bool
     @FocusState private var isListItemFocused: Bool
-    /// The phone's own field for a list's next item has the keyboard, which it takes as it appears.
-    @State private var hasPhoneListItemField = false
+    /// The keyboard in the phone's own field for a list's next item, which takes it as it appears.
+    @State private var phoneListItemFocus = PropertyListItemFocus()
     /// The items as just written, until the row is given them: a Return pressed before that adds to these.
     @State private var itemsJustWritten: [String]?
     @FocusState private var isNameFocused: Bool
@@ -128,8 +128,8 @@ struct PropertyRow: View {
             commitDraftText(); isEditingLinkText = false
             removeIfLeftEmptyAfterAdding(isEmpty: PropertyLinkTyping.writtenText(ofDraft: draftText).trimmingCharacters(in: .whitespaces).isEmpty)
         }
-        .onChange(of: isAddingFieldFocused) { _, isFocused in
-            guard !isFocused else { phoneControls?.activate(); return }
+        .onChange(of: listItemFocus) { _, focus in
+            guard !focus.hasKeyboard else { phoneControls?.activate(); return }
             let hadTypedItem = !PropertyLinkTyping.writtenListItem(ofDraft: draftListItem).isEmpty
             commitDraftListItem()
             isAddingListItem = false; itemsJustWritten = nil
@@ -310,7 +310,12 @@ struct PropertyRow: View {
         if phoneControls == nil { isListItemFocused = true }
     }
 
-    private var isAddingFieldFocused: Bool { isListItemFocused || hasPhoneListItemField }
+    private var isAddingFieldFocused: Bool { listItemFocus.hasKeyboard }
+
+    /// The keyboard in the field for a list's next item, the phone's or the one the iPad and the Mac show.
+    private var listItemFocus: PropertyListItemFocus {
+        phoneControls == nil ? PropertyListItemFocus(hasKeyboard: isListItemFocused) : phoneListItemFocus
+    }
 
     /// The items the list's field adds to: a list's, or a property's only value while another is added beside it.
     private var listedItems: [String]? {
@@ -440,7 +445,7 @@ struct PropertyRow: View {
     @ViewBuilder private func listItemField(placeholder: String) -> some View {
         #if canImport(UIKit)
         if phoneControls != nil {
-            PropertyListItemField(text: $draftListItem, hasKeyboard: $hasPhoneListItemField, placeholder: placeholder,
+            PropertyListItemField(text: $draftListItem, hasKeyboard: $phoneListItemFocus.hasKeyboard, placeholder: placeholder,
                                   suggestions: valueSuggestions, submit: submitListItem, choose: addSuggestedListItem)
         } else {
             sharedListItemField(placeholder: placeholder).textInputAutocapitalization(.never)

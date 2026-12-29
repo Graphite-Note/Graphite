@@ -2,7 +2,7 @@
 
 What Graphite does today, how each part is verified, and what is still missing. `OBJECTIVE.md` describes the complete product; this file tracks progress toward it. Update it with every change that adds, removes, or re-verifies behavior.
 
-Last updated: 2026-12-28.
+Last updated: 2026-12-29.
 
 ## A note scrolls to its last words: 2026-12-28
 
@@ -29,6 +29,7 @@ Last updated: 2026-12-28.
 - **Automated:** the package suites on the Mac without the tests that make sounds (9,876 tests), among them the Mac's right-click menu opened and its commands chosen (`PropertyAnotherValueMacTests`). 31 hosted tests of properties, maps and bases on an iPhone and an iPad simulator; three of the four of a second value run on the iPhone only.
 - **Seen in the simulators:** on the iPhone a second city, link and place, a place changed and removed, the note's file after each, and the vault's map with both places. On the iPad a second value, link and place from the menus. On the Mac, pictures of the panel its tests draw.
 - **Corrected 2026-12-28:** pairs of plain numbers in one text (`"3, 4"`) are no longer taken for places outside the place properties. 93 package tests of properties, places and maps on the Mac; not opened in a simulator.
+- **Corrected 2026-12-29:** the iPhone's field for another value goes away and keeps what was typed when it is left before the row is drawn again. 17 hosted property tests on an iPhone simulator, the six of a second value 20 times over, and the property tests on the Mac.
 - **Not established:** a real iPhone or iPad, the Mac app itself, and Obsidian's Maps plugin opening a note with several places, whose form follows how that plugin reads a list.
 - **Not offered:** a second value for a Select, a Status, a date, a checkbox, a property typed as a number, the icon and the cover. Coordinates shown as chips are changed on the map, not typed.
 
