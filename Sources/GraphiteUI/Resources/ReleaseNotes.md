@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-29 09:34
+
+- Fixed: In Reading, a note you come back to is at the very text you left it at, without first showing an empty page or its top.
+
 ### 2026-12-29 06:56
 
 - Changed [iPad, iPhone]: Graphite runs on iOS 26 and iPadOS 26 again, with everything new since November.
