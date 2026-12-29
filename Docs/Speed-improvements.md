@@ -4,7 +4,7 @@ What got faster or lighter since 2026-12-21, with the figures from before and af
 
 A change that makes Graphite faster or lighter adds its row here in the commit that ticks its item, once it is on `main`. The README is changed with it when the change moves a figure the README shows.
 
-Last updated: 2026-12-25, for main ba116e68, the sizes for a84c1d10. The README's figures for the Mac, with their conditions, are in [Implementation coverage](Coverage.md).
+Last updated: 2026-12-29, for main dea2f614, the sizes for a84c1d10. The README's figures for the Mac, with their conditions, are in [Implementation coverage](Coverage.md).
 
 How to read the figures:
 
@@ -77,6 +77,8 @@ How to read the figures:
 | The same, until the note is there | 797 ms | 633 ms |
 | Turning a list of 7,000 open rows scrolled far down, iPad, measured with the list alone ([section 68](Bug-hunt-todo.md)) | 66 to 107 ms | 22 to 24 ms |
 | Opening a folder in that list | 222 ms | 46 ms |
+| Starting Graphite with a note in front, first frame, iPhone: types asked for directly ([section 12](Snappiness-Mac-todo.md)) | 444 ms | 377 ms |
+| The same, until the note is there | 690 ms | 640 ms |
 
 The start is counted from the app's own first step. The loading of the system's libraries comes before it, and in a simulator that says nothing about a device.
 
@@ -107,6 +109,8 @@ The start is counted from the app's own first step. The loading of the system's 
 | A further letter in the Files filter that leaves the same rows, 30,000 files ([section 8](Snappiness-Mac-todo.md)) | 63 ms | 5 ms |
 | A letter there that leaves fewer rows | 36 ms | 29 ms |
 | From the start of the app to a note a key can be typed in ([section 9](Snappiness-Mac-todo.md)) | 779 ms | 683 ms |
+| Starting with a note in front, processor instructions up to the first window ([section 12](Snappiness-Mac-todo.md)) | 5.19 billion | 4.83 billion |
+| The same start until everything rests, the main thread's processor time | 803 ms | 757 ms |
 
 ## Every device: the index, search and typing
 
@@ -173,6 +177,7 @@ Notes, bases and diagrams leave memory when their tab is closed. Before, each no
 - The highest memory while the Mac app starts is 1 MB higher.
 - Saving a PDF of up to 32 MB takes more memory for that moment, 31 MB for one of 17 MB.
 - Scrolling up from a long table in Reading takes 3 % more instructions on the Mac, in no more time.
+- The program of the iPhone and iPad app is 0.1 MB larger with types asked for directly, and the Mac app takes about 1 MB more memory at rest with a large vault.
 
 ## Not established
 
