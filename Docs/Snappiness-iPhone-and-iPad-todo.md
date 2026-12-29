@@ -709,6 +709,28 @@ To take the figures again: a hosted test with the services of a normal launch (`
 
 IX-03 holds as before: a note known to be in the cloud is still asked about only once it has lost its mark. Checked 2026-12-29: the 378 package tests of the index and of files in the cloud on the Mac, without a failure; every check script; the iOS build, its hosted tests' build and the Mac app's build; 24 hosted tests of the start and the file list on the iPhone and the iPad with iOS 27.2 and with 26.5, without a failure. Not checked: a file that iCloud has really taken off a device, as that needs an account, and a physical device.
 
+## 27. A vault in Graphite's own folder: no file is asked about its versions
+
+Issue: [#619](https://github.com/Graphite-Note/Graphite/issues/619)
+
+Graphite marks files that were changed in two places and of which iCloud, or another provider, kept both versions. To know them it asks the system about each file the list shows, in the background. No provider syncs Graphite's own folder on the device ("On My iPhone › Graphite"), so there the answer is always no, but on iOS 26.5 it takes 20 to 33 ms a file, about 1 of them the processor's, and on iOS 27.2 about 3. As in section 26, a vault in the temporary folder shows nothing of it.
+
+- [x] Do not ask about versions of files in a folder that no provider syncs.
+  Done 2026-12-29: `FileProviderConflictVersions` leaves out the files in the app's own folder on iPhone and iPad (`applicationFolder`). Vaults in iCloud Drive and in other apps' folders are asked about as before, and on the Mac every file is, since a Mac's Desktop and Documents can be in iCloud. Tests: `FileVersionConflictTests.testAFileInAFolderNoProviderSyncsIsNotAskedAbout` (a file with a real second version is not asked about in such a folder, also when the folder is reached through a link, and is beside one with a similar name) and `ConflictVersionsTests.testOnlyVaultsInGraphitesOwnFolderAreLeftOutOfTheQuestion` on the iPhone and the iPad.
+
+A list of 1,000 notes in Graphite's own folder, from its being shown until every file has its answer, asked as before and now in turns in one build, four of each on each device (2026-12-29, release build, the simulators, two at a time, load 81 with iOS 26.5 and 245 with 27.2 at the end):
+
+| 1,000 files checked | Before | Now | Processor before | Processor now |
+| --- | --- | --- | --- | --- |
+| iPhone, iOS 26.5 | 19.6 to 33.0 s | 0.07 to 0.09 s | 0.8 to 2.3 s | 0.07 to 0.09 s |
+| iPad, iOS 26.5 | 19.8 to 31.9 s | 0.08 to 0.09 s | 0.8 to 2.1 s | 0.08 to 0.09 s |
+| iPhone, iOS 27.2 | 3.3 s | 0.11 to 0.13 s | 0.9 to 1.9 s | 0.11 to 0.20 s |
+| iPad, iOS 27.2 | 3.2 to 3.4 s | 0.12 s | 0.9 to 2.0 s | 0.11 to 0.12 s |
+
+The work is in the background, so nobody saw a stutter from it: what is gained is the processor's time, and the system's work for the answers, after a vault opens. The processor's times are those of Graphite alone.
+
+D-18 holds: asking still never starts a download, and only files that can have no versions from another device are left out. Checked 2026-12-29: 140 package tests on the Mac of versions, listings, handed-over files and files in the cloud, without a failure; the five hosted tests of the versions on the iPhone and the iPad with iOS 27.2 and with 26.5, without a failure; the iOS build, its hosted tests' build and the Mac app's build; every check script. Not checked: a real conflict in iCloud Drive on a device, as that needs an account.
+
 ## Measured without a gain, not kept
 
 - 2026-12-22, opening a note and going back on the iPhone: the list without its selection; the note without its toolbar, its bottom bar, its search field and suggestions; the More menu's actions compared before they are made again; the menu bar's second build left out; plain rows in the list. Each moved the main thread's time by less than the runs differ.
@@ -770,3 +792,5 @@ IX-03 holds as before: a note known to be in the cloud is still asked about only
 - 2026-12-29, the first use of a thing after a start, five starts on each device (load 100 to 500, so the times are only good for finding candidates). The keyboard, the Find bar, the change to Reading, a formula and a PDF take up to twice as long the first time, nearly all of it the system making its own views. The iPad's first way from the library to the list looked slow here (330 to 690 ms in one frame), but in the quieter round of 2026-12-28 it was no slower than later ones.
 - 2026-12-29, cold starts on the newest version, to see whether the support for iOS 26 made them slower: it did not. 15 starts on each device as in sections 24 and 25 (load 9 to 27): the first frame after 364 ms and the note after 599 on the iPhone, both after about 600 on the iPad. On iOS 26.5, beside 27.2 at the same time (9 starts each, load 36 to 124): the note after 783 ms on the iPhone and 632 on the iPad, against 972 and 729.
 - 2026-12-29, iOS 26.5 beside 27.2, the whole benchmark and a round of finding, embeds and bases on the iPhone and the iPad (load 7 to 87). Apart from the index above nothing in it is worth a change. The longest frame of opening a note is alike or up to 80 ms longer on 26.5, and going back to the iPhone's list has the same longest frame (100 ms, 92 on 27.2), with more of the system's own work while the page slides.
+- 2026-12-29, a vault in Graphite's own folder on iOS 26.5, where a question to the system about a file takes about 10 ms: nothing on the main thread waits for one. While 41 files of every kind were opened there, 46 of 80,600 samples of the main thread on the iPhone and 33 of 29,400 on the iPad were in a call about a file or a read of one made by Graphite, spread over some twenty places (load 60 and 115). Opening files from there and from the temporary folder in turns, three rounds each, made no clear difference on the iPhones (4 ms less and 5 ms more in the longest frame); on the iPads it was 42 and 45 ms more, in rounds with a much higher load. A video or a recording asks one question when it is shown or tapped, 10 to 14 ms, and was left alone.
+- 2026-12-29, the first calendar's freeze of 0.3 to 11 s in the hosted tests is not Graphite's. SwiftUI warns there about a `SceneStorage` value read outside a view, and XCTest looks up the names of the functions that led to the warning on the main thread. It happens in every folder and on both systems.

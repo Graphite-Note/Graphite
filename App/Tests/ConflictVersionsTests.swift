@@ -6,7 +6,7 @@
  *              `FakeConflictVersionStore`.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.7
  * Date: 29/12/2026
  */
 #if os(iOS)
@@ -30,6 +30,17 @@ final class ConflictVersionsTests: XCTestCase {
         windows = []
         for folder in temporaryFolders { try? FileManager.default.removeItem(at: folder) }
         temporaryFolders = []
+    }
+
+    /// No provider syncs Graphite's own folder on the device, so the files of a vault there are not asked about; those in
+    /// iCloud Drive and in another app's folder are.
+    func testOnlyVaultsInGraphitesOwnFolderAreLeftOutOfTheQuestion() throws {
+        let ownFolder = try XCTUnwrap(FileProviderConflictVersions.applicationFolder)
+        XCTAssertTrue(OpenedFileStaging.isInside(URL.documentsDirectory.appendingPathComponent("Vault/Lecture.md"), folder: ownFolder))
+        for elsewhere in ["/private/var/mobile/Library/Mobile Documents/com~apple~CloudDocs/Vault/Lecture.md",
+                          "/private/var/mobile/Containers/Shared/AppGroup/Provider/File Provider Storage/Vault/Lecture.md"] {
+            XCTAssertFalse(OpenedFileStaging.isInside(URL(fileURLWithPath: elsewhere), folder: ownFolder), elsewhere)
+        }
     }
 
     func testTheOpenNoteShowsItsOtherVersionAndReloadsWhenOneIsChosen() async throws {
