@@ -7,7 +7,7 @@
  *              percentage.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 29/12/2026
  */
 #if os(iOS)
@@ -227,9 +227,9 @@ final class PDFZoomStaysPutHostedTests: XCTestCase {
 
         // A stroke begun right after a tap is not met by the menu.
         try await tap(at: tapped, in: window)
-        XCTAssertNotNil(coordinator.waitingPasteOffer)
+        XCTAssertNotNil(coordinator.waitingPasteOffer.timer)
         coordinator.canvasViewDidBeginUsingTool(try XCTUnwrap(coordinator.shownCanvas(at: view.convert(tapped, from: window), in: view)))
-        XCTAssertNil(coordinator.waitingPasteOffer)
+        XCTAssertNil(coordinator.waitingPasteOffer.timer)
         try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 500)
         XCTAssertEqual(coordinator.pasteOffers.offerCount, 0, "The stroke took the offer back.")
 

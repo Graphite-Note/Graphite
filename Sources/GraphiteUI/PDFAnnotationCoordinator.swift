@@ -6,7 +6,7 @@
  *              a two-finger tap undoes and a three-finger tap redoes in the PDF's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.83
+ * Version: 0.84
  * Date: 29/12/2026
  */
 
@@ -36,9 +36,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     /// How often a tap here has offered what is on the pasteboard.
     var pasteOffers = PasteOffers()
     /// The offer that waits to see whether its tap is the first of two (`offerPasteUnlessTappedAgain`).
-    var waitingPasteOffer: Timer?
-    /// Whether the finger's tap under way came while an offer waited, so it is the second of two.
-    var followsWaitingPasteOffer = false
+    var waitingPasteOffer = WaitingPasteOffer()
 
     let session: PDFSession
     /// An embed sits inside the note's own scroll view, which annotating restricts too.
@@ -1190,7 +1188,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
     }
 
     func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
-        withdrawWaitingPasteOffer()
+        waitingPasteOffer.withdraw()
         (canvasView as? HistoryCanvasView)?.toolUseDidBegin()
         (canvasView as? PDFPageCanvasView)?.mayHoldUnrecordedInk = true
         if let canvas = canvasView as? PDFPageCanvasView {
@@ -1472,7 +1470,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
         if let touchedView = touch.view, touchedView is SelectionFrameView || touchedView.superview is SelectionFrameView { return false }
         // A touch on the selected shape moves it or shows its menu (`PDFShapeFrameView`).
         if touch.view is PDFShapeFrameView { return false }
-        followsWaitingPasteOffer = withdrawWaitingPasteOffer()
+        waitingPasteOffer.touchBegan(touch)
         return takesTap(at: touch.location(in: pdfView), in: pdfView)
     }
 
@@ -1493,8 +1491,9 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
             || (!placesTextBoxes && textBoxInteraction?.takesTap(at: viewPoint) == true)
     }
 
-    /// What a double tap that begins with `touch` does.
+    /// What a double tap that begins with `touch` does, asked for each touch on the pages.
     private func doubleTapAction(of touch: UITouch, at viewPoint: CGPoint) -> PDFDoubleTapAction {
+        waitingPasteOffer.touchBegan(touch)
         guard let pdfView else { return .leaveToPDFKit }
         return PDFDoubleTapAction.of(drawsDots: input.isEnabled && (touch.type == .pencil || input.drawsWithFinger),
                                      isTaken: answersTaps(at: viewPoint, in: pdfView),
