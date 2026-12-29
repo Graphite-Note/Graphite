@@ -2,13 +2,13 @@
  * File: NoteAttachmentImport.swift
  * --------------------------------
  * Layer: UI
- * Description: The system pickers a note takes pictures and files from (Photos, Files, the camera and the document
- *              scanner), each saving what was picked in the vault's attachment folder and embedding it at the cursor,
- *              several at a time in the order they were picked; several photos on the phone on one line, its grid.
+ * Description: The system pickers a note takes pictures, videos and files from (Photos, Files, the camera and the
+ *              document scanner), each saving what was picked in the vault's attachment folder and embedding it at the
+ *              cursor, several at a time in the order they were picked; several photos on the phone on one line, its grid.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -18,7 +18,7 @@ import GraphiteCore
 import GraphiteApple
 
 /// The pickers the note's toolbar, its Add menu and its Insert menu open. Photos picks any
-/// number of pictures and Files any number of files of any type; each lands as its embed, one
+/// number of pictures and videos and Files any number of files of any type; each lands as its embed, one
 /// after another in the order picked, with a light tap once it is in the note.
 struct NoteAttachmentImport: ViewModifier {
     @Binding var noteState: MarkdownPaneNoteState
@@ -45,10 +45,10 @@ struct NoteAttachmentImport: ViewModifier {
                 case .failure(let error): reportError(error)
                 }
             }
-            // No limit, and the order picked is kept: the pictures land in that order.
+            // No limit, and the order picked is kept: they land in that order.
             .photoPickerWhenAsked(noteState.showsPhotoPicker) { place in
                 place.photosPicker(isPresented: $noteState.showsPhotoPicker, selection: $pickedPhotos, maxSelectionCount: nil,
-                                   selectionBehavior: .ordered, matching: .images, preferredItemEncoding: .compatible)
+                                   selectionBehavior: .ordered, matching: .any(of: [.images, .videos]), preferredItemEncoding: .compatible)
             }
             .onChange(of: pickedPhotos) { _, items in
                 guard !items.isEmpty else { return }
@@ -75,8 +75,9 @@ struct NoteAttachmentImport: ViewModifier {
     }
 
     private func insertPickedPhotos(_ items: [PhotosPickerItem]) async {
-        // Several photos on the phone land on one line, its grid; one photo, or elsewhere, each on a line of its own.
-        if items.count >= PictureRows.minimumPictureCount, let savePictureRow {
+        // Several photos on the phone land on one line, its grid; one photo, a pick with a video in it, or elsewhere,
+        // each on a line of its own.
+        if items.count >= PictureRows.minimumPictureCount, !items.contains(where: \.isVideo), let savePictureRow {
             var pictures: [PickedPicture] = []
             for item in items {
                 do {
@@ -89,11 +90,23 @@ struct NoteAttachmentImport: ViewModifier {
         var insertedCount = 0
         for item in items {
             do {
+                if item.isVideo {
+                    if try await insertVideo(from: item) { insertedCount += 1 }
+                    continue
+                }
                 guard let picture = try await Self.picture(from: item) else { continue }
                 if await saveAttachment(picture.data, picture.stem, picture.fileExtension) { insertedCount += 1 }
             } catch { reportError(error) }
         }
         if insertedCount > 0 { insertionCount += 1 }
+    }
+
+    /// Copies a picked video into the attachment folder and embeds it; true once copied. A video is handed over as a
+    /// file, never as bytes in memory: it can be several gigabytes.
+    private func insertVideo(from item: PhotosPickerItem) async throws -> Bool {
+        guard let video = try await item.loadTransferable(type: PickedVideoFile.self) else { return false }
+        defer { try? FileManager.default.removeItem(at: video.location.deletingLastPathComponent()) }
+        return await importFile(video.location)
     }
 
     /// A picked photo's file, named as a pasted image is.
@@ -122,7 +135,33 @@ struct NoteAttachmentImport: ViewModifier {
     #endif
 }
 
+/// A picked video's file, copied to a temporary folder of its own under the name the vault gets ("Video 2026-09-23
+/// 22.18.05"): the system removes the file it offers as soon as it has been received.
+struct PickedVideoFile: Transferable {
+    let location: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .movie) { received in try PickedVideoFile(copying: received.file) }
+    }
+
+    init(copying source: URL, at date: Date = .now) throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let stem = "Video" + AttachmentResolver().drawingFileStem(createdAt: date).dropFirst("Drawing".count)
+        location = directory.appending(path: stem).appendingPathExtension(source.pathExtension.lowercased())
+        do {
+            try FileManager.default.copyItem(at: source, to: location)
+        } catch {
+            try? FileManager.default.removeItem(at: directory)
+            throw error
+        }
+    }
+}
+
 extension PhotosPickerItem {
+    /// Whether the picked item is a video; a Live Photo is a photo.
+    var isVideo: Bool { supportedContentTypes.contains { type in type.conforms(to: .movie) } }
+
     /// The photo's bytes and file extension as the vault keeps it (`PictureFileEncoding`), made off the main thread; nil when
     /// the picker gives none.
     func pictureFileContents() async throws -> (data: Data, fileExtension: String)? {
