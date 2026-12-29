@@ -5,10 +5,11 @@
  * Description: A getting-started popover closes when its control leaves the screen, and stays while the control is there.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 24/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
+#if os(iOS)
 import XCTest
 import SwiftUI
 import TipKit
@@ -58,3 +59,4 @@ final class StrandedTipPopoverHostedTests: XCTestCase {
         XCTAssertNotNil(window.rootViewController?.presentedViewController)
     }
 }
+#endif
