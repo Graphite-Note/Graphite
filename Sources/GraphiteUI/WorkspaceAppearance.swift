@@ -17,6 +17,7 @@ extension WorkspaceModel {
     func makeAppearance() -> VaultAppearance {
         VaultAppearance(preferences: preferences, connections: VaultAppearance.Connections(
             store: { [weak self] in self?.store },
+            folderAccess: { [weak self] in self?.folderAccess },
             plugins: { [weak self] in self?.communityPlugins },
             accentHex: { [weak self] in self?.accentHex ?? GraphiteTheme.defaultAccentHex },
             readingEnded: { [weak self] problem in self?.reportSettingsProblem(.appearance, message: problem) },

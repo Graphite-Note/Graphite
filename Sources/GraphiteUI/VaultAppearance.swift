@@ -11,6 +11,7 @@
 
 import Foundation
 import Observation
+import GraphiteApple
 import GraphiteCore
 
 /// One window's look of its open vault, read from and written to `.obsidian/appearance.json` so the vault looks the same in
@@ -24,6 +25,8 @@ final class VaultAppearance {
     /// What the appearance needs of its window, asked for when it is needed.
     struct Connections {
         let store: @MainActor () -> VaultStore?
+        /// What keeps the vault's folder writable, held while the file is written: the window may close meanwhile.
+        let folderAccess: @MainActor () -> FolderAccess?
         let plugins: @MainActor () -> CommunityPluginHost?
         /// The accent drawn in, which a theme takes.
         let accentHex: @MainActor () -> String
@@ -162,6 +165,8 @@ final class VaultAppearance {
         pendingSave?.cancel()
         pendingSave = nil
         guard let store = connections.store() else { return }
+        let folderAccess = connections.folderAccess()
+        defer { withExtendedLifetime(folderAccess) {} }
         let settingsBeforeChanges = settingsBeforeUnsavedChanges
         settingsBeforeUnsavedChanges = nil
         let savedSettings = settings

@@ -11,6 +11,7 @@
 
 import XCTest
 import GraphiteCore
+import GraphiteApple
 @testable import GraphiteUI
 import GraphiteTestSupport
 
@@ -30,7 +31,7 @@ final class VaultAppearanceTests: XCTestCase {
         store = VaultStore(root: vault.root)
         let preferences = GraphitePreferences(defaults: try IsolatedDeviceState.make(prefix: "VaultAppearance", for: self).preferences)
         appearance = VaultAppearance(preferences: preferences, connections: VaultAppearance.Connections(
-            store: { [weak self] in self?.store }, plugins: { nil }, accentHex: { GraphiteTheme.defaultAccentHex },
+            store: { [weak self] in self?.store }, folderAccess: { nil }, plugins: { nil }, accentHex: { GraphiteTheme.defaultAccentHex },
             readingEnded: { [weak self] problem in self?.readingProblems.append(problem) },
             savingFailed: { [weak self] message in self?.savingFailures.append(message) }))
     }
@@ -64,6 +65,27 @@ final class VaultAppearanceTests: XCTestCase {
         XCTAssertTrue(written.contains("21"), written)
         XCTAssertTrue(written.contains("Things"), written)
         XCTAssertEqual(savingFailures, [])
+    }
+
+    func testTheVaultsFolderStaysWritableUntilTheFileIsWritten() async throws {
+        // The window lets go of the folder as soon as the write has asked for it, as a window closed meanwhile does.
+        var windowsAccess: FolderAccess? = FolderAccess(root: vault.root)
+        weak let access = windowsAccess
+        var wasHeldAfterWriting: [Bool] = []
+        let preferences = GraphitePreferences(defaults: try IsolatedDeviceState.make(prefix: "VaultAppearanceClosing", for: self).preferences)
+        let closingAppearance = VaultAppearance(preferences: preferences, connections: VaultAppearance.Connections(
+            store: { [weak self] in self?.store },
+            folderAccess: { defer { windowsAccess = nil }; return windowsAccess },
+            plugins: { wasHeldAfterWriting.append(access != nil); return nil }, accentHex: { GraphiteTheme.defaultAccentHex },
+            readingEnded: { _ in }, savingFailed: { message in XCTFail(message) }))
+        await closingAppearance.reload()
+        closingAppearance.setBaseFontSize(21)
+        wasHeldAfterWriting = []
+        await closingAppearance.saveNow()
+        XCTAssertTrue(try vault.readText(at: Self.settingsFile).contains("21"))
+        XCTAssertNil(windowsAccess)
+        XCTAssertEqual(wasHeldAfterWriting, [true], "Plugins are told once the file is written.")
+        XCTAssertNil(access, "Nothing keeps the folder open afterwards.")
     }
 
     func testChangesOfAVaultBeingLeftAreNotWrittenOnceForgotten() async throws {
