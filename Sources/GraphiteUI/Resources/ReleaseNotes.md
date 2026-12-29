@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-29 15:08
+
+- Fixed [iPad, iPhone]: On iOS 26 and iPadOS 26, a vault you open for the first time can be searched almost at once.
+
 ### 2026-12-29 14:08
 
 - Added [iPhone]: Tap between two photos of a grid to write there.
