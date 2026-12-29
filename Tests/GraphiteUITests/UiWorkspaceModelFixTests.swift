@@ -5,7 +5,7 @@
  * Description: Vault switching, link following, external changes, and attachment saving in the
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.17
+ * Version: 0.18
  * Date: 29/12/2026
  */
 
@@ -186,7 +186,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         let secondVault = try makeVault()
         let workspace = try await openedWorkspace(firstVault)
         let firstVaultIdentifier = try XCTUnwrap(workspace.currentVaultIdentifier)
-        workspace.drawingEditorRequest = DrawingEditorRequest(
+        workspace.drawingBeingEdited.request = DrawingEditorRequest(
             target: .newDrawing(notePath: try VaultPath("Note.md"), insertionRange: NSRange(location: 0, length: 0)),
             title: "New Drawing", initialStrokeData: Data(), canvasWidth: nil, background: .white, format: .png)
 
@@ -198,7 +198,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         }
         XCTAssertEqual(workspace.currentVaultIdentifier, firstVaultIdentifier)
         XCTAssertEqual(workspace.folderAccess?.root.lastPathComponent, firstVault.lastPathComponent)
-        XCTAssertNotNil(workspace.drawingEditorRequest)
+        XCTAssertNotNil(workspace.drawingBeingEdited.request)
     }
 
     #if os(macOS)
@@ -250,7 +250,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
 
         // Runs at once, up to its first wait: reaching the second vault's folder.
         let switching = Task.immediate { @MainActor in try await workspace.openFolderAsVault(secondVault) }
-        workspace.drawingEditorRequest = DrawingEditorRequest(
+        workspace.drawingBeingEdited.request = DrawingEditorRequest(
             target: .newDrawing(notePath: try VaultPath("Note.md"), insertionRange: NSRange(location: 0, length: 0)),
             title: "New Drawing", initialStrokeData: Data(), canvasWidth: nil, background: .white, format: .png)
 
@@ -261,7 +261,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
             XCTAssertEqual(error as? VaultSwitchRefusal, .drawingIsOpen)
         }
         XCTAssertEqual(workspace.currentVaultIdentifier, firstVaultIdentifier)
-        XCTAssertNotNil(workspace.drawingEditorRequest)
+        XCTAssertNotNil(workspace.drawingBeingEdited.request)
     }
 
     /// The open vault's folder moved: the same vault opens again, and the drawing stays open.
@@ -269,7 +269,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         let vault = try makeVault(files: ["Note.md": "original"])
         let workspace = try await openedWorkspace(vault)
         let vaultIdentifier = try XCTUnwrap(workspace.currentVaultIdentifier)
-        workspace.drawingEditorRequest = DrawingEditorRequest(
+        workspace.drawingBeingEdited.request = DrawingEditorRequest(
             target: .newDrawing(notePath: try VaultPath("Note.md"), insertionRange: NSRange(location: 0, length: 0)),
             title: "New Drawing", initialStrokeData: Data(), canvasWidth: nil, background: .white, format: .png)
 
@@ -277,7 +277,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
 
         XCTAssertNil(workspace.errorMessage)
         XCTAssertEqual(workspace.currentVaultIdentifier, vaultIdentifier)
-        XCTAssertNotNil(workspace.drawingEditorRequest)
+        XCTAssertNotNil(workspace.drawingBeingEdited.request)
     }
 
     /// HUNT-615: A vault made in Graphite is found by its name inside the folder chosen for it, so a new name

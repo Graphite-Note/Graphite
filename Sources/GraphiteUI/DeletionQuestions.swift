@@ -12,8 +12,8 @@
 import Observation
 import GraphiteCore
 
-/// The deletions that wait for the person's answer. Whether one is asked about at all is `FileDeletionPolicy`'s, and
-/// `FileManagementPresentation` shows the questions.
+/// The deletions that wait for the person's answer. Whoever deletes decides whether to ask, the file list by
+/// `FileDeletionPolicy`, and `FileManagementPresentation` shows the questions.
 @MainActor @Observable
 final class DeletionQuestions {
     /// A file or folder waiting for confirmation ("Confirm file deletion").

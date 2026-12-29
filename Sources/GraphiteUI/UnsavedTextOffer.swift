@@ -5,8 +5,8 @@
  * Description: Text a failed save left in drafts, named as its vault opens, with a button that opens the files it belongs to.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 25/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import GraphiteCore
@@ -36,7 +36,7 @@ struct UnsavedTextOffer: Equatable {
 
 extension WorkspaceModel {
     /// The offer once nothing else is told.
-    var unsavedTextOfferToShow: UnsavedTextOffer? { errorMessage == nil && recordingRecoveryOffer == nil ? unsavedTextOffer : nil }
+    var unsavedTextOfferToShow: UnsavedTextOffer? { errorMessage == nil && recordingRecoveryOffers.current == nil ? unsavedTextOffer : nil }
 
     /// A file opened on another way, as from a link, needs no offer: its text is back in it.
     func leaveOutOfUnsavedTextOffer(_ path: VaultPath) {

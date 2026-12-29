@@ -344,15 +344,12 @@ final class WorkspaceModel {
     var isVaultManagerPresented = false
     /// Whether the welcome screen's Take the Tour has the tour open over this window.
     var isWelcomeTourAskedFor = false
-    /// An unfinished recording offered back, one at a time.
-    var recordingRecoveryOffer: RecoverableRecording?
+    /// The unfinished recording offered back.
+    @ObservationIgnored let recordingRecoveryOffers = RecordingRecoveryOffers()
     /// Files whose text a failed save left in drafts, offered to be opened as the vault opens (`recoverDraftsLeftBehind`).
     var unsavedTextOffer: UnsavedTextOffer?
     /// The files being opened from that offer: they do not say again that their text is back.
     @ObservationIgnored var keptTextAskedFor: Set<VaultPath> = []
-    /// Unfinished recordings whose saving just failed: not offered again until the next launch, so the alert does not
-    /// come straight back with the error. The recording stays on disk for then.
-    @ObservationIgnored var recordingsNotOfferedAgain: Set<URL> = []
     /// The files the sidebar lists or a tab shows that iCloud or another file provider keeps other versions of.
     @ObservationIgnored private(set) lazy var conflictVersions = ConflictVersionTracker(vaultRoot: { [weak self] in self?.folderAccess?.root })
     /// The note whose Share is on screen (`NoteSharePresentation`).
@@ -363,7 +360,8 @@ final class WorkspaceModel {
     @ObservationIgnored var latestFileShare: UUID?
     /// The note on its way to the Templates folder, while its name and group are chosen (`NoteTemplatePresentation`).
     var noteTemplateSaveRequest: NoteTemplateSaveRequest?
-    var drawingEditorRequest: DrawingEditorRequest?
+    /// The drawing in the full-screen editor.
+    @ObservationIgnored let drawingBeingEdited = DrawingBeingEdited()
     /// Whether a sheet is open over this window's Settings: a window of its own on the Mac (`FrontmostWindow`).
     #if os(macOS)
     @ObservationIgnored var hasSettingsSheet = false
@@ -395,6 +393,12 @@ final class WorkspaceModel {
     /// The Calendar Copy core plugin's copies of the open vault into Apple Calendar.
     let calendarCopy: CalendarCopyController
     let recording = RecordingController()
+    /// The note and the vault the recording under way belongs to.
+    @ObservationIgnored let recordingOrigin = RecordingOrigin()
+    @ObservationIgnored let finishedRecordingWork = FinishedRecordingWork()
+    /// Whether the camera's picture floats over the documents while a video is recorded.
+    /// Hiding it never stops the recording.
+    var showsRecordingPreview = true
     /// Callouts the person expanded or collapsed.
     let calloutFolds = CalloutFoldStore()
     /// What every window of the app shares: the place store, the add-on packs and the open
@@ -1670,229 +1674,6 @@ final class WorkspaceModel {
         return directory.rawValue.isEmpty ? "Vault folder" : directory.rawValue
     }
 
-    // MARK: Drawings
-
-    /// The note's text when the new drawing's editor opened, for placing its embed.
-    @ObservationIgnored private var noteTextWhenDrawingBegan: (requestIdentifier: UUID, text: String)?
-
-    #if canImport(UIKit)
-
-    func beginNewDrawing(in session: MarkdownSession) {
-        // The drawing goes after selected text rather than replacing it: the embed is
-        // inserted only when the full-screen editor closes, where a deletion goes unseen.
-        let location = NSMaxRange(session.selection)
-        let request = DrawingEditorRequest(
-            target: .newDrawing(notePath: session.path, insertionRange: NSRange(location: location, length: 0)),
-            title: "New Drawing", initialStrokeData: Data(), canvasWidth: nil,
-            background: preferences.drawingBackground, format: preferences.drawingFormat, paper: preferences.drawingPaper,
-            insertionSurroundings: InsertionSurroundings(of: location, in: session.text))
-        noteTextWhenDrawingBegan = (request.id, session.text)
-        drawingEditorRequest = request
-    }
-
-    func beginEditingDrawing(at path: VaultPath) async {
-        guard let store, let root = folderAccess?.root else { return }
-        do {
-            let location = try path.url(in: root)
-            let drawing = try await DrawingFileService(writer: store.writer).openForEditing(location)
-            drawingEditorRequest = DrawingEditorRequest(
-                target: .existingDrawing(path: path, location: location, revision: drawing.revision),
-                title: path.name, initialStrokeData: drawing.payload.strokes, canvasWidth: drawing.payload.width,
-                background: drawing.payload.background, format: drawing.format, backgroundImage: drawing.payload.backgroundImage,
-                pictures: drawing.payload.pictures, paper: drawing.payload.paper, initialMonolineStrokeIndexes: drawing.payload.monolineStrokeIndexes,
-                recordedWriting: DrawingRecordedWriting(recordings: drawing.payload.inkRecordings))
-        } catch { errorMessage.report(error) }
-    }
-
-    /// Saves the drawing file first, then inserts its embed. If the note cannot take the
-    /// embed, the drawing file remains in the attachment folder rather than being lost.
-    func saveDrawing(_ content: DrawingContent, format: DrawingFormat, for request: DrawingEditorRequest) async throws {
-        guard let store, let root = folderAccess?.root else { throw GraphiteError.unavailable("Open a vault first.") }
-        let drawingService = DrawingFileService(writer: store.writer)
-        switch request.target {
-        case .newDrawing(let notePath, let insertionRange):
-            let settings = try await store.settings()
-            let directory = try resolver.directory(for: settings.attachmentLocation, note: notePath)
-            try await store.createDirectory(directory)
-            let path = try await store.uniquePath(directory: directory, stem: resolver.drawingFileStem(createdAt: .now), extension: format.fileExtension)
-            try await saveDrawingFile(content, format: format, to: path.url(in: root), replacing: nil, for: request, service: drawingService)
-            let embedText = await embed(for: path, in: notePath, settings: settings)
-            if let session = openMarkdownSession(at: notePath) {
-                if session.hasExternalConflict {
-                    // Choosing the other app's version would drop an embed made now, leaving
-                    // the drawing unreferenced without a word.
-                    messages.tell("The drawing was saved as “\(path.rawValue)”, but its note was changed in another app, so no embed was inserted. "
-                        + "Resolve the note's conflict, then embed the drawing.", ofWrittenWork: true)
-                } else if let noteTextWhenDrawingBegan, noteTextWhenDrawingBegan.requestIdentifier == request.id {
-                    // The note may have been reloaded from another app's version while the
-                    // drawing was made; the embed follows the text it was placed in.
-                    session.insertBlock(embedText, at: Self.insertionRange(insertionRange, chosenIn: noteTextWhenDrawingBegan.text, in: session))
-                } else if request.isRecoveredDraft {
-                    session.insertBlock(embedText, at: NSRange(location: request.recoveredInsertionLocation(in: session.text), length: 0))
-                } else {
-                    session.insertBlock(embedText, at: insertionRange)
-                }
-                if !session.hasExternalConflict { await saveInsertion(in: session) }
-            } else {
-                messages.tell("The drawing was saved as “\(path.rawValue)”, but its note is no longer open, so no embed was inserted.", ofWrittenWork: true)
-            }
-            if noteTextWhenDrawingBegan?.requestIdentifier == request.id { noteTextWhenDrawingBegan = nil }
-            refreshIndex(for: [path])
-        case .existingDrawing(let path, let location, let revision):
-            try await saveDrawingFile(content, format: format, to: location, replacing: revision, for: request, service: drawingService)
-            refreshIndex(for: [path])
-        case .drawingOnImage(let imagePath, let notePath):
-            try await saveDrawingOnImage(content, format: format, imagePath: imagePath, notePath: notePath, for: request, service: drawingService)
-        }
-        drawingVersion += 1
-        await refreshDirectory()
-    }
-
-    /// Keeps a drawing whose file changed elsewhere in a new file beside it, and tells the
-    /// person its name, since the notes keep embedding the original.
-    func saveDrawingAsNewFile(_ content: DrawingContent, format: DrawingFormat, for request: DrawingEditorRequest) async throws {
-        guard let store, let root = folderAccess?.root, case .existingDrawing(let path, _, _) = request.target else {
-            throw SeparateCopyRefusal.drawingHasNoFile
-        }
-        let newPath = try await store.separateCopyPath(of: path, fileExtension: format.fileExtension)
-        try await saveDrawingFile(content, format: format, to: try newPath.url(in: root), replacing: nil, for: request, service: DrawingFileService(writer: store.writer))
-        refreshIndex(for: [newPath])
-        drawingVersion += 1
-        await refreshDirectory()
-        notice = "Your drawing is saved as “\(newPath.name)”. The notes still embed “\(path.name)”, which has the other app's version."
-    }
-
-    /// Encodes a copy for sharing; nothing is written into the vault.
-    func exportDrawingCopy(_ content: DrawingContent, format: DrawingFormat, title: String) async throws -> URL {
-        let fileData = try await DrawingFileService().fileData(for: content, format: format)
-        let exportDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("Graphite Exports", isDirectory: true)
-        let stem = (title as NSString).deletingPathExtension
-        let exportLocation = exportDirectory.appendingPathComponent(stem.isEmpty ? "Drawing" : stem).appendingPathExtension(format.fileExtension)
-        // A large drawing's file takes a while to write; the main actor stays free meanwhile.
-        try await Task.detached(priority: .userInitiated) {
-            try FileManager.default.createDirectory(at: exportDirectory, withIntermediateDirectories: true)
-            try fileData.write(to: exportLocation, options: .atomic)
-        }.value
-        return exportLocation
-    }
-    #endif
-
-    // MARK: Recording
-
-    /// The note a recording was started from, so the finished file can be embedded there.
-    private(set) var recordingNotePath: VaultPath?
-    /// The vault a recording is saved into, kept accessible until the recording is saved.
-    /// A recording whose saving failed can be saved again after another vault opened, and
-    /// a folder from Files can be written only while its access lasts. Its identifier tells the
-    /// vault again once its folder was moved.
-    @ObservationIgnored private(set) var recordingVault: (identifier: UUID?, access: FolderAccess)?
-    /// The recording `recordingDidFinish` was last told of, and the work of taking it in.
-    @ObservationIgnored private var finishedRecording: (location: URL, takingIn: Task<Void, Never>)?
-
-    /// Whether the camera's picture floats over the documents while a video is recorded.
-    /// Hiding it never stops the recording.
-    var showsRecordingPreview = true
-
-    /// Records into the attachment folder of the current note, like Obsidian's recorder:
-    /// audio as `.m4a`, video as `.mp4`, both under the same name.
-    /// - Parameter chosenNote: The note it belongs to; nil for the one in front.
-    func startRecording(_ kind: RecordingKind = .audio, in chosenNote: VaultPath? = nil) async {
-        guard let store, let folderAccess else { return }
-        // A recording that could not be saved is waiting; starting would not record, and the
-        // note it will be embedded in must stay the one it was started from.
-        guard recording.canStartRecording else { return }
-        if let recordingWindow = processServices.openWindows.windowRecording(besides: openWindow) {
-            errorMessage = OtherWindowActivity.recording(windowName: recordingWindow.name()).errorDescription
-            return
-        }
-        do {
-            // During a lecture or meeting of the person's calendars the recording is named after it, and goes with the
-            // event's note when no note is open (Docs/Calendar-and-reminders-todo.md).
-            let event = await eventUnderWayWithoutAsking(at: .now)
-            // A note under the library is not the one recorded for: nothing on screen would say the recording goes into it.
-            var notePath = chosenNote ?? noteInFront?.path
-            if notePath == nil, let event { notePath = await existingEventNotePath(for: event) }
-            let directory = try await recordingDirectory(note: notePath, store: store)
-            try await store.createDirectory(directory)
-            let stem = event.map { event in EventNote.fileSafeTitle(event.displayTitle) } ?? (chosenNote ?? fileInFront)?.stem ?? title
-            let path = try await store.uniquePath(directory: directory, stem: "\(stem) Recording \(Self.recordingTimestamp())", extension: kind.fileExtension)
-            // Another start came first meanwhile: the note and the vault stay that one's.
-            guard recording.canStartRecording else { return }
-            recordingNotePath = notePath
-            recordingVault = (currentVaultIdentifier, folderAccess)
-            let destination = try path.url(in: folderAccess.root)
-            let manifest = RecordingRecoveryManifest(vaultIdentifier: currentVaultIdentifier, destinationPath: path.rawValue, notePath: notePath?.rawValue, startedAt: .now)
-            // The vault's presenter, so saving the recording is not reported back as a change by another app.
-            switch kind {
-            case .audio:
-                await recording.start(destination: destination, manifest: manifest, filePresenter: monitor)
-            case .video:
-                showsRecordingPreview = true
-                await recording.startVideo(destination: destination, manifest: manifest, camera: preferences.recordingCamera, filePresenter: monitor)
-            }
-        } catch { errorMessage.report(error) }
-    }
-
-    /// Where a recording goes: the note's attachment folder, as Obsidian's recorder does,
-    /// or the current folder when no note is open.
-    private func recordingDirectory(note notePath: VaultPath?, store: VaultStore) async throws -> VaultPath {
-        guard let notePath else { return currentDirectory }
-        return try resolver.directory(for: try await store.settings().attachmentLocation, note: notePath)
-    }
-
-    /// Saves a recording that could not be saved into the vault again. Its destination is
-    /// worked out afresh, as when it started, since the folder it was going to may have
-    /// been renamed or its name taken meanwhile. A recording from a vault that is no longer
-    /// open is saved where it was going, unless that vault's folder was moved: it is then kept
-    /// until the vault is open again.
-    func retryRecordingPublication() async {
-        if let destination = await freshRecordingDestination() {
-            await recording.retryPublication(to: destination, filePresenter: monitor)
-        } else {
-            await recording.retryPublication()
-            if recording.state == .failed, let vaultFolder = recordingVault?.access.root, !FileManager.default.fileExists(atPath: vaultFolder.path) {
-                errorMessage = "The folder of the vault “\(vaultFolder.lastPathComponent)” is no longer where it was. "
-                    + "The recording is kept in Graphite on this device. Open that vault from the vault list, then choose Try Saving Again."
-            }
-        }
-    }
-
-    private func freshRecordingDestination() async -> URL? {
-        // Only a recording going into the open vault gets a new place: its path names that vault, or the vault's
-        // identifier once the folder was moved, which left the recording trying the old place until a relaunch.
-        guard let store, let folderAccess, let originalDestination = recording.destination else { return nil }
-        let isOfOpenVault = recordingVault?.identifier.map { identifier in identifier == currentVaultIdentifier } ?? false
-        guard isOfOpenVault || vaultPath(for: originalDestination) != nil else { return nil }
-        let stem = originalDestination.deletingPathExtension().lastPathComponent
-        do {
-            let directory = try await recordingDirectory(note: recordingNotePath, store: store)
-            try await store.createDirectory(directory)
-            let path = try await store.uniquePath(directory: directory, stem: stem, extension: originalDestination.pathExtension)
-            return try path.url(in: folderAccess.root)
-        } catch {
-            return nil
-        }
-    }
-
-    /// Called when a recording file has been published into the vault. It is told once or twice of each:
-    /// a window that saved one in the background tells of it again once its view is on screen, when another recording may be
-    /// running, whose note and vault are not touched.
-    func recordingDidFinish(at location: URL) async {
-        if let finishedRecording, finishedRecording.location == location { return await finishedRecording.takingIn.value }
-        let notePath = recordingNotePath
-        // The vault it was recorded for, unless its folder was moved and is open again where it is now.
-        let vaultRoot = vaultPath(for: location) == nil ? recordingVault?.access.root : folderAccess?.root
-        let manifest = recording.lastCompletedURL == location ? recording.lastCompletedManifest : nil
-        recordingVault = nil
-        recordingNotePath = nil
-        let takingIn = Task {
-            await takeIn(finishedRecordingAt: location, of: notePath)
-            if let vaultRoot { await linkWriting(recordedIn: location, manifest: manifest, vaultRoot: vaultRoot) }
-        }
-        finishedRecording = (location, takingIn)
-        await takingIn.value
-    }
-
     // MARK: Navigation
 
     /// Keeps tabs, their histories, and recent files pointing at a moved file or folder.
@@ -1912,12 +1693,7 @@ final class WorkspaceModel {
         followMoveInSettings(from: oldPath, to: newPath)
         videoDownloads.followMove(from: oldPath, to: newPath)
         recordingTranscripts.followMove(from: oldPath, to: newPath)
-        // A lecture's note often gets its title while the lecture is recorded; the recording is still embedded in it.
-        // One waiting to be saved may belong to a vault opened before, whose note of the same name did not move.
-        if recordingVault?.identifier == currentVaultIdentifier, let recordingNotePath,
-           let movedPath = try? recordingNotePath.replacingPrefix(oldPath, with: newPath) { // No place for it: it keeps the path it had.
-            self.recordingNotePath = movedPath
-        }
+        recordingOrigin.followMove(from: oldPath, to: newPath, inVault: currentVaultIdentifier)
         recordingsFollowMove(from: oldPath, to: newPath)
         if let fileRecovery {
             // A renamed note keeps its history; for a folder, each note inside does.

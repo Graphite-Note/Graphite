@@ -7,8 +7,8 @@
  *              tasks sent to Reminders and ticked on either side, and reminders brought into a note.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -375,7 +375,7 @@ final class WorkspaceCalendarTests: XCTestCase {
         XCTAssertEqual(workspace.recording.state, .recording)
         let name = try recordingName(in: workspace)
         XCTAssertTrue(name.hasPrefix("VLSI 3 Clocking Recording "), name)
-        XCTAssertEqual(workspace.recordingNotePath?.rawValue, eventNote, "The recording is embedded in the event's note.")
+        XCTAssertEqual(workspace.recordingOrigin.note?.rawValue, eventNote, "The recording is embedded in the event's note.")
         XCTAssertEqual(workspace.recording.destination?.deletingLastPathComponent().lastPathComponent, "attachments")
         XCTAssertEqual(calendarStore.accessRequestCount, 0)
     }
@@ -390,7 +390,7 @@ final class WorkspaceCalendarTests: XCTestCase {
 
         let name = try recordingName(in: workspace)
         XCTAssertTrue(name.hasPrefix("VLSI 3 Clocking Recording "), name)
-        XCTAssertEqual(workspace.recordingNotePath?.rawValue, "Course/Week 9.md")
+        XCTAssertEqual(workspace.recordingOrigin.note?.rawValue, "Course/Week 9.md")
     }
 
     func testARecordingNeverAsksForCalendarAccessAndWithoutItIsNamedAfterTheNote() async throws {

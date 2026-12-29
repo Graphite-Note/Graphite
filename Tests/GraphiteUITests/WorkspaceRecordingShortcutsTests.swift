@@ -6,8 +6,8 @@
  *              recording; Stop Recording answers with the file it saved, embedded in the note it was started from.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import AVFAudio
@@ -57,7 +57,7 @@ final class WorkspaceRecordingShortcutsTests: XCTestCase {
     private func recordSilence(as name: String, in note: String, of workspace: WorkspaceModel) async throws {
         let refusal = await failure { try await workspace.startRecordingNote(RecordingNoteRequest(note: note)) }
         guard case .microphoneUnavailable? = refusal else { return XCTFail("\(String(describing: refusal))") }
-        XCTAssertEqual(workspace.recordingNotePath?.stem, note)
+        XCTAssertEqual(workspace.recordingOrigin.note?.stem, note)
         let recording = try TemporaryVault.make(prefix: "Recording", for: self).root.appendingPathComponent("recording.m4a")
         let file = try AVAudioFile(forWriting: recording, settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1])
         let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 22_050))
@@ -87,7 +87,7 @@ final class WorkspaceRecordingShortcutsTests: XCTestCase {
         let workspace = try await openedWorkspace(files: [:])
         try await workspace.startRecordingNote(RecordingNoteRequest(), kind: .video)
         XCTAssertEqual(workspace.recording.state, .recording)
-        XCTAssertEqual(workspace.recordingNotePath, try VaultPath("Untitled.md"))
+        XCTAssertEqual(workspace.recordingOrigin.note, try VaultPath("Untitled.md"))
         XCTAssertEqual(workspace.selection, try VaultPath("Untitled.md"))
         XCTAssertNil(workspace.notice)
     }
@@ -95,19 +95,19 @@ final class WorkspaceRecordingShortcutsTests: XCTestCase {
     func testANameAlreadyTakenGetsANumberAndOneNoFileCanHaveIsMadeSafe() async throws {
         let workspace = try await openedWorkspace(files: ["Interview.md": "Earlier words."])
         try await workspace.startRecordingNote(RecordingNoteRequest(name: "Interview"), kind: .video)
-        let note = try XCTUnwrap(workspace.recordingNotePath)
+        let note = try XCTUnwrap(workspace.recordingOrigin.note)
         XCTAssertNotEqual(note.name, "Interview.md")
         XCTAssertTrue(note.name.hasPrefix("Interview"), note.name)
 
         let otherWorkspace = try await openedWorkspace(files: [:])
         try await otherWorkspace.startRecordingNote(RecordingNoteRequest(name: "Dana / budget: 2027"), kind: .video)
-        XCTAssertEqual(otherWorkspace.recordingNotePath, try VaultPath("Dana budget 2027.md"))
+        XCTAssertEqual(otherWorkspace.recordingOrigin.note, try VaultPath("Dana budget 2027.md"))
     }
 
     func testAnExistingNoteAndAFileBesideIt() async throws {
         let workspace = try await openedWorkspace(files: ["Meetings/Budget.md": "Agenda", "Plan.md": "Plan"])
         try await workspace.startRecordingNote(RecordingNoteRequest(note: "Budget", file: "Plan"), kind: .video)
-        XCTAssertEqual(workspace.recordingNotePath, try VaultPath("Meetings/Budget.md"))
+        XCTAssertEqual(workspace.recordingOrigin.note, try VaultPath("Meetings/Budget.md"))
         XCTAssertEqual(workspace.selection, try VaultPath("Meetings/Budget.md"), "The note keeps the keyboard.")
         XCTAssertNotNil(workspace.layout.tabID(showing: try VaultPath("Plan.md")))
         XCTAssertNil(workspace.notice)
@@ -117,7 +117,7 @@ final class WorkspaceRecordingShortcutsTests: XCTestCase {
         let workspace = try await openedWorkspace(files: [:])
         try await workspace.startRecordingNote(RecordingNoteRequest(note: "Meetings/Budget", file: "Slides.pdf"), kind: .video)
         XCTAssertEqual(workspace.recording.state, .recording)
-        XCTAssertEqual(workspace.recordingNotePath, try VaultPath("Budget.md"), "A new note takes the missing one's name.")
+        XCTAssertEqual(workspace.recordingOrigin.note, try VaultPath("Budget.md"), "A new note takes the missing one's name.")
         XCTAssertEqual(workspace.notice, "“Meetings/Budget” is not in this vault. “Slides.pdf” is not in this vault.")
     }
 
@@ -172,8 +172,8 @@ final class WorkspaceRecordingShortcutsTests: XCTestCase {
 
         try await workspace.startRecordingNote(RecordingNoteRequest(note: "Second"), kind: .video)
         await workspace.recordingDidFinish(at: earlierRecording)
-        XCTAssertEqual(workspace.recordingNotePath, try VaultPath("Second.md"))
-        XCTAssertNotNil(workspace.recordingVault)
+        XCTAssertEqual(workspace.recordingOrigin.note, try VaultPath("Second.md"))
+        XCTAssertNotNil(workspace.recordingOrigin.vault)
         XCTAssertFalse(try text(of: "Second.md", in: workspace).contains("Earlier.m4a"))
         let embedCount = try text(of: "First.md", in: workspace).components(separatedBy: "Earlier.m4a").count - 1
         XCTAssertEqual(embedCount, 1)

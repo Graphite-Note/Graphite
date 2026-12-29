@@ -5,8 +5,8 @@
  * Description: Starting a recording in a new or an existing note, and stopping it, as the shortcuts ask.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -95,7 +95,7 @@ extension WorkspaceModel {
             recording.cancelStart()
             throw RecordingShortcutFailure.startCancelled
         }
-        let session = recordingNotePath.flatMap { note in openMarkdownSession(at: note) }
+        let session = recordingOrigin.note.flatMap { note in openMarkdownSession(at: note) }
         let earlierRecording = recording.lastCompletedURL
         await recording.stopAndSave()
         guard let saved = recording.lastCompletedURL, saved != earlierRecording else { throw RecordingShortcutFailure.notSaved }

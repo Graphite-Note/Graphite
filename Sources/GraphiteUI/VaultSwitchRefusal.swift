@@ -6,8 +6,8 @@
  *              in words for the person.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -56,7 +56,7 @@ extension WorkspaceModel {
         guard notebookImport?.isImporting != true else { throw VaultSwitchRefusal.notebookImportIsRunning }
         guard noteAppImport?.isImporting != true else { throw VaultSwitchRefusal.noteAppImportIsRunning }
         guard !recordingTranscripts.isWorking else { throw VaultSwitchRefusal.transcriptIsRunning }
-        guard isReopeningCurrentVault || drawingEditorRequest == nil else { throw VaultSwitchRefusal.drawingIsOpen }
+        guard isReopeningCurrentVault || drawingBeingEdited.request == nil else { throw VaultSwitchRefusal.drawingIsOpen }
         // The sheet would go with the vault its page belongs to, and what is typed in it too.
         guard isReopeningCurrentVault || !hasSettingsSheet else { throw VaultSwitchRefusal.settingsSheetIsOpen }
     }

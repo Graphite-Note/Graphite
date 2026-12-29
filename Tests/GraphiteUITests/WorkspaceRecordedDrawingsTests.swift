@@ -6,8 +6,8 @@
  *              recording once it is saved and keep naming it when it moves. No microphone is opened and nothing is played.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import CoreGraphics
@@ -96,7 +96,7 @@ final class WorkspaceRecordedDrawingsTests: XCTestCase {
         let location = try saveDrawing("Sketch.svg", writtenAt: [5], in: vault)
         windows[1].drawingWasWrittenOn(at: location)
         let request = try editorRequest(for: "Sketch.svg", in: vault), openedRevision = try FileRevision.read(location)
-        windows[1].drawingEditorRequest = request
+        windows[1].drawingBeingEdited.request = request
         try await recorded.stopAndSave(in: windows[0])
 
         XCTAssertNil(windows[0].errorMessage)
@@ -110,7 +110,7 @@ final class WorkspaceRecordedDrawingsTests: XCTestCase {
         // Another app's version is none of Graphite's own.
         try Data("<svg/>".utf8).write(to: location)
         XCTAssertNotEqual(request.recordedWriting.currentRevision(of: openedRevision), try FileRevision.read(location))
-        windows[1].drawingEditorRequest = nil
+        windows[1].drawingBeingEdited.request = nil
     }
 
     func testANewDrawingWithoutAFileIsGivenTheRecordingAndOneOfAnotherVaultIsNot() async throws {
@@ -120,14 +120,14 @@ final class WorkspaceRecordedDrawingsTests: XCTestCase {
         for window in windows {
             let request = DrawingEditorRequest(target: .newDrawing(notePath: try VaultPath("Note.md"), insertionRange: NSRange(location: 0, length: 0)),
                                                title: "New Drawing", initialStrokeData: Data(), canvasWidth: nil, background: .white, format: .png)
-            window.drawingEditorRequest = request
+            window.drawingBeingEdited.request = request
             requests.append(request)
         }
         try await recorded.record(in: windows[0])
         try await recorded.stopAndSave(in: windows[0])
         XCTAssertNil(windows[0].errorMessage)
         XCTAssertEqual(requests.map { request in request.recordedWriting.recordings.map(\.name) }, [["Lecture"], []])
-        for window in windows { window.drawingEditorRequest = nil }
+        for window in windows { window.drawingBeingEdited.request = nil }
     }
 
     /// The editor saved the drawing and closed after the recording's manifest was taken.
@@ -186,7 +186,7 @@ final class WorkspaceRecordedDrawingsTests: XCTestCase {
                                                                     startedAt: RecordedWritingTestBed.date(0), stretches: stretches,
                                                                     writtenDrawingPaths: ["Sketch.png"]), for: media)
         window.checkForUnfinishedRecordings()
-        await window.recover(try XCTUnwrap(window.recordingRecoveryOffer))
+        await window.recover(try XCTUnwrap(window.recordingRecoveryOffers.current))
         XCTAssertNil(window.errorMessage)
         XCTAssertEqual(recordingNames(of: "Sketch.png", in: vault), ["Lecture"])
     }
@@ -203,7 +203,7 @@ final class WorkspaceRecordedDrawingsTests: XCTestCase {
         try await waitUntil("the vault is indexed") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
         workspace.vaultSettings.updatesLinksAutomatically = true
         let request = try editorRequest(for: "Open.svg", in: vault), openedRevision = try FileRevision.read(vault.appendingPathComponent("Open.svg"))
-        workspace.drawingEditorRequest = request
+        workspace.drawingBeingEdited.request = request
 
         await workspace.rename(try VaultPath("Lecture.m4a"), to: "Week 3")
 
@@ -211,6 +211,6 @@ final class WorkspaceRecordedDrawingsTests: XCTestCase {
         for name in names { XCTAssertEqual(recordings(of: name, in: vault).map { recording in recording.file?.rawValue }, ["Week 3.m4a"], name) }
         XCTAssertEqual(request.recordedWriting.recordings.map(\.name), ["Week 3"])
         XCTAssertEqual(request.recordedWriting.currentRevision(of: openedRevision), try FileRevision.read(vault.appendingPathComponent("Open.svg")))
-        workspace.drawingEditorRequest = nil
+        workspace.drawingBeingEdited.request = nil
     }
 }

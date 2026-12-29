@@ -68,7 +68,7 @@ struct ReadBeforeMove {
     let filesLinkingFromInk: Set<VaultPath>
 }
 
-/// What the open documents of a moved item had not saved as it moved.
+/// The open documents of a moved item as it reached its new place, with what they had not saved.
 struct TypedDuringMove {
     /// The notes that went on at the new place, which save there.
     let notesFollowing: [MarkdownSession]

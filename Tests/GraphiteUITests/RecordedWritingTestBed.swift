@@ -6,8 +6,8 @@
  *              silent files made here; no microphone is opened and nothing is played.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import AVFoundation
@@ -58,7 +58,7 @@ struct RecordedWritingTestBed {
         window.recording.requestMicrophoneAccess = { false }
         window.recording.isMicrophoneRestricted = { false }
         await window.startRecording()
-        XCTAssertNotNil(window.recordingVault)
+        XCTAssertNotNil(window.recordingOrigin.vault)
         let media = try makeSilence(in: try TemporaryVault.make(prefix: "RecordedWritingRecovery", for: testCase).root)
         window.recording.writingLog.currentDate = { Self.date(0) }
         window.recording.finalizationTimeout = .zero

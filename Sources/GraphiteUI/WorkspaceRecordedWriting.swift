@@ -6,8 +6,8 @@
  *              records is told of the files written on in every window, and they name the recording once it is in the vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import AVFoundation
@@ -40,7 +40,7 @@ extension WorkspaceModel {
             guard let self else { return false }
             return recording.state.isActive && pathInRecordingsVault(of: location) != nil
         }, itemWasMoved: { [weak self] oldLocation, newLocation in
-            guard let self, recordingVault != nil, let oldPath = pathInRecordingsVault(of: oldLocation),
+            guard let self, recordingOrigin.vault != nil, let oldPath = pathInRecordingsVault(of: oldLocation),
                   let newPath = pathInRecordingsVault(of: newLocation) else { return }
             recording.followMove(from: oldPath, to: newPath)
         }, sessions: { [weak self] location in
@@ -55,7 +55,7 @@ extension WorkspaceModel {
     }
 
     private func pathInRecordingsVault(of location: URL) -> VaultPath? {
-        recordingVault.flatMap { vault in Self.vaultPath(for: location, root: vault.access.root) }
+        recordingOrigin.vault.flatMap { vault in Self.vaultPath(for: location, root: vault.access.root) }
     }
 
     /// Tells and asks the window that records, this one or another: a recording belongs to one window, writing to any.

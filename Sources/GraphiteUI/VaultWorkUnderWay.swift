@@ -24,7 +24,7 @@ final class VaultWorkUnderWay {
     /// The imports and copies of files and folders into the vault: quitting waits for them.
     let copies = WorkUnderWay()
 
-    /// Whether quitting or closing has anything here to wait for.
+    /// Whether quitting and closing have nothing here to wait for.
     var isEmpty: Bool { changesAskedFor.isEmpty && copies.isEmpty }
     /// Whether stopping now would leave files half changed or left out.
     var wouldBeCutOff: Bool { !changesOfFiles.isEmpty || !copies.isEmpty }

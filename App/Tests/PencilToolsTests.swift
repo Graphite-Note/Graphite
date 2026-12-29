@@ -5,8 +5,8 @@
  * Description: The shape tool, pen presets, Pencil double-tap in notes, and drawing on images.
  *
  * Authors: Bahey Shalash
- * Version: 0.28
- * Date: 24/12/2026
+ * Version: 0.29
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -1046,7 +1046,7 @@ final class PencilToolsTests: XCTestCase {
         let session = try XCTUnwrap(workspace.markdownSession)
 
         await workspace.beginDrawingOnImage(at: imagePath, fromNote: notePath)
-        let request = try XCTUnwrap(workspace.drawingEditorRequest)
+        let request = try XCTUnwrap(workspace.drawingBeingEdited.request)
         guard case .drawingOnImage(let requestImage, let requestNote) = request.target else { return XCTFail("Not a drawing on an image") }
         XCTAssertEqual(requestImage, imagePath); XCTAssertEqual(requestNote, notePath)
         XCTAssertEqual(request.format, workspace.preferences.drawingFormat, "A drawing on an image takes the format new drawings take.")
@@ -1066,15 +1066,15 @@ final class PencilToolsTests: XCTestCase {
         XCTAssertNil(workspace.errorMessage)
 
         // The annotated file opens for editing with its ink and its picture.
-        workspace.drawingEditorRequest = nil
+        workspace.drawingBeingEdited.request = nil
         await workspace.beginEditingDrawing(at: try VaultPath("Diagram annotated.png"))
-        let editingRequest = try XCTUnwrap(workspace.drawingEditorRequest)
+        let editingRequest = try XCTUnwrap(workspace.drawingBeingEdited.request)
         XCTAssertEqual(try PKDrawing(data: editingRequest.initialStrokeData).strokes.count, 1)
         XCTAssertNotNil(editingRequest.backgroundImage)
         // Asking to draw on it again edits the same drawing instead of stacking pictures.
-        workspace.drawingEditorRequest = nil
+        workspace.drawingBeingEdited.request = nil
         await workspace.beginDrawingOnImage(at: try VaultPath("Diagram annotated.png"), fromNote: notePath)
-        guard case .existingDrawing = try XCTUnwrap(workspace.drawingEditorRequest).target else { return XCTFail("A drawing opens as itself") }
+        guard case .existingDrawing = try XCTUnwrap(workspace.drawingBeingEdited.request).target else { return XCTFail("A drawing opens as itself") }
     }
 
     /// The note was changed by another app between the crash and the next launch.
@@ -1084,7 +1084,7 @@ final class PencilToolsTests: XCTestCase {
         let session = try XCTUnwrap(workspace.markdownSession)
         session.selection = NSRange(location: 5, length: 0)
         workspace.beginNewDrawing(in: session)
-        let request = try XCTUnwrap(workspace.drawingEditorRequest)
+        let request = try XCTUnwrap(workspace.drawingBeingEdited.request)
         let ink = PKDrawing(strokes: [stroke(through: [CGPoint(x: 80, y: 120), CGPoint(x: 240, y: 140), CGPoint(x: 420, y: 110)])])
         let payload = DrawingPayload(width: 760, height: 200, background: .white, strokes: ink.dataRepresentation())
         let draft = RecoveredDrawingDraft(draft: DrawingEditorDraft(request: request, vaultIdentifier: UUID()), payload: payload)
@@ -1105,7 +1105,7 @@ final class PencilToolsTests: XCTestCase {
         try imageData(size: CGSize(width: 400, height: 400), color: .systemBlue).write(to: directory.appendingPathComponent("Scans/Page.jpg"))
         let imagePath = try VaultPath("Scans/Page.jpg")
         await workspace.beginDrawingOnImage(at: imagePath, fromNote: nil)
-        let request = try XCTUnwrap(workspace.drawingEditorRequest)
+        let request = try XCTUnwrap(workspace.drawingBeingEdited.request)
         let ink = PKDrawing(strokes: [stroke(through: [CGPoint(x: 80, y: 120), CGPoint(x: 240, y: 140), CGPoint(x: 420, y: 110)])])
         try await workspace.saveDrawing(DrawingContent(strokeData: ink.dataRepresentation(), canvasWidth: 760, background: .white,
                                                        backgroundImage: request.backgroundImage), format: .png, for: request)
@@ -1134,40 +1134,40 @@ final class PencilToolsTests: XCTestCase {
         textView.selectedRange = NSRange(location: 5, length: 0)
         coordinator.handlePencilDoubleTap(hoverLocation: nil, in: textView, preferredTapAction: .ignore)
         try await Task.sleep(for: .milliseconds(200))
-        XCTAssertNil(workspace.drawingEditorRequest)
+        XCTAssertNil(workspace.drawingBeingEdited.request)
 
         // In plain text, a new drawing goes in at the cursor.
         coordinator.handlePencilDoubleTap(hoverLocation: nil, in: textView, preferredTapAction: .switchEraser)
-        try await waitUntil { workspace.drawingEditorRequest != nil }
-        guard case .newDrawing(_, let insertionRange) = try XCTUnwrap(workspace.drawingEditorRequest).target else { return XCTFail("Not a new drawing") }
+        try await waitUntil { workspace.drawingBeingEdited.request != nil }
+        guard case .newDrawing(_, let insertionRange) = try XCTUnwrap(workspace.drawingBeingEdited.request).target else { return XCTFail("Not a new drawing") }
         XCTAssertEqual(insertionRange.location, 5)
 
         // A squeeze of Apple Pencil Pro starts a drawing too, when iPadOS leaves the squeeze
         // to the app; set to anything else, the squeeze is the system's.
-        workspace.drawingEditorRequest = nil
+        workspace.drawingBeingEdited.request = nil
         coordinator.handlePencilSqueeze(hoverLocation: nil, in: textView, preferredSqueezeAction: .switchEraser)
         try await Task.sleep(for: .milliseconds(200))
-        XCTAssertNil(workspace.drawingEditorRequest)
+        XCTAssertNil(workspace.drawingBeingEdited.request)
         coordinator.handlePencilSqueeze(hoverLocation: nil, in: textView, preferredSqueezeAction: .showContextualPalette)
-        try await waitUntil { workspace.drawingEditorRequest != nil }
+        try await waitUntil { workspace.drawingBeingEdited.request != nil }
 
         // On an image's line, the image is drawn on.
-        workspace.drawingEditorRequest = nil
+        workspace.drawingBeingEdited.request = nil
         let embedLocation = (noteText as NSString).range(of: "![[Photo.png]]").location + 4
         textView.selectedRange = NSRange(location: embedLocation, length: 0)
         session.selection = textView.selectedRange
         coordinator.handlePencilDoubleTap(hoverLocation: nil, in: textView, preferredTapAction: .switchEraser)
-        try await waitUntil { workspace.drawingEditorRequest != nil }
-        guard case .drawingOnImage(let imagePath, _) = try XCTUnwrap(workspace.drawingEditorRequest).target else { return XCTFail("Not a drawing on the image") }
+        try await waitUntil { workspace.drawingBeingEdited.request != nil }
+        guard case .drawingOnImage(let imagePath, _) = try XCTUnwrap(workspace.drawingBeingEdited.request).target else { return XCTFail("Not a drawing on the image") }
         XCTAssertEqual(imagePath, try VaultPath("Photo.png"))
 
         // The setting turns it off.
-        workspace.drawingEditorRequest = nil
+        workspace.drawingBeingEdited.request = nil
         workspace.preferences.drawsOnPencilDoubleTap = false
         try await waitUntil { coordinator.actions.drawOnPencilDoubleTap == nil }
         coordinator.handlePencilDoubleTap(hoverLocation: nil, in: textView, preferredTapAction: .switchEraser)
         try await Task.sleep(for: .milliseconds(200))
-        XCTAssertNil(workspace.drawingEditorRequest)
+        XCTAssertNil(workspace.drawingBeingEdited.request)
         workspace.preferences.drawsOnPencilDoubleTap = true
     }
 
@@ -1203,7 +1203,7 @@ final class PencilToolsTests: XCTestCase {
         textView.selectedRange = NSRange(location: 5, length: 0)
         session.selection = textView.selectedRange
         let (editor, canvas) = try await openDrawingEditor(byDoubleTapIn: textView, coordinator: coordinator, over: controller)
-        guard case .newDrawing = try XCTUnwrap(workspace.drawingEditorRequest).target else { return XCTFail("Not a new drawing") }
+        guard case .newDrawing = try XCTUnwrap(workspace.drawingBeingEdited.request).target else { return XCTFail("Not a new drawing") }
         canvas.drawing = PKDrawing(strokes: [stroke(through: [CGPoint(x: 100, y: 100), CGPoint(x: 260, y: 180), CGPoint(x: 400, y: 120)])])
         try await waitUntil { canvas.drawing.strokes.count == 1 }
         try await sendPencilGesturesToTheNote(under: editor, canvas: canvas, textView: textView, coordinator: coordinator,
@@ -1222,7 +1222,7 @@ final class PencilToolsTests: XCTestCase {
             XCTAssertEqual(toolbox.toolInUse, .eraser)
         }
         UserDefaults.standard.set(PencilToolbarStyle.floating.rawValue, forKey: PencilToolbarStyle.preferenceKey)
-        workspace.drawingEditorRequest = nil
+        workspace.drawingBeingEdited.request = nil
         try await waitUntil { controller.presentedViewController == nil }
 
         // A drawing embedded in the note opens as itself, and stays open with strokes added.
@@ -1230,7 +1230,7 @@ final class PencilToolsTests: XCTestCase {
         textView.selectedRange = NSRange(location: embedLocation, length: 0)
         session.selection = textView.selectedRange
         let (embeddedDrawingEditor, embeddedDrawingCanvas) = try await openDrawingEditor(byDoubleTapIn: textView, coordinator: coordinator, over: controller)
-        guard case .existingDrawing(let drawingPath, _, _) = try XCTUnwrap(workspace.drawingEditorRequest).target else {
+        guard case .existingDrawing(let drawingPath, _, _) = try XCTUnwrap(workspace.drawingBeingEdited.request).target else {
             return XCTFail("The embedded drawing does not open as itself")
         }
         XCTAssertEqual(drawingPath, try VaultPath("Sketch.png"))
@@ -1240,7 +1240,7 @@ final class PencilToolsTests: XCTestCase {
         try await waitUntil { embeddedDrawingCanvas.drawing.strokes.count == 2 }
         try await sendPencilGesturesToTheNote(under: embeddedDrawingEditor, canvas: embeddedDrawingCanvas, textView: textView, coordinator: coordinator,
                                               workspace: workspace, controller: controller)
-        workspace.drawingEditorRequest = nil
+        workspace.drawingBeingEdited.request = nil
         try await waitUntil { controller.presentedViewController == nil }
     }
 
@@ -1267,21 +1267,21 @@ final class PencilToolsTests: XCTestCase {
         coordinator.handlePencilDoubleTap(hoverLocation: nil, in: textView, preferredTapAction: .switchEraser)
         coordinator.handlePencilSqueeze(hoverLocation: nil, in: textView, preferredSqueezeAction: .showContextualPalette)
         try await Task.sleep(for: .milliseconds(300))
-        XCTAssertNil(workspace.drawingEditorRequest)
+        XCTAssertNil(workspace.drawingBeingEdited.request)
         coveringScreen.dismiss(animated: false)
         try await waitUntil { controller.presentedViewController == nil }
 
         // A drawing asked for whose editor is not on screen yet is not replaced by another.
         workspace.beginNewDrawing(in: session)
-        let openRequest = try XCTUnwrap(workspace.drawingEditorRequest)
+        let openRequest = try XCTUnwrap(workspace.drawingBeingEdited.request)
         coordinator.handlePencilDoubleTap(hoverLocation: nil, in: textView, preferredTapAction: .switchEraser)
         try await Task.sleep(for: .milliseconds(300))
-        XCTAssertEqual(workspace.drawingEditorRequest?.id, openRequest.id)
+        XCTAssertEqual(workspace.drawingBeingEdited.request?.id, openRequest.id)
 
         // With nothing over it and no drawing open, the note has the double-tap again.
-        workspace.drawingEditorRequest = nil
+        workspace.drawingBeingEdited.request = nil
         coordinator.handlePencilDoubleTap(hoverLocation: nil, in: textView, preferredTapAction: .switchEraser)
-        try await waitUntil { workspace.drawingEditorRequest != nil }
+        try await waitUntil { workspace.drawingBeingEdited.request != nil }
     }
 
     // MARK: Helpers
@@ -1304,14 +1304,14 @@ final class PencilToolsTests: XCTestCase {
     private func sendPencilGesturesToTheNote(under editor: UIViewController, canvas: InfiniteCanvasView, textView: MarkdownTextView,
                                              coordinator: NativeMarkdownEditor.Coordinator, workspace: WorkspaceModel,
                                              controller: UIViewController, file: StaticString = #filePath, line: UInt = #line) async throws {
-        let requestIdentifier = try XCTUnwrap(workspace.drawingEditorRequest?.id, file: file, line: line)
+        let requestIdentifier = try XCTUnwrap(workspace.drawingBeingEdited.request?.id, file: file, line: line)
         let strokeCount = canvas.drawing.strokes.count
         XCTAssertNotNil(textView.window, "The note stays in the window under the editor, so the gesture reaches it.", file: file, line: line)
         coordinator.handlePencilDoubleTap(hoverLocation: nil, in: textView, preferredTapAction: .switchEraser)
         coordinator.handlePencilSqueeze(hoverLocation: nil, in: textView, preferredSqueezeAction: .showContextualPalette)
         // Long enough for a replaced drawing to be read and its editor presented.
         try await Task.sleep(for: .milliseconds(600))
-        XCTAssertEqual(workspace.drawingEditorRequest?.id, requestIdentifier, "The open drawing is not replaced.", file: file, line: line)
+        XCTAssertEqual(workspace.drawingBeingEdited.request?.id, requestIdentifier, "The open drawing is not replaced.", file: file, line: line)
         XCTAssertTrue(controller.presentedViewController === editor, "The editor neither closed nor opened again.", file: file, line: line)
         XCTAssertNotNil(canvas.window, file: file, line: line)
         XCTAssertEqual(canvas.drawing.strokes.count, strokeCount, "Unsaved strokes stay.", file: file, line: line)
@@ -1424,7 +1424,7 @@ private struct WorkspaceWithDrawingEditor: View {
         NavigationStack {
             WorkspacePanes(workspace: workspace, showsLinksInspector: .constant(false), create: { _ in }, showQuickSwitcher: {})
         }
-        .fullScreenCover(item: $workspace.drawingEditorRequest) { request in
+        .fullScreenCover(item: Bindable(workspace.drawingBeingEdited).request) { request in
             DrawingEditor(request: request, save: { _, _ in }, exportCopy: { _, _ in throw CocoaError(.featureUnsupported) },
                           preserveDraft: { _ in }, removeDraft: {})
         }

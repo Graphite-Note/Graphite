@@ -2,8 +2,8 @@
  * File: WorkspaceMovesUnderWay.swift
  * ----------------------------------
  * Layer: UI
- * Description: Moves and renames, counted while they run, so that quitting and closing the window wait until every note
- *              they change is written, and the moves that wait behind another's question.
+ * Description: Asks for a move or a rename, waits for all of it where the caller needs its end, and carries the person's
+ *              answer about links on to it.
  *
  * Authors: Bahey Shalash
  * Version: 0.5

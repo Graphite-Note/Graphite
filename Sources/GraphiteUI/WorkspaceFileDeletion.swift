@@ -56,7 +56,7 @@ extension WorkspaceModel {
         await forgetDrafts(inside: path)
     }
 
-    /// Says where the item went when that is not where the settings say, and which notes File recovery has no copy of.
+    /// Says where the item went when that is not where the settings say, and how many notes File recovery has no copy of.
     private func tellAboutDeletion(of path: VaultPath, outcome: DeletionOutcome, method: DeletionMethod, notesWithoutCopy: Int) {
         if case .movedToVaultTrash = outcome, method == .systemTrash {
             notice = "This storage has no system trash, so “\(path.name)” was moved to the vault's .trash folder instead."

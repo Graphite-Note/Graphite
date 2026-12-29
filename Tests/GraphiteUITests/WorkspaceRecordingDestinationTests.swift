@@ -92,7 +92,7 @@ final class WorkspaceRecordingDestinationTests: XCTestCase {
 
         XCTAssertEqual(fixture.workspace.recording.state, .recording)
         assertNamedAfterTheNoteAndTheStartTime(try relativePath(of: fixture.workspace.recording.destination, in: fixture.vault), directory: "Recordings/")
-        XCTAssertEqual(fixture.workspace.recordingNotePath, try VaultPath("Course/Lecture.md"))
+        XCTAssertEqual(fixture.workspace.recordingOrigin.note, try VaultPath("Course/Lecture.md"))
     }
 
     func testARecordingFromANoteWithASubfolderSettingGoesBesideTheNote() async throws {
@@ -119,16 +119,16 @@ final class WorkspaceRecordingDestinationTests: XCTestCase {
         XCTAssertEqual(fixture.workspace.recording.state, .recording)
         let path = try relativePath(of: fixture.workspace.recording.destination, in: fixture.vault)
         XCTAssertNotNil(path.range(of: #"^[^/]+ Recording \d{4}-\d{2}-\d{2} \d{2}-\d{2}\.mp4$"#, options: .regularExpression), path)
-        XCTAssertNil(fixture.workspace.recordingNotePath)
+        XCTAssertNil(fixture.workspace.recordingOrigin.note)
     }
 
     func testARecordingFollowsItsNoteWhenTheNoteIsRenamed() async throws {
         let fixture = try await makeFixture(attachmentFolderPath: "Recordings")
         await fixture.workspace.startRecording(.video)
         _ = await fixture.workspace.move(try VaultPath("Course/Lecture.md"), to: try VaultPath("Course/Lecture 5.md"))
-        XCTAssertEqual(fixture.workspace.recordingNotePath, try VaultPath("Course/Lecture 5.md"))
+        XCTAssertEqual(fixture.workspace.recordingOrigin.note, try VaultPath("Course/Lecture 5.md"))
         _ = await fixture.workspace.move(try VaultPath("Course"), to: try VaultPath("Archive"))
-        XCTAssertEqual(fixture.workspace.recordingNotePath, try VaultPath("Archive/Lecture 5.md"), "A folder renamed around it too.")
+        XCTAssertEqual(fixture.workspace.recordingOrigin.note, try VaultPath("Archive/Lecture 5.md"), "A folder renamed around it too.")
     }
 
     func testTheRecoveryManifestNamesTheDestinationAndTheNoteTheRecordingStartedFrom() async throws {
@@ -157,7 +157,7 @@ final class WorkspaceRecordingDestinationTests: XCTestCase {
         await fixture.workspace.recordingDidFinish(at: destination)
 
         XCTAssertTrue(session.text.contains("![[\(destination.lastPathComponent)]]"), session.text)
-        XCTAssertNil(fixture.workspace.recordingNotePath)
+        XCTAssertNil(fixture.workspace.recordingOrigin.note)
         XCTAssertNil(fixture.workspace.errorMessage)
     }
 

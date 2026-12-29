@@ -5,8 +5,8 @@
  * Description: Drawings with pictures saved as PDF and SVG, through the drawing service and the workspace.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/11/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -132,7 +132,7 @@ final class VectorDrawingPicturesTests: XCTestCase {
         choose(.svg, in: workspace)
 
         await workspace.beginDrawingOnImage(at: imagePath, fromNote: notePath)
-        let request = try XCTUnwrap(workspace.drawingEditorRequest)
+        let request = try XCTUnwrap(workspace.drawingBeingEdited.request)
         XCTAssertEqual(request.format, .svg, "A drawing on an image takes the format new drawings take.")
         let picture = try XCTUnwrap(request.backgroundImage)
         let ink = PKDrawing(strokes: [stroke(through: [CGPoint(x: 80, y: 250), CGPoint(x: 400, y: 250), CGPoint(x: 680, y: 250)], width: 10)])
@@ -152,9 +152,9 @@ final class VectorDrawingPicturesTests: XCTestCase {
         XCTAssertEqual(seen(try color(of: shown, atPoint: CGPoint(x: 380, y: 100), drawingSize: drawingSize)), .photo)
         XCTAssertEqual(seen(try color(of: shown, atPoint: CGPoint(x: 380, y: 250), drawingSize: drawingSize)), .ink)
 
-        workspace.drawingEditorRequest = nil
+        workspace.drawingBeingEdited.request = nil
         await workspace.beginEditingDrawing(at: try VaultPath("Diagram annotated.svg"))
-        let editingRequest = try XCTUnwrap(workspace.drawingEditorRequest)
+        let editingRequest = try XCTUnwrap(workspace.drawingBeingEdited.request)
         XCTAssertEqual(editingRequest.format, .svg)
         XCTAssertEqual(editingRequest.backgroundImage, picture, "The same bytes in the same frame.")
         XCTAssertEqual(try PKDrawing(data: editingRequest.initialStrokeData).strokes.count, 1)
@@ -166,7 +166,7 @@ final class VectorDrawingPicturesTests: XCTestCase {
         try jpegData(size: CGSize(width: 400, height: 400), color: .red).write(to: directory.appendingPathComponent("Scans/Page.jpg"))
         choose(.pdf, in: workspace)
         await workspace.beginDrawingOnImage(at: try VaultPath("Scans/Page.jpg"), fromNote: nil)
-        let request = try XCTUnwrap(workspace.drawingEditorRequest)
+        let request = try XCTUnwrap(workspace.drawingBeingEdited.request)
         let picture = try XCTUnwrap(request.backgroundImage)
         let ink = PKDrawing(strokes: [stroke(through: [CGPoint(x: 80, y: 380), CGPoint(x: 680, y: 380)], width: 10)])
         try await workspace.saveDrawing(DrawingContent(strokeData: ink.dataRepresentation(), canvasWidth: 760, background: .white, backgroundImage: picture),
@@ -186,9 +186,9 @@ final class VectorDrawingPicturesTests: XCTestCase {
         XCTAssertEqual(seen(try color(of: shown, atPoint: CGPoint(x: 380, y: 100), drawingSize: CGSize(width: 760, height: 760))), .photo)
         XCTAssertNotNil(savedData.range(of: picture.imageData), "The photo is in the PDF as its own JPEG bytes.")
 
-        workspace.drawingEditorRequest = nil
+        workspace.drawingBeingEdited.request = nil
         await workspace.beginEditingDrawing(at: savedPath)
-        XCTAssertEqual(try XCTUnwrap(workspace.drawingEditorRequest).backgroundImage, picture)
+        XCTAssertEqual(try XCTUnwrap(workspace.drawingBeingEdited.request).backgroundImage, picture)
     }
 
     func testExistingSVGDrawingTakesAPictureAndStaysAnSVG() async throws {
@@ -199,7 +199,7 @@ final class VectorDrawingPicturesTests: XCTestCase {
         _ = try await DrawingFileService(writer: store.writer).save(DrawingContent(strokeData: firstInk.dataRepresentation(), canvasWidth: 760, background: .white),
                                                                      format: .svg, to: directory.appendingPathComponent("Sketch.svg"), expecting: .absent)
         await workspace.beginEditingDrawing(at: sketchPath)
-        let request = try XCTUnwrap(workspace.drawingEditorRequest)
+        let request = try XCTUnwrap(workspace.drawingBeingEdited.request)
         XCTAssertEqual(request.format, .svg)
         XCTAssertTrue(request.pictures.isEmpty)
 
@@ -213,9 +213,9 @@ final class VectorDrawingPicturesTests: XCTestCase {
         let files = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { name in !name.hasPrefix("index.sqlite") }
         XCTAssertEqual(files, ["Sketch.svg"], "The drawing keeps its name and format; notes embed it by its name.")
 
-        workspace.drawingEditorRequest = nil
+        workspace.drawingBeingEdited.request = nil
         await workspace.beginEditingDrawing(at: sketchPath)
-        let reopened = try XCTUnwrap(workspace.drawingEditorRequest)
+        let reopened = try XCTUnwrap(workspace.drawingBeingEdited.request)
         let reopenedPicture = try XCTUnwrap(reopened.pictures.first)
         XCTAssertEqual(reopenedPicture.imageData, picture.imageData)
         XCTAssertEqual(reopenedPicture.frame.size, picture.frame.size)

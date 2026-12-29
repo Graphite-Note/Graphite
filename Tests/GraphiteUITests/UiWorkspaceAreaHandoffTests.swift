@@ -407,7 +407,7 @@ final class UiWorkspaceAreaHandoffTests: XCTestCase {
 
         await workspace.startRecording()
 
-        XCTAssertNil(workspace.recordingNotePath)
+        XCTAssertNil(workspace.recordingOrigin.note)
         XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Recordings").path))
         XCTAssertEqual(workspace.recording.recoveryURL, recordingURL)
     }

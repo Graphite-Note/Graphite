@@ -5,8 +5,8 @@
  * Description: Recordings Graphite did not finish, offered back when their vault is open.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 25/12/2026
+ * Version: 0.7
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -37,7 +37,7 @@ extension WorkspaceModel {
     func checkForUnfinishedRecordings() {
         // Another window's recording in progress is not unfinished.
         guard store != nil, !isRecordingInAnyWindow else { return }
-        recordingRecoveryOffer = recordingsToRecover().first { unfinished in !recordingsNotOfferedAgain.contains(unfinished.id) }
+        recordingRecoveryOffers.offerFirst(of: recordingsToRecover())
     }
 
     /// Saves an unfinished recording where it was meant to go, beside anything already
@@ -61,7 +61,7 @@ extension WorkspaceModel {
             }
         } catch {
             errorMessage.report(error)
-            recordingsNotOfferedAgain.insert(unfinished.id)
+            recordingRecoveryOffers.doNotOfferAgain(unfinished)
         }
         checkForUnfinishedRecordings()
     }
