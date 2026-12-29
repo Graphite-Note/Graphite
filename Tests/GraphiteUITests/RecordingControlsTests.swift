@@ -150,7 +150,7 @@ final class RecordingControlsTests: XCTestCase {
                                                                     notePath: "Course/Lecture.md", startedAt: .now), for: recording)
 
         workspace.checkForUnfinishedRecordings()
-        let offer = try XCTUnwrap(workspace.recordingRecoveryOffer)
+        let offer = try XCTUnwrap(workspace.recordingRecoveryOffers.current)
         XCTAssertEqual(offer.kind, .video)
         await workspace.recover(offer)
 
@@ -160,7 +160,7 @@ final class RecordingControlsTests: XCTestCase {
         XCTAssertTrue(isPlayable)
         XCTAssertEqual(workspace.selection, try VaultPath("Course/attachments/Lecture Recording 2026-09-30 10-15.mp4"), "The saved video opens.")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: recoveryFolder.path), [])
-        XCTAssertNil(workspace.recordingRecoveryOffer)
+        XCTAssertNil(workspace.recordingRecoveryOffers.current)
     }
 
     // MARK: Helpers

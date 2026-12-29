@@ -5,7 +5,7 @@
  * Description: Vault switching, link following, external changes, and attachment saving in the
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.17
+ * Version: 0.20
  * Date: 29/12/2026
  */
 
@@ -97,14 +97,14 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         let vault = try makeVault(files: ["Idea.md": "existing idea"])
         let workspace = device.makeWorkspace()
         workspace.store = VaultStore(root: vault)
-        await workspace.refreshDirectory()
-        XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["Idea.md"])
+        await workspace.listings.listAgain()
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.rawValue), ["Idea.md"])
 
         await workspace.handle(try XCTUnwrap(URL(string: "graphite://new?file=Idea&content=another%20idea&silent=true")))
 
         XCTAssertNil(workspace.errorMessage)
         XCTAssertEqual(fileText("Idea 1.md", in: vault), "another idea")
-        XCTAssertEqual(Set(workspace.rootEntries.map(\.path.rawValue)), ["Idea.md", "Idea 1.md"])
+        XCTAssertEqual(Set(workspace.listings.rootEntries.map(\.path.rawValue)), ["Idea.md", "Idea 1.md"])
     }
 
     /// A vault whose `app.json` cannot be read used to keep the previous vault's settings,
@@ -186,7 +186,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         let secondVault = try makeVault()
         let workspace = try await openedWorkspace(firstVault)
         let firstVaultIdentifier = try XCTUnwrap(workspace.currentVaultIdentifier)
-        workspace.drawingEditorRequest = DrawingEditorRequest(
+        workspace.drawingBeingEdited.request = DrawingEditorRequest(
             target: .newDrawing(notePath: try VaultPath("Note.md"), insertionRange: NSRange(location: 0, length: 0)),
             title: "New Drawing", initialStrokeData: Data(), canvasWidth: nil, background: .white, format: .png)
 
@@ -198,7 +198,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         }
         XCTAssertEqual(workspace.currentVaultIdentifier, firstVaultIdentifier)
         XCTAssertEqual(workspace.folderAccess?.root.lastPathComponent, firstVault.lastPathComponent)
-        XCTAssertNotNil(workspace.drawingEditorRequest)
+        XCTAssertNotNil(workspace.drawingBeingEdited.request)
     }
 
     #if os(macOS)
@@ -250,7 +250,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
 
         // Runs at once, up to its first wait: reaching the second vault's folder.
         let switching = Task.immediate { @MainActor in try await workspace.openFolderAsVault(secondVault) }
-        workspace.drawingEditorRequest = DrawingEditorRequest(
+        workspace.drawingBeingEdited.request = DrawingEditorRequest(
             target: .newDrawing(notePath: try VaultPath("Note.md"), insertionRange: NSRange(location: 0, length: 0)),
             title: "New Drawing", initialStrokeData: Data(), canvasWidth: nil, background: .white, format: .png)
 
@@ -261,7 +261,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
             XCTAssertEqual(error as? VaultSwitchRefusal, .drawingIsOpen)
         }
         XCTAssertEqual(workspace.currentVaultIdentifier, firstVaultIdentifier)
-        XCTAssertNotNil(workspace.drawingEditorRequest)
+        XCTAssertNotNil(workspace.drawingBeingEdited.request)
     }
 
     /// The open vault's folder moved: the same vault opens again, and the drawing stays open.
@@ -269,7 +269,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         let vault = try makeVault(files: ["Note.md": "original"])
         let workspace = try await openedWorkspace(vault)
         let vaultIdentifier = try XCTUnwrap(workspace.currentVaultIdentifier)
-        workspace.drawingEditorRequest = DrawingEditorRequest(
+        workspace.drawingBeingEdited.request = DrawingEditorRequest(
             target: .newDrawing(notePath: try VaultPath("Note.md"), insertionRange: NSRange(location: 0, length: 0)),
             title: "New Drawing", initialStrokeData: Data(), canvasWidth: nil, background: .white, format: .png)
 
@@ -277,7 +277,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
 
         XCTAssertNil(workspace.errorMessage)
         XCTAssertEqual(workspace.currentVaultIdentifier, vaultIdentifier)
-        XCTAssertNotNil(workspace.drawingEditorRequest)
+        XCTAssertNotNil(workspace.drawingBeingEdited.request)
     }
 
     /// HUNT-615: A vault made in Graphite is found by its name inside the folder chosen for it, so a new name
@@ -507,7 +507,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
     func testAGraphQueryOfTheVaultBeingLeftIsNotShownInTheNextVault() async throws {
         let firstVault = try makeVault(files: ["Old.md": "A note of the vault being left."])
         let workspace = try await openedWorkspace(firstVault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         let nextIndex = try VaultIndex(databaseURL: try makeVault().appendingPathComponent("index.sqlite"))
 
         // The query runs at once, on the main actor, up to its read of the old vault's index. It can
@@ -534,12 +534,12 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         let firstVault = try makeVault(files: ["Old.md": "A note of the first vault."])
         let secondVault = try makeVault(files: ["New.md": "A note of the second vault."])
         let workspace = try await openedWorkspace(firstVault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         let firstKey = workspace.vaultStructureKey
         XCTAssertNotNil(firstKey.index, "The key names the vault's index once it is open.")
 
         try await workspace.openFolderAsVault(secondVault)
-        try await waitUntil { workspace.hasCompletedIndexScan && workspace.index != nil }
+        try await waitUntil { workspace.indexScan.hasFinished && workspace.index != nil }
         let secondKey = workspace.vaultStructureKey
         XCTAssertNotEqual(firstKey.vaultIdentifier, secondKey.vaultIdentifier)
         XCTAssertNotEqual(firstKey, VaultStructureKey(vaultIdentifier: secondKey.vaultIdentifier, index: secondKey.index,
@@ -556,7 +556,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
     func testAGraphKeptFromTheIndexOfTheVaultBeingLeftIsNotTheNextVaultsGraph() async throws {
         let firstVault = try makeVault(files: ["Old.md": "A note of the vault being left."])
         let workspace = try await openedWorkspace(firstVault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         let oldGraph = await workspace.vaultGraph()
         XCTAssertTrue(try XCTUnwrap(oldGraph).nodes.contains { node in node.id == "Old.md" })
 
@@ -572,7 +572,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
     func testTagSuggestionsKeptFromTheIndexOfTheVaultBeingLeftAreNotTheNextVaults() async throws {
         let firstVault = try makeVault(files: ["Old.md": "A note of the vault being left. #oldvaulttag"])
         let workspace = try await openedWorkspace(firstVault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         let suggestions = workspace.propertySuggestions
         let oldTags = await suggestions.vaultTags("oldvault", 10).map(\.tag)
         XCTAssertEqual(oldTags, ["oldvaulttag"])
@@ -588,7 +588,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
     func testAMapQueryOfTheVaultBeingLeftIsNotShownInTheNextVault() async throws {
         let firstVault = try makeVault(files: ["Paris.md": "---\ncoordinates: [48.8566, 2.3522]\n---\n# Paris\n"])
         let workspace = try await openedWorkspace(firstVault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         let nextIndex = try VaultIndex(databaseURL: try makeVault().appendingPathComponent("index.sqlite"))
 
         let staleQuery = Task { @MainActor in await workspace.placedNotes() }
@@ -629,7 +629,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
     func testFollowingMissingLinkWithDotInNameCreatesNote() async throws {
         let vault = try makeVault(files: ["Source.md": "[[Homework 2.1]]"])
         let workspace = try await openedWorkspace(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         let source = try VaultPath("Source.md")
 
         await workspace.follow("Homework 2.1", from: source)
@@ -644,7 +644,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
     func testFollowingAMissingLinkTwiceAtOnceOpensTheNoteItMade() async throws {
         let vault = try makeVault(files: ["Source.md": "[[New one]]"])
         let workspace = try await openedWorkspace(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         let source = try VaultPath("Source.md")
 
         let clicks = (1...2).map { _ in Task { @MainActor in await workspace.follow("New one", from: source) } }
@@ -658,7 +658,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
     func testFollowingAMissingLinkWrittenFromTheNotesFolderMakesTheNoteWhereTheLinkFindsIt() async throws {
         let vault = try makeVault(files: ["Course/Source.md": "[[./Summary]] [[../Labs/Lab 1]]"])
         let workspace = try await openedWorkspace(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         let source = try VaultPath("Course/Source.md")
 
         for (link, note) in [("./Summary", "Course/Summary.md"), ("../Labs/Lab 1", "Labs/Lab 1.md")] {
@@ -676,7 +676,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
     func testFollowingALinkToASharedNameOpensTheClosestWithNoSearchOrNotice() async throws {
         let vault = try makeVault(files: ["Course/Source.md": "[[Summary]]", "Course/Summary.md": "near\n", "Other/Far/Summary.md": "far\n"])
         let workspace = try await openedWorkspace(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         let searchFocusRequests = workspace.searchFocusRequest, searchRevealRequests = workspace.searchResultsRevealRequest
 
         await workspace.follow("Summary", from: try VaultPath("Course/Source.md"))
@@ -693,7 +693,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
     func testFollowingMissingAttachmentLinkCreatesNothing() async throws {
         let vault = try makeVault(files: ["Source.md": "![[Diagram.png]]"])
         let workspace = try await openedWorkspace(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
 
         await workspace.follow("Diagram.png", from: try VaultPath("Source.md"))
 
@@ -707,7 +707,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         let mediaFileNames = ["Lecture.flac", "Lecture.ogg", "Lecture.3gp", "Clip.webm", "Clip.m4v"]
         let vault = try makeVault(files: ["Source.md": mediaFileNames.map { fileName in "![[\(fileName)]]" }.joined(separator: "\n")])
         let workspace = try await openedWorkspace(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         let source = try VaultPath("Source.md")
 
         for mediaFileName in mediaFileNames {
@@ -723,7 +723,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
     func testFollowingLinkNamedLikeFolderCreatesNoteInsteadOfOpeningFolder() async throws {
         let vault = try makeVault(files: ["Source.md": "[[Projects]]", "Projects/Plan.md": "plan"])
         let workspace = try await openedWorkspace(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         let source = try VaultPath("Source.md")
 
         let resolvedBeforeCreation = await workspace.resolveLink("Projects", from: source)
@@ -750,16 +750,16 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         // The scan of opening may be over on a fast machine. Nothing is awaited between these two
         // requests, so the second one always arrives while the first is under way.
         workspace.startIndexing()
-        XCTAssertTrue(workspace.isIndexing)
+        XCTAssertTrue(workspace.indexScan.isRunning)
         workspace.startIndexing()
         // Written after the running scan may have passed it: only the scan that follows finds it.
         try Data("late".utf8).write(to: vault.appendingPathComponent("Notes/Note 0.md"))
-        try await waitUntil { !workspace.isIndexing }
+        try await waitUntil { !workspace.indexScan.isRunning }
 
         let indexedFileCount = try await index.fileCount()
         XCTAssertEqual(indexedFileCount, 201)
         XCTAssertGreaterThanOrEqual(workspace.indexVersion - indexVersionBeforeScans, 1)
-        XCTAssertTrue(workspace.hasCompletedIndexScan)
+        XCTAssertTrue(workspace.indexScan.hasFinished)
     }
 
     // MARK: External changes
@@ -971,7 +971,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
     func testDroppedFileNotYetIndexedGetsFullPathWhenItsNameIsShared() async throws {
         let vault = try makeVault(files: ["Note.md": "", "Archive/Plan.md": "old plan"])
         let workspace = try await openedWorkspace(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         try FileManager.default.createDirectory(at: vault.appendingPathComponent("Notes"), withIntermediateDirectories: true)
         try Data("new plan".utf8).write(to: vault.appendingPathComponent("Notes/Plan.md"))
 
@@ -984,7 +984,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
     func testDroppedFileWithWikilinkReservedCharactersGetsMarkdownLink() async throws {
         let vault = try makeVault(files: ["Note.md": "", "Fig [1].png": "image", "C#.pdf": "document"])
         let workspace = try await openedWorkspace(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
 
         let figureLink = await workspace.linkText(for: try VaultPath("Fig [1].png"), in: try VaultPath("Note.md"))
         let documentLink = await workspace.linkText(for: try VaultPath("C#.pdf"), in: try VaultPath("Note.md"))
@@ -1000,14 +1000,14 @@ final class UiWorkspaceModelFixTests: XCTestCase {
     func testIndexBeingRebuiltIsNotComplete() async throws {
         let vault = try makeVault(files: ["Note.md": "text"])
         let workspace = try await openedWorkspace(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
 
         let rebuilding = Task { @MainActor in await workspace.rebuildIndex() }
         // Lets the rebuild run until it waits for the entries to be removed.
         await Task.yield()
-        XCTAssertFalse(workspace.hasCompletedIndexScan)
+        XCTAssertFalse(workspace.indexScan.hasFinished)
         await rebuilding.value
-        try await waitUntil { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
     }
 
     // MARK: Vault switching
@@ -1019,11 +1019,11 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         let firstVault = try makeVault(files: [".obsidian/app.json": settings, "a.md": "", "b.md": ""])
         let secondVault = try makeVault(files: [".obsidian/app.json": settings, "x.md": "", "y.md": ""])
         let workspace = try await openedWorkspace(firstVault)
-        XCTAssertEqual(workspace.rootEntries.map(\.path.name), ["b.md", "a.md"])
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.name), ["b.md", "a.md"])
 
         try await workspace.openFolderAsVault(secondVault)
 
-        XCTAssertEqual(workspace.rootEntries.map(\.path.name), ["y.md", "x.md"])
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.name), ["y.md", "x.md"])
     }
 
     /// A recording saved again after another vault opened lands in its own vault; that

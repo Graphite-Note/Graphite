@@ -9,8 +9,8 @@
  *              at each step.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/11/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -286,7 +286,7 @@ final class MacPDFArrangeMenusInAppHostedTests: XCTestCase {
         // Hidden when the test ends, which gives the front back to the app that had it.
         addTeardownBlock { @MainActor in NSApp.hide(nil) }
         try await workspace.openFolderAsVault(vaultRoot)
-        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         _ = await workspace.open(try VaultPath("Stacking.pdf"), placement: .currentTab)
         try await waitUntil("the PDF is shown", timeoutSeconds: 30) { (workspace.pdfSession?.pageCount ?? 0) > 0 }
         try await settle(window)

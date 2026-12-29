@@ -8,8 +8,8 @@
  *              spans in text, a heading, a list of links and a table, with columns of uneven widths, in the reading view and Live Preview, light and dark.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 28/11/2026
+ * Version: 0.7
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -173,7 +173,7 @@ final class NotionLookHostedTests: XCTestCase {
         let workspace = device.makeWorkspace()
         workspace.preferences.library.presentation = .list
         try await workspace.openFolderAsVault(try makeVault(webIcon: webServer.address("/icons/clock_gray.svg")))
-        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         _ = await workspace.open(try VaultPath("Course hub.md"), placement: .currentTab)
         workspace.markdownSession?.viewMode = .reading
         let window = try ReleaseVaultWindow.show(GraphiteRootView(workspace: workspace), for: self)
@@ -203,7 +203,7 @@ final class NotionLookHostedTests: XCTestCase {
         let workspace = device.makeWorkspace()
         workspace.preferences.library.presentation = .list
         try await workspace.openFolderAsVault(try makeVault(webIcon: webServer.address("/icons/clock_gray.svg")))
-        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         _ = await workspace.open(try VaultPath("Coloured page.md"), placement: .currentTab)
         workspace.markdownSession?.viewMode = .reading
         let window = try ReleaseVaultWindow.show(GraphiteRootView(workspace: workspace), for: self)

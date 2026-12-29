@@ -6,8 +6,8 @@
  *              the pictures of the tiles, the move of My Templates, and a page chosen of a PDF or a picture.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -121,7 +121,7 @@ final class TemplateLibraryModelTests: XCTestCase {
         try textPDF(["Grid"]).write(to: paperFolder.appendingPathComponent("Grid.pdf"))
         let window = try testBed.isolatedDevice().makeWorkspace()
         try await window.openFolderAsVault(vault)
-        try await waitUntil("the vault to be read") { window.hasCompletedIndexScan }
+        try await waitUntil("the vault to be read") { window.indexScan.hasFinished }
         let model = TemplateLibraryModel()
         model.use(try XCTUnwrap(window.templateLibrarySource))
         model.sheetOpened()
@@ -184,7 +184,7 @@ final class TemplateLibraryModelTests: XCTestCase {
         await model.waitForChanges()
 
         let question = try XCTUnwrap(model.linkQuestion)
-        XCTAssertNil(window.pendingMove)
+        XCTAssertNil(window.linkUpdateQuestions.current)
         XCTAssertEqual(paperPaths(model), ["Templates/Paper/Grid.pdf"], "Nothing moves before the answer.")
         model.linkQuestion = nil // As the dialog closes.
         model.answer(question, .updatesLinks)
@@ -214,7 +214,7 @@ final class TemplateLibraryModelTests: XCTestCase {
 
         XCTAssertNil(model.linkQuestion)
         XCTAssertNil(model.failure)
-        XCTAssertNil(window.pendingMove)
+        XCTAssertNil(window.linkUpdateQuestions.current)
         XCTAssertEqual(paperPaths(model), ["Templates/Paper/Ruled.pdf", "Templates/Paper/Weekly.pdf"])
         let text = try testBed.text(of: "Lecture.md", in: vault)
         XCTAssertTrue(text.contains("Weekly") && text.contains("Ruled"), text)
@@ -230,13 +230,13 @@ final class TemplateLibraryModelTests: XCTestCase {
         model.sheetClosed()
 
         XCTAssertNil(model.linkQuestion)
-        XCTAssertEqual(window.pendingMove?.destination.name, "Weekly.pdf")
+        XCTAssertEqual(window.linkUpdateQuestions.current?.destination.name, "Weekly.pdf")
 
-        window.pendingMove = nil // Cancel.
+        window.linkUpdateQuestions.current = nil // Cancel.
         model.rename(try grid(in: model), to: "Monthly")
         await model.waitForChanges()
         XCTAssertNil(model.linkQuestion)
-        XCTAssertEqual(window.pendingMove?.destination.name, "Monthly.pdf")
+        XCTAssertEqual(window.linkUpdateQuestions.current?.destination.name, "Monthly.pdf")
     }
 
     func testAPageAddedInAnotherWindowWhileTheQuestionIsOpenMovesWithTheTemplate() async throws {

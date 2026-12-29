@@ -6,7 +6,7 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.108
+ * Version: 0.110
  * Date: 29/12/2026
  */
 
@@ -297,7 +297,7 @@ struct GraphiteRootView: View {
                 .closesSheetWithCommandW()
         }
         #if canImport(UIKit)
-        .fullScreenCover(item: $workspace.drawingEditorRequest) { request in
+        .fullScreenCover(item: Bindable(workspace.drawingBeingEdited).request) { request in
             DrawingEditor(request: request, noteDestination: workspace.lassoNoteDestination(for: request), clock: workspace.clock,
                           replaySurroundings: DrawingReplaySurroundings(vaultRoot: workspace.folderAccess?.root) { workspace.isRecordingInAnyWindow }) { content, format in
                 try await workspace.saveDrawing(content, format: format, for: request)
@@ -382,9 +382,9 @@ struct GraphiteRootView: View {
         .onChange(of: scenePhase) { previousPhase, phase in
             workspace.scenePhaseDidChange(from: previousPhase, to: phase, saveBeforeLeaving: saveBeforeLeavingScreen)
         }
-        .alert("Unfinished Recording", isPresented: Binding(get: { workspace.recordingRecoveryOffer != nil }, set: { isPresented in
-            if !isPresented { workspace.recordingRecoveryOffer = nil }
-        }), presenting: workspace.recordingRecoveryOffer) { unfinished in
+        .alert("Unfinished Recording", isPresented: Binding(get: { workspace.recordingRecoveryOffers.current != nil }, set: { isPresented in
+            if !isPresented { workspace.recordingRecoveryOffers.current = nil }
+        }), presenting: workspace.recordingRecoveryOffers.current) { unfinished in
             Button("Save to Vault") { Task { await workspace.recover(unfinished) } }
             Button("Delete Recording", role: .destructive) { workspace.discard(unfinished) }
             Button("Not Now", role: .cancel) {}
@@ -452,7 +452,7 @@ struct GraphiteRootView: View {
             // The New Notebook sheet that Insert › New Notebook opens in a note, a PDF's Add Page menus and the note
             // template lists read the Templates folder from here.
             .modifier(TemplateLibraryEnvironment(model: templateLibrary, source: workspace.templateLibrarySource,
-                                                 directoryVersion: { [workspace] in workspace.directoryVersion }))
+                                                 directoryVersion: { [workspace] in workspace.listings.everyFolderVersion }))
             // Nothing a document view holds carries over to another vault.
             .id(workspace.currentVaultIdentifier)
             .overlay { RecordingPreviewOverlay(workspace: workspace) }
@@ -1285,7 +1285,7 @@ struct GraphiteRootView: View {
         let drafts = workspace.processServices.drawingDrafts
         let recoveredDrafts = await drafts.drafts(forVault: vaultIdentifier)
         guard let recoveredDraft = recoveredDrafts.first(where: { recoveredDraft in !drafts.isOpenInThisProcess(recoveredDraft.draft.requestIdentifier) }),
-              workspace.currentVaultIdentifier == vaultIdentifier, workspace.drawingEditorRequest == nil,
+              workspace.currentVaultIdentifier == vaultIdentifier, workspace.drawingBeingEdited.request == nil,
               let root = workspace.folderAccess?.root else { return }
         drafts.markOpenInThisProcess(recoveredDraft.draft.requestIdentifier)
         do {
@@ -1294,7 +1294,7 @@ struct GraphiteRootView: View {
             if case .newDrawing(let notePath, _) = request.target, workspace.openMarkdownSession(at: notePath) == nil {
                 _ = await workspace.open(notePath)
             }
-            workspace.drawingEditorRequest = request
+            workspace.drawingBeingEdited.request = request
         } catch {
             drafts.removeDraft(withIdentifier: recoveredDraft.draft.requestIdentifier)
         }

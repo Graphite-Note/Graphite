@@ -8,8 +8,8 @@
  *              screen kept on until they end.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -88,7 +88,7 @@ final class NotePDFMenuHostedTests: SettingsHostedTestCase {
         ], for: self).root
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the vault is indexed") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed") { workspace.indexScan.hasFinished }
         await workspace.open(try VaultPath(note))
         // Start Presentation as the window's scene adds it (`GraphiteWindowScene`).
         let launcher = NotePresentationLauncher(isEnabled: true, focusedNote: workspace.markdownSession,

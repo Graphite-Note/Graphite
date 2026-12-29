@@ -5,7 +5,7 @@
  * Description: `graphite://` links from other apps, with Obsidian's actions (see `VaultURI`), and files other apps open.
  *
  * Authors: Bahey Shalash
- * Version: 0.22
+ * Version: 0.23
  * Date: 29/12/2026
  */
 
@@ -142,7 +142,7 @@ extension WorkspaceModel {
     /// the scan has read more, until the scan ends or a person would no longer wait.
     private func files(ofLinkTarget target: String, from source: VaultPath, isWiki: Bool) async throws -> [VaultPath] {
         guard let index else { return [] }
-        var isIndexComplete = hasCompletedIndexScan
+        var isIndexComplete = indexScan.hasFinished
         if !isIndexComplete, let root = folderAccess?.root,
            let file = WikiLinkResolver.existingDirectFile(target: target, source: source, isWiki: isWiki, in: root) {
             return [storedPath(for: file)]
@@ -150,9 +150,9 @@ extension WorkspaceModel {
         var matches = try await index.resolve(target, from: source, isWiki: isWiki)
         let deadline = clock.now + Self.longestWaitForLinkedFile
         while matches.isEmpty && !isIndexComplete && clock.now < deadline {
-            await indexScanAdvance(atMost: deadline - clock.now)
+            await indexScan.waitForAdvance(atMost: deadline - clock.now)
             try Task.checkCancellation()
-            isIndexComplete = hasCompletedIndexScan
+            isIndexComplete = indexScan.hasFinished
             matches = try await index.resolve(target, from: source, isWiki: isWiki)
         }
         return matches

@@ -7,8 +7,8 @@
  *              microphone is opened and nothing is played.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -199,7 +199,7 @@ final class WorkspaceRecordedWritingTests: XCTestCase {
         try RecordingRecoveryFolder.write(RecordingRecoveryManifest(vaultIdentifier: window.currentVaultIdentifier, destinationPath: "Lecture.m4a", notePath: nil,
                                                                     startedAt: RecordedWritingTestBed.date(0), stretches: stretches, writtenPDFPaths: ["Optics.pdf"]), for: media)
         window.checkForUnfinishedRecordings()
-        await window.recover(try XCTUnwrap(window.recordingRecoveryOffer))
+        await window.recover(try XCTUnwrap(window.recordingRecoveryOffers.current))
         XCTAssertNil(window.errorMessage)
         XCTAssertEqual(try pages(of: "Optics.pdf", in: vault), [2])
         let recording = try XCTUnwrap(PDFInkRecordingReader.recordings(at: session.location).first)

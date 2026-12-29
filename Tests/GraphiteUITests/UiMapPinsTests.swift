@@ -10,8 +10,8 @@
  *              every marker again.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 27/12/2026
+ * Version: 0.6
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -445,7 +445,7 @@ final class UiMapPinsTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: vault)
         workspace.store = store
         workspace.index = index
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         return workspace
     }
 

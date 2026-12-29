@@ -6,8 +6,8 @@
  *              File › Open Vault.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -42,8 +42,8 @@ struct VaultSwitcherMenuItems: View {
         Button("Manage Vaults…", systemImage: "folder.badge.gearshape") { manageVaults() }
             .keyboardShortcut(manageVaultsShortcut)
         if workspace.store != nil { RevealInFinderButton(path: .root, vaultRoot: workspace.folderAccess?.root, title: "Reveal Vault in Finder") }
-        if showsIndexingMessage, workspace.store != nil, !workspace.indexingMessage.isEmpty {
-            Section { Text(workspace.indexingMessage) }
+        if showsIndexingMessage, workspace.store != nil, !workspace.indexScan.message.isEmpty {
+            Section { Text(workspace.indexScan.message) }
         }
     }
 }

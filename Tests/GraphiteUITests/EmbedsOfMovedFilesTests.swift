@@ -5,8 +5,8 @@
  * Description: The embeds of an open note look their files up again after Graphite moved or deleted one.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 import XCTest
 import GraphiteCore
@@ -25,7 +25,7 @@ final class EmbedsOfMovedFilesTests: XCTestCase {
 
     private func workspaceShowingAPicture() async throws -> WorkspaceModel {
         let (workspace, vault) = try await testBed.openedWorkspace(files: ["Note.md": "![[photo.png]]\n", "Inbox/photo.png": "picture", "Pictures/Other.md": ""])
-        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault to be read") { workspace.indexScan.hasFinished }
         workspace.vaultSettings.updatesLinksAutomatically = true
         try await testBed.open("Note.md", in: workspace)
         for presenter in NSFileCoordinator.filePresenters where presenter.presentedItemURL.map(WorkspaceModel.comparablePath(of:)) == WorkspaceModel.comparablePath(of: vault) {

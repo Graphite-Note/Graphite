@@ -5,8 +5,8 @@
  * Description: A rename, a copy or a property's new name given up for a note that cannot be saved says which note that is.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 25/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -23,7 +23,7 @@ final class OpenDocumentsNotSavedTests: XCTestCase {
     /// A change of files names the document in its way: “This file changed outside Graphite” alone read as if the renamed file had.
     func testAnItemThatCannotBeSavedItselfIsNotChanged() async throws {
         let (workspace, vault) = try await testBed.openedWorkspace(files: ["Course/Lecture.md": "One\n", "Other.md": "Text\n"])
-        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan } // A rename is refused before.
+        try await waitUntil("the vault to be read") { workspace.indexScan.hasFinished } // A rename is refused before.
         let lecture = try VaultPath("Course/Lecture.md"), course = try VaultPath("Course")
         let note = try await noteNoSaveReaches(lecture, typed: "One, and what was typed\n", in: workspace, vault: vault)
 
@@ -46,7 +46,7 @@ final class OpenDocumentsNotSavedTests: XCTestCase {
         let (workspace, vault) = try await testBed.openedWorkspace(files: [
             "Lecture.md": "---\nroom: 1\n---\n", "Linking.md": "See [[Lecture]].\n", "Behind.md": "One\n", ".obsidian/app.json": Self.updatesLinks
         ])
-        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault to be read") { workspace.indexScan.hasFinished }
         let note = try await noteNoSaveReaches(try VaultPath("Behind.md"), typed: "One, with a link to [[Linking]]\n", in: workspace, vault: vault)
 
         await workspace.duplicate([try VaultPath("Lecture.md")])
@@ -69,7 +69,7 @@ final class OpenDocumentsNotSavedTests: XCTestCase {
         let (workspace, vault) = try await testBed.openedWorkspace(files: [
             "Lecture.md": "Text\n", "Behind.md": "One\n", ".obsidian/app.json": Self.updatesLinks
         ])
-        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault to be read") { workspace.indexScan.hasFinished }
         _ = try await noteNoSaveReaches(try VaultPath("Behind.md"), typed: "See [[Lecture]]\n", in: workspace, vault: vault)
 
         await workspace.rename(try VaultPath("Lecture.md"), to: "Seminar")
@@ -84,7 +84,7 @@ final class OpenDocumentsNotSavedTests: XCTestCase {
         let (workspace, vault) = try await testBed.openedWorkspace(files: [
             "Lecture.md": "Text\n", "Behind/Notes.md": "See [[Lecture]]\n", ".obsidian/app.json": Self.updatesLinks
         ])
-        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault to be read") { workspace.indexScan.hasFinished }
         let folder = vault.appendingPathComponent("Behind")
         let path = try VaultPath("Behind/Notes.md")
         await workspace.open(path)
@@ -103,7 +103,7 @@ final class OpenDocumentsNotSavedTests: XCTestCase {
 
     func testANoteWithThePropertyHoldsUpItsRenaming() async throws {
         let (workspace, vault) = try await testBed.openedWorkspace(files: ["Lecture.md": "---\nroom: 1\n---\n", "Behind.md": "One\n"])
-        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault to be read") { workspace.indexScan.hasFinished }
         _ = try await noteNoSaveReaches(try VaultPath("Behind.md"), typed: "---\nRoom: 2\n---\n", in: workspace, vault: vault)
 
         await workspace.renameProperty("room", to: "place")

@@ -7,8 +7,8 @@
  *              archive of a drawing gives monoline strokes back as pen ink. Hosted, since saving a drawing is iOS code.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 15/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -45,9 +45,9 @@ final class DrawingMonolineInkHostedTests: XCTestCase {
             let path = try VaultPath("Sketch.\(format.fileExtension)")
             _ = try await DrawingFileService(writer: AtomicFileWriter()).save(content(of: drawing), format: format, to: vault.appendingPathComponent(path.rawValue),
                                                                               expecting: .absent)
-            workspace.drawingEditorRequest = nil
+            workspace.drawingBeingEdited.request = nil
             await workspace.beginEditingDrawing(at: path)
-            let request = try XCTUnwrap(workspace.drawingEditorRequest, "\(format)")
+            let request = try XCTUnwrap(workspace.drawingBeingEdited.request, "\(format)")
             XCTAssertEqual(request.initialMonolineStrokeIndexes, [0, 2], "\(format)")
             let reopened = try PencilDrawingArchive.drawing(fromStrokeData: request.initialStrokeData, monolineStrokeIndexes: request.initialMonolineStrokeIndexes)
             XCTAssertEqual(reopened.strokes.map(\.ink.inkType), [.monoline, .pen, .monoline], "\(format)")

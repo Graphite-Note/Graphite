@@ -5,8 +5,8 @@
  * Description: Fixes in the Markdown pane: saving, suggestions and changes made in other apps.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 24/12/2026
+ * Version: 0.8
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -324,13 +324,13 @@ final class UiMarkdownPaneFixTests: XCTestCase {
         try Data("Notes".utf8).write(to: vaultDirectory.appendingPathComponent("Folder/Notes.md"))
         let workspace = try IsolatedWorkspaceDevice.make(for: self).makeWorkspace()
         try await workspace.openFolderAsVault(vaultDirectory)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         // An index that has not seen every file yet.
         workspace.index = try VaultIndex(databaseURL: vaultDirectory.appendingPathComponent("index.sqlite"))
-        workspace.hasCompletedIndexScan = false
-        workspace.indexFinishedAnEarlierScan = false
+        workspace.indexScan.hasFinished = false
+        workspace.indexScan.hasFinishedOnAnEarlierLaunch = false
         workspace.recentFiles = RecentFiles(paths: [try VaultPath("Folder/Notes.md")])
-        XCTAssertFalse(workspace.hasCompletedIndexScan)
+        XCTAssertFalse(workspace.indexScan.hasFinished)
         session.completion.suggest(from: workspace, for: session)
         var performedEdits: [MarkdownTextEdit] = []
         session.completion.performEdits = { edits in performedEdits = edits; return true }
@@ -350,7 +350,7 @@ final class UiMarkdownPaneFixTests: XCTestCase {
         try Data("Notes".utf8).write(to: vaultDirectory.appendingPathComponent("Folder/Notes.md"))
         let workspace = try IsolatedWorkspaceDevice.make(for: self).makeWorkspace()
         try await workspace.openFolderAsVault(vaultDirectory)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         workspace.recentFiles = RecentFiles(paths: [try VaultPath("Folder/Notes.md")])
         session.completion.suggest(from: workspace, for: session)
         var performedEdits: [MarkdownTextEdit] = []
@@ -371,7 +371,7 @@ final class UiMarkdownPaneFixTests: XCTestCase {
         try Data("A paragraph.\n".utf8).write(to: otherLocation)
         let workspace = try IsolatedWorkspaceDevice.make(for: self).makeWorkspace()
         try await workspace.openFolderAsVault(vaultDirectory)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         session.completion.suggest(from: workspace, for: session)
         var performedEdits: [MarkdownTextEdit] = []
         session.completion.performEdits = { edits in performedEdits = edits; return true }

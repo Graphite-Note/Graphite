@@ -6,7 +6,7 @@
  *              property's values, the vault's tags under `tags`, the note's own left out, and the text a choice writes.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 29/12/2026
  */
 
@@ -37,7 +37,7 @@ final class PropertyCompletionTests: XCTestCase {
         var files = Self.vault.merging(otherNotes) { _, otherNote in otherNote }
         files["Editing.md"] = text
         let (workspace, _) = try await testBed.openedWorkspace(files: files)
-        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.indexScan.hasFinished }
         try await testBed.open("Editing.md", in: workspace)
         let session = try XCTUnwrap(workspace.markdownSession)
         let context = try XCTUnwrap(LinkCompletion.context(in: text as NSString, cursor: cursor))
@@ -125,7 +125,7 @@ final class PropertyCompletionTests: XCTestCase {
         var files = Self.vault
         files["Editing.md"] = "---\nrelated:\n---\n"
         let (workspace, _) = try await testBed.openedWorkspace(files: files)
-        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.indexScan.hasFinished }
         let notes = await workspace.propertySuggestions(linkingFrom: try VaultPath("Editing.md")).notes(matching: "Arch")
         XCTAssertEqual(notes.map(\.text), ["Arch 1"], "The vault's shortest link format names the note alone.")
         XCTAssertEqual(notes.map(\.shownTitle), ["Arch 1"])
@@ -134,7 +134,7 @@ final class PropertyCompletionTests: XCTestCase {
     /// A link's field starts as `[[`: nothing was listed under it until a letter was typed.
     func testBeforeAnythingIsTypedAfterTheBracketsTheVaultsNotesAreListed() async throws {
         let (workspace, _) = try await testBed.openedWorkspace(files: ["Trip.md": "", "Geneva.md": "", "Paris.md": "", "Map.png": ""])
-        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.indexScan.hasFinished }
         await workspace.open(try VaultPath("Paris.md"))
         let notes = await workspace.propertySuggestions(linkingFrom: try VaultPath("Trip.md")).notes(matching: "")
         XCTAssertEqual(notes.map(\.text).first, "Paris", "The note opened last comes first.")
@@ -149,7 +149,7 @@ final class PropertyCompletionTests: XCTestCase {
             "Trip.md": "---\nplace: \"[[Vevey]]\"\n---\nSee [[Zermatt]] and [Bern](Bern.md), %% [[Hidden]] %% again [[Zermatt|there]].",
             "Zermatt.md": "", "Bern.md": "", "Vevey.md": "", "Hidden.md": "", "Aarau.md": "", "Lugano.md": "",
         ])
-        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.indexScan.hasFinished }
         await workspace.open(try VaultPath("Lugano.md"))
         await workspace.open(try VaultPath("Trip.md"))
         let notes = await workspace.propertySuggestions(linkingFrom: try VaultPath("Trip.md")).notes(matching: "")
@@ -162,7 +162,7 @@ final class PropertyCompletionTests: XCTestCase {
         let (workspace, _) = try await testBed.openedWorkspace(files: [
             "C#/Topic.md": "Text.", "C#/Lab.md": "Text.", "Math/Topic.md": "Text.", "Math/Lab.md": "Text.",
         ])
-        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.indexScan.hasFinished }
         let topic = try VaultPath("C#/Topic.md"), besideIt = try VaultPath("C#/Lab.md"), elsewhere = try VaultPath("Math/Lab.md")
         for (note, link) in [(besideIt, "[[Topic]]"), (elsewhere, "[Topic](C%23/Topic.md)")] {
             let suggestions = workspace.propertySuggestions(linkingFrom: note)
@@ -190,7 +190,7 @@ final class PropertyCompletionTests: XCTestCase {
             "Family/Ann.md": "Text.",
             "Clients/Rob.md": "---\naliases: [Robert Miller]\n---\n",
         ])
-        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.indexScan.hasFinished }
         let suggestions = workspace.propertySuggestions(linkingFrom: try VaultPath("Editing.md"))
         let sharedName = await suggestions.notes(matching: "Annette")
         let annette = try XCTUnwrap(sharedName.first)

@@ -7,8 +7,8 @@
  *              its folders kept.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -109,7 +109,7 @@ extension WorkspaceModel {
         }
         if store === vault.store {
             refreshIndex(for: importedPaths)
-            await refreshDirectory()
+            await listings.listAgain()
         }
         let hasNotebooks = layout.files.contains(where: isConvertedNotebook)
         // Made for the archive alone: one that nothing came into is not left behind.
@@ -125,13 +125,13 @@ extension WorkspaceModel {
             unpackedFiles.discard()
             Task { [weak self] in
                 await vaultStore.removeEmptyFolders(madeFolders)
-                await self?.refreshDirectory()
+                await self?.listings.listAgain()
             }
         })
         if !convertsLater {
             unpackedFiles.discard()
             await vaultStore.removeEmptyFolders(madeFolders)
-            await refreshDirectory()
+            await listings.listAgain()
         }
         return failedNames
     }

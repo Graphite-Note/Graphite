@@ -7,7 +7,7 @@
  *              a row still takes a property dragged by its name.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 29/12/2026
  */
 
@@ -176,7 +176,7 @@ final class PropertyRowDropHostedTests: SettingsHostedTestCase {
         for name in ["IMG_0001.png", "IMG_0002.png"] { try Self.picture(.systemOrange).write(to: vault.appendingPathComponent(name)) }
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the vault is indexed", timeoutSeconds: 30) { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 30) { workspace.indexScan.hasFinished }
         let path = try VaultPath("Trip.md")
         await workspace.open(path, placement: .currentTab)
         let tab = try XCTUnwrap(workspace.layout.tabID(showing: path))

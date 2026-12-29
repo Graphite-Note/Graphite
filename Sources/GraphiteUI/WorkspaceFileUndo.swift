@@ -6,8 +6,8 @@
  *              the vault's map, deleting at once or asking first by `FileDeletionPolicy`, and the link a file's menu copies.
  *
  * Authors: Bahey Shalash
- * Version: 0.15
- * Date: 27/12/2026
+ * Version: 0.16
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -29,7 +29,7 @@ extension WorkspaceModel {
 
     /// Deletes at once, or asks first (`deletionAsksFirst(undoIsVisible:)`).
     func requestDeletion(of path: VaultPath, undoIsVisible: Bool = false) async {
-        if deletionAsksFirst(undoIsVisible: undoIsVisible) { pendingDeletion = path } else { await delete(path) }
+        if deletionAsksFirst(undoIsVisible: undoIsVisible) { deletionQuestions.item = path } else { await delete(path) }
     }
 
     /// Offers Undo for a deletion that went to a trash Graphite can move the item back from. Where the system's trash is out
@@ -54,7 +54,7 @@ extension WorkspaceModel {
         do {
             try await saveOpenDocuments(beforeChanging: [path])
             let text = try await store.read(path).data
-            if text.isEmpty { await delete(path) } else { pendingDeletion = path }
+            if text.isEmpty { await delete(path) } else { deletionQuestions.item = path }
         } catch { errorMessage.report(error) }
     }
 
@@ -92,7 +92,7 @@ extension WorkspaceModel {
         defer { undo.isUndoing = false }
         let storeOfAction = store
         let earlierMessages = messages
-        let actionsToTryAgain = await vaultChangesAskedFor.including { await reverse(action) } // Quitting waits for all of a batch.
+        let actionsToTryAgain = await workUnderWay.changesAskedFor.including { await reverse(action) } // Quitting waits for all of a batch.
         if messages == earlierMessages { commitFeedback.play() }
         // Another vault may have opened meanwhile, where these actions mean nothing.
         if store === storeOfAction { undo.keepForAnotherTry(actionsToTryAgain) }

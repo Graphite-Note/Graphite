@@ -6,8 +6,8 @@
  *              is typed is saved at once, the files still coming are waited for, and what quitting would lose is named.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 25/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -26,13 +26,13 @@ final class QuittingDuringCopiesAndImportsTests: XCTestCase {
         let (workspace, vault) = try await testBed.openedWorkspace(files: ["Lecture.md": "One\n"])
         let note = try await note("Lecture.md", in: workspace)
         let copy = copyBeingMade(in: workspace)
-        while workspace.filesBeingCopied.isEmpty { await Task.yield() }
+        while workspace.workUnderWay.copies.isEmpty { await Task.yield() }
         note.text = "Typed\n"
 
         let closing = Task { await workspace.saveBeforeWindowCloses() }
         try await waitUntil("the typed text to be saved") { try self.testBed.text(of: "Lecture.md", in: vault) == "Typed\n" }
 
-        XCTAssertFalse(workspace.filesBeingCopied.isEmpty)
+        XCTAssertFalse(workspace.workUnderWay.copies.isEmpty)
         copy.end.finish()
         let outcome = await closing.value
         XCTAssertEqual(outcome.copied + outcome.notCopied, [])
@@ -45,11 +45,11 @@ final class QuittingDuringCopiesAndImportsTests: XCTestCase {
         note.text = "Typed\n"
         try Data("Changed by another app\n".utf8).write(to: vault.appendingPathComponent("Lecture.md"))
         let copy = copyBeingMade(in: workspace)
-        while workspace.filesBeingCopied.isEmpty { await Task.yield() }
+        while workspace.workUnderWay.copies.isEmpty { await Task.yield() }
         var isCopyStillMade: Bool?
 
         let quitting = Task {
-            defer { isCopyStillMade = !workspace.filesBeingCopied.isEmpty }
+            defer { isCopyStillMade = !workspace.workUnderWay.copies.isEmpty }
             try await workspace.saveBeforeQuitting()
         }
         try await waitUntil("the save to be refused") { note.hasExternalConflict }
@@ -107,7 +107,7 @@ final class QuittingDuringCopiesAndImportsTests: XCTestCase {
     /// A copy into the vault that lasts until `end` finishes.
     private func copyBeingMade(in workspace: WorkspaceModel) -> (end: AsyncStream<Void>.Continuation, task: Task<Void, Never>) {
         let stream = AsyncStream<Void>.makeStream()
-        return (stream.continuation, Task { await workspace.filesBeingCopied.including { for await _ in stream.stream {} } })
+        return (stream.continuation, Task { await workspace.workUnderWay.copies.including { for await _ in stream.stream {} } })
     }
 
     /// An import that lasts until the returned stream finishes.

@@ -6,8 +6,8 @@
  *              and what a drop of dragged items on a folder or on a note in the reading view does.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 25/12/2026
+ * Version: 0.14
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -135,7 +135,7 @@ extension WorkspaceModel {
     /// Ink and page changes made on an open PDF while it moved, or before this window heard that it had, are saved in the PDF at
     /// its new place. When it is another version by now they go to a copy beside it.
     func savePDFEditsMadeDuringMove(_ sessions: [PDFSession], from path: VaultPath, to destination: VaultPath, in store: VaultStore) async
-        -> (writtenPaths: [VaultPath], problems: [String]) {
+        -> EditsSavedAfterMove {
         var savedPaths: [VaultPath] = []
         var sessionsForCopies: [PDFSession] = []
         for session in sessions {
@@ -148,10 +148,11 @@ extension WorkspaceModel {
                 sessionsForCopies.append(session)
             }
         }
-        let copies = await savePDFEdits(of: sessionsForCopies, leftBehindIn: store.root, in: store) { oldPath in
+        var saved = await EditsMadeDuringMove(store: store).saveCopies(of: sessionsForCopies, leftBehindIn: store.root) { oldPath in
             try oldPath.replacingPrefix(path, with: destination)
         }
-        return (savedPaths + copies.writtenPaths, copies.problems)
+        saved.writtenPaths = savedPaths + saved.writtenPaths
+        return saved
     }
 
     /// The vault's folder moved, and is open at its new place. Annotations on PDFs that notes showed, which no file has yet,
@@ -160,32 +161,9 @@ extension WorkspaceModel {
         guard let store, Self.comparablePath(of: store.root) != Self.comparablePath(of: oldRoot) else { return }
         let sessions = embeddedPDFSessions.sessionsWithUnsavedChanges(inside: oldRoot)
         guard !sessions.isEmpty else { return }
-        let problems = await savePDFEdits(of: sessions, leftBehindIn: oldRoot, in: store) { oldPath in oldPath }.problems
-        await refreshDirectory()
+        let problems = await EditsMadeDuringMove(store: store).saveCopies(of: sessions, leftBehindIn: oldRoot) { oldPath in oldPath }.problems
+        await listings.listAgain()
         messages.tell(problems.joined(separator: "\n\n"), ofWrittenWork: true)
-    }
-
-    /// - Parameter newPath: Where a PDF is now, from the path it had in `oldRoot`.
-    private func savePDFEdits(of sessions: [PDFSession], leftBehindIn oldRoot: URL, in store: VaultStore, newPath: (VaultPath) throws -> VaultPath) async
-        -> (writtenPaths: [VaultPath], problems: [String]) {
-        let root = store.root
-        var writtenPaths: [VaultPath] = []
-        var problems: [String] = []
-        for session in sessions {
-            let name = session.location.lastPathComponent
-            do {
-                guard let oldPath = Self.vaultPath(for: session.location, root: oldRoot) else { throw GraphiteError.outsideVault }
-                let newPath = try newPath(oldPath)
-                let copyLocation = try await session.saveSeparateCopy(inFolder: try newPath.parent.url(in: root))
-                session.letGoOfChangesInLastCopy()
-                if let copyPath = Self.vaultPath(for: copyLocation, root: root) { writtenPaths.append(copyPath) }
-                problems.append("“\(newPath.name)” changed while it moved, so the changes made meanwhile were saved separately as "
-                    + "“\(copyLocation.lastPathComponent)”.")
-            } catch {
-                problems.append("The changes made to “\(name)” while it moved could not be saved. " + error.localizedDescription)
-            }
-        }
-        return (writtenPaths, problems)
     }
 
     /// Another app or window moved a file or folder: tabs follow it, and so does everything
@@ -202,24 +180,20 @@ extension WorkspaceModel {
     /// - Parameter paths: Where the item was and where it is, looked up once the moves before it have been followed; nil outside the vault.
     func followMoveInTurn(_ paths: @escaping @MainActor () -> (old: VaultPath?, new: VaultPath?)) async {
         let vaultStore = store
-        let earlierMove = externalMoveUnderWay
-        let following = Task {
-            await earlierMove?.value
+        await outsideMoves.inTurn { [self] in
             guard store === vaultStore, case let (oldPath?, newPath?) = paths(), oldPath != newPath,
                   !oldPath.isHidden, !newPath.isHidden else { return }
-            for way in unfollowedMoves.ways(goingOnWith: UnfollowedMoves.Move(oldPath: oldPath, newPath: newPath), at: clock.now) {
+            for way in outsideMoves.ways(goingOnWith: UnfollowedMoves.Move(oldPath: oldPath, newPath: newPath)) {
                 await followExternalMove(way)
             }
         }
-        externalMoveUnderWay = following
-        await following.value
     }
 
     /// Reads the file list after a move of this window's. macOS reports no rename of which only the capitals change, so the
     /// other windows and the plugins, which hear of any other move from it, are told: a tab of another window kept the
     /// earlier name. The move does not wait for them, as each may be moving something itself.
     func refreshDirectoryAndTellOthers(ofMoveFrom oldPath: VaultPath, to newPath: VaultPath) async {
-        await refreshDirectory()
+        await listings.listAgain()
         guard oldPath.rawValue.caseInsensitiveCompare(newPath.rawValue) == .orderedSame else { return }
         let otherWindows = processServices.openWindows.all.filter { window in
             window !== openWindow && window.openVaultIdentifier() == currentVaultIdentifier
@@ -230,6 +204,7 @@ extension WorkspaceModel {
         }
     }
 
+    /// Follows a move once it is known that the item left its old place and stands at the new one.
     private func followExternalMove(_ move: UnfollowedMoves.Move) async {
         guard let store else { return }
         let oldPath = move.oldPath, newPath = move.newPath
@@ -242,7 +217,13 @@ extension WorkspaceModel {
         let isAtNewPlace = try? await store.fileExists(newPath) // Cannot be checked: not followed.
         // A vault opened meanwhile can have other notes at the same paths.
         guard self.store === store, let isAtNewPlace else { return }
-        guard isAtNewPlace else { return unfollowedMoves.remember(move, at: clock.now) }
+        guard isAtNewPlace else { return outsideMoves.remember(move) }
+        await takeAlong(with: move, in: store, revisionsAtNewPlace: revisionsAtNewPlace)
+    }
+
+    /// Takes the window's open documents, and all that is remembered of the item, to its new place.
+    private func takeAlong(with move: UnfollowedMoves.Move, in store: VaultStore, revisionsAtNewPlace: [VaultPath: FileRevision]) async {
+        let oldPath = move.oldPath, newPath = move.newPath
         // In one turn from here. A note goes on at the new place in its own session, unless the
         // file also changed under text not saved yet: that text is written beside the file, below.
         let notesFollowing = followMoveInOpenNotes(from: oldPath, to: newPath) { session, newNotePath in
@@ -253,7 +234,7 @@ extension WorkspaceModel {
         let revisions = Dictionary(openNotes.map { session in (session.path, session.revision) }) { firstRevision, _ in firstRevision }
         let edits = unsavedEdits(inside: oldPath, movedTo: newPath, revisionsBeforeMove: revisions)
         let pdfsWithEdits = pdfSessionsLeftBehind(inside: oldPath, movedTo: newPath)
-        expandedFolders = Set(expandedFolders.map { folder in (try? folder.replacingPrefix(oldPath, with: newPath)) ?? folder }) // Outside it: unchanged.
+        followMoveInExpandedFolders(from: oldPath, to: newPath)
         followMoveInNavigation(from: oldPath, to: newPath)
         moveDrafts(from: oldPath, to: newPath)
         await saveTextOfNotes(notesFollowing)
@@ -264,11 +245,11 @@ extension WorkspaceModel {
         for canvas in tabDocuments.values.compactMap(\.canvasSession) { await canvas.takeInMove(of: oldPath, to: newPath, isFolder: isFolder) }
         let pdfsInside = layout.allTabs.compactMap(\.path).filter { path in path.isInside(newPath) && DocumentKind(path: path) == .pdf }
         if !pdfsInside.isEmpty { await checkOpenDocumentsForExternalChanges(limitedTo: Set(pdfsInside)) }
-        let (keptEditPaths, editProblems) = await saveEditsMadeDuringMove(edits, in: store)
-        let (keptPDFPaths, pdfProblems) = await savePDFEditsMadeDuringMove(pdfsWithEdits, from: oldPath, to: newPath, in: store)
-        refreshIndexFollowingMove([oldPath, newPath] + keptEditPaths + keptPDFPaths)
-        await refreshDirectory()
-        let problems = editProblems + pdfProblems
+        let savedEdits = await EditsMadeDuringMove(store: store).save(edits)
+        let savedPDFs = await savePDFEditsMadeDuringMove(pdfsWithEdits, from: oldPath, to: newPath, in: store)
+        refreshIndexFollowingMove([oldPath, newPath] + savedEdits.writtenPaths + savedPDFs.writtenPaths)
+        await listings.listAgain()
+        let problems = savedEdits.problems + savedPDFs.problems
         if !problems.isEmpty { messages.tell(problems.joined(separator: "\n\n"), ofWrittenWork: true) }
     }
 
@@ -283,34 +264,5 @@ extension WorkspaceModel {
             return EditDuringMove(newPath: newPath, data: NoteTextEncoding.encode(session.text, hasByteOrderMark: session.hasByteOrderMark),
                                   revisionBeforeMove: revisionsBeforeMove[session.path], draftKeeper: session.draftKeeper)
         }
-    }
-
-    /// Writes changes made during a move into the note at its new place. A file
-    /// that the move itself changed (a note's own links were rewritten) keeps that version,
-    /// and the changes are saved beside it as a separate copy, so neither is lost.
-    /// - Returns: The files written, and a message for each edit saved as a copy or not saved.
-    func saveEditsMadeDuringMove(_ edits: [EditDuringMove], in store: VaultStore) async -> (writtenPaths: [VaultPath], problems: [String]) {
-        var writtenPaths: [VaultPath] = []
-        var problems: [String] = []
-        for edit in edits {
-            let data = edit.data
-            do {
-                guard let revisionBeforeMove = edit.revisionBeforeMove else { throw GraphiteError.conflict }
-                _ = try await store.save(data, at: edit.newPath, expecting: .revision(revisionBeforeMove))
-                writtenPaths.append(edit.newPath)
-                edit.draftKeeper?.remove()
-            } catch {
-                do {
-                    let copyPath = try await store.separateCopyPath(of: edit.newPath, fileExtension: "md")
-                    _ = try await store.save(data, at: copyPath, expecting: .absent)
-                    writtenPaths.append(copyPath)
-                    edit.draftKeeper?.remove()
-                    problems.append("“\(edit.newPath.name)” changed while it moved, so the changes made meanwhile were saved separately as “\(copyPath.name)”.")
-                } catch {
-                    problems.append("The changes made to “\(edit.newPath.name)” while it moved could not be saved. " + error.localizedDescription)
-                }
-            }
-        }
-        return (writtenPaths, problems)
     }
 }

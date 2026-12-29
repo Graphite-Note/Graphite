@@ -7,7 +7,7 @@
  *              leave fewer matches.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 29/12/2026
  */
 
@@ -145,7 +145,7 @@ final class PropertyFieldListHostedTests: SettingsHostedTestCase {
         for number in 0..<40 { try picture.write(to: vault.appendingPathComponent("Attachments/IMG_\(4800 + number).png")) }
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the vault is indexed", timeoutSeconds: 30) { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 30) { workspace.indexScan.hasFinished }
         let path = try VaultPath("Trip.md")
         await workspace.open(path, placement: .currentTab)
         let tab = try XCTUnwrap(workspace.layout.tabID(showing: path))

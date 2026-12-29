@@ -5,7 +5,7 @@
  * Description: PDF session behavior that other groups' fixes asked the workspace area to complete.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
+ * Version: 0.14
  * Date: 29/12/2026
  */
 
@@ -222,7 +222,7 @@ final class UiWorkspaceAreaHandoffTests: XCTestCase {
         workspace.store = store
         workspace.index = index
         workspace.vaultSettings = try await store.settings()
-        workspace.hasCompletedIndexScan = marksScanComplete
+        workspace.indexScan.hasFinished = marksScanComplete
         return workspace
     }
 
@@ -369,9 +369,9 @@ final class UiWorkspaceAreaHandoffTests: XCTestCase {
     }
 
     func testNotesNotUpdatedAreListedWithTheirOwnReasons() throws {
-        let message = WorkspaceModel.describeNotesNotUpdated([
-            try VaultPath("Large.md"): .tooLarge,
-            try VaultPath("Edited.md"): .changedSincePlanning
+        let message = MoveMessages.notesNotUpdated([
+            try VaultPath("Large.md"): LinkUpdateFailure.tooLarge.explanation,
+            try VaultPath("Edited.md"): LinkUpdateFailure.changedSincePlanning.explanation
         ], movedItemName: "Renamed.md")
         XCTAssertTrue(message.contains("2 notes"), message)
         XCTAssertTrue(message.contains("“Edited.md” (it changed elsewhere in the meantime)"), message)
@@ -407,7 +407,7 @@ final class UiWorkspaceAreaHandoffTests: XCTestCase {
 
         await workspace.startRecording()
 
-        XCTAssertNil(workspace.recordingNotePath)
+        XCTAssertNil(workspace.recordingOrigin.note)
         XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Recordings").path))
         XCTAssertEqual(workspace.recording.recoveryURL, recordingURL)
     }
@@ -453,7 +453,7 @@ final class UiWorkspaceAreaHandoffTests: XCTestCase {
 
         try await waitUntil { workspace.folderAccess?.root.resolvingSymlinksInPath().path == movedVault.resolvingSymlinksInPath().path }
         XCTAssertNil(workspace.errorMessage)
-        try await waitUntil("the moved vault lists its note") { workspace.rootEntries.contains { entry in entry.path.rawValue == "Note.md" } }
+        try await waitUntil("the moved vault lists its note") { workspace.listings.rootEntries.contains { entry in entry.path.rawValue == "Note.md" } }
     }
 
     func testDeletedVaultFolderAsksToOpenItAgain() async throws {

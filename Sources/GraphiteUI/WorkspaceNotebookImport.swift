@@ -5,8 +5,8 @@
  * Description: Hands the Goodnotes and Notability notebooks of an import to a notebook import session.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 24/12/2026
+ * Version: 0.7
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -71,7 +71,7 @@ extension WorkspaceModel {
                             fileWriter: store.writer,
                             filesDidChange: { [weak self] paths in
                                 self?.refreshIndex(for: paths)
-                                await self?.refreshDirectory()
+                                await self?.listings.listAgain()
                             })
     }
 }

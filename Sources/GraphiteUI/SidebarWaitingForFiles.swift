@@ -6,7 +6,7 @@
  *              of a list would have it, with no list around it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 29/12/2026
  */
 
@@ -43,7 +43,7 @@ extension WorkspaceModel {
     /// root is being listed.
     func isFileTreeOnItsWay(in panel: SidebarPanel, isReopening: Bool) -> Bool {
         guard store != nil else { return isReopening }
-        return sidebarSearch.query.isEmpty && panel == .files && pickedSidebarFiles == nil && !hasListedRoot
+        return sidebarSearch.query.isEmpty && panel == .files && pickedSidebarFiles == nil && !listings.hasListedRoot
     }
 }
 #endif

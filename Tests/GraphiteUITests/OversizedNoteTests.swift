@@ -6,8 +6,8 @@
  *              with Edit Anyway; external changes keep working (HUNT-102).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 02/11/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -422,7 +422,7 @@ final class OversizedNoteTests: XCTestCase {
         }
         let workspace = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         return (workspace, vault)
     }
 }

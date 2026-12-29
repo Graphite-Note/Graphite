@@ -5,8 +5,8 @@
  * Description: Drawing on an image: the drawing is a new file beside it, which the note's embeds of the image then show.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -42,7 +42,7 @@ extension WorkspaceModel {
             let picture = try await Task.detached(priority: .userInitiated) {
                 try DrawingPictures.picture(from: snapshot.data, canvasWidth: canvasWidth)
             }.value
-            drawingEditorRequest = DrawingEditorRequest(
+            drawingBeingEdited.request = DrawingEditorRequest(
                 target: .drawingOnImage(imagePath: imagePath, notePath: notePath), title: imagePath.name, initialStrokeData: Data(),
                 canvasWidth: canvasWidth, background: .white, format: preferences.drawingFormat, backgroundImage: picture)
         } catch {
@@ -54,7 +54,7 @@ extension WorkspaceModel {
     /// editing, an image under it is drawn on, and anywhere else a new drawing starts.
     /// While a drawing is open the double-tap is its tools', and never replaces it.
     func beginDrawingAtCursor(in session: MarkdownSession) async {
-        guard drawingEditorRequest == nil else { return }
+        guard drawingBeingEdited.request == nil else { return }
         guard let root = folderAccess?.root,
               let embed = EmbedLocator.embed(at: session.selection.location, in: session.text as NSString),
               let path = await resolveLink(embed.target, from: session.path, isWiki: embed.isWiki),

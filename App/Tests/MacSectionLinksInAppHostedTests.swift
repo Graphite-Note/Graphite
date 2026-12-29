@@ -8,8 +8,8 @@
  *              link read back with PDFKit as another reader reads it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/11/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -248,7 +248,7 @@ final class MacSectionLinksInAppHostedTests: XCTestCase {
         let device = try IsolatedWorkspaceDevice.make(for: self)
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(vaultRoot)
-        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         let window = try ReleaseVaultWindow.show(GraphiteRootView(workspace: workspace), for: self)
         _ = await workspace.open(notePath, placement: .currentTab)
         let noteSession = try XCTUnwrap(workspace.markdownSession)

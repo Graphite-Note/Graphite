@@ -6,7 +6,7 @@
  *              `FakeConflictVersionStore`.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 29/12/2026
  */
 #if os(iOS)
@@ -66,7 +66,7 @@ final class ConflictVersionsTests: XCTestCase {
     func testTheSidebarMarksAFileWithAnotherVersion() async throws {
         let (workspace, store, vault) = try await makeWorkspace(files: ["Lecture.md": "# Lecture\n", "Slides.pdf": "not a real PDF", "Summary.md": "# Summary\n"])
         try store.addVersion(of: vault.appendingPathComponent("Lecture.md"), contents: Data("# Lecture from the iPhone\n".utf8), deviceName: "iPhone", modified: .now)
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         try await waitUntil { workspace.conflictVersions.conflictedPaths == [try VaultPath("Lecture.md")] }
 
         _ = try host(AnyView(SidebarAlone(workspace: workspace)))

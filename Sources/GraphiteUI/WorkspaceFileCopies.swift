@@ -5,8 +5,8 @@
  * Description: File explorer actions: Make a Copy of one item, which opens, and of several, which do not.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 25/12/2026
+ * Version: 0.6
+ * Date: 29/12/2026
  */
 
 import GraphiteCore
@@ -19,7 +19,7 @@ extension WorkspaceModel {
             try await saveEditsInEveryWindow(of: [path])
             guard store === self.store else { return } // Another vault opened meanwhile, where the path is another item's.
             let filesInFolder = isDirectory(path) ? (try await index?.paths(inside: path) ?? []) : []
-            let copy = try await filesBeingCopied.including { try await store.duplicate(path) }
+            let copy = try await workUnderWay.copies.including { try await store.duplicate(path) }
             guard store === self.store else { return }
             // A copied folder's files are indexed one by one; the folder itself has no row.
             let copiedFiles = filesInFolder.isEmpty ? [copy] : filesInFolder.compactMap { file in try? file.replacingPrefix(path, with: copy) }
@@ -47,7 +47,7 @@ extension WorkspaceModel {
         for path in paths {
             do {
                 let filesInFolder = folders.contains(path) ? (try await index?.paths(inside: path) ?? []) : []
-                let copy = try await filesBeingCopied.including { try await store.duplicate(path) }
+                let copy = try await workUnderWay.copies.including { try await store.duplicate(path) }
                 // A copied file's path is always valid.
                 let copiedInside = filesInFolder.compactMap { file in try? file.replacingPrefix(path, with: copy) } // Not valid: not indexed here.
                 copiedFiles += filesInFolder.isEmpty ? [copy] : copiedInside
@@ -58,7 +58,7 @@ extension WorkspaceModel {
         }
         if store === self.store {
             refreshIndexAfterFileChanges(copiedFiles)
-            await refreshDirectory()
+            await listings.listAgain()
         }
         if !failedNames.isEmpty { errorMessage = "Could not make a copy of " + failedNames.joined(separator: ", ") + "." + (failureReason.map { reason in " " + reason } ?? "") }
     }

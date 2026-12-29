@@ -8,8 +8,8 @@
  *              spans in text, a heading, a list of links and a table, with columns of uneven widths, in the reading view and Live Preview, light and dark.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 28/11/2026
+ * Version: 0.7
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -171,7 +171,7 @@ final class NotionLookMacPicturesTests: XCTestCase {
         let workspace = device.makeWorkspace()
         workspace.preferences.library.presentation = .list
         try await workspace.openFolderAsVault(try makeVault(webIcon: webServer.address("/icons/clock_gray.svg")))
-        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         let window = try ReleaseVaultWindow.show(GraphiteRootView(workspace: workspace), for: self)
         window.setContentSize(NSSize(width: 1_024, height: 768))
         let quietWatch = MainThreadQuietWatch(window: window, quietStepsToStop: 200)

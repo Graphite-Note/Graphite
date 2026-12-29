@@ -6,8 +6,8 @@
  *              Reveal Vault in Finder on the Mac) and the vault manager.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.22
- * Date: 24/12/2026
+ * Version: 0.23
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -86,11 +86,11 @@ struct VaultSwitcherBar: View {
     }
 
     @ViewBuilder private var indexingLine: some View {
-        if workspace.store != nil && (workspace.isIndexing || !workspace.indexingMessage.isEmpty)
-            && !(showsIndexingProgressAbove && workspace.indexingProgress != nil) {
+        if workspace.store != nil && (workspace.indexScan.isRunning || !workspace.indexScan.message.isEmpty)
+            && !(showsIndexingProgressAbove && workspace.indexScan.progress != nil) {
             HStack(spacing: 6) {
-                if workspace.isIndexing { ProgressView().controlSize(.mini) }
-                Text(workspace.indexingMessage).font(.caption).foregroundStyle(GraphiteChrome.explanatoryText).lineLimit(1)
+                if workspace.indexScan.isRunning { ProgressView().controlSize(.mini) }
+                Text(workspace.indexScan.message).font(.caption).foregroundStyle(GraphiteChrome.explanatoryText).lineLimit(1)
             }
             .padding(.leading, 30)
         }

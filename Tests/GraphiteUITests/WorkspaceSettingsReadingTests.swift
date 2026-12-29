@@ -5,7 +5,7 @@
  * Description: What a vault opening shows while one of its settings files is still in iCloud.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 29/12/2026
  */
 
@@ -36,10 +36,10 @@ final class WorkspaceSettingsReadingTests: XCTestCase {
         let workspace = try testBed.isolatedDevice().makeWorkspace()
 
         let opening = Task { @MainActor in try await workspace.openFolderAsVault(vault) }
-        try await waitUntil("the file list shows") { workspace.hasListedRoot }
+        try await waitUntil("the file list shows") { workspace.listings.hasListedRoot }
         try await testBed.open("Lecture.md", in: workspace)
 
-        XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["Lecture.md"])
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.rawValue), ["Lecture.md"])
         XCTAssertEqual(workspace.markdownSession?.text, "A lecture.\n")
         XCTAssertEqual(workspace.appearance.settings.baseFontSize, 21)
         XCTAssertEqual(workspace.vaultSettings.tabSize, 7)

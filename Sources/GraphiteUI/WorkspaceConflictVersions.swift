@@ -5,7 +5,7 @@
  * Description: The versions a file provider keeps beside a file: listing them and deciding about them.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 29/12/2026
  */
 
@@ -143,7 +143,7 @@ extension WorkspaceModel {
     /// the index, and open tabs of these files take the change here, through the path
     /// that handles a change made by another app.
     private func filesDidChangeByResolvingVersions(_ paths: [VaultPath]) async {
-        await refreshDirectory()
+        await listings.listAgain()
         refreshIndex(for: paths)
         await checkOpenDocumentsForExternalChanges(limitedTo: Set(paths))
         // Images and embeds of the file show its new contents.

@@ -5,7 +5,7 @@
  * Description: The vault's settings as another device, Obsidian or another window changes them while Graphite is in front.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 29/12/2026
  */
 
@@ -64,7 +64,7 @@ final class SettingsChangedElsewhereTests: XCTestCase {
     func testASettingsFileStillInICloudDoesNotHoldBackTheNotesChangedWithIt() async throws {
         let (workspace, vault) = try await testBed.openedWorkspace(files: ["Note.md": "text"])
         await workspace.reloadVaultSettings()
-        try await waitUntil("the vault is read") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is read") { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         try await testBed.open("Note.md", in: workspace)
         let settingsFile = vault.appendingPathComponent(".obsidian/app.json")
         let waitingFile = try FileThatWaitsToBeRead(at: settingsFile)
@@ -115,7 +115,7 @@ final class SettingsChangedElsewhereTests: XCTestCase {
     func testPropertyTypesChoicesAndSetsChangedOnAnotherDeviceArriveWhileTheNoteIsOpen() async throws {
         let (workspace, vault) = try await testBed.openedWorkspace(files: ["Task.md": "---\ncode: 007\nstage: Idea\n---\n"])
         await workspace.reloadVaultSettings()
-        try await waitUntil("the vault is read") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is read") { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         try await testBed.open("Task.md", in: workspace)
         let note = try XCTUnwrap(workspace.markdownSession)
         await note.loadDeclaredPropertyTypes()
@@ -199,7 +199,7 @@ final class SettingsChangedElsewhereTests: XCTestCase {
             "Journal/2026-01-01.md": "text", "Models/Day.md": "from the template",
         ])
         await workspace.reloadVaultSettings()
-        try await waitUntil("the vault is read") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is read") { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         await workspace.move(try VaultPath("Journal"), to: try VaultPath("Diary"))
         await workspace.move(try VaultPath("Models"), to: try VaultPath("Patterns"))
         try await waitUntil("the settings follow") { workspace.dailyNoteSettings.folder == "Diary" && workspace.templateSettings.folder == "Patterns" }
@@ -220,7 +220,7 @@ final class SettingsChangedElsewhereTests: XCTestCase {
             "Inbox/Here.md": "text", "Media/Old.txt": "text",
         ])
         await workspace.reloadVaultSettings()
-        try await waitUntil("the vault is read") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is read") { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         let index = try XCTUnwrap(workspace.index)
 
         let made = await workspace.createNote(named: "New")
@@ -244,7 +244,7 @@ final class SettingsChangedElsewhereTests: XCTestCase {
             "Journal/Here.md": "text", "Media/Old.txt": "text",
         ])
         await workspace.reloadVaultSettings()
-        try await waitUntil("the vault is read") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is read") { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         let index = try XCTUnwrap(workspace.index), store = try XCTUnwrap(workspace.store)
 
         await workspace.openDailyNote()

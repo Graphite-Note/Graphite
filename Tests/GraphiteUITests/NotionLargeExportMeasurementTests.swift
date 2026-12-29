@@ -6,8 +6,8 @@
  *              peak memory and how late the main actor answered meanwhile.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -41,7 +41,7 @@ final class NotionLargeExportMeasurementTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: vault)
         workspace.store = VaultStore(root: vault)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
 
         let memoryAtStart = Self.memoryFootprintBytes()
         let peakMemory = PeakMemorySampler()

@@ -6,8 +6,8 @@
  *              ranked by how often and how lately each was chosen; the popup that lists them is `CompletionPopup.swift`.
  *
  * Authors: Bahey Shalash
- * Version: 0.13
- * Date: 24/12/2026
+ * Version: 0.14
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -294,7 +294,7 @@ struct CompletionProvider {
     /// finishes, or when the index cannot answer, another file of that name may exist
     /// unseen, so the link keeps its folder, as `WorkspaceModel` does for embeds.
     private static func isNameUnique(_ path: VaultPath, in workspace: WorkspaceModel) async -> Bool {
-        guard workspace.hasCompletedIndexScan, let index = workspace.index,
+        guard workspace.indexScan.hasFinished, let index = workspace.index,
               let fileCount = try? await index.fileCount(named: path.name) else { return false }
         return fileCount <= 1
     }

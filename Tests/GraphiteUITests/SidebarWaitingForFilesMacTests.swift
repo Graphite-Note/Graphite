@@ -6,7 +6,7 @@
  *              the file tree; a list as ever for a search and with no vault to reopen, and a search typed meanwhile stays.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 29/12/2026
  */
 
@@ -67,7 +67,7 @@ final class SidebarWaitingForFilesMacTests: XCTestCase {
         workspace.preferences.library.presentation = .list
         workspace.folderAccess = FolderAccess(root: vault)
         workspace.store = VaultStore(root: vault)
-        XCTAssertFalse(workspace.hasListedRoot)
+        XCTAssertFalse(workspace.listings.hasListedRoot)
         return workspace
     }
 
@@ -155,7 +155,7 @@ final class SidebarWaitingForFilesMacTests: XCTestCase {
             return Self.views(NSTableView.self, in: window.contentView).isEmpty
         }
         workspace.expandedFolders.insert(try VaultPath("Folder"))
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
 
         try await waitForTheFileTree(in: window)
         try await waitUntil("the folder left open shows its note") {
@@ -181,7 +181,7 @@ final class SidebarWaitingForFilesMacTests: XCTestCase {
         editor.insertText("flo", replacementRange: NSRange(location: NSNotFound, length: 0))
         try await waitUntil("the letters reach the sidebar") { workspace.sidebarSearch.query == "flo" }
 
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         window.layoutIfNeeded()
         editor.insertText("ur", replacementRange: NSRange(location: NSNotFound, length: 0))
 

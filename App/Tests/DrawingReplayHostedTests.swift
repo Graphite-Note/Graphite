@@ -6,8 +6,8 @@
  *              scroll and zoom and go again, a stroke tapped chooses its time, and a save keeps the recording.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import PencilKit
@@ -193,8 +193,8 @@ final class DrawingReplayHostedTests: XCTestCase {
         let content = DrawingContent(strokeData: drawing.dataRepresentation(), canvasWidth: 760, background: .white)
         _ = try await DrawingFileService().save(content, format: .svg, to: location, expecting: .absent)
         await workspace.beginEditingDrawing(at: path)
-        let request = try XCTUnwrap(workspace.drawingEditorRequest)
-        workspace.drawingEditorRequest = nil // No editor is presented here.
+        let request = try XCTUnwrap(workspace.drawingBeingEdited.request)
+        workspace.drawingBeingEdited.request = nil // No editor is presented here.
 
         let rewritten = try await DrawingRecordingService().linkWriting(inDrawingAt: location, to: lecture)
         request.recordedWriting.fileWasRewritten(try XCTUnwrap(rewritten))

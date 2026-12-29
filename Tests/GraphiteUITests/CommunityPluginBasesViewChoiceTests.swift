@@ -6,8 +6,8 @@
  *              WebKit: drawn when plugins are on, waited for while they start, and offered while they are off.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 14/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -101,7 +101,7 @@ final class CommunityPluginBasesViewChoiceTests: XCTestCase {
     /// The test's embeds keep the environment they are made with, while a note's get a new one as the index changes: one
     /// made before the vault was indexed listed no rows, and its plugin drew an empty view for good (seen once, 2026-12-22).
     private func waitForTheIndex(of workspace: WorkspaceModel) async throws {
-        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.indexScan.hasFinished }
     }
 
     private func shownCopies(in host: CommunityPluginHost) -> String {

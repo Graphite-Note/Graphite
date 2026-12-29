@@ -6,8 +6,8 @@
  *              reading view, and its editor comes back with the layout it had.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 25/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -43,7 +43,7 @@ final class LongNoteSwitchHostedTests: XCTestCase {
         let workspace = device.makeWorkspace()
         workspace.preferences.library.presentation = .list
         try await workspace.openFolderAsVault(vault.root)
-        try await waitUntil("the vault's index is built", timeoutSeconds: 60) { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault's index is built", timeoutSeconds: 60) { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         await workspace.open(try VaultPath("Long.md"), placement: .currentTab)
         let session = try XCTUnwrap(workspace.markdownSession)
         session.viewMode = .livePreview

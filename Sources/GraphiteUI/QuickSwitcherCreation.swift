@@ -5,8 +5,8 @@
  * Description: The quick switcher's row that creates the note its field names, or says why none can be created.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -23,7 +23,7 @@ extension QuickSwitcher {
         }
         // Until the index has seen every file, a note may exist without being found:
         // Return then does not create a second one.
-        let isIndexComplete = workspace.isIndexUsable
+        let isIndexComplete = workspace.indexScan.isIndexUsable
         let directory = workspace.newFileDirectory(switcher.folder)
         let directoryDescription = directory.rawValue.isEmpty ? workspace.title : directory.rawValue
         var create = PaletteItem(id: "create", title: "Create “\(switcher.newName)”",

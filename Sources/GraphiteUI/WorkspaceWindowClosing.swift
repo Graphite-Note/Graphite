@@ -5,8 +5,8 @@
  * Description: What a window saves before it closes, and the copies of what cannot be saved in its file.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 25/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -19,14 +19,14 @@ extension WorkspaceModel {
     func saveBeforeWindowCloses() async -> (copied: [String], notCopied: [String]) {
         openWindow.isClosed = true
         // Until it is let go of, quitting waits for this window too, and so for the links to an item it has just renamed.
-        if !vaultChangesAskedFor.isEmpty || !filesBeingCopied.isEmpty {
+        if !workUnderWay.isEmpty {
             // Saved first: a rename can wait for the vault to be read, and a folder being copied can take minutes, and no
             // autosave runs in a closed window.
             try? await saveOpenDocuments() // Tried again below, where a failure is told.
-            await vaultChangesAskedFor.waitUntilAllEnded()
+            await workUnderWay.changesAskedFor.waitUntilAllEnded()
         }
         await saveRecordingBeforeWindowCloses()
-        await filesBeingCopied.waitUntilAllEnded()
+        await workUnderWay.copies.waitUntilAllEnded()
         await communityPlugins.saveOpenFileViews()
         endNamingOnCanvases()
         do {

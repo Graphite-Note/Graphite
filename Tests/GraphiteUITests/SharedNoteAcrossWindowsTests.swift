@@ -69,7 +69,7 @@ final class SharedNoteAcrossWindowsTests: XCTestCase {
         let status = PropertyChoiceSet.starting(style: .status, withValues: ["Open"])
         await firstWindow.propertyChoiceAccess?.save("status", status)
         try await waitUntil("the choices in the other window") { secondWindow.propertyChoiceAccess?.choices("status") == status }
-        try await waitUntil("the vault to be read") { firstWindow.hasCompletedIndexScan && !firstWindow.isIndexing }
+        try await waitUntil("the vault to be read") { firstWindow.indexScan.hasFinished && !firstWindow.indexScan.isRunning }
 
         await firstWindow.renameProperty("status", to: "stage")
         try await waitUntil("the renamed property's choices in the other window") { secondWindow.propertyChoiceAccess?.choices("stage") == status }
@@ -221,15 +221,15 @@ final class SharedNoteAcrossWindowsTests: XCTestCase {
         let (firstWindow, _) = try await windowShowingTheNote()
         let otherWindow = WorkspaceModel(processServices: processServices, clock: ManualClock()) // Reports of the disk wait for ever.
         try await otherWindow.openFolderAsVault(vault)
-        try await waitUntil { otherWindow.rootEntries.contains { entry in entry.path == self.notePath } }
+        try await waitUntil { otherWindow.listings.rootEntries.contains { entry in entry.path == self.notePath } }
 
         await firstWindow.createFolder(named: "Week 1", in: .root)
         let folderPath = try VaultPath("Week 1")
-        try await waitUntil("the folder in the other list") { otherWindow.rootEntries.contains { entry in entry.path == folderPath } }
-        let versionBefore = otherWindow.folderListingVersions[folderPath, default: 0]
+        try await waitUntil("the folder in the other list") { otherWindow.listings.rootEntries.contains { entry in entry.path == folderPath } }
+        let versionBefore = otherWindow.listings.folderVersions[folderPath, default: 0]
         let newPath = await firstWindow.createNote(named: "New", in: folderPath)
         XCTAssertNotNil(newPath)
-        try await waitUntil("the folder lists its files again") { otherWindow.folderListingVersions[folderPath, default: 0] > versionBefore }
+        try await waitUntil("the folder lists its files again") { otherWindow.listings.folderVersions[folderPath, default: 0] > versionBefore }
     }
 
     // MARK: Written from another window
@@ -243,7 +243,7 @@ final class SharedNoteAcrossWindowsTests: XCTestCase {
         try await otherWindow.openFolderAsVault(vault)
         let owner = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
         try await owner.openFolderAsVault(vault)
-        try await waitUntil("the vault to be read") { otherWindow.hasCompletedIndexScan }
+        try await waitUntil("the vault to be read") { otherWindow.indexScan.hasFinished }
         let path = try VaultPath(rawPath)
         await owner.open(path)
         let note = try XCTUnwrap(owner.openMarkdownSession(at: path))
@@ -551,7 +551,7 @@ final class SharedNoteAcrossWindowsTests: XCTestCase {
         try await otherWindow.openFolderAsVault(vault)
         let owner = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
         try await owner.openFolderAsVault(vault)
-        try await waitUntil("the vault to be read") { otherWindow.hasCompletedIndexScan }
+        try await waitUntil("the vault to be read") { otherWindow.indexScan.hasFinished }
         let board = try VaultPath("Board.canvas")
         await owner.open(board)
         let canvas = try XCTUnwrap(owner.canvasSession)
@@ -584,7 +584,7 @@ final class SharedNoteAcrossWindowsTests: XCTestCase {
         try await otherWindow.openFolderAsVault(vault)
         let owner = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
         try await owner.openFolderAsVault(vault)
-        try await waitUntil("the vault to be read") { otherWindow.hasCompletedIndexScan }
+        try await waitUntil("the vault to be read") { otherWindow.indexScan.hasFinished }
         await owner.open(try VaultPath("Board.canvas"))
         let canvas = try XCTUnwrap(owner.canvasSession)
         canvas.isWriting = true

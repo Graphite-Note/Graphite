@@ -6,8 +6,8 @@
  *              steps in it: finds a button, a row or a word, touches it, types and draws.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -84,7 +84,7 @@ final class GuideVideoStage {
         let workspace = device.makeWorkspace()
         workspace.preferences.appearanceMode = .light
         try await workspace.openFolderAsVault(root)
-        try await waitUntil("the guide is indexed", timeoutSeconds: 240) { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the guide is indexed", timeoutSeconds: 240) { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         for path in performance.folders ?? [] { workspace.expandedFolders.insert(try VaultPath(path)) }
         if let path = performance.opens { await open(path, in: workspace, view: performance.view) }
 

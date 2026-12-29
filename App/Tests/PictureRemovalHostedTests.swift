@@ -6,8 +6,8 @@
  *              and each acts on the picture pressed, in a row as in a line of its own, without moving the note, and in a table.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -62,10 +62,10 @@ final class PictureRemovalHostedTests: XCTestCase {
         let context = menu.context
         let frame = try XCTUnwrap(context.drawnPictures?.frames.first?.frame)
         try XCTUnwrap(context.removalItemsAtPoint?(CGPoint(x: frame.midX, y: frame.midY)).last).action?()
-        try await waitUntil("the question") { note.workspace.pendingPictureDeletion != nil }
-        XCTAssertEqual(note.workspace.pendingPictureDeletion?.otherNoteCount, 0)
+        try await waitUntil("the question") { note.workspace.deletionQuestions.picture != nil }
+        XCTAssertEqual(note.workspace.deletionQuestions.picture?.otherNoteCount, 0)
         XCTAssertEqual(note.session.text, Self.note)
-        note.workspace.pendingPictureDeletion = nil
+        note.workspace.deletionQuestions.picture = nil
     }
 
     /// The command replaces the table while the menu closes, and the system then asks where the lifted picture goes back

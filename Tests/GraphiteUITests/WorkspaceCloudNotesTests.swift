@@ -6,8 +6,8 @@
  *              that bases hear of them without the note being opened.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 25/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -64,7 +64,7 @@ final class WorkspaceCloudNotesTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: root)
         workspace.store = VaultStore(root: root)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         return OpenedVault(workspace: workspace, index: index, root: root, clock: clock)
     }
 

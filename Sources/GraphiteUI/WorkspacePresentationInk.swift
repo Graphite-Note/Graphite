@@ -6,8 +6,8 @@
  *              the slide by one edit of the note.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -58,7 +58,7 @@ extension WorkspaceModel {
             if !drawings.isEmpty, self.store === store {
                 refreshIndex(for: drawings.map(\.path))
                 drawingVersion += 1
-                await refreshDirectory()
+                await listings.listAgain()
             }
             return failure.flatMap { failure in Self.unkept(unkept, because: failure) }
         } catch {

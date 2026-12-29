@@ -6,7 +6,7 @@
  *              rename in the item's row, as the Files app renames in place and as the Mac's file tree does.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
+ * Version: 0.8
  * Date: 29/12/2026
  */
 
@@ -195,7 +195,7 @@ struct FileTreeRowNamingVault {
 
 extension WorkspaceModel {
     /// The list shows the vault's tree of files, where a name can be typed in a row: no search, a vault with files.
-    var showsFileTree: Bool { store != nil && sidebarSearch.query.isEmpty && hasListedRoot && !rootEntries.isEmpty }
+    var showsFileTree: Bool { store != nil && sidebarSearch.query.isEmpty && listings.hasListedRoot && !listings.rootEntries.isEmpty }
 
     /// The list's naming in its rows; `showsTree` says the sidebar shows its Files panel.
     func fileTreeRowNamingList(showsTree: Bool) -> FileTreeRowNamingList {

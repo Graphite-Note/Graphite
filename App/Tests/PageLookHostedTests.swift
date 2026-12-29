@@ -7,8 +7,8 @@
  *              Library mode, and with the core plugin off, with pictures of each attached.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -95,7 +95,7 @@ final class PageLookHostedTests: XCTestCase {
         let workspace = device.makeWorkspace()
         workspace.preferences.library.presentation = .list
         try await workspace.openFolderAsVault(try makeDemoVault())
-        try await waitUntil("the demo vault is indexed", timeoutSeconds: 60) { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the demo vault is indexed", timeoutSeconds: 60) { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         workspace.expandedFolders.formUnion([try VaultPath("Courses"), try VaultPath("Courses/Physics")])
         await workspace.open(try VaultPath("Courses/Page look linked.md"), placement: .currentTab)
         await workspace.open(try VaultPath("Course home.md"), placement: .newTab)

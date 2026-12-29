@@ -7,8 +7,8 @@
  *              above their menu, and Select moves or deletes several files with one Undo.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 28/12/2026
+ * Version: 0.8
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -29,7 +29,7 @@ final class FileListPadUndoHostedTests: SettingsHostedTestCase {
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(vaultFolder)
         // A move waits for the vault to be read, as its notes' links are updated with it.
-        try await waitUntil("the vault is indexed") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed") { workspace.indexScan.hasFinished }
         // The vault's own trash is always a place Undo reaches, wherever the temporary folder is.
         workspace.vaultSettings.deletionMethod = .vaultTrash
         workspace.vaultSettings.confirmsDeletion = true
@@ -54,7 +54,7 @@ final class FileListPadUndoHostedTests: SettingsHostedTestCase {
         let (workspace, controller) = try await openSidebar(files: ["Soup.md": "# Soup\n", "Bread.md": "# Bread\n"])
         workspace.perform(.delete, on: try VaultPath("Soup.md"), fromFileList: true)
         try await waitUntil("the file is gone", timeoutSeconds: 15) { !self.exists("Soup.md") }
-        XCTAssertNil(workspace.pendingDeletion, "Nothing asks first when the Undo bar can be seen.")
+        XCTAssertNil(workspace.deletionQuestions.item, "Nothing asks first when the Undo bar can be seen.")
         let undo = try await undoButton(in: controller)
         XCTAssertGreaterThanOrEqual(undo.accessibilityFrame.height, 43.9, "Undo is a fingertip-sized target.")
 
@@ -97,7 +97,7 @@ final class FileListPadUndoHostedTests: SettingsHostedTestCase {
         let (workspace, _) = try await openSidebar(files: ["Soup.md": "# Soup\n"])
         workspace.vaultSettings.deletionMethod = .permanent
         workspace.perform(.delete, on: try VaultPath("Soup.md"), fromFileList: true)
-        try await waitUntil("the question is asked", timeoutSeconds: 5) { workspace.pendingDeletion != nil }
+        try await waitUntil("the question is asked", timeoutSeconds: 5) { workspace.deletionQuestions.item != nil }
         XCTAssertTrue(exists("Soup.md"))
     }
 
@@ -107,14 +107,14 @@ final class FileListPadUndoHostedTests: SettingsHostedTestCase {
         let entry = VaultEntry(path: try VaultPath("Soup.md"), isDirectory: false, size: 0, modified: .distantPast)
         let actions = workspace.libraryEntryPresentation { _, _ in }.accessibilityActions(entry)
         try XCTUnwrap(actions.first { libraryAction in libraryAction.action == .delete }).perform()
-        try await waitUntil("the question is asked", timeoutSeconds: 5) { workspace.pendingDeletion != nil }
+        try await waitUntil("the question is asked", timeoutSeconds: 5) { workspace.deletionQuestions.item != nil }
         XCTAssertTrue(exists("Soup.md"))
     }
 
     func testTheCommandPaletteStillAsksFirst() async throws {
         let (workspace, _) = try await openSidebar(files: ["Soup.md": "# Soup\n"])
         await workspace.requestDeletion(of: try VaultPath("Soup.md"))
-        XCTAssertNotNil(workspace.pendingDeletion)
+        XCTAssertNotNil(workspace.deletionQuestions.item)
         XCTAssertTrue(exists("Soup.md"))
     }
 

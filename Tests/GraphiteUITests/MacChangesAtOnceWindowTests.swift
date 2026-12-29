@@ -7,8 +7,8 @@
  *              in at its own size.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 #if os(macOS)
 import AppKit
@@ -35,7 +35,7 @@ final class MacChangesAtOnceWindowTests: XCTestCase {
         let files = ["Optics.md": "# Optics\n\nLight bends at a surface.\n\n", "Lenses/Thin lens.md": "# Thin lens\n", "Lenses/Thick lens.md": "# Thick lens\n",
                      "Templates/Lecture.md": "# {{title}}\n", "Templates/Exercise.md": "# {{title}}\n"]
         try await workspace.openFolderAsVault(try TemporaryVault.make(prefix: "ChangesAtOnce", files: files, for: self).root)
-        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         await workspace.open(try VaultPath("Lenses/Thin lens.md"), placement: .currentTab)
         await workspace.open(try VaultPath("Optics.md"), placement: .newTab)
         let window = try ReleaseVaultWindow.show(GraphiteRootView(workspace: workspace), for: self)

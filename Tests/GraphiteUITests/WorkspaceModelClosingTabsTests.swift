@@ -192,7 +192,7 @@ final class WorkspaceModelClosingTabsTests: XCTestCase {
         session.nameRequest = .groupLabel(nodeIdentifier: "9000000000000001")
         session.typedName = "Week 2"
         // Before that a move is refused, as links to the canvas may be missed.
-        try await waitUntil("the vault is read") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is read") { workspace.indexScan.hasFinished }
         await workspace.move(try VaultPath("Board.canvas"), to: try VaultPath("Moved.canvas"))
         XCTAssertNil(workspace.errorMessage)
         XCTAssertTrue(workspace.canvasSession === session)

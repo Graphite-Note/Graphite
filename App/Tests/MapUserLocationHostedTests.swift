@@ -7,8 +7,8 @@
  *              without markers opens, and the vault map framing every placed note.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 17/11/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -232,7 +232,7 @@ final class MapUserLocationHostedTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: vault)
         workspace.store = VaultStore(root: vault)
         workspace.index = index
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         return workspace
     }
 

@@ -5,7 +5,7 @@
  * Description: The whole-vault graph, the local graph of a note, and their settings.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.22
+ * Version: 0.23
  * Date: 29/12/2026
  */
 
@@ -55,7 +55,8 @@ struct LocalGraphPanel: View {
             if let shown, let localGraph {
                 if localGraph.nodes.count <= 1 {
                     ContentUnavailableView("No Links", systemImage: "point.3.connected.trianglepath.dotted",
-                                           description: Text(workspace.isIndexUsable ? "This note has no links yet, in either direction." : "Still reading the vault."))
+                                           description: Text(workspace.indexScan.isIndexUsable
+                                               ? "This note has no links yet, in either direction." : "Still reading the vault."))
                 } else {
                     GraphCanvas(graph: localGraph, subject: shown.request.subject, highlightedIdentifier: shown.request.center,
                                 alwaysShowsLabels: localGraph.nodes.count <= 60,

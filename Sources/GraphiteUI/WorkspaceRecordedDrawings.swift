@@ -6,8 +6,8 @@
  *              open editors, and keep naming it when it moves.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -28,7 +28,8 @@ struct OpenDrawing {
 extension WorkspaceModel {
     /// The drawing in this window's editor, when its vault is the one at `vaultRoot`.
     func openDrawing(inVaultAt vaultRoot: URL) -> OpenDrawing? {
-        guard let request = drawingEditorRequest, let root = folderAccess?.root, Self.comparablePath(of: root) == Self.comparablePath(of: vaultRoot) else {
+        guard let request = drawingBeingEdited.request, let root = folderAccess?.root,
+              Self.comparablePath(of: root) == Self.comparablePath(of: vaultRoot) else {
             return nil
         }
         guard case .existingDrawing(_, let location, _) = request.target else { return OpenDrawing(openedLocation: nil, recordedWriting: request.recordedWriting) }

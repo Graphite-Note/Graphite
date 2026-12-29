@@ -6,8 +6,8 @@
  *              link format, search, templates, property types and opening a new note.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -35,7 +35,7 @@ extension WorkspaceModel {
     func baseEmbedContext(for note: VaultPath, inTab tabID: UUID? = nil) -> BaseEmbedContext? {
         guard preferences.isEnabled(.bases), let store, let index else { return nil }
         return BaseEmbedContext(store: store, index: index, embeddingNote: note, contentVersion: indexVersion, contentChange: lastIndexChange,
-            isIndexComplete: isIndexUsable,
+            isIndexComplete: indexScan.isIndexUsable,
                                 open: { [weak self] path in
                                     if let self { open(path, fromTab: tabID ?? layout.activeTab.id) }
                                 },

@@ -18,7 +18,7 @@ final class WorkspaceDuplicateSeveralItemsTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: vault)
         workspace.store = VaultStore(root: vault)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         return (workspace, vault)
     }
 

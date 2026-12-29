@@ -7,8 +7,8 @@
  *              Markup Toolbar button pressed with a click sent through AppKit.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/11/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -51,7 +51,7 @@ final class GuideMacMarkupRowPicturesHostedTests: XCTestCase {
         let workspace = device.makeWorkspace()
         workspace.preferences.appearanceMode = appearance
         try await workspace.openFolderAsVault(vaultRoot)
-        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         let window = try ReleaseVaultWindow.show(GraphiteRootView(workspace: workspace), for: self)
         // The pass's window is light whatever Graphite's scheme; a scene's window follows `preferredColorScheme`.
         window.appearance = NSAppearance(named: appearance == .dark ? .darkAqua : .aqua)

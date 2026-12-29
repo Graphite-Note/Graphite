@@ -6,8 +6,8 @@
  *              save moves its file in the listing it has and the folder is not read again.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import GraphiteCore
@@ -81,17 +81,17 @@ struct FolderListingsAfterSaves {
     }
 }
 
-extension WorkspaceModel {
+extension VaultListings {
     /// What the file list shows in `folder`, in its order, worked out off the main actor.
-    func childrenForFileList(of folder: VaultPath, in store: VaultStore, sortedBy sortOrder: FileSortOrder) async throws -> [VaultEntry] {
-        let begun = folderListingsAfterSaves.beginListing(folder, sortOrder: sortOrder)
+    func children(of folder: VaultPath, in store: VaultStore, sortedBy sortOrder: FileSortOrder) async throws -> [VaultEntry] {
+        let begun = listingsAfterSaves.beginListing(folder, sortOrder: sortOrder)
         let entries: [VaultEntry]
         if let kept = begun.kept {
             entries = await Self.placing(kept.savedFiles, in: kept.entries, of: store, sortedBy: sortOrder)
         } else {
             entries = try await store.children(of: folder, sortedBy: sortOrder)
         }
-        if store === self.store { folderListingsAfterSaves.keep(entries, of: folder, sortOrder: sortOrder, begun: begun) }
+        if store === self.store() { listingsAfterSaves.keep(entries, of: folder, sortOrder: sortOrder, begun: begun) }
         // The list asked again meanwhile: what it was given then is newer.
         try Task.checkCancellation()
         return entries

@@ -6,8 +6,8 @@
  *              finger scrolls it, each frame's gap measured, the app's memory and the previews kept for the tiles shown.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.6
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -106,7 +106,7 @@ final class LibraryLargeVaultScrollingHostedTests: SettingsHostedTestCase {
         let controller = try host(libraryView, size: scene.effectiveGeometry.coordinateSpace.bounds.size, horizontalSizeClass: .regular)
         // The view's own reload gives the library its vault; a folder shown before that would be listed from nothing.
         try await waitUntil("the vault's root is listed", timeoutSeconds: 60) { library.hasListedFolder && library.items.count == rootItemCount }
-        if waitsForTheScan { try await waitUntil("the index has read the vault", timeoutSeconds: 300) { workspace.hasCompletedIndexScan } }
+        if waitsForTheScan { try await waitUntil("the index has read the vault", timeoutSeconds: 300) { workspace.indexScan.hasFinished } }
         let footprintBefore = Self.footprintMegabytes()
 
         let opening = ContinuousClock.now
@@ -132,7 +132,7 @@ final class LibraryLargeVaultScrollingHostedTests: SettingsHostedTestCase {
         print("LibraryLargeVaultScrollingHostedTests \(shownNoteCount) of \(noteCount) notes, \(gaps.count) frames: gaps \(Self.describe(gaps)), "
               + "\(late) over 17.7 ms, \(dropped) over 25 ms; the main thread's processor time in a frame \(Self.describe(mainThreadWork)), "
               + "\(overHalfARefresh) over 8.3 ms; memory \(footprintBefore) MB before opening the folder, \(footprintAfter) MB after the scroll; "
-              + "\(library.visiblePreviews.count) previews kept for the tiles shown; index scan finished: \(workspace.hasCompletedIndexScan)")
+              + "\(library.visiblePreviews.count) previews kept for the tiles shown; index scan finished: \(workspace.indexScan.hasFinished)")
         attachWhatIsOnScreen(in: controller, named: "After the scroll")
         XCTAssertEqual(gaps.count, Self.framesEachWay * 2, "Every frame of the scroll was measured.")
         return library

@@ -9,8 +9,8 @@
  *              the chosen rows while the tree has the keyboard.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -64,7 +64,7 @@ final class FileTreeKeysMacTests: XCTestCase {
         try await waitUntil("the folder lists its note") { outlineView.numberOfRows == 3 }
         // The vault changes meanwhile, and the tree lists its open folders again.
         let course = try VaultPath("Course")
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         try await waitUntil("the tree is updated with the unfolded folder") { workspace.expandedFolders.contains(course) }
         // The listing ends on the main actor, and the tree's update with it; waiting until the folder's row is listed
         // again lets both run.
@@ -134,7 +134,7 @@ final class FileTreeKeysMacTests: XCTestCase {
         outlineView.window?.makeFirstResponder(outlineView)
         outlineView.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
         try FileManager.default.removeItem(at: vault.appendingPathComponent("Course"))
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         try await waitUntil("the folder left the list") { outlineView.numberOfRows == 3 }
         await ManualClock.letResumedTasksRun()
         XCTAssertEqual(outlineView.selectedRow, -1)
@@ -160,7 +160,7 @@ final class FileTreeKeysMacTests: XCTestCase {
             outlineView.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
             if collapsesAll { workspace.collapseAllFolders() } else { outlineView.collapseItem(outlineView.item(atRow: 0)) }
             try await waitUntil("the folder is closed") { outlineView.numberOfRows == 2 && workspace.expandedFolders.isEmpty }
-            await workspace.refreshDirectory()
+            await workspace.listings.listAgain()
             await ManualClock.letResumedTasksRun()
             XCTAssertEqual(outlineView.selectedRow, -1, "Collapse All: \(collapsesAll)")
             XCTAssertEqual(workspace.fileTreeKeyboardSelection, [])
@@ -176,7 +176,7 @@ final class FileTreeKeysMacTests: XCTestCase {
         let index = try VaultIndex(databaseURL: indexFolder.appendingPathComponent("index.sqlite"))
         _ = try await index.reconcile(root: vault)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         let lecture = try VaultPath("Lecture.md"), course = try VaultPath("Course"), movedLecture = try VaultPath("Course/Lecture.md")
         await workspace.open(lecture)
         try await waitUntil("the open note's row is selected") { outlineView.selectedRow == 1 }
@@ -203,7 +203,7 @@ final class FileTreeKeysMacTests: XCTestCase {
         workspace.vaultSettings.deletionMethod = .permanent
         try press(FileTreeKey.deleteKeyCode, modifiers: .command, onRow: 0, isRepeat: true, of: outlineView)
         for _ in 0..<20 { await Task.yield() }
-        XCTAssertNil(workspace.pendingDeletion, "A repeat of the key asks for nothing.")
+        XCTAssertNil(workspace.deletionQuestions.item, "A repeat of the key asks for nothing.")
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Lecture.md").path))
         XCTAssertFalse(FileTreeKey.isRepeat(nil), "A menu item chosen with the pointer deletes.")
     }
@@ -214,7 +214,7 @@ final class FileTreeKeysMacTests: XCTestCase {
         let lecture = vault.appendingPathComponent("Lecture.md")
         try press(FileTreeKey.deleteKeyCode, modifiers: .command, onRow: 0, of: outlineView)
         try await waitUntil("the note is in the vault's trash") { !FileManager.default.fileExists(atPath: lecture.path) }
-        XCTAssertNil(workspace.pendingDeletion, "No dialog: Edit › Undo takes it back.")
+        XCTAssertNil(workspace.deletionQuestions.item, "No dialog: Edit › Undo takes it back.")
         let history = try XCTUnwrap(outlineView.undoManager, "The tree reaches the window's history, as ⌘Z does.")
         try await waitUntil("Edit › Undo names the deletion") { history.canUndo }
         XCTAssertEqual(history.undoActionName, "Delete “Lecture”")
@@ -227,7 +227,7 @@ final class FileTreeKeysMacTests: XCTestCase {
         let (workspace, vault, outlineView) = try await showTree(files: ["Lecture.md"])
         workspace.vaultSettings.deletionMethod = .permanent
         try press(FileTreeKey.deleteKeyCode, modifiers: .command, onRow: 0, of: outlineView)
-        try await waitUntil("the deletion waits for an answer") { workspace.pendingDeletion != nil }
+        try await waitUntil("the deletion waits for an answer") { workspace.deletionQuestions.item != nil }
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Lecture.md").path))
         XCTAssertEqual(VaultEntryAction.macDeletionTitle(method: .permanent), "Delete Immediately…")
         XCTAssertEqual(VaultEntryAction.macDeletionTitle(method: .vaultTrash), "Move to Trash")
@@ -282,8 +282,8 @@ final class FileTreeKeysMacTests: XCTestCase {
         outlineView.window?.makeFirstResponder(outlineView)
         outlineView.selectRowIndexes(IndexSet([0, 1]), byExtendingSelection: false)
         try press(FileTreeKey.deleteKeyCode, modifiers: .command, of: outlineView)
-        try await waitUntil("one question for both") { workspace.pendingDeletionOfItems?.count == 2 }
-        XCTAssertNil(workspace.pendingDeletion)
+        try await waitUntil("one question for both") { workspace.deletionQuestions.chosenItems?.count == 2 }
+        XCTAssertNil(workspace.deletionQuestions.item)
 
         let controller = try XCTUnwrap((outlineView as? FileTreeOutlineView)?.controller)
         let titles = try XCTUnwrap(controller.menu(forRow: 1)).items.map(\.title)
@@ -432,7 +432,7 @@ final class FileTreeKeysMacTests: XCTestCase {
         let workspace = WorkspaceModel()
         workspace.folderAccess = FolderAccess(root: vault)
         workspace.store = VaultStore(root: vault)
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         let sidebar = VaultSidebar(workspace: workspace, creation: .constant(nil), showsSettings: .constant(false), showsVaultManager: .constant(false))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

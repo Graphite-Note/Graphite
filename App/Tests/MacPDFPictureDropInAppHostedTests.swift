@@ -8,8 +8,8 @@
  *              a PDF from the Finder dropped between, after and before the pages of the sidebar's page list.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 17/11/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -420,7 +420,7 @@ final class MacPDFPictureDropInAppHostedTests: XCTestCase {
         let device = try IsolatedWorkspaceDevice.make(for: self)
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(vaultRoot)
-        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         let window = try ReleaseVaultWindow.show(GraphiteRootView(workspace: workspace), for: self)
         _ = await workspace.open(try VaultPath("Worksheet.pdf"), placement: .currentTab)
         try await waitUntil("the PDF is shown", timeoutSeconds: 30) { (workspace.pdfSession?.pageCount ?? 0) > 0 }

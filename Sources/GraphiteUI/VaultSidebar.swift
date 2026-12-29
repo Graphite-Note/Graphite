@@ -6,7 +6,7 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.82
+ * Version: 0.84
  * Date: 29/12/2026
  */
 
@@ -601,16 +601,17 @@ struct VaultSidebar: View {
         }
         .modifier(FileTreeFilterLoading(
             filter: workspace.fileTreeContents.filter, isTreeShown: showsFileTreeFilter,
-            namesVersion: "\(workspace.currentVaultIdentifier?.uuidString ?? "")|\(workspace.structureVersion)|\(workspace.directoryVersion)",
+            namesVersion: "\(workspace.currentVaultIdentifier?.uuidString ?? "")|\(workspace.structureVersion)|\(workspace.listings.everyFolderVersion)",
             fileEntries: { [index = workspace.index] in try await index?.fileEntries() ?? [] },
-            listedEntries: { [workspace] in workspace.rootEntries + workspace.fileTreeContents.listedEntries }, vaultRoot: workspace.folderAccess?.root,
-            sortOrder: workspace.vaultSettings.fileSortOrder, revealFolder: { folder in workspace.revealFolder(folder) }))
+            listedEntries: { [workspace] in workspace.listings.rootEntries + workspace.fileTreeContents.listedEntries },
+            vaultRoot: workspace.folderAccess?.root, sortOrder: workspace.vaultSettings.fileSortOrder,
+            revealFolder: { folder in workspace.revealFolder(folder) }))
         .modifier(FileTreeFilterLoading(
             filter: workspace.fileTreeContents.searchNameFilter, isTreeShown: false,
-            namesVersion: "\(workspace.currentVaultIdentifier?.uuidString ?? "")|\(workspace.structureVersion)|\(workspace.directoryVersion)",
+            namesVersion: "\(workspace.currentVaultIdentifier?.uuidString ?? "")|\(workspace.structureVersion)|\(workspace.listings.everyFolderVersion)",
             fileEntries: { [index = workspace.index] in try await index?.fileEntries() ?? [] },
-            listedEntries: { [workspace] in workspace.rootEntries + workspace.fileTreeContents.listedEntries }, vaultRoot: workspace.folderAccess?.root,
-            sortOrder: workspace.vaultSettings.fileSortOrder, revealFolder: { _ in }))
+            listedEntries: { [workspace] in workspace.listings.rootEntries + workspace.fileTreeContents.listedEntries },
+            vaultRoot: workspace.folderAccess?.root, sortOrder: workspace.vaultSettings.fileSortOrder, revealFolder: { _ in }))
         // Folders expanded in one vault must not stay expanded, with stale contents, in the next.
         .id(workspace.currentVaultIdentifier)
     }
@@ -627,7 +628,7 @@ struct VaultSidebar: View {
     /// files, search results and the other panels stay lists.
     private var showsNativeFileTree: Bool {
         workspace.store != nil && workspace.sidebarSearch.query.isEmpty && panel == .files
-            && workspace.pickedSidebarFiles == nil && !workspace.rootEntries.isEmpty
+            && workspace.pickedSidebarFiles == nil && !workspace.listings.rootEntries.isEmpty
     }
     #endif
 
@@ -647,7 +648,7 @@ struct VaultSidebar: View {
                 openingList
             }
         }
-        .task { await workspace.fileTreeContents.follow(rootEntries: { workspace.rootEntries }, expandedFolders: { workspace.expandedFolders }) }
+        .task { await workspace.fileTreeContents.follow(rootEntries: { workspace.listings.rootEntries }, expandedFolders: { workspace.expandedFolders }) }
         // The sidebar style beside a document; on a phone, where it draws a card of rows
         // with separators, a plain list in the page's color, as Obsidian mobile's explorer.
         .modifier(VaultSidebarListStyle(isCompactWidth: isCompactWidth, joinsSections: panel == .files && workspace.sidebarSearch.query.isEmpty))
@@ -710,10 +711,10 @@ struct VaultSidebar: View {
             } else if panel == .calendar {
                 CalendarPanel(model: calendarPanel, actions: workspace.calendarPanelActions(),
                               filesVersion: "\(workspace.currentVaultIdentifier?.uuidString ?? "")|\(workspace.structureVersion)")
-            } else if !workspace.hasListedRoot {
+            } else if !workspace.listings.hasListedRoot {
                 // The vault is open and its documents show; its root is being listed.
                 ProgressView().frame(maxWidth: .infinity)
-            } else if workspace.rootEntries.isEmpty {
+            } else if workspace.listings.rootEntries.isEmpty {
                 if isCompactWidth {
                     PhoneEmptyVaultRow { workspace.beginNewNote(creation: $creation) }
                 } else {
@@ -745,7 +746,7 @@ struct VaultSidebar: View {
             if workspace.sidebarSearch.results.isEmpty {
                 SidebarSearchEmptyContent(state: .state(queryProblem: workspace.sidebarSearch.queryProblem,
                                                         isSearching: searchedQuery != workspace.sidebarSearch.query,
-                                                        isIndexUsable: workspace.isIndexUsable),
+                                                        isIndexUsable: workspace.indexScan.isIndexUsable),
                                           query: workspace.sidebarSearch.query, usesPhoneLayout: isCompactWidth,
                                           nameFilter: workspace.fileTreeContents.searchNameFilter) { workspace.sidebarSearch.query = $0 }
             }
@@ -1121,11 +1122,11 @@ private struct VaultEntryRow: View, Equatable {
         .contextMenu { VaultEntryMenu(entry: entry, workspace: workspace, requestCreation: requestCreation) }
         .modifier(FolderRowDrops(folder: entry.path, receive: workspace.receiveDrop, clock: workspace.clock, contents: contents, isExpanded: isExpanded))
         // Lists again once the filter is cleared, for a folder opened while filtering, which listed nothing.
-        .task(id: "\(isExpanded.wrappedValue)-\(filter.isFiltering)-\(workspace.directoryVersion)-\(workspace.folderListingVersions[entry.path] ?? 0)-\(workspace.vaultSettings.fileSortOrder.rawValue)") {
+        .task(id: "\(isExpanded.wrappedValue)-\(filter.isFiltering)-\(workspace.listings.everyFolderVersion)-\(workspace.listings.folderVersions[entry.path] ?? 0)-\(workspace.vaultSettings.fileSortOrder.rawValue)") {
             // While filtering, a folder shows what the vault's names hold (`FileTreeNameIndex`): nothing is listed.
             guard isExpanded.wrappedValue, !filter.isFiltering, let store = workspace.store else { return }
             do {
-                let listedChildren = try await workspace.childrenForFileList(of: entry.path, in: store, sortedBy: workspace.vaultSettings.fileSortOrder)
+                let listedChildren = try await workspace.listings.children(of: entry.path, in: store, sortedBy: workspace.vaultSettings.fileSortOrder)
                 // Every directory refresh lists the folder again; unchanged rows are left alone.
                 contents.setChildren(listedChildren, of: entry.path)
                 workspace.conflictVersions.check(listedFiles: listedChildren.lazy.filter { child in !child.isDirectory }.map(\.path))

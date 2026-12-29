@@ -6,8 +6,8 @@
  *              to one line with an ellipsis.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -42,7 +42,7 @@ final class SidebarExplanationsMacTests: XCTestCase {
         let vault = try TemporaryVault.make(prefix: "SidebarExplanations", files: ["Note.md": "Words."], for: self).root
         let workspace = try IsolatedWorkspaceDevice.make(for: self).makeWorkspace()
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the vault is read") { workspace.isIndexUsable }
+        try await waitUntil("the vault is read") { workspace.indexScan.isIndexUsable }
         let overview = VaultOverviewModel()
         overview.hasLoadedProperties = true
         overview.hasLoadedTags = true
@@ -74,8 +74,8 @@ final class SidebarExplanationsMacTests: XCTestCase {
         let emptyVault = try TemporaryVault.make(prefix: "EmptySidebarExplanations", for: self).root
         let withEmptyVault = try IsolatedWorkspaceDevice.make(for: self).makeWorkspace()
         try await withEmptyVault.openFolderAsVault(emptyVault)
-        try await waitUntil("the vault's root is listed") { withEmptyVault.hasListedRoot }
-        XCTAssertTrue(withEmptyVault.rootEntries.isEmpty)
+        try await waitUntil("the vault's root is listed") { withEmptyVault.listings.hasListedRoot }
+        XCTAssertTrue(withEmptyVault.listings.rootEntries.isEmpty)
         XCTAssertGreaterThan(try tallestFileListRow(of: withEmptyVault, width: Self.sidebarWidth), try heightOfARowOfOneLine())
     }
 

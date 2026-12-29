@@ -10,8 +10,8 @@
  *              `undo:` and `redo:` sent from the first responder reach its history.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.6
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -366,7 +366,7 @@ final class TouchUndoHostedTests: XCTestCase {
         locations.append(directory.appendingPathExtension("index"))
         _ = try await index.reconcile(root: directory)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         let path = try VaultPath("Note.md")
         await workspace.open(path)
         let tabID = try XCTUnwrap(workspace.layout.tabID(showing: path), workspace.errorMessage ?? "")
@@ -402,7 +402,7 @@ final class TouchUndoHostedTests: XCTestCase {
         locations.append(directory.appendingPathExtension("index"))
         _ = try await index.reconcile(root: directory)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         let path = try VaultPath("Board.canvas")
         await workspace.open(path)
         let tabID = try XCTUnwrap(workspace.layout.tabID(showing: path), workspace.errorMessage ?? "")

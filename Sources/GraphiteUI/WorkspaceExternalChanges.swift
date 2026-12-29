@@ -6,7 +6,7 @@
  *              again, and the changed notes and folders refreshed.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 29/12/2026
  */
 
@@ -22,7 +22,7 @@ extension WorkspaceModel {
         guard store === refreshedStore else { return }
         await takeInChangedVaultConfiguration(styleChanges, among: changedLocations)
         await applyExternalChanges(refresh)
-        if styleChanges.changesFolderLooks { directoryVersion += 1 }
+        if styleChanges.changesFolderLooks { listings.haveEveryFolderListItself() }
     }
 
     /// Tells the changed notes and folders from the vault's settings, themes and snippets.

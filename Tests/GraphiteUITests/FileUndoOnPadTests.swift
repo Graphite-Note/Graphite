@@ -7,8 +7,8 @@
  *              Select bar's wording and the preview of a file row.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 24/12/2026
+ * Version: 0.8
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -262,7 +262,7 @@ final class WorkspaceFileBatchTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: vault)
         workspace.store = VaultStore(root: vault)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         workspace.vaultSettings.deletionMethod = .vaultTrash
         return (workspace, vault)
     }
@@ -364,9 +364,9 @@ final class WorkspaceFileBatchTests: XCTestCase {
     func testMovesThatAskAboutLinksJoinOneOfferOnceAnswered() async throws {
         let (workspace, vault) = try await makeWorkspace(files: ["A.md": "a", "B.md": "b", "Linker.md": "[a](A.md) [b](B.md)", "Sub/Existing.md": ""])
         await workspace.move([try VaultPath("A.md"), try VaultPath("B.md")], into: try VaultPath("Sub"))
-        let first = try XCTUnwrap(workspace.pendingMove)
+        let first = try XCTUnwrap(workspace.linkUpdateQuestions.current)
         await workspace.resolve(first, updatesLinks: true)
-        let second = try XCTUnwrap(workspace.pendingMove)
+        let second = try XCTUnwrap(workspace.linkUpdateQuestions.current)
         await workspace.resolve(second, updatesLinks: true)
         XCTAssertTrue(exists("Sub/A.md", in: vault))
         XCTAssertTrue(exists("Sub/B.md", in: vault))
@@ -374,7 +374,7 @@ final class WorkspaceFileBatchTests: XCTestCase {
 
         // Moving back asks "Update links?" again, as the links now name the new places; each question is answered in turn.
         await workspace.undoLastFileAction()
-        while let question = workspace.pendingMove { await workspace.resolve(question, updatesLinks: true) }
+        while let question = workspace.linkUpdateQuestions.current { await workspace.resolve(question, updatesLinks: true) }
         XCTAssertTrue(exists("A.md", in: vault))
         XCTAssertTrue(exists("B.md", in: vault))
     }
@@ -459,17 +459,17 @@ final class WorkspaceFileBatchTests: XCTestCase {
         await workspace.move([try VaultPath("A.md")], into: try VaultPath("Archive"))
         XCTAssertTrue(exists("Archive/A.md", in: vault))
 
-        workspace.hasCompletedIndexScan = false
+        workspace.indexScan.hasFinished = false
         await workspace.undoLastFileAction()
         XCTAssertNotNil(workspace.errorMessage)
         XCTAssertEqual(workspace.fileUndo.offer?.message, "Moved “A” to Archive")
 
         workspace.errorMessage = nil
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         workspace.vaultSettings.updatesLinksAutomatically = false
         await workspace.undoLastFileAction()
-        XCTAssertNotNil(workspace.pendingMove, "Moving it back asks about the link.")
-        workspace.pendingMove = nil
+        XCTAssertNotNil(workspace.linkUpdateQuestions.current, "Moving it back asks about the link.")
+        workspace.linkUpdateQuestions.current = nil
         XCTAssertEqual(workspace.fileUndo.offer?.message, "Moved “A” to Archive", "Dismissing the question leaves the Undo.")
 
         workspace.vaultSettings.updatesLinksAutomatically = true

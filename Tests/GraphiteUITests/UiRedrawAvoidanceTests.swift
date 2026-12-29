@@ -32,19 +32,19 @@ final class UiRedrawAvoidanceTests: XCTestCase {
         workspace.store = VaultStore(root: vault)
         workspace.conflictVersions.store = store
 
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         try await waitForConflictChecks(of: workspace)
         XCTAssertEqual(store.pathsAskedAbout.count, 2)
 
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         try await waitForConflictChecks(of: workspace)
         XCTAssertEqual(store.pathsAskedAbout.count, 2, "An unchanged listing asks about nothing again.")
 
         try Data("# Gamma\n".utf8).write(to: vault.appendingPathComponent("Gamma.md"))
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         try await waitForConflictChecks(of: workspace)
         XCTAssertEqual(store.pathsAskedAbout.count, 3, "Only the new file is asked about.")
-        XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["Alpha.md", "Beta.md", "Gamma.md"])
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.rawValue), ["Alpha.md", "Beta.md", "Gamma.md"])
     }
 
     private func waitForConflictChecks(of workspace: WorkspaceModel) async throws {

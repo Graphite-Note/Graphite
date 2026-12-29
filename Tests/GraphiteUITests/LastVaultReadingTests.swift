@@ -6,7 +6,7 @@
  *              the usual opening.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 29/12/2026
  */
 
@@ -61,7 +61,7 @@ final class LastVaultReadingTests: XCTestCase {
 
         XCTAssertEqual(workspace.currentVaultIdentifier, vault.id)
         XCTAssertEqual(workspace.selection?.rawValue, "Lecture.md")
-        XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["Lecture.md", "Second.md"])
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.rawValue), ["Lecture.md", "Second.md"])
         XCTAssertEqual(workspace.appearance.settings.baseFontSize, 21)
         XCTAssertEqual(workspace.vaultSettings.tabSize, 7)
         XCTAssertNil(workspace.index, "The first frame does not wait for the index.")
@@ -147,7 +147,7 @@ final class LastVaultReadingTests: XCTestCase {
         workspace.showVaultReadAtStart()
 
         XCTAssertEqual(workspace.selection?.rawValue, "Lecture.md")
-        XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["Lecture.md", "Second.md"])
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.rawValue), ["Lecture.md", "Second.md"])
         await workspace.restoreVault()
         XCTAssertNotNil(workspace.index)
     }
@@ -159,7 +159,7 @@ final class LastVaultReadingTests: XCTestCase {
         let workspace = try testBed.isolatedDevice().makeWorkspace(vaultAtFirst: vaultAtFirst(reading))
         await workspace.restoreVault()
 
-        XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["Lecture.md", "Second.md", "Third.md"])
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.rawValue), ["Lecture.md", "Second.md", "Third.md"])
     }
 
     func testASettingsFileStillInICloudLeavesTheVaultToTheUsualOpening() async throws {
@@ -208,7 +208,7 @@ final class LastVaultReadingTests: XCTestCase {
         await workspace.restoreVault()
 
         XCTAssertEqual(workspace.currentVaultIdentifier, otherVaultIdentifier)
-        XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["Other.md"])
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.rawValue), ["Other.md"])
     }
 
     func testOnlyTheFirstWindowTakesTheReading() async throws {
@@ -231,7 +231,7 @@ final class LastVaultReadingTests: XCTestCase {
         await workspace.restoreVault()
 
         XCTAssertNotEqual(workspace.currentVaultIdentifier, vault.id)
-        XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["Other.md"])
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.rawValue), ["Other.md"])
     }
 
     func testAWindowOpenedForAFileShowsThatFileInTheVaultShownAtFirst() async throws {

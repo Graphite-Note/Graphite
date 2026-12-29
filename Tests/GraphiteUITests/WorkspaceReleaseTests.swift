@@ -6,8 +6,8 @@
  *              nothing holds it or its window closed, so memory comes back as notes and windows are closed.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 25/12/2026
+ * Version: 0.6
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -67,9 +67,9 @@ final class WorkspaceReleaseTests: XCTestCase {
 
     private func workspaceFollowedByAListThatClosed() async throws -> WeakReference<WorkspaceModel> {
         let workspace = try makeWorkspace(files: ["Note.md": "Text.\n"])
-        await workspace.listRoot()
+        await workspace.listings.listRoot()
         let contents = FileTreeContents()
-        let following = Task { await contents.follow(rootEntries: { workspace.rootEntries }, expandedFolders: { workspace.expandedFolders }) }
+        let following = Task { await contents.follow(rootEntries: { workspace.listings.rootEntries }, expandedFolders: { workspace.expandedFolders }) }
         try await waitUntil("the list shows the file") { !contents.rows.isEmpty }
         following.cancel()
         return WeakReference(workspace)

@@ -79,8 +79,8 @@ final class UiFileTreeMacTests: XCTestCase {
         let workspace = WorkspaceModel()
         workspace.folderAccess = FolderAccess(root: vault)
         workspace.store = VaultStore(root: vault)
-        await workspace.refreshDirectory()
-        XCTAssertEqual(workspace.rootEntries.count, Self.rootFileCount + 1)
+        await workspace.listings.listAgain()
+        XCTAssertEqual(workspace.listings.rootEntries.count, Self.rootFileCount + 1)
         return workspace
     }
 

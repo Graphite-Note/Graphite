@@ -7,7 +7,7 @@
  *              moves clear of the keyboard; without the tree the sheet stands in.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 29/12/2026
  */
 
@@ -27,7 +27,7 @@ final class FileTreeRowNamingHostedTests: SettingsHostedTestCase {
         self.vault = vault
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the vault is indexed") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed") { workspace.indexScan.hasFinished }
         return workspace
     }
 

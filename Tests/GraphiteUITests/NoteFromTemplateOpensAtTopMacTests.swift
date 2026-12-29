@@ -6,7 +6,7 @@
  *              bar: the note is made at each text size from 16 to 30, in a short window, in the window's root view.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 29/12/2026
  */
 
@@ -40,7 +40,7 @@ final class NoteFromTemplateOpensAtTopMacTests: XCTestCase {
         let workspace = device.makeWorkspace()
         workspace.preferences.library.presentation = .list
         try await workspace.openFolderAsVault(vault.root)
-        try await waitUntil("the vault's index is built", timeoutSeconds: 60) { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault's index is built", timeoutSeconds: 60) { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         await workspace.open(try VaultPath("Weekly menu.md"), placement: .currentTab)
         MacViewDrawing.drawLargeViewsWithoutTheMetalRenderer()
         let controller = NSHostingController(rootView: GraphiteRootView(workspace: workspace))

@@ -6,7 +6,7 @@
  *              inputs changed, a web address in Outgoing Links never creates a note, and the quick switcher's rows.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 29/12/2026
  */
 
@@ -54,7 +54,7 @@ final class SearchPanelsRecomputeTests: XCTestCase {
         workspace.store = store
         workspace.index = index
         workspace.vaultSettings = try await store.settings()
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         return (workspace, vault)
     }
 
@@ -316,7 +316,7 @@ final class QuickSwitcherRowsTests: XCTestCase {
         }
         let workspace = WorkspaceModel(processServices: device.makeServices(), clock: LiveApplicationClock())
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         return (workspace, vault)
     }
 

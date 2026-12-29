@@ -6,8 +6,8 @@
  *              unsaved state, with every write at the new place and none at the old one (HUNT-093).
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -423,7 +423,7 @@ final class RenamingAnOpenNoteTests: XCTestCase {
     private func makeWindow(on vault: URL) async throws -> WorkspaceModel {
         let window = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
         try await window.openFolderAsVault(vault)
-        try await waitUntil { window.hasCompletedIndexScan }
+        try await waitUntil { window.indexScan.hasFinished }
         return window
     }
 

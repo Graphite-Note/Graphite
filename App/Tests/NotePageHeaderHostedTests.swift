@@ -7,8 +7,8 @@
  *              and draws the cover's picture. The iPad drew neither until 2026-12-11 (HUNT-411).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -41,7 +41,7 @@ final class NotePageHeaderHostedTests: XCTestCase {
         let workspace = device.makeWorkspace()
         workspace.preferences.library.presentation = .list
         try await workspace.openFolderAsVault(try makeDemoVault())
-        try await waitUntil("the demo vault is indexed", timeoutSeconds: 60) { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the demo vault is indexed", timeoutSeconds: 60) { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         await workspace.open(try VaultPath("Page look.md"), placement: .currentTab)
         let session = try XCTUnwrap(workspace.markdownSession)
         session.viewMode = .livePreview

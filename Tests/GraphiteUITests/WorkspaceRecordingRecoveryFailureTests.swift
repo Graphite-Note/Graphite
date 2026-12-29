@@ -5,8 +5,8 @@
  * Description: Checks that an unfinished recording that could not be saved is not offered again at once.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -48,13 +48,13 @@ final class WorkspaceRecordingRecoveryFailureTests: XCTestCase {
         let workspace = try await makeWorkspace(vault, recoveryFolder: recoveryFolder)
 
         workspace.checkForUnfinishedRecordings()
-        let offer = try XCTUnwrap(workspace.recordingRecoveryOffer)
+        let offer = try XCTUnwrap(workspace.recordingRecoveryOffers.current)
         XCTAssertEqual(offer.mediaLocation.lastPathComponent, "broken.caf")
 
         await workspace.recover(offer)
 
         XCTAssertNotNil(workspace.errorMessage, "The failure is reported.")
-        XCTAssertNil(workspace.recordingRecoveryOffer, "The recording that just failed is not offered again beside its error.")
+        XCTAssertNil(workspace.recordingRecoveryOffers.current, "The recording that just failed is not offered again beside its error.")
         XCTAssertTrue(FileManager.default.fileExists(atPath: broken.path), "It stays on disk for the next launch.")
     }
 
@@ -66,10 +66,10 @@ final class WorkspaceRecordingRecoveryFailureTests: XCTestCase {
         let workspace = try await makeWorkspace(vault, recoveryFolder: recoveryFolder)
 
         workspace.checkForUnfinishedRecordings()
-        let first = try XCTUnwrap(workspace.recordingRecoveryOffer)
+        let first = try XCTUnwrap(workspace.recordingRecoveryOffers.current)
         await workspace.recover(first)
 
-        let second = try XCTUnwrap(workspace.recordingRecoveryOffer, "The other recording is offered next.")
+        let second = try XCTUnwrap(workspace.recordingRecoveryOffers.current, "The other recording is offered next.")
         XCTAssertNotEqual(second.mediaLocation, first.mediaLocation)
     }
 }

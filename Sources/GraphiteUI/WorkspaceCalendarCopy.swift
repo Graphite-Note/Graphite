@@ -6,8 +6,8 @@
  *              Calendar run, what each one did, and removing the copied events.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 27/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -232,7 +232,7 @@ extension WorkspaceModel {
     /// What a copy of the open vault reads, or nil when there is nothing to copy: the plugin is off, no vault is open,
     /// or the index has not read the whole vault (a note it does not hold yet would be removed from the calendar).
     func calendarCopySource() async -> CalendarCopySource? {
-        guard preferences.isEnabled(.calendarCopy), hasCompletedIndexScan, let index, let store, let currentVaultIdentifier,
+        guard preferences.isEnabled(.calendarCopy), indexScan.hasFinished, let index, let store, let currentVaultIdentifier,
               let vault = vaultLibrary.vault(withIdentifier: currentVaultIdentifier) else { return nil }
         let settings = (try? await store.calendarCopySettings()) ?? CalendarCopySettings() // An unreadable file: nothing chosen, and it is left as it is.
         return CalendarCopySource(vaultName: vault.name, bases: BaseVaultAccess(store: store, index: index), settings: settings)
@@ -240,7 +240,7 @@ extension WorkspaceModel {
 
     /// After the index takes in changes, and once a scan of the vault ends.
     func scheduleCalendarCopy() {
-        guard preferences.isEnabled(.calendarCopy), hasCompletedIndexScan else { return }
+        guard preferences.isEnabled(.calendarCopy), indexScan.hasFinished else { return }
         Task {
             guard let source = await calendarCopySource(), source.settings.isChosen else { return }
             calendarCopy.schedule(source)

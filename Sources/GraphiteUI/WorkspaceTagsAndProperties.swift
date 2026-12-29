@@ -5,7 +5,7 @@
  * Description: The vault's tags and properties for the sidebar lists, and searching for one.
  *
  * Authors: Bahey Shalash
- * Version: 0.18
+ * Version: 0.19
  * Date: 29/12/2026
  */
 
@@ -214,7 +214,7 @@ extension WorkspaceModel {
     /// that could not be renamed are reported and left as they were. Nothing is renamed while the vault is still being read.
     func renameProperty(_ key: String, to newKey: String) async {
         guard let store, let index else { return } // The vault it was asked for: another may be open when its turn comes.
-        await vaultChangesAskedFor.including { await vaultChangesInTurn.inTurn { await planPropertyRename(key, to: newKey, in: store, index: index) } }
+        await workUnderWay.changesAskedFor.including { await vaultChangesInTurn.inTurn { await planPropertyRename(key, to: newKey, in: store, index: index) } }
     }
 
     private func planPropertyRename(_ key: String, to newKey: String, in store: VaultStore, index: VaultIndex) async {
@@ -229,7 +229,7 @@ extension WorkspaceModel {
         do {
             guard let paths = try await pathsOfNotesToRename(key, in: store, index: index) else { return }
             // Graphite does not quit between two of them: half of the notes would keep the old name.
-            await changingSeveralFiles { await renameProperty(key, to: newName, in: paths, of: store) }
+            await workUnderWay.changingFiles(in: folderAccess) { await renameProperty(key, to: newName, in: paths, of: store) }
         } catch { errorMessage.report(error) }
     }
 

@@ -5,7 +5,7 @@
  * Description: What a window saves and keeps before Graphite quits, and what quitting all the same would lose.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 29/12/2026
  */
 
@@ -19,12 +19,12 @@ extension WorkspaceModel {
         await typedSettings.save()
         endNamingOnCanvases()
         // Before the documents: what is typed during a move is saved at the new place.
-        await vaultChangesAskedFor.waitUntilAllEnded()
+        await workUnderWay.changesAskedFor.waitUntilAllEnded()
         var savingFailure: (any Error)?
         do { try await saveOpenDocuments() } catch { savingFailure = error }
         // After the notes: a folder of gigabytes takes longer than quitting waits. Also when a note could not be saved: it has
         // its draft, and quitting would leave out the rest of the files, or was refused for the note, which is safe.
-        await filesBeingCopied.waitUntilAllEnded()
+        await workUnderWay.copies.waitUntilAllEnded()
         await waitUntilImportsHaveEnded()
         if let savingFailure { throw savingFailure }
         // A text size changed a moment ago still waits to be written.
@@ -35,7 +35,7 @@ extension WorkspaceModel {
 
     /// Whether something was typed, pasted or moved since `saveBeforeQuitting` passed it.
     var hasMoreToSaveBeforeQuitting: Bool {
-        guard attachmentSavesUnderWay.isEmpty, vaultChangesAskedFor.isEmpty, filesBeingCopied.isEmpty, !isImportingNotes else { return true }
+        guard attachmentSavesUnderWay.isEmpty, workUnderWay.isEmpty, !isImportingNotes else { return true }
         // A note a move let go of has its text in a copy, and is never saved.
         return tabDocuments.values.contains { document in document.hasUnsavedChanges && document.markdownSession?.wasLeftBehindByMove != true }
     }
@@ -53,7 +53,7 @@ extension WorkspaceModel {
         // The deadline can come while another window or document still saves, before this one was asked to.
         endNamingOnCanvases()
         var isEverythingSafe = await keepUnsavedTextInDrafts()
-        if !attachmentSavesUnderWay.isEmpty || !vaultChangesUnderWay.isEmpty || !filesBeingCopied.isEmpty { isEverythingSafe = false }
+        if !attachmentSavesUnderWay.isEmpty || workUnderWay.wouldBeCutOff { isEverythingSafe = false }
         // A PDF on both sides is one session: one copy of its edits.
         for pdf in pdfSessionsWithUnsavedChanges {
             guard writesPDFCopies, (try? await pdf.copyWithEveryChange()) != nil else { // Counted as not safe, which holds quitting.
@@ -77,10 +77,10 @@ extension WorkspaceModel {
             losses.append(attachmentSavesUnderWay.count == 1 ? "A file you pasted or dropped, which is not in the vault yet."
                 : "\(attachmentSavesUnderWay.count) files you pasted or dropped, which are not in the vault yet.")
         }
-        if !vaultChangesUnderWay.isEmpty {
+        if !workUnderWay.changesOfFiles.isEmpty {
             losses.append("The rest of a move or a rename: the notes it has not reached keep the old name.")
         }
-        if !filesBeingCopied.isEmpty {
+        if !workUnderWay.copies.isEmpty {
             losses.append("The files still being copied into the vault: those not there yet are left out.")
         }
         if noteAppImport?.isImporting == true { losses.append("The rest of the import from another app: notes not in the vault yet are left out.") }

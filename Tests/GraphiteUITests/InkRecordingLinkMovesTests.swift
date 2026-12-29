@@ -5,8 +5,8 @@
  * Description: A recording moved or renamed in Graphite takes the links of the PDF's pages along, and an import names the recordings it copied.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -30,7 +30,7 @@ final class InkRecordingLinkMovesTests: XCTestCase {
         let location = vault.appendingPathComponent("Optics.pdf")
         try FileManager.default.copyItem(at: notebook.location, to: location)
         await workspace.refreshIndexAndRecordChange(for: [try VaultPath("Optics.pdf")])
-        try await waitUntil("the vault is indexed") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is indexed") { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         workspace.vaultSettings.updatesLinksAutomatically = true
 
         await workspace.rename(try VaultPath("Optics - Lecture.m4a"), to: "Week 3")

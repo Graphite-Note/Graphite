@@ -6,7 +6,7 @@
  *              a rename that keeps the zoom, the page and the picture's place in the note.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 29/12/2026
  */
 
@@ -75,7 +75,7 @@ final class PictureNamingHostedTests: XCTestCase {
     private func openViewer(on name: String) async throws -> Stage {
         let photos = Dictionary(uniqueKeysWithValues: Self.names.enumerated().map { index, name in (name, Self.photo(hue: CGFloat(index) / 5)) })
         let note = try await HostedNoteEditor.open(Self.note, pictures: photos, for: self)
-        note.workspace.hasCompletedIndexScan = true
+        note.workspace.indexScan.hasFinished = true
         note.workspace.vaultSettings.updatesLinksAutomatically = true
         let controller = UIHostingController(rootView: Viewer(workspace: note.workspace))
         controller.view.backgroundColor = .clear

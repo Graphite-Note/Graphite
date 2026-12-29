@@ -9,7 +9,7 @@
  *              whose folders stay open.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
+ * Version: 0.9
  * Date: 29/12/2026
  */
 
@@ -54,8 +54,8 @@ final class FileTreeFilterMacTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: vault)
         workspace.store = VaultStore(root: vault)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
-        await workspace.refreshDirectory()
+        workspace.indexScan.hasFinished = true
+        await workspace.listings.listAgain()
         return workspace
     }
 
@@ -66,7 +66,7 @@ final class FileTreeFilterMacTests: XCTestCase {
         let store = try XCTUnwrap(workspace.store), index = try XCTUnwrap(workspace.index)
         let contents = workspace.fileTreeContents, courses = try VaultPath("Courses")
         try FileManager.default.createDirectory(at: store.root.appendingPathComponent("Courses/Weekly plans"), withIntermediateDirectories: true)
-        contents.apply(rootEntries: workspace.rootEntries, expandedFolders: [courses])
+        contents.apply(rootEntries: workspace.listings.rootEntries, expandedFolders: [courses])
         contents.setChildren(try await store.children(of: courses), of: courses)
         try FileManager.default.removeItem(at: store.root.appendingPathComponent("Courses/Week 1.md"))
         try FileManager.default.moveItem(at: store.root.appendingPathComponent("Courses/Week 2.md"),
@@ -74,7 +74,7 @@ final class FileTreeFilterMacTests: XCTestCase {
         _ = try await index.reconcile(root: store.root)
 
         contents.filter.text = "week"
-        await contents.filter.loadNameIndex(fileEntries: { try await index.fileEntries() }, listedEntries: workspace.rootEntries + contents.listedEntries,
+        await contents.filter.loadNameIndex(fileEntries: { try await index.fileEntries() }, listedEntries: workspace.listings.rootEntries + contents.listedEntries,
                                             vaultRoot: store.root, sortOrder: .alphabetical)
 
         XCTAssertEqual(contents.filter.rows.map(\.entry.path.rawValue), ["Courses", "Courses/Weekly plans", "Courses/week 2.md"],

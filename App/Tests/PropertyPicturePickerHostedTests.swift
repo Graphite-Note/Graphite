@@ -6,7 +6,7 @@
  *              picture, several go into a list at once, and Type Instead gives the text field.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 29/12/2026
  */
 
@@ -214,7 +214,7 @@ final class PropertyPicturePickerHostedTests: SettingsHostedTestCase {
         }
         workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the vault is indexed", timeoutSeconds: 30) { self.workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 30) { self.workspace.indexScan.hasFinished }
         let path = try VaultPath("Trip.md")
         await workspace.open(path, placement: .currentTab)
         let tab = try XCTUnwrap(workspace.layout.tabID(showing: path))

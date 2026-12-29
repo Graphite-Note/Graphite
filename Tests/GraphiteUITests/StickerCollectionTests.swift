@@ -6,7 +6,7 @@
  *              failed save is told in the form or the window, and the grid's search, highlight and unreadable folder.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.5
  * Date: 29/12/2026
  */
 
@@ -163,19 +163,19 @@ final class StickerCollectionTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: vault.root)
         workspace.store = VaultStore(root: vault.root)
         workspace.index = try VaultIndex(databaseURL: vault.cacheDirectory.appendingPathComponent("index.sqlite"))
-        await workspace.refreshDirectory()
-        XCTAssertTrue(workspace.rootEntries.isEmpty)
+        await workspace.listings.listAgain()
+        XCTAssertTrue(workspace.listings.rootEntries.isEmpty)
         let collection = try XCTUnwrap(workspace.makeStickerCollection())
         let saved = try await collection.save(named: "Star") { Data("png".utf8) }
         XCTAssertTrue(vault.fileExists(at: saved.rawValue))
-        XCTAssertEqual(workspace.rootEntries.map(\.path), [saved.parent], "The stickers folder is a folder like any other.")
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path), [saved.parent], "The stickers folder is a folder like any other.")
     }
 
     /// The stickers vanished from the list, and the next one went into a new folder of the old name.
     func testARenamedStickersFolderStaysTheOneUsed() async throws {
         let (workspace, _) = try await testBed.openedWorkspace(files: ["Stickers/Star.png": "png"])
         let collection = try XCTUnwrap(workspace.makeStickerCollection())
-        try await waitUntil("the vault is read") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is read") { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         await workspace.move(StickerListing.defaultFolder, to: try VaultPath("Icons"))
         let stickers = try await collection.stickers()
         XCTAssertEqual(stickers.map(\.rawValue), ["Icons/Star.png"])

@@ -5,8 +5,8 @@
  * Description: Canvases in the hosted workspace.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 26/12/2026
+ * Version: 0.10
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -274,7 +274,7 @@ final class CanvasTests: XCTestCase {
         XCTAssertTrue(backlinks.contains(try VaultPath("Board.canvas")), "The note lists the canvas among its backlinks.")
         await workspace.rename(try VaultPath("Note.md"), to: "Lecture notes")
         // Obsidian's default asks before links are updated; the answer here is to update them.
-        let pendingMove = try XCTUnwrap(workspace.pendingMove)
+        let pendingMove = try XCTUnwrap(workspace.linkUpdateQuestions.current)
         XCTAssertEqual(pendingMove.plan.changedLinkCount, 2)
         await workspace.resolve(pendingMove, updatesLinks: true)
         XCTAssertNil(workspace.errorMessage)
@@ -456,7 +456,7 @@ final class CanvasTests: XCTestCase {
         let index = try VaultIndex(databaseURL: directory.appendingPathExtension("index").appendingPathComponent("index.sqlite"))
         _ = try await index.reconcile(root: directory)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         return workspace
     }
 

@@ -88,7 +88,7 @@ final class MacWindowToolbarAndSidebarTests: XCTestCase {
             return window.title.hasPrefix("Note") && window.subtitle.contains("2 words")
         }
         // A rename asked for before the vault has been read is refused, as its links are not known yet.
-        try await waitUntil("the vault has been read") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault has been read") { workspace.indexScan.hasFinished }
 
         await workspace.rename(try VaultPath("Note.md"), to: "Renamed")
         XCTAssertNil(workspace.errorMessage)
