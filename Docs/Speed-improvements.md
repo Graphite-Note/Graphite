@@ -79,6 +79,10 @@ How to read the figures:
 | Opening a folder in that list | 222 ms | 46 ms |
 | Starting Graphite with a note in front, first frame, iPhone: types asked for directly ([section 12](Snappiness-Mac-todo.md)) | 444 ms | 377 ms |
 | The same, until the note is there | 690 ms | 640 ms |
+| The first index of a vault of 1,000 notes just written into Graphite's own folder, iPhone, iOS 26.5, load 91 to 485 ([section 26](Snappiness-iPhone-and-iPad-todo.md)) | 68 to 92 s | 0.14 to 0.26 s |
+| The same, iPad, iOS 26.5, load 31 to 203 | 54 to 77 s | 0.14 to 0.26 s |
+| The same, iPhone, iOS 27.2, load 91 to 485 | 0.84 to 1.82 s | 0.16 to 0.19 s |
+| The same, iPad, iOS 27.2, load 31 to 203 | 1.00 to 1.42 s | 0.19 to 0.21 s |
 
 The start is counted from the app's own first step. The loading of the system's libraries comes before it, and in a simulator that says nothing about a device.
 
@@ -113,6 +117,7 @@ The start is counted from the app's own first step. The loading of the system's 
 | Starting with a note in front until its text is there, a small and a large vault ([section 13](Snappiness-Mac-todo.md)) | 714 and 708 ms | 661 and 640 ms |
 | The same, memory once the start has settled | 83 and 86 MB | 80 and 82 MB |
 | The same start until everything rests, the main thread's processor time | 803 ms | 757 ms |
+| Asking whether 1,000 files outside iCloud are on the disk, as a first scan does, load about 130 ([section 26](Snappiness-iPhone-and-iPad-todo.md)) | 52 to 69 ms | 4 to 6 ms |
 
 ## Every device: the index, search and typing
 

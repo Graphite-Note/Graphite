@@ -5,8 +5,8 @@
  * Description: The vault's SQLite index of files, text, links, tags and aliases, and how links resolve through it.
  *
  * Authors: Bahey Shalash
- * Version: 0.24
- * Date: 27/12/2026
+ * Version: 0.25
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -69,11 +69,11 @@ public struct IndexingReport: Sendable {
     public var changedAnything: Bool { updatedFiles > 0 || prunedFiles > 0 }
 }
 
-/// What the index asks about a file in the cloud. The answers come through the file provider,
-/// so a test gives its own to count them.
+/// What the index asks about a file that may be in the cloud. Some answers come through the file provider, so a test gives
+/// its own to count them.
 public struct CloudFileStatus: Sendable {
-    /// Whether the file is in the cloud and not downloaded; asked of the file provider, which
-    /// inspects the item. Reading such a file would start a download.
+    /// Whether the file is in the cloud and not downloaded, so that reading it would start a download. The file provider,
+    /// which inspects the item, is asked only about a file whose contents the file system does not show to be here.
     public let isNotDownloaded: @Sendable (URL) -> Bool
     /// Whether the file system still marks the file as a placeholder without its contents. One
     /// system call per file, which the provider does not hear of.
@@ -90,12 +90,31 @@ public struct CloudFileStatus: Sendable {
         self.requestDownload = requestDownload
     }
 
-    public static let live = CloudFileStatus(isNotDownloaded: { location in
+    public static let live = lookingAtTheDiskFirst(isNotDownloadedForProvider: { location in
         (try? location.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]))?.ubiquitousItemDownloadingStatus == .notDownloaded
-    }, isDatalessPlaceholder: { location in
-        var fileStatus = stat()
-        return lstat(location.path, &fileStatus) == 0 && fileStatus.st_flags & UInt32(SF_DATALESS) != 0
     })
+
+    /// Asks the provider only about a file that the file system does not show to be here. A first scan asks about every file,
+    /// and in the app's own folder the provider takes 12 ms for each on iOS 26.5 and about 1 on 27.2 (simulators, 2026-12-29).
+    static func lookingAtTheDiskFirst(isNotDownloadedForProvider: @escaping @Sendable (URL) -> Bool) -> CloudFileStatus {
+        CloudFileStatus(isNotDownloaded: { location in !hasContentsOnDisk(fileStatus(of: location)) && isNotDownloadedForProvider(location) },
+                        isDatalessPlaceholder: { location in fileStatus(of: location).map(isMarkedAsPlaceholder) ?? false })
+    }
+
+    /// Whether a file's contents are here for certain: a regular file, not marked as a placeholder, with blocks on the disk.
+    /// False decides nothing: an empty file and a small compressed one have no blocks, and a link says nothing of its file.
+    static func hasContentsOnDisk(_ fileStatus: stat?) -> Bool {
+        guard let fileStatus else { return false }
+        return fileStatus.st_mode & S_IFMT == S_IFREG && !isMarkedAsPlaceholder(fileStatus) && fileStatus.st_blocks > 0
+    }
+
+    private static func isMarkedAsPlaceholder(_ fileStatus: stat) -> Bool { fileStatus.st_flags & UInt32(SF_DATALESS) != 0 }
+
+    /// What the file system says of the item itself, not of what a link leads to; nil when it cannot say.
+    private static func fileStatus(of location: URL) -> stat? {
+        var fileStatus = stat()
+        return lstat(location.path, &fileStatus) == 0 ? fileStatus : nil
+    }
 }
 
 /// SQLite is an inventory and search cache. It never writes the user's documents.
