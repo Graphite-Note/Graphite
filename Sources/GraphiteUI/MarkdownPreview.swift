@@ -4052,8 +4052,47 @@ final class ReadingImageCache: @unchecked Sendable {
     /// width, so `latestThumbnail(for:kind:)` finds it without knowing that width.
     private let latestKeys = NSCache<NSString, NSString>()
 
-    init(totalCostLimit: Int = ReadingImageCache.defaultTotalCostLimit) {
+    /// Reads a picture for `browsedThumbnail` without downloading it; nil for one only in the cloud that has no thumbnail.
+    typealias BrowsedImageReader = @Sendable (_ location: URL, _ pixelWidth: Int) async throws -> CGImage?
+    private let readBrowsedImage: BrowsedImageReader
+
+    /// - Parameter readBrowsedImage: How a picture is read without a download, which a test stands in for.
+    init(totalCostLimit: Int = ReadingImageCache.defaultTotalCostLimit, readBrowsedImage: @escaping BrowsedImageReader = { location, pixelWidth in
+        let limit = PreviewPixelLimit(maximumPixelDimension: ReadingThumbnailKind.inline.maximumDimension, displayPixelWidth: pixelWidth)
+        return try await ImageFileService().imageWithoutDownload(at: location, limit: limit, maximumCloudPixelDimension: pixelWidth)
+    }) {
+        self.readBrowsedImage = readBrowsedImage
         entries.totalCostLimit = totalCostLimit
+    }
+
+    /// The thumbnail last made by `browsedThumbnail`, or for the note's own text at the same width.
+    func lastBrowsedThumbnail(for location: URL, pixelWidth: Int) -> ReadingThumbnail? {
+        entries.object(forKey: Self.browsedKey(for: location, pixelWidth: pixelWidth))?.thumbnail
+            ?? lastThumbnail(for: location, kind: .inline, displayPixelWidth: pixelWidth)
+    }
+
+    /// The picture for a list or a grid being looked through, `pixelWidth` pixels wide. A picture only in the cloud shows
+    /// its provider's thumbnail, and none where there is none: looking through pictures downloads nothing. Kept under a key
+    /// of its own, so that a note never shows the provider's smaller picture for its embed.
+    func browsedThumbnail(for location: URL, pixelWidth: Int) async throws -> ReadingThumbnail? {
+        let key = Self.browsedKey(for: location, pixelWidth: pixelWidth)
+        let attributes = try? FileManager.default.attributesOfItem(atPath: location.path) // Unread: the picture is not kept.
+        let modificationDate = attributes?[.modificationDate] as? Date
+        let byteCount = (attributes?[.size] as? NSNumber)?.intValue
+        if let modificationDate, let byteCount, let entry = entries.object(forKey: key),
+           entry.fileModificationDate == modificationDate, entry.fileByteCount == byteCount { return entry.thumbnail }
+        guard let image = try await readBrowsedImage(location, pixelWidth) else { return nil }
+        let thumbnail = ReadingThumbnail(image: image, aspectRatio: image.height > 0 ? CGFloat(image.width) / CGFloat(image.height) : 1,
+                                         isEditableDrawing: false, statedWidth: nil)
+        if let modificationDate, let byteCount {
+            entries.setObject(Entry(fileModificationDate: modificationDate, fileByteCount: byteCount, thumbnail: thumbnail), forKey: key,
+                              cost: image.bytesPerRow * image.height)
+        }
+        return thumbnail
+    }
+
+    private static func browsedKey(for location: URL, pixelWidth: Int) -> NSString {
+        "browsed|\(pixelWidth)|\(location.standardizedFileURL.path)" as NSString
     }
 
     /// The thumbnail last made or handed out for the file, at whatever width it was decoded

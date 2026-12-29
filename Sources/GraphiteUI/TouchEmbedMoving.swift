@@ -8,8 +8,8 @@
  *              and letting go moves the embed's line as one edit.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 24/12/2026
+ * Version: 0.8
+ * Date: 29/12/2026
  */
 
 import CoreGraphics
@@ -215,8 +215,7 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
         let lineRange = source.lineRange(for: NSRange(location: block.range.location, length: 0))
         let line = source.substring(with: lineRange).trimmingCharacters(in: .newlines)
         if SettingsDevice.current == .phone, PictureRows.pictures(onLine: line) != nil {
-            let top = RenderedBlockTableRoom.aroundOtherBlocks + PictureGridView.verticalPadding
-            return PictureGridLayout.frames(count: count, width: view.bounds.width).map { frame in frame.offsetBy(dx: 0, dy: top) }
+            return PictureGridView.tileFrames(count: count, inBlockOfWidth: view.bounds.width)
         }
         let frames = drawnPictures(in: view).map(\.frame)
         return frames.count == count ? frames : nil
@@ -513,6 +512,10 @@ final class TouchEmbedMoving: NSObject, UIDragInteractionDelegate, UIDropInterac
         provider.registerDataRepresentation(forTypeIdentifier: Self.dragTypeIdentifier, visibility: .ownProcess) { completion in
             completion(Data(), nil)
             return nil
+        }
+        // Let go on a property instead, a picture is linked there and stays where it is.
+        if let moved = move?.moved, let state = blockHandles.noteState(), let picture = moved.picture(in: state.source) {
+            NotePictureDragItem(target: picture.target, isWiki: picture.isWiki).register(on: provider)
         }
         let item = UIDragItem(itemProvider: provider)
         item.previewProvider = { [weak self, weak view] in

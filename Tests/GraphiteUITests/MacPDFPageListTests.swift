@@ -6,8 +6,8 @@
  *              drag within the list or by Undo, also after a page was dragged over it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -86,7 +86,7 @@ final class MacPDFPageListTests: XCTestCase {
         renderer.prepare(for: session)
         let pasteboard = NSPasteboard.withUniqueName()
         let list = NSHostingView(rootView: PDFPagesSidebar(session: session, commands: commands, renderer: renderer)
-            .environment(\.pageListDragPasteboard, pasteboard.name).frame(width: Self.listSize.width))
+            .environment(\.dragPasteboard, pasteboard.name).frame(width: Self.listSize.width))
         list.frame = CGRect(origin: .zero, size: Self.listSize)
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 710, height: Self.listSize.height), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

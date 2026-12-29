@@ -6,8 +6,8 @@
  *              clicks, and block handles.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.6
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -137,6 +137,7 @@ extension NativeMarkdownEditor.Coordinator {
                                                                in: source, selection: textView.selectedRange()) {
             return confirmation
         }
+        if styling.rendersBlocks, let edit = PictureLineSplitting.returnBetweenPictures(typed: replacement, replacing: range, in: source) { return edit }
         return continuedListMarker.typingEdit(with: configuration.editingBehavior, replacing: range, with: replacement,
                                               in: source, selection: textView.selectedRange())
     }

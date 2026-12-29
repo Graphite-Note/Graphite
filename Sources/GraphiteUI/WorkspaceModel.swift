@@ -1912,6 +1912,7 @@ final class WorkspaceModel {
     func followMoveInNavigation(from oldPath: VaultPath, to newPath: VaultPath) {
         followMoveInOpenDocuments(from: oldPath, to: newPath)
         conflictVersions.followMove(from: oldPath, to: newPath)
+        followMoveInViewedPicture(from: oldPath, to: newPath)
         changingTabsForFileManagement { layout.replacePrefix(oldPath, with: newPath) }
         recentFiles.replacePrefix(oldPath, with: newPath)
         followMoveInOpeningNote(from: oldPath, to: newPath)

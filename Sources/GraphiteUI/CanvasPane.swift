@@ -138,10 +138,9 @@ struct CanvasPane: View {
                 Task { await workspace.open(path, pdfPageIndex: pageIndex) }
             },
             baseContext: workspace.baseEmbedContext(for: canvasPath, inTab: tabID),
-            imageActions: ReadingImageActions(providerIdentity: ObjectIdentifier(workspace), viewImage: { [workspace] path in
-                workspace.viewedImageNote = nil
-                workspace.viewedImage = path
-            }, editDrawing: nil, tabOpening: workspace.pictureTabOpening(fromTab: tabID), saveToPhotos: workspace.savePictureToPhotos),
+            imageActions: ReadingImageActions(providerIdentity: ObjectIdentifier(workspace), viewImage: { path in zoom(path) }, editDrawing: nil,
+                                              tabOpening: workspace.pictureTabOpening(fromTab: tabID), saveToPhotos: workspace.savePictureToPhotos,
+                                              naming: workspace.pictureNameActions { path in zoom(path) }),
             pluginHost: workspace.communityPlugins.hostWhilePluginsAreOn,
             pluginsTurnOnOffer: workspace.communityPlugins.turnOnOfferWhilePluginsAreOff, fileMenuActions: { [workspace, tabID] path in
                 workspace.listedFileMenuActions(for: path, fromTab: tabID)

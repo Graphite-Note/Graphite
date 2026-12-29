@@ -6,8 +6,8 @@
  *              their concealed source, as the iPad does.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.16
- * Date: 28/12/2026
+ * Version: 0.17
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -374,25 +374,70 @@ final class UiEditorMacRenderedBlocksTests: XCTestCase {
              "![[first.png|150]]typed ![[second.png|150]]")
         ]
         for click in clicks {
-            let (coordinator, textView, _) = try await makeEditor(text: "Before.\n\n\(line)\n\nAfter.\n")
-            let vault = try XCTUnwrap(coordinator.environment?.root)
-            for name in ["first.png", "second.png"] { try writePicture(named: name, in: vault) }
-            coordinator.environment = LivePreviewEnvironment(root: vault, textSize: 17, colorsEnabled: true, paletteHexByName: [:], drawingVersion: 1,
-                                                             resolve: { target, _ in try? VaultPath(target) }, open: { _ in },
-                                                             follow: { _, _ in }, updateProperties: nil)
-            coordinator.refreshBlockViews(in: textView)
-            var frames: [CGRect] = []
-            try await awaitConditionAfterLayout {
-                let menu = (self.blockViews(in: textView).first as? RenderedBlockHostingView)?.blockMenu
-                frames = menu?.context.drawnPictures?.frames.map(\.frame) ?? []
-                return frames.count == 2 && frames.allSatisfy { frame in frame.width > 100 }
-            }
-            let hostingView = try XCTUnwrap(blockViews(in: textView).first as? RenderedBlockHostingView)
+            let (coordinator, textView, hostingView, frames) = try await makeEditor(showingTwoPicturesOn: line)
             try XCTUnwrap(hostingView.blockMenu?.context.placeCaretBesidePicture, "The line's view takes clicks beside its pictures")(click.point(frames))
             try await awaitConditionAfterLayout { textView.selectedRange().location > 0 }
             type("typed", in: textView, coordinator)
             XCTAssertEqual(textView.string, "Before.\n\n\(click.expected)\n\nAfter.\n", "A click \(click.name)")
         }
+    }
+
+    /// Return after a click between two pictures makes the same room as the menu's commands.
+    func testReturnBetweenTwoPicturesSplitsTheirLine() async throws {
+        let (coordinator, textView, hostingView, frames) = try await makeEditor(showingTwoPicturesOn: "![[first.png|150]] ![[second.png|150]]")
+        try XCTUnwrap(hostingView.blockMenu?.context.placeCaretBesidePicture)(CGPoint(x: (frames[0].maxX + frames[1].minX) / 2, y: frames[0].midY))
+        try await awaitConditionAfterLayout { textView.selectedRange().location > 0 }
+        type("\n", in: textView, coordinator)
+        type("typed", in: textView, coordinator)
+        XCTAssertEqual(textView.string, "Before.\n\n![[first.png|150]]\n\ntyped\n\n![[second.png|150]]\n\nAfter.\n")
+    }
+
+    /// Write Before and Write After stand first in a picture's menu, in a group of their own, and split its line at once
+    /// (Docs/Inline-images-todo.md section 4).
+    func testWritingBeforeOrAfterAPictureFromItsMenuSplitsTheLine() async throws {
+        let line = "![[first.png|150]] ![[second.png|150]]", before = "Before.\n\n", after = "\n\nAfter.\n"
+        let split = "\(before)![[first.png|150]]\n\ntyped\n\n![[second.png|150]]\(after)"
+        let commands: [(picture: Int, title: String, expected: String)] = [
+            (0, "Write After", split), (1, "Write Before", split),
+            (0, "Write Before", "\(before)typed\n\n\(line)\(after)"), (1, "Write After", "\(before)\(line)\n\ntyped\(after)")
+        ]
+        for command in commands {
+            let (coordinator, textView, hostingView, frames) = try await makeEditor(showingTwoPicturesOn: line)
+            let point = CGPoint(x: frames[command.picture].midX, y: frames[command.picture].midY)
+            let menu = try XCTUnwrap(hostingView.blockMenu).makeMenu(at: point, isFlipped: true, height: hostingView.bounds.height)
+            XCTAssertEqual(menu.items.prefix(3).map { item in item.isSeparatorItem ? "-" : item.title }, ["Write Before", "Write After", "-"])
+            let item = try XCTUnwrap(menu.items.first { item in item.title == command.title })
+            XCTAssertTrue(NSApplication.shared.sendAction(try XCTUnwrap(item.action), to: item.target, from: item))
+            try await awaitConditionAfterLayout { textView.selectedRange().location > 0 }
+            type("typed", in: textView, coordinator)
+            XCTAssertEqual(textView.string, command.expected, "\(command.title), picture \(command.picture)")
+        }
+    }
+
+    func testThePictureOfAListItemOffersNoWritingBesideIt() async throws {
+        let (_, _, hostingView, frames) = try await makeEditor(showingTwoPicturesOn: "- ![[first.png|150]] ![[second.png|150]]")
+        let titles = try XCTUnwrap(hostingView.blockMenu).makeMenu(at: CGPoint(x: frames[0].midX, y: frames[0].midY)).items.map(\.title)
+        XCTAssertFalse(titles.contains("Write After"))
+        XCTAssertTrue(titles.contains("Edit Source"))
+    }
+
+    /// A note with `line` between two paragraphs, once its two pictures are drawn, and where they are in the line's view.
+    private func makeEditor(showingTwoPicturesOn line: String) async throws
+        -> (NativeMarkdownEditor.Coordinator, NSTextView, RenderedBlockHostingView, [CGRect]) {
+        let (coordinator, textView, _) = try await makeEditor(text: "Before.\n\n\(line)\n\nAfter.\n")
+        let vault = try XCTUnwrap(coordinator.environment?.root)
+        for name in ["first.png", "second.png"] { try writePicture(named: name, in: vault) }
+        coordinator.environment = LivePreviewEnvironment(root: vault, textSize: 17, colorsEnabled: true, paletteHexByName: [:], drawingVersion: 1,
+                                                         resolve: { target, _ in try? VaultPath(target) }, open: { _ in },
+                                                         follow: { _, _ in }, updateProperties: nil)
+        coordinator.refreshBlockViews(in: textView)
+        var frames: [CGRect] = []
+        try await awaitConditionAfterLayout {
+            let menu = (self.blockViews(in: textView).first as? RenderedBlockHostingView)?.blockMenu
+            frames = menu?.context.drawnPictures?.frames.map(\.frame) ?? []
+            return frames.count == 2 && frames.allSatisfy { frame in frame.width > 100 }
+        }
+        return (coordinator, textView, try XCTUnwrap(blockViews(in: textView).first as? RenderedBlockHostingView), frames)
     }
 
     private func writePicture(named name: String, in vault: URL) throws {

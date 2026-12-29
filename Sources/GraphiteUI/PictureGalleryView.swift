@@ -7,8 +7,8 @@
  *              back into it, or pulled down to close.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 28/12/2026
+ * Version: 0.7
+ * Date: 29/12/2026
  */
 
 #if canImport(UIKit)
@@ -45,6 +45,8 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
     private lazy var haptics = HapticPlayer(view: self, currentSeconds: { CACurrentMediaTime() })
     /// The pictures the pages were laid out for.
     private var shownPictures: [PictureGallery.Picture] = []
+    /// How many of the gallery's file moves the pages have followed.
+    private var followedMoveCount = 0
     private var hasOpened = false
     private var isClosing = false
     private var isPastCloseDistance = false
@@ -126,13 +128,27 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
         CGRect(x: pageWidth * CGFloat(index), y: 0, width: bounds.width, height: bounds.height)
     }
 
-    /// Takes in the note's pictures once they are found, keeping the picture shown in view.
+    /// Takes in the note's pictures once they are found, keeping the picture shown in view, and the pages with their zoom where
+    /// the same files are shown under other names or from other places in the note.
     func picturesDidChange() {
+        followFileMoves()
         guard gallery.pictures != shownPictures else { return }
+        let showsTheSameFiles = gallery.pictures.map(\.fileLocation) == shownPictures.map(\.fileLocation)
         shownPictures = gallery.pictures
+        guard !showsTheSameFiles else { return }
         for page in pages.values { page.removeFromSuperview() }
         pages = [:]
         if bounds.width > 0 { layOutPages() }
+    }
+
+    private func followFileMoves() {
+        let moves = Array(gallery.fileMoves.dropFirst(followedMoveCount))
+        guard !moves.isEmpty else { return }
+        followedMoveCount += moves.count
+        shownPictures = shownPictures.map { picture in picture.following(moves) }
+        travellingFile = travellingFile.map { file in PictureFileMove.location(file, after: moves) }
+        noteReturn.follow(moves)
+        images.follow(moves)
     }
 
     // MARK: Pages
@@ -305,7 +321,7 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
         guard !GraphiteMotion.isReduced, let anchor, let shownImage else {
             pager.isHidden = false
             pager.alpha = 0
-            animate(GraphiteMotion.spring(for: .surface)) {
+            UIView.animate(GraphiteMotion.spring(for: .surface)) {
                 self.backdrop.alpha = 1
                 self.pager.alpha = 1
             }
@@ -323,7 +339,7 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
         travellingPicture.isHidden = false
         noteReturn.hidePictureInNote(at: gallery.currentIndex)
         let fitted = PictureViewerGeometry.fittedFrame(imageSize: CGSize(width: shownImage.width, height: shownImage.height), in: bounds)
-        animate(GraphiteMotion.spring(for: .surface)) {
+        UIView.animate(GraphiteMotion.spring(for: .surface)) {
             self.travellingPicture.frame = fitted
             self.backdrop.alpha = 1
         } completion: {
@@ -366,11 +382,11 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
         withAnimation(GraphiteMotion.animation(for: .control)) { gallery.chromeOpacity = 0 }
         if GraphiteMotion.isReduced {
             noteReturn.showPictureInNote()
-            animate(GraphiteMotion.spring(for: .control)) { self.alpha = 0 } completion: { self.close() }
+            UIView.animate(GraphiteMotion.spring(for: .control)) { self.alpha = 0 } completion: { self.close() }
             return
         }
         if destination != nil, !travellingPicture.isHidden { noteReturn.hidePictureInNote(at: gallery.currentIndex) }
-        animate(animation) {
+        UIView.animate(animation) {
             if let destination {
                 self.travellingPicture.frame = destination
             } else {
@@ -419,16 +435,6 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
         pager.isHidden = true
     }
 
-    /// Runs `changes` as `animation`, a spring, or at once when it is nil.
-    private func animate(_ animation: Animation?, changes: @escaping () -> Void, completion: (() -> Void)? = nil) {
-        guard let animation else {
-            changes()
-            completion?()
-            return
-        }
-        UIView.animate(animation, changes: changes, completion: completion)
-    }
-
     // MARK: Pulling down to close
 
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
@@ -455,7 +461,7 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
             takePictureFromPage()
             isPastCloseDistance = false
             pull.showNoteThroughOnceReady(at: gallery.currentIndex) { fade in
-                self.animate(GraphiteMotion.spring(for: .control), changes: fade)
+                UIView.animate(GraphiteMotion.spring(for: .control), changes: fade)
             }
         case .changed:
             follow(translation, drag: drag)
@@ -485,7 +491,7 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
         let end = CGPoint(x: pull.startFrame.midX, y: pull.startFrame.midY)
         let animation = GraphiteMotion.thrown(relativeVelocity: GestureMotion.relativeVelocity(velocity: velocity, from: start, to: end))
         withAnimation(animation) { gallery.chromeOpacity = 1 }
-        animate(animation) {
+        GraphiteMotion.animate(animation) {
             self.travellingPicture.frame = self.pull.startFrame
             self.backdrop.alpha = 1
             self.pager.alpha = 1

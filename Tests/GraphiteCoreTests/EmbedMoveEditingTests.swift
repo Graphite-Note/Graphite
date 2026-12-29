@@ -367,4 +367,19 @@ final class EmbedMoveEditingTests: XCTestCase {
         let stack = try applying(EmbedMoveEditing.moving(moved, to: place(before: "![[z", of: moved, in: text), in: text as NSString), to: text)
         XCTAssertEqual(stack, "- a\n- b\n\nEnd\n\n![[y.png]]\n![[x.png]]\n![[z.png]]\n")
     }
+
+    // MARK: The picture a property can link to
+
+    func testTheOnePictureALiftTakesAlong() throws {
+        let text = "![[a.png|300]]\n\n![[b.png]] ![[c.png]]\n\n![[Handout.pdf]]\n\n> [!note] Photos\n> ![[d.png]]\n"
+        let source = text as NSString
+        XCTAssertEqual(MovedEmbed.block(try block(at: "![[a.png", in: text)).picture(in: source)?.target, "a.png")
+        let rowStart = source.range(of: "![[b.png").location
+        let second = source.range(of: "![[c.png]]")
+        XCTAssertEqual(MovedEmbed.pictureInRow(line: NSRange(location: rowStart, length: 21), embed: second).picture(in: source)?.target, "c.png")
+        XCTAssertNil(MovedEmbed.block(try block(at: "![[b.png", in: text)).picture(in: source), "A row lifted whole is no one picture.")
+        XCTAssertNil(MovedEmbed.block(try block(at: "![[Handout", in: text)).picture(in: source))
+        let calloutLine = source.range(of: "> ![[d.png]]")
+        XCTAssertEqual(MovedEmbed.calloutLine(calloutLine).picture(in: source)?.target, "d.png")
+    }
 }

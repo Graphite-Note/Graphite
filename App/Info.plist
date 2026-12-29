@@ -260,6 +260,16 @@
 			<key>UTTypeIdentifier</key>
 			<string>com.graphite.study.property-row</string>
 		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Graphite picture of a note</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.graphite.study.note-picture</string>
+		</dict>
 	</array>
 	<key>UTImportedTypeDeclarations</key>
 	<array>

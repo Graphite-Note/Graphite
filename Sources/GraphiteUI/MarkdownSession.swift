@@ -5,8 +5,8 @@
  * Description: An open note: its text, saving, conflicts, drafts of what cannot be saved, and queued insertions.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.46
- * Date: 27/12/2026
+ * Version: 0.47
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -146,6 +146,8 @@ final class MarkdownSession {
     @ObservationIgnored let newTableCellEditing = NewTableCellEditing()
     /// Where the Properties panel is asked for a new property's name, or to put the keyboard on a value.
     @ObservationIgnored let propertyEntry = PropertyEntryRequest()
+    /// The picture picker of one of the note's properties, kept while the panel's rows are made again.
+    @ObservationIgnored let propertyPictures = PropertyPictureRequest()
     var errorMessage: String?
     @ObservationIgnored private var failedFileCheck = FailedFileCheck()
     @ObservationIgnored private var failedSave = FailedFileCheck()

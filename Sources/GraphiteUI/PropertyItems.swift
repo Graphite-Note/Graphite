@@ -5,8 +5,8 @@
  * Description: The items of a list property as chips and links, and the layout that wraps them like words.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.8
- * Date: 27/12/2026
+ * Version: 0.9
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -21,6 +21,8 @@ struct PropertyItems: View {
     let style: Style
     let isEditable: Bool
     let follow: ((String, Bool) -> Void)?
+    /// Finds the file of the picture a link names, shown small before it; nil where links are not resolved.
+    var findPicture: (@MainActor (_ linkTarget: String) async -> URL?)? = nil
     /// The phone's remove buttons take a 44-point square, Apple's minimum touch target.
     var hasLargeRemoveTargets = false
     /// What a tap on an item's words does, such as a place's chip opening the map; nil leaves them as text.
@@ -54,7 +56,11 @@ struct PropertyItems: View {
             if style == .plain, Self.linkTarget(in: item) != nil || PropertyTextLinks.containsLink(item) {
                 HStack(spacing: 6) {
                     // An item that is one `[[link]]` keeps the link's picture; addresses and links in text open too.
-                    if Self.linkTarget(in: item) != nil { PropertyLink(item: item, follow: follow) } else { PropertyLinkedText(text: item, follow: follow) }
+                    if Self.linkTarget(in: item) != nil {
+                        PropertyLink(item: item, follow: follow, findPicture: findPicture)
+                    } else {
+                        PropertyLinkedText(text: item, follow: follow)
+                    }
                     removeButton(for: itemIndex, item: item).foregroundStyle(.secondary)
                 }
             } else {
@@ -159,9 +165,9 @@ struct PropertyLink: View {
                 if let follow, let target {
                     Button("Open \u{201C}\(label)\u{201D}", systemImage: "arrow.up.forward.square") { follow(target, true) }
                 }
-                Button("Change Link", systemImage: "link", action: editing.change)
+                Button(editing.changeTitle, systemImage: editing.changeSymbol, action: editing.change)
                 Button("Edit Text", systemImage: "character.cursor.ibeam", action: editing.editText)
-                if let addAnother = editing.addAnother { Button(PropertyAnotherValue.linkTitle, systemImage: "plus", action: addAnother) }
+                if let addAnother = editing.addAnother { Button(addAnother.title, systemImage: "plus", action: addAnother.begin) }
             } label: {
                 content(label)
             }
@@ -184,12 +190,22 @@ struct PropertyLink: View {
     }
 }
 
-/// What a link's menu does besides opening it: `change` lists the notes and pictures to link to instead, `editText`
-/// edits the written `[[…]]`, `addAnother` lists the notes for a second link beside it (nil where there can be none).
+/// What a link's menu does besides opening it: `change` lists the notes and pictures to link to instead, or opens the
+/// picture picker for a picture, `editText` edits the written `[[…]]`, `addAnother` adds a second link beside it (nil where
+/// there can be none).
+@MainActor
 struct PropertyLinkEditing {
+    /// Whether the property holds pictures, which are chosen in a picker.
+    var isPicture = false
     let change: () -> Void
     let editText: () -> Void
-    var addAnother: (() -> Void)? = nil
+    var addAnother: PropertyAnotherValue.Action? = nil
+
+    var changeTitle: String { Self.changeTitle(isPicture: isPicture) }
+    var changeSymbol: String { Self.changeSymbol(isPicture: isPicture) }
+
+    static func changeTitle(isPicture: Bool) -> String { isPicture ? "Change Picture" : "Change Link" }
+    static func changeSymbol(isPicture: Bool) -> String { isPicture ? "photo" : "link" }
 }
 
 /// Places its views left to right like words, starting a new row when the next one does

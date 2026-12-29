@@ -46,7 +46,7 @@ final class InfoPropertyListDeclarationsTests: XCTestCase {
         let declarations = try XCTUnwrap(try infoPropertyList()["UTExportedTypeDeclarations"] as? [[String: Any]])
         XCTAssertEqual(declarations.compactMap { $0["UTTypeIdentifier"] as? String },
                        ["com.graphite.study.vault-item", "com.graphite.study.tab", "com.graphite.study.pdf-page", "com.graphite.study.section-link",
-                        "com.graphite.study.property-row"])
+                        "com.graphite.study.property-row", "com.graphite.study.note-picture"])
         for declaration in declarations {
             XCTAssertEqual(declaration["UTTypeConformsTo"] as? [String], ["public.data"], declaration["UTTypeIdentifier"] as? String ?? "")
         }
@@ -55,6 +55,10 @@ final class InfoPropertyListDeclarationsTests: XCTestCase {
         XCTAssertEqual(UTType.graphitePDFPage.identifier, "com.graphite.study.pdf-page")
         XCTAssertEqual(UTType.graphiteSectionLink.identifier, "com.graphite.study.section-link")
         XCTAssertEqual(UTType.graphitePropertyRow.identifier, "com.graphite.study.property-row")
+        XCTAssertEqual(UTType.graphiteNotePicture.identifier, "com.graphite.study.note-picture")
+        // A drag type declared here is a file to no drop, except the vault's item, which each takes by its path.
+        XCTAssertEqual(Set(declarations.compactMap { $0["UTTypeIdentifier"] as? String }).subtracting(["com.graphite.study.vault-item"]),
+                       Set(UTType.ofGraphitesOwnDrags.map(\.identifier)))
     }
 
     // MARK: Platform declarations

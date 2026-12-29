@@ -7,8 +7,8 @@
  *              inserting their pages as one undo step; a page of the list dragged to another place in it moves there.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 28/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -137,7 +137,7 @@ enum PDFPageListDropReader {
         return fileAddresses.isEmpty || fileAddresses.contains(where: isPDF)
     }
 
-    private static func fileAddresses(on pasteboard: NSPasteboard) -> [URL] {
+    static func fileAddresses(on pasteboard: NSPasteboard) -> [URL] {
         pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
     }
 
@@ -284,7 +284,7 @@ struct PDFPageListDropDelegate: DropDelegate {
     let commands: PDFPageCommands
     let targeting: PDFPageListDropTargeting
     #if os(macOS)
-    /// The pasteboard the drag is read from (`EnvironmentValues.pageListDragPasteboard`).
+    /// The pasteboard the drag is read from (`EnvironmentValues.dragPasteboard`).
     let dragPasteboard: NSPasteboard.Name
     #endif
 
@@ -358,9 +358,9 @@ extension NSPasteboard.PasteboardType {
 }
 
 extension EnvironmentValues {
-    /// The pasteboard a drag over the page list is read from. AppKit puts every drag on the one named `drag`; a test
-    /// gives the list one of its own, so it never touches a drag on the Mac it runs on.
-    @Entry var pageListDragPasteboard = NSPasteboard.Name.drag
+    /// The pasteboard a drag over the page list or a property is read from. AppKit puts every drag on the one named `drag`;
+    /// a test gives one of its own, so it never touches a drag on the Mac it runs on.
+    @Entry var dragPasteboard = NSPasteboard.Name.drag
 }
 #endif
 

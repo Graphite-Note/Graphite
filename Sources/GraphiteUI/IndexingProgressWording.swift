@@ -7,8 +7,8 @@
  *              bottom of the iPhone's file list and of the iPad's sidebar.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.6
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -63,7 +63,7 @@ extension VaultSidebar {
     /// A phone shows them above its search field, the iPad at the bottom of the sidebar, above the vault switcher.
     var fileStatusBars: some View {
         VStack(spacing: 0) {
-            FileUndoBar(model: workspace.fileUndo, shows: { offer in offer.action.noteOfRemovedPicture == nil }) {
+            FileUndoBar(model: workspace.fileUndo, shows: { offer in offer.note == nil }) {
                     Task { await workspace.undoLastFileAction() }
                 }
             IndexingProgressLine(progress: workspace.indexingProgress)

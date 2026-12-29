@@ -1252,7 +1252,7 @@ struct GraphiteRootView: View {
         if let path = workspace.viewedImage, let root = workspace.folderAccess?.root,
            let location = try? path.url(in: root) { // An invalid path zooms into nothing.
             ImageZoomOverlay(location: location, title: path.name, drawOnImage: drawOnViewedImage(path), gallery: workspace.viewedImageGallery,
-                             removal: workspace.removalOfViewedPicture(), close: closeImageZoom)
+                             removal: workspace.removalOfViewedPicture(), naming: workspace.namingOfViewedPicture(), close: closeImageZoom)
             .keepsScrollsFromViewsBehind()
             .transition(ImageZoomOverlay.transition)
         }

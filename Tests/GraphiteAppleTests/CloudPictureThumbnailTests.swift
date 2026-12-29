@@ -5,8 +5,8 @@
  * Description: Tests for photos only in the cloud, shown from their provider's thumbnail without being downloaded.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 25/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import CoreGraphics
@@ -77,6 +77,27 @@ final class CloudPictureThumbnailTests: XCTestCase {
             let downloads = await requests.downloads
             XCTAssertEqual(downloads, ["Cloud.png"])
         }
+    }
+
+    /// The picture picker and the list under a property's field: passing a picture by downloads nothing.
+    func testLookingThroughPicturesNeverDownloadsOne() async throws {
+        let limit = PreviewPixelLimit(maximumPixelDimension: 1000, displayPixelWidth: Self.pictureWidth)
+        func browsed(_ name: String, thumbnailWidth: Int?, requests: Requests) async throws -> Int? {
+            try await service(requests: requests, thumbnailWidth: thumbnailWidth)
+                .imageWithoutDownload(at: try writePicture(named: name), limit: limit, maximumCloudPixelDimension: Self.pictureWidth)?.width
+        }
+        let requests = Requests()
+        let small = try await browsed("Cloud.png", thumbnailWidth: 5, requests: requests)
+        XCTAssertEqual(small, 5, "A small thumbnail is better than a symbol.")
+        let missing = try await browsed("Cloud.png", thumbnailWidth: nil, requests: requests)
+        XCTAssertNil(missing, "No thumbnail: the caller's symbol.")
+        let drawing = try await service(requests: requests, thumbnailWidth: 5)
+            .imageWithoutDownload(at: directory.appendingPathComponent("Cloud.svg"), limit: limit, maximumCloudPixelDimension: Self.pictureWidth)
+        XCTAssertNil(drawing)
+        let local = try await browsed("Local.png", thumbnailWidth: 5, requests: requests)
+        XCTAssertEqual(local, Self.pictureWidth, "A picture on the device is read itself.")
+        let downloads = await requests.downloads
+        XCTAssertEqual(downloads, [])
     }
 
     func testAPhotoOnTheDeviceAndADrawingInTheCloudAreReadThemselves() async throws {

@@ -6,8 +6,8 @@
  *              soon as the scan has found it, and says the note is missing once the scan ended or a person would no longer wait.
  *
  * Authors: Bahey Shalash
- * Version: 0.02
- * Date: 22/12/2026
+ * Version: 0.03
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -92,6 +92,20 @@ final class LinkedFileIndexWaitTests: XCTestCase {
         let opened = await opening.value
         XCTAssertNil(opened)
         XCTAssertNotNil(workspace.errorMessage)
+    }
+
+    /// The pictures of a note's properties stayed bare names when the note was shown before the vault was read (2026-12-29).
+    func testAPropertysPictureWaitsForTheScanToFindIt() async throws {
+        let (workspace, index, vault) = try makeUnreadWorkspace(files: ["Trip.md": "Text.", "Attachments/Photo.png": "A picture."])
+        let findPicture = try XCTUnwrap(workspace.propertySuggestionLookup(linkingFrom: try VaultPath("Trip.md")).pictureLocation)
+        let finding = Task { await findPicture("Photo.png") }
+        try await waitUntil("the picture waits for the scan") { self.clock.pendingSleepDurations.contains(.seconds(10)) }
+
+        _ = try await index.reconcile(root: vault)
+        workspace.hasCompletedIndexScan = true
+
+        let location = await finding.value
+        XCTAssertEqual(location, try VaultPath("Attachments/Photo.png").url(in: vault))
     }
 
     /// The cover of the first note shown in a new vault stayed "Cover not found" (2026-12-22).

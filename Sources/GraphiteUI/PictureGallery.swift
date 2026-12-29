@@ -6,8 +6,8 @@
  *              through, which one shows, and opening and closing the folds of the note that hide one.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.7
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -29,6 +29,15 @@ final class PictureGallery {
 
         /// A video, shown as a page that plays it (`GalleryVideoPage`).
         var isVideo: Bool { NotePictureEmbeds.videoFileExtensions.contains(fileLocation.pathExtension.lowercased()) }
+
+        /// The same picture embedded elsewhere in the note, or nowhere.
+        func embedded(at location: Int?) -> Picture { Picture(path: path, fileLocation: fileLocation, noteLocation: location) }
+
+        /// The same picture after its file moved.
+        func following(_ moves: some Sequence<PictureFileMove>) -> Picture {
+            Picture(path: path.map { path in PictureFileMove.path(path, after: moves) },
+                    fileLocation: PictureFileMove.location(fileLocation, after: moves), noteLocation: noteLocation)
+        }
     }
 
     private(set) var pictures: [Picture]
@@ -36,6 +45,10 @@ final class PictureGallery {
     private var filesShownTwice: Set<URL> = []
     /// The picture shown, by its place in `pictures`.
     private(set) var currentIndex = 0
+    /// The moves of the files shown since the viewer opened, oldest first, by which its pages keep what they show.
+    private(set) var fileMoves: [PictureFileMove] = []
+    /// The last search for the note's pictures.
+    @ObservationIgnored private(set) var reading: Task<Void, Never>?
     /// How much of the buttons shows: 1 open, 0 while the viewer opens, closes, or its picture is pulled away whole.
     var chromeOpacity: Double = 0
     /// Unfolds the note's folded sections and callouts that hide a picture; nil where none fold.
@@ -91,13 +104,33 @@ final class PictureGallery {
     }
 
     /// Takes in the note's pictures in reading order. The picture shown stays shown, at its place
-    /// among them; when the note does not embed it (it came from an embedded note), it stays alone.
+    /// among them; when the note does not embed it (it came from an embedded note, or its link was left on a name the file
+    /// had before), the pictures stay as they are and only learn their places.
     func takeNotePictures(_ notePictures: [Picture]) {
-        let distinctPictures = Self.distinctByFile(notePictures)
-        guard let index = distinctPictures.firstIndex(where: { picture in picture.fileLocation == current.fileLocation }) else { return }
-        pictures = distinctPictures
         filesShownTwice = Set(Dictionary(grouping: notePictures, by: \.fileLocation).filter { _, embeds in embeds.count > 1 }.keys)
+        let distinctPictures = Self.distinctByFile(notePictures)
+        guard let index = distinctPictures.firstIndex(where: { picture in picture.fileLocation == current.fileLocation }) else {
+            pictures = pictures.map { picture in
+                picture.embedded(at: distinctPictures.first { found in found.fileLocation == picture.fileLocation }?.noteLocation)
+            }
+            return
+        }
+        pictures = distinctPictures
         currentIndex = index
+    }
+
+    /// Goes on showing files that got another place.
+    func follow(_ moves: [PictureFileMove]) {
+        guard !moves.isEmpty else { return }
+        pictures = pictures.map { picture in picture.following(moves) }
+        filesShownTwice = Set(filesShownTwice.map { file in PictureFileMove.location(file, after: moves) })
+        fileMoves += moves
+    }
+
+    /// Starts finding the note's pictures in its text, in place of a search still running.
+    func readNotePictures(noteText: String, root: URL, resolve: @escaping (NotePictureEmbed) async -> VaultPath?) {
+        reading?.cancel()
+        reading = Task { [weak self] in await self?.loadNotePictures(noteText: noteText, root: root, resolve: resolve) }
     }
 
     /// Finds the pictures and videos of a note's text and takes them in: the text is read away from
@@ -110,6 +143,7 @@ final class PictureGallery {
             guard let path = await resolve(embed), let fileLocation = try? path.url(in: root) else { continue } // Missing: not shown.
             notePictures.append(Picture(path: path, fileLocation: fileLocation, noteLocation: embed.location))
         }
+        guard !Task.isCancelled else { return }
         takeNotePictures(notePictures)
     }
 
@@ -164,10 +198,7 @@ extension PictureGallery {
         let gallery = PictureGallery(opening: Picture(path: path, fileLocation: fileLocation, noteLocation: nil),
                                      folds: .note(session, calloutFolds: calloutFolds))
         gallery.currentPictureDidChange = showPicture
-        let noteText = session.text
-        Task { [weak gallery] in
-            await gallery?.loadNotePictures(noteText: noteText, root: root) { embed in await resolve(embed.target, embed.isWiki) }
-        }
+        gallery.readNotePictures(noteText: session.text, root: root) { embed in await resolve(embed.target, embed.isWiki) }
         return gallery
     }
 }
@@ -175,10 +206,15 @@ extension PictureGallery {
 /// The picture zoomed in over the window, and the pictures of the note it was opened from, which
 /// the phone's viewer swipes through: kept together in `WorkspaceModel.viewedPicture`, so closing the
 /// zoom or opening a picture from a canvas or a file drops the note's pictures with it.
+@MainActor
 struct ViewedPicture {
     private(set) var path: VaultPath
     /// The note's pictures; nil for a picture opened alone.
     private(set) var gallery: PictureGallery?
+    /// The name at the top of the viewer while it is typed.
+    let naming = PictureNaming()
+    /// The moves of the files shown since the viewer opened, oldest first.
+    private(set) var fileMoves: [PictureFileMove] = []
 
     init(path: VaultPath, gallery: PictureGallery? = nil) {
         self.path = path
@@ -188,5 +224,21 @@ struct ViewedPicture {
     /// The same viewer turned to another of its pictures, keeping the note's pictures.
     mutating func turn(to shownPath: VaultPath) {
         path = shownPath
+    }
+
+    /// The same viewer after a file or a folder moved: the picture shown, and those beside it, at their new places.
+    mutating func followMove(from oldPath: VaultPath, to newPath: VaultPath, root: URL) {
+        let shownPaths = Set([path] + (gallery?.pictures.compactMap(\.path) ?? []))
+        let moves = shownPaths.compactMap { shownPath -> PictureFileMove? in
+            guard shownPath.isInside(oldPath),
+                  let movedPath = try? shownPath.replacingPrefix(oldPath, with: newPath), // No place for it: it keeps the path it had.
+                  let location = try? shownPath.url(in: root), let movedLocation = try? movedPath.url(in: root) // Outside the vault: so too.
+            else { return nil }
+            return PictureFileMove(from: shownPath, to: movedPath, fromLocation: location, toLocation: movedLocation)
+        }
+        guard !moves.isEmpty else { return }
+        path = PictureFileMove.path(path, after: moves)
+        fileMoves += moves
+        gallery?.follow(moves)
     }
 }

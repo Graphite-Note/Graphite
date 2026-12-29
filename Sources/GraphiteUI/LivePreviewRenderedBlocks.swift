@@ -5,8 +5,8 @@
  * Description: Live Preview's rendered blocks: their hosted views, heights and the environment they are given.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.47
- * Date: 27/12/2026
+ * Version: 0.48
+ * Date: 29/12/2026
  */
 
 #if canImport(UIKit)
@@ -92,33 +92,6 @@ extension RenderedBlockHost {
         view
         #else
         self
-        #endif
-    }
-
-    /// Takes the view out of the text view. On the iPad, whatever inside it has the keyboard
-    /// gives it up first: UIKit hands the first responder of a removed view to the view
-    /// around it, so the note began editing, its cursor at its start and the properties
-    /// showing their YAML, after a drag that started on a property scrolled them away.
-    func removeFromTextView() {
-        #if canImport(UIKit)
-        view.endEditing(true)
-        #else
-        // As on the iPad: a field inside the view, such as a table cell's editor, ends its
-        // editing (writing what was typed) before the view goes.
-        if let window = placedView.window, let responder = window.firstResponder as? NSView, responder.isDescendant(of: placedView) {
-            window.makeFirstResponder(nil)
-        }
-        #endif
-        placedView.removeFromSuperview()
-    }
-
-    /// The note takes the keyboard from a field inside the view, if one has it.
-    func handKeyboardToTextView() {
-        #if canImport(UIKit)
-        if view.containsFirstResponder { MarkdownTextView.enclosing(view)?.beginEditing() }
-        #else
-        guard let window = placedView.window, let responder = window.firstResponder as? NSView, responder.isDescendant(of: placedView) else { return }
-        window.makeFirstResponder(placedView.superview)
         #endif
     }
 
@@ -249,6 +222,13 @@ final class LivePreviewRenderedBlocks {
     private var hosts: [LivePreviewBlockKey: RenderedBlockHost] = [:]
     /// The views of the blocks on screen, which a dragged embed's drop place moves apart (`EmbedDropGap`).
     var placedBlockViews: [RenderedBlockTextView] { hosts.values.map(\.placedView) }
+
+    func placedView(ofBlockWithKey key: LivePreviewBlockKey) -> RenderedBlockTextView? { hosts[key]?.placedView }
+
+    /// Whether something is being typed in the block's own view, as in a property's field or a table's cell.
+    func hasKeyboard(inViewOf entry: LivePreviewBlockEntry) -> Bool {
+        (entry.block.kind == .frontmatter ? propertiesHost : hosts[entry.key])?.hasKeyboard ?? false
+    }
     /// How far each placed view holding a table reaches past the column on either side
     /// (`RenderedBlockTableRoom.beside`), so its measured width can be read as the column's.
     private var roomBesideByKey: [LivePreviewBlockKey: CGFloat] = [:]
@@ -872,7 +852,7 @@ final class LivePreviewRenderedBlocks {
                 return ReadingImageActions(providerIdentity: providerIdentity, viewImage: viewImage, editDrawing: environment.editDrawing,
                                            drawOnImage: environment.drawOnImage, tabOpening: environment.pictureTabOpening,
                                            viewVideo: environment.viewVideo, saveToPhotos: environment.saveImageToPhotos,
-                                           removal: environment.pictureRemoval)
+                                           removal: environment.pictureRemoval, naming: environment.pictureNaming)
             })
             .environment(\.readingNoteLinkOpening, environment.noteLinkOpening)
             .environment(\.communityPluginCodeBlocks, environment.pluginCodeBlocks)
@@ -943,13 +923,20 @@ final class RenderedBlockMenuContext {
     /// Puts the cursor beside the picture nearest a point of the block, for a tap on none of them; set for a line of pictures
     /// (`CaretBesidePictures`).
     var placeCaretBesidePicture: ((CGPoint) -> Void)?
+    /// Write Before and Write After for one of `drawnPictures`; set for a line of pictures (`CaretBesidePictures`).
+    var writingItemsOfPicture: ((Int) -> [RenderedBlockMenuItem])?
     /// Moves the block's embed past the block after it (true) or before it, as VoiceOver's Move Down and Move Up do;
     /// set on the iPhone and the iPad by `TouchEmbedMoving`.
     var moveEmbed: ((Bool) -> Void)?
 
     func hasContentMenu(at point: CGPoint) -> Bool { contentMenuFrames.values.contains { frame in frame.contains(point) } }
 
-    /// Everything the view adds to its menu at `point`.
+    /// What writes beside the picture at `point`, first in the menu in a group of its own.
+    func writingItems(at point: CGPoint) -> [RenderedBlockMenuItem] {
+        drawnPictures?.pictureIndex(at: point).flatMap { index in writingItemsOfPicture?(index) } ?? []
+    }
+
+    /// Everything the view adds to its menu at `point`, after `writingItems(at:)`.
     func items(at point: CGPoint) -> [RenderedBlockMenuItem] {
         videoMenus.items(at: point) + (pictureItemsAtPoint?(point) ?? []) + (itemsAtPoint?(point) ?? [])
     }
@@ -1011,8 +998,10 @@ final class RenderedBlockEditSourceMenu: NSObject {
         menu.autoenablesItems = false
         if let point {
             let items = contentItems(at: point, isFlipped: isFlipped, height: height)
-            for item in items { menu.addItem(item) }
-            if !items.isEmpty { menu.addItem(.separator()) }
+            for group in [writingItems(at: point, isFlipped: isFlipped, height: height), items] where !group.isEmpty {
+                for item in group { menu.addItem(item) }
+                menu.addItem(.separator())
+            }
         }
         menu.addItem(menuItem(for: RenderedBlockMenuItem(title: Self.title, symbolName: Self.symbolName, action: { [weak self] in self?.revealSource() })))
         let removalItems = point.map { point in removalItems(at: point, isFlipped: isFlipped, height: height) } ?? []
@@ -1024,6 +1013,11 @@ final class RenderedBlockEditSourceMenu: NSObject {
     /// The view's own items for a point, as `makeMenu` puts them first.
     func contentItems(at point: CGPoint, isFlipped: Bool, height: CGFloat) -> [NSMenuItem] {
         context.items(at: isFlipped ? point : CGPoint(x: point.x, y: height - point.y)).map(menuItem(for:))
+    }
+
+    /// What writes beside the picture at a point, as `makeMenu` puts it before everything else.
+    private func writingItems(at point: CGPoint, isFlipped: Bool, height: CGFloat) -> [NSMenuItem] {
+        context.writingItems(at: isFlipped ? point : CGPoint(x: point.x, y: height - point.y)).map(menuItem(for:))
     }
 
     /// What takes the picture at a point away, as `makeMenu` puts it last.
@@ -1096,12 +1090,13 @@ extension RenderedBlockEditSourceMenu: UIContextMenuInteractionDelegate {
     }
 
     func makeMenu(at point: CGPoint? = nil) -> UIMenu {
-        let viewItems = point.map { point in context.items(at: point) } ?? []
+        let groups = (point.map { point in [context.writingItems(at: point), context.items(at: point)] } ?? []).filter { items in !items.isEmpty }
         let editSource = UIAction(title: Self.title, image: UIImage(systemName: Self.symbolName)) { [weak self] _ in self?.revealSource() }
-        guard !viewItems.isEmpty else { return UIMenu(children: [editSource]) }
+        guard !groups.isEmpty else { return UIMenu(children: [editSource]) }
         let removalItems = point.flatMap { point in context.removalItemsAtPoint?(point) } ?? []
         let removalGroup = removalItems.isEmpty ? [] : [UIMenu(options: .displayInline, children: removalItems.map(Self.menuElement(for:)))]
-        return UIMenu(children: [UIMenu(options: .displayInline, children: viewItems.map(Self.menuElement(for:))), editSource] + removalGroup)
+        let viewGroups = groups.map { items in UIMenu(options: .displayInline, children: items.map(Self.menuElement(for:))) }
+        return UIMenu(children: viewGroups + [editSource] + removalGroup)
     }
 
     private static func menuElement(for item: RenderedBlockMenuItem) -> UIMenuElement {

@@ -8,8 +8,8 @@
  *              of them first.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 #if canImport(UIKit)
@@ -67,16 +67,17 @@ extension MarkdownTextView {
     /// photos from Photos or Messages, or of files from Files, reaches the note here, one item at a time.
     /// A picture or a file is saved and embedded, never left to UIKit, which would put an image in the
     /// text that no Markdown holds. An address goes in as text only when it is a web address: the file at
-    /// a file's address is saved and embedded instead, so the address of a file never lands in the note.
+    /// a file's address is saved and embedded instead, so the address of a file never lands in the note. A file of the
+    /// file list is linked: left to UIKit, which reads no such item, nothing was inserted.
     func transformPastedItem(_ item: any UITextPasteItem) {
         if takesDropAsLiveViews { return item.setNoResult() }
         let provider = item.itemProvider
         let length = textStorage.length
         let request = insertionRequest(at: incomingDropLocation.map { location in NSRange(location: min(location, length), length: 0) } ?? selectedRange)
         let kind = PastedContentClassifier.kind(of: provider)
-        if kind.isAttachment {
+        if kind.isAttachment || kind == .vaultItem {
             item.setNoResult()
-            gatherDroppedAttachment(provider, request: request)
+            gatherDroppedFile(provider, request: request)
             return
         }
         if kind == .text, let insertTextBesideDrawnBlock {
@@ -168,16 +169,16 @@ extension MarkdownTextView {
 
     /// UIKit hands a drop's items over one after another in one turn of the main queue: they are gathered there and
     /// inserted together on the next turn, in their order, where the drop was let go.
-    private func gatherDroppedAttachment(_ provider: NSItemProvider, request: InsertionRequest) {
-        if var awaiting = droppedAttachmentsAwaiting {
+    private func gatherDroppedFile(_ provider: NSItemProvider, request: InsertionRequest) {
+        if var awaiting = droppedFilesAwaiting {
             awaiting.providers.append(provider)
-            droppedAttachmentsAwaiting = awaiting
+            droppedFilesAwaiting = awaiting
             return
         }
-        droppedAttachmentsAwaiting = (providers: [provider], request: request)
+        droppedFilesAwaiting = (providers: [provider], request: request)
         Task { @MainActor [weak self] in
-            guard let self, let awaiting = self.droppedAttachmentsAwaiting else { return }
-            self.droppedAttachmentsAwaiting = nil
+            guard let self, let awaiting = self.droppedFilesAwaiting else { return }
+            self.droppedFilesAwaiting = nil
             self.insertDroppedItemsUnlessAPluginTakesThem(awaiting.providers, request: awaiting.request)
         }
     }

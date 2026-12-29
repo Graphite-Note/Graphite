@@ -57,6 +57,14 @@ final class PastedContentClassifierTests: XCTestCase {
         XCTAssertEqual(PastedContentClassifier.kind(of: provider(offering: [.heic])), .convertedPicture(.heic))
     }
 
+    /// Let go in a note, a property, a tab or a page of Graphite's own was saved there as an attachment.
+    func testADragThatMeansSomethingOnlyInGraphiteIsNoFile() {
+        for type in [UTType.graphitePropertyRow, .graphiteTab, .graphitePDFPage, .graphiteSectionLink] {
+            XCTAssertEqual(PastedContentClassifier.kind(offering: [type], isNamed: false), .text, type.identifier)
+            XCTAssertEqual(PastedContentClassifier.kind(offering: [type], isNamed: true), .text, type.identifier)
+        }
+    }
+
     func testWebLinksAndSelectionsOfTextStayText() {
         XCTAssertEqual(PastedContentClassifier.kind(of: provider(offering: [.url, .utf8PlainText], named: "Thermodynamics - Wikipedia")), .text)
         XCTAssertEqual(PastedContentClassifier.kind(of: provider(offering: [.webArchive, .html, .utf8PlainText])), .text)

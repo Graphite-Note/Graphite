@@ -3,12 +3,12 @@
  * ------------------------------------------
  * Layer: Tests
  * Description: Several photos dropped or pasted into a note on the iPhone become pictures in the vault's attachment
- *              folder, embedded one after another in their order, never the address of their files, in the hosted
- *              workspace.
+ *              folder, embedded one after another in their order, never the address of their files, and files of
+ *              the file list are linked, in the hosted workspace.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 27/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -120,6 +120,27 @@ final class NoteDroppedPicturesHostedTests: XCTestCase {
         XCTAssertTrue(text.hasPrefix("Trip\n"), "Not at the cursor, at the start: \(text)")
         let lastEmbed = try XCTUnwrap(text.range(of: "![[", options: .backwards))
         XCTAssertLessThan(lastEmbed.lowerBound, try XCTUnwrap(text.range(of: "End")).lowerBound, "Between the lines the drop was let go: \(text)")
+    }
+
+    /// Seen in the iPad simulator on 2026-12-29: a picture dragged from the file list into the text was taken, with the green
+    /// plus beside it, and nothing was inserted, as UIKit was left to insert an item it cannot read.
+    func testFilesOfTheFileListAreLinkedWhereLetGo() async throws {
+        let (session, editor) = try await openEditor(noteText: "Trip\nEnd\n", otherFiles: ["Hills.jpg": "picture", "Packing.md": "Boots"])
+        editor.selectedRange = NSRange(location: 0, length: 0)
+        editor.incomingDropLocation = ("Trip" as NSString).length
+        let pasteDelegate = try XCTUnwrap(editor.pasteDelegate)
+        let items = ["Hills.jpg", "Packing.md"].map { name in
+            let dragged = VaultItemTransfer(path: name, fileLocation: vaultRoot.appendingPathComponent(name), vaultRoot: vaultRoot)
+            let provider = NSItemProvider()
+            provider.register(dragged)
+            return DroppedTextItem(provider)
+        }
+        for item in items { pasteDelegate.textPasteConfigurationSupporting?(editor, transform: item) }
+
+        XCTAssertEqual(items.map(\.result), [.noResult, .noResult])
+        try await waitUntil("both links") { session.text.contains("Hills.jpg") && session.text.contains("[[Packing]]") }
+        XCTAssertTrue(session.text.hasPrefix("Trip") && session.text.hasSuffix("End\n"), "Where they were let go, not at the cursor: \(session.text)")
+        XCTAssertTrue(session.text.contains("![[Hills.jpg]]"), "The picture is shown: \(session.text)")
     }
 
     /// UIKit asks the editor about a dropped character as about a typed one, which could run a math snippet or, as here,
@@ -271,8 +292,11 @@ final class NoteDroppedPicturesHostedTests: XCTestCase {
 
     // MARK: Hosting
 
-    private func openEditor(noteText: String, viewMode: NoteViewMode = .source) async throws -> (MarkdownSession, MarkdownTextView) {
-        let directory = try TemporaryVault.make(prefix: "NoteDroppedPictures", files: ["Trip.md": noteText], for: self).root
+    private func openEditor(noteText: String, viewMode: NoteViewMode = .source,
+                            otherFiles: [String: String] = [:]) async throws -> (MarkdownSession, MarkdownTextView) {
+        var files = otherFiles
+        files["Trip.md"] = noteText
+        let directory = try TemporaryVault.make(prefix: "NoteDroppedPictures", files: files, for: self).root
         vaultRoot = directory
         let workspace = WorkspaceModel()
         workspace.folderAccess = FolderAccess(root: directory)

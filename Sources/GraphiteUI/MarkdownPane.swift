@@ -150,7 +150,7 @@ struct MarkdownPane: View {
             .environment(\.communityPluginCodeBlocks, workspace.communityPlugins.hostWhilePluginsAreOn)
             .environment(\.communityPluginsTurnOnOffer, workspace.communityPlugins.turnOnOfferWhilePluginsAreOff)
             .environment(\.readingTagSearch, tagSearch)
-            .environment(\.propertySuggestionLookup, preferences.isEnabled(.properties) ? workspace.propertySuggestionLookup(linkingFrom: session.path) : nil)
+            .environment(\.propertySuggestionLookup, propertySuggestions)
             .modifier(QuickFontSizePinchModifier(adjustment: quickFontSizeAdjustment))
             .modifier(StepsInWindowHistoryWhileShown(steps: session.readingViewSteps.inWindow))
             .environment(\.lassoNoteDestination, LassoNoteDestination.note(session, in: workspace))
@@ -340,7 +340,10 @@ struct MarkdownPane: View {
     /// the note's photo picker and file importer.
     private var pageBackground: some View {
         // The clear view stays when the theme has no page color, so the pickers always have a view to present from.
-        ZStack { Color.clear; NoteThemeBackground(theme: workspace.appearance.theme.style) }
+        ZStack {
+            Color.clear.modifier(PropertyPicturePicking(pictures: workspace.propertyPictureAccess(for: session)))
+            NoteThemeBackground(theme: workspace.appearance.theme.style)
+        }
             .modifier(NoteCoverPicking(source: $noteState.coverSource, destination: workspace.coverDestination(for: session, purpose: noteState.picturePurpose)))
     }
 
@@ -599,6 +602,11 @@ struct MarkdownPane: View {
         #endif
     }
 
+    /// What the Properties panel suggests and picks from the vault; nil while the core plugin is off.
+    private var propertySuggestions: PropertySuggestionLookup? {
+        preferences.isEnabled(.properties) ? workspace.propertySuggestionLookup(linkingFrom: session.path, picturesInto: session) : nil
+    }
+
     /// What Live Preview's rendered blocks need; nil in Source mode.
     private var livePreviewEnvironment: LivePreviewEnvironment? {
         guard editorMode == .livePreview, let root = workspace.folderAccess?.root else { return nil }
@@ -615,13 +623,13 @@ struct MarkdownPane: View {
             transcribeRecording: workspace.transcribeRecordingAction,
             updateProperties: preferences.isEnabled(.properties) ? { [session] properties in session.replaceProperties(properties) } : nil,
             declaredPropertyTypes: session.declaredPropertyTypes,
-            propertySuggestions: preferences.isEnabled(.properties) ? workspace.propertySuggestionLookup(linkingFrom: session.path) : nil,
+            propertySuggestions: propertySuggestions,
             renameProperty: { [session] key, newName in session.renameProperty(key, to: newName) },
-            propertyEntry: session.propertyEntry, blockViews: session.blockViews,
-            noteAdditions: noteAdditions,
+            propertyEntry: session.propertyEntry, blockViews: session.blockViews, noteAdditions: noteAdditions,
             baseContext: workspace.baseEmbedContext(for: notePath, inTab: tabID),
             viewImage: pictureActions.viewImage, viewVideo: pictureActions.viewVideo, saveImageToPhotos: workspace.savePictureToPhotos,
-            pictureRemoval: workspace.pictureRemovalActions(for: session), editDrawing: pictureActions.editDrawing, drawOnImage: pictureActions.drawOnImage,
+            pictureRemoval: workspace.pictureRemovalActions(for: session), pictureNaming: workspace.pictureNameActions(for: session),
+            editDrawing: pictureActions.editDrawing, drawOnImage: pictureActions.drawOnImage,
             pictureTabOpening: workspace.pictureTabOpening(fromTab: tabID), noteLinkOpening: noteLinkOpening(from: notePath),
             indexVersion: workspace.indexVersion, isReadingVault: { [workspace] in !workspace.isIndexUsable },
             // Reading view's column, a little wider than Live Preview's, bounds the decode.
@@ -665,7 +673,7 @@ struct MarkdownPane: View {
     private var readingImageActions: ReadingImageActions {
         ReadingImageActions(providerIdentity: ObjectIdentifier(workspace), viewImage: pictureActions.viewImage, editDrawing: pictureActions.editDrawing,
                             drawOnImage: pictureActions.drawOnImage, tabOpening: workspace.pictureTabOpening(fromTab: tabID), viewVideo: pictureActions.viewVideo,
-                            saveToPhotos: workspace.savePictureToPhotos)
+                            saveToPhotos: workspace.savePictureToPhotos, naming: workspace.pictureNameActions(for: session))
     }
 
     /// What a picture or a video of the note does when it is chosen.

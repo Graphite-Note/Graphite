@@ -6,8 +6,8 @@
  *              the picture nearest the tap, on the side tapped, or on the empty line above or below them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import CoreGraphics
@@ -73,6 +73,17 @@ public struct PictureCaretPlace: Equatable, Sendable {
         case .below: return Self.emptyLine(after: lineRange, in: text) ?? NSMaxRange(picture)
         case .before: return picture.location
         case .after: return NSMaxRange(picture)
+        }
+    }
+
+    /// The empty line above or below the pictures of the line at `lineLocation`, for a place there; nil beside a picture and
+    /// where the note has none.
+    public func emptyLineLocation(besideLineAt lineLocation: Int, in text: NSString) -> Int? {
+        let lineRange = text.lineRange(for: NSRange(location: min(lineLocation, text.length), length: 0))
+        switch side {
+        case .above: return Self.emptyLine(before: lineRange, in: text)
+        case .below: return Self.emptyLine(after: lineRange, in: text)
+        case .before, .after: return nil
         }
     }
 

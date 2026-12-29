@@ -23,13 +23,15 @@ struct PropertySuggestions {
     let vaultValues: @MainActor (_ name: String, _ query: String, _ limit: Int) async -> [(value: String, fileCount: Int, isText: Bool)]
     /// The vault's property names with their types, kept until the index changes (`WorkspaceModel.propertySuggestions`).
     let vaultNames: @MainActor () async -> [PropertySummary]
-    /// The vault's notes matching a query, as the quick switcher finds them, each with the link target that names it.
-    var vaultNotes: @MainActor (_ query: String, _ limit: Int) async -> [VaultNoteSuggestion] = { _, _ in [] }
-    /// A note or file offered for a link: the target that names it, the link written for it, its title, its symbol, and its file
-    /// for a picture.
-    typealias VaultNoteSuggestion = (target: String, link: String, title: String, systemImage: String, pictureLocation: URL?)
-    /// Suggestions listed at most.
+    /// The vault's notes and files matching a query, as the quick switcher finds them, each with its path.
+    var vaultNotes: @MainActor (_ query: String, _ limit: Int) async -> [Suggestion] = { _, _ in [] }
+    /// The link that names a file from the note edited, asked for only once the file is chosen: whether its name is enough
+    /// is a question to the index for each file, which a list of every match cannot ask.
+    var linkToFile: @MainActor (VaultPath) async -> String = { path in LinkRewriter.propertyLink(to: path, target: path.rawValue) }
+    /// Suggestions listed at most in the editor's own list, which does not scroll far.
     static let maximumCount = 40
+    /// And under a field of the Properties panel, whose list scrolls through every match.
+    static let maximumCountUnderField = 2_000
 
     /// A suggested name or value: what is written when it is chosen, and how many notes use it.
     struct Suggestion: Equatable, Identifiable {
@@ -44,10 +46,20 @@ struct PropertySuggestions {
         var isText = false
         /// The file of a picture offered for a link, whose thumbnail the row shows instead of `systemImage`.
         var pictureLocation: URL? = nil
-        var id: String { text }
+        /// The note or file offered for a link, whose folder the row shows; nil for a name, a value or a tag.
+        var path: VaultPath? = nil
+        /// A note found by its name and by an alias is two rows.
+        var id: String { path.map { path in path.rawValue + "\n" + shownTitle } ?? text }
         var shownTitle: String { title ?? text }
         /// How many notes use it; a note offered for a link has no count.
         var countText: String { fileCount == 0 ? "" : (fileCount == 1 ? "1 note" : "\(fileCount) notes") }
+        /// The folder of the file offered for a link, which tells two files of one name apart; nil at the top of the vault.
+        var folderText: String? {
+            guard let path, case let folder = (path.rawValue as NSString).deletingLastPathComponent, !folder.isEmpty else { return nil }
+            return folder
+        }
+        /// What VoiceOver reads after the title.
+        var detailText: String { path == nil ? countText : (folderText ?? "") }
     }
 
     /// Whether `name` holds the vault's tags, as Obsidian treats `tags` (and its old spelling `tag`).
@@ -56,7 +68,7 @@ struct PropertySuggestions {
     }
 
     /// The vault's property names containing `query`, with their types' icons, leaving out those the note has.
-    func names(matching query: String, leavingOut writtenNames: [String]) async -> [Suggestion] {
+    func names(matching query: String, leavingOut writtenNames: [String], limit: Int = maximumCount) async -> [Suggestion] {
         let written = Set(writtenNames.map { name in name.lowercased() })
         let summaries = await vaultNames()
         let matching = summaries.filter { summary in
@@ -65,15 +77,22 @@ struct PropertySuggestions {
         }
         return matching.sorted { left, right in
             left.fileCount != right.fileCount ? left.fileCount > right.fileCount : left.key.localizedStandardCompare(right.key) == .orderedAscending
-        }.prefix(Self.maximumCount).map { summary in
+        }.prefix(limit).map { summary in
             Suggestion(text: summary.key, fileCount: summary.fileCount, systemImage: summary.type.systemImage)
         }
     }
 
-    /// The notes a `[[` link typed in a value can name: the suggestion's text is the link's target, without brackets.
+    /// The notes and files a `[[` link typed in a value can name.
     func notes(matching query: String) async -> [Suggestion] {
-        await vaultNotes(query, Self.maximumCount).map { note in Suggestion(text: note.target, fileCount: 0, systemImage: note.systemImage, title: note.title,
-                                                                         link: note.link, pictureLocation: note.pictureLocation) }
+        await vaultNotes(query, Self.maximumCountUnderField)
+    }
+
+    /// `suggestion` with the link written for its file; a name, a value or a tag as it is.
+    func linked(_ suggestion: Suggestion) async -> Suggestion {
+        guard let path = suggestion.path, suggestion.link == nil else { return suggestion }
+        var linked = suggestion
+        linked.link = await linkToFile(path)
+        return linked
     }
 
     /// The type the vault gives a property's name, for a new property taken from a suggestion.
@@ -83,17 +102,18 @@ struct PropertySuggestions {
 
     /// The values the property `name` takes in the vault containing `query`, or the vault's tags for `tags`, leaving out
     /// the list's other items.
-    func values(of name: String, matching query: String, leavingOut writtenValues: [String]) async -> [Suggestion] {
+    func values(of name: String, matching query: String, leavingOut writtenValues: [String],
+                limit: Int = maximumCount) async -> [Suggestion] {
         let written = Set(writtenValues.map { value in value.lowercased() })
         if Self.holdsTags(name) {
             let tagQuery = query.hasPrefix("#") ? String(query.dropFirst()) : query
-            let tags = await vaultTags(tagQuery, Self.maximumCount + written.count)
+            let tags = await vaultTags(tagQuery, limit + written.count)
             return tags.filter { tagCount in !written.contains(tagCount.tag.lowercased()) && !written.contains("#" + tagCount.tag.lowercased()) }
-                .prefix(Self.maximumCount)
+                .prefix(limit)
                 .map { tagCount in Suggestion(text: tagCount.tag, fileCount: tagCount.fileCount, systemImage: "number") }
         }
-        let values = await vaultValues(name, query, Self.maximumCount + written.count)
-        return values.filter { value in !written.contains(value.value.lowercased()) }.prefix(Self.maximumCount).map { value in
+        let values = await vaultValues(name, query, limit + written.count)
+        return values.filter { value in !written.contains(value.value.lowercased()) }.prefix(limit).map { value in
             Suggestion(text: value.value, fileCount: value.fileCount, systemImage: "text.alignleft", isText: value.isText)
         }
     }
@@ -150,9 +170,13 @@ struct PropertySuggestionLookup {
     let type: @MainActor (_ name: String) async -> PropertyType?
     /// The notes a `[[` link typed in a value can name.
     var notes: @MainActor (_ query: String) async -> [PropertySuggestions.Suggestion] = { _ in [] }
+    /// A note or file offered for a link, with the link written for it once it is chosen.
+    var linked: @MainActor (PropertySuggestions.Suggestion) async -> PropertySuggestions.Suggestion = { suggestion in suggestion }
     /// The file of the picture a link value names, for its thumbnail; nil for a link to anything else, or where links
     /// are not resolved.
     var pictureLocation: (@MainActor (_ linkTarget: String) async -> URL?)? = nil
+    /// The picture picker of a property that holds pictures; nil where there is no note to write into, as in a base's sheet.
+    var pictures: PropertyPictureAccess? = nil
     /// The vault's Select and Status choices; nil where none are kept.
     var choices: PropertyChoiceAccess? = nil
     /// The vault's property sets, which Add Property offers; nil where none are kept.
@@ -170,10 +194,12 @@ struct PropertySuggestionLookup {
 
     /// The vault's suggestions, as the editor takes them.
     @MainActor init(suggestions: PropertySuggestions) {
-        names = { query, writtenNames in await suggestions.names(matching: query, leavingOut: writtenNames) }
-        values = { name, query, writtenValues in await suggestions.values(of: name, matching: query, leavingOut: writtenValues) }
+        let limit = PropertySuggestions.maximumCountUnderField
+        names = { query, writtenNames in await suggestions.names(matching: query, leavingOut: writtenNames, limit: limit) }
+        values = { name, query, writtenValues in await suggestions.values(of: name, matching: query, leavingOut: writtenValues, limit: limit) }
         type = { name in await suggestions.type(ofName: name) }
         notes = { query in await suggestions.notes(matching: query) }
+        linked = { suggestion in await suggestions.linked(suggestion) }
     }
 
     init(names: @escaping @MainActor (String, [String]) async -> [PropertySuggestions.Suggestion],

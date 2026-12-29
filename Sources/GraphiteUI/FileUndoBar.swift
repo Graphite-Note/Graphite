@@ -7,8 +7,8 @@
  *              while VoiceOver's focus is on it.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.7
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -52,7 +52,7 @@ struct FileUndoBar: View {
                 .id(offer.id)
                 .transition(GraphiteMotion.slide(from: .bottom).combined(with: .opacity))
                 .onAppear {
-                    guard !isOverNote || offer.action.noteOfRemovedPicture != nil else { return }
+                    if isOverNote, case .newNote = offer.action { return }
                     AccessibilityNotification.Announcement(offer.message + ". Undo is available.").post()
                 }
             }
@@ -90,9 +90,11 @@ private struct FileUndoBarCapsule: ViewModifier {
 }
 
 extension WorkspaceModel {
-    /// Whether the offer puts back a picture taken out of the note in front.
+    /// Whether the offer puts back a picture taken out of the note in front, or gives one its name back. While the picture is
+    /// viewed, the viewer over the note has the offer itself (`PictureRenameUndoBar`).
     func isOfferForPictureOfOpenNote(_ offer: FileUndoOffer) -> Bool {
-        offer.action.noteOfRemovedPicture.map { note in note == selection } ?? false
+        guard viewedPicture == nil, let note = offer.note else { return false }
+        return note == selection
     }
 
     /// Whether the offer takes back the note in front, just made and still empty.
@@ -115,8 +117,8 @@ struct FileUndoBarLeavesOnScroll: ViewModifier {
     }
 }
 
-/// Undo of a picture just removed from the note in front, or deleted from it, on every device: a picture taken away by accident
-/// comes back with one tap where it was.
+/// Undo of a picture just removed from the note in front, deleted from it or renamed, on every device: a picture taken away by
+/// accident comes back with one tap where it was.
 struct PictureUndoBar: View {
     let model: FileUndoModel
     /// Whether an offer is for a picture of the note in front.

@@ -27,6 +27,7 @@ Requested 2026-12-27: iOS and iPadOS 26 get the newest version, or at least most
   - **Camera preview (macOS 26).** `sampleBufferReceiver(adding:)` is macOS 27; on macOS 26 the renderer is added to the synchronizer and frames are enqueued in it directly, flushing it first when it needs a flush to decode again.
 - What iOS and iPadOS 26 show instead:
   - **The More menu** is a button of the bar's own (`MoreToolbarMenu`, `ToolbarFallbacks.swift`), where 27 has the system's overflow menu with the same items.
+  - **The tint of a property a picture is dragged over** goes three seconds after the drag was last over it (`DropTintFallback.swift`), where 27 tells the drag's end (`onDropSessionUpdated`).
   - **Audio interruptions** are read from the session's interruption notification (`AudioSessionInterruption`).
   - **An external display** gets its scene from Info.plist, without the scene accessory 27 asks for.
   - **"Search in Graphite" for Siri** (`SearchNotesIntent`) is left out: its App Intents schema is 27's.

@@ -6,8 +6,8 @@
  *              zooms into it or edits the drawing, and its menu and hover buttons open it in a tab.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 24/12/2026
+ * Version: 0.10
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -166,20 +166,35 @@ struct EmbeddedImageView: View {
     @ViewBuilder private var menuItems: some View {
         if let edit { Button("Edit Drawing", systemImage: "pencil.tip.crop.circle", action: edit) }
         if let drawOnImage { Button("Draw on Image", systemImage: "pencil.tip.crop.circle.badge.plus", action: drawOnImage) }
-        ForEach(offeredCommands, id: \.self) { command in
-            Button(command.title(otherSideTitle: otherSideTitle), systemImage: command.systemImage) { perform(command) }
+        let order = PictureMenuOrder(offeredCommands)
+        menuButtons(order.beforeCopies)
+        if order.copies.isEmpty {
+            Button(PictureMenuOrder.copyImageTitle, systemImage: PictureMenuOrder.copySymbol) { copyImage() }
+        } else {
+            Menu(PictureMenuOrder.copyTitle, systemImage: PictureMenuOrder.copySymbol) {
+                Button(PictureMenuOrder.copyImageInCopyMenuTitle, systemImage: PictureMenuOrder.copySymbol) { copyImage() }
+                menuButtons(order.copies)
+            }
         }
-        Button("Copy Image", systemImage: "doc.on.doc") { copyImage() }
+        menuButtons(order.afterCopies)
     }
 
-    /// The picture's commands for its menu: zooming where it zooms, tabs where it has them, saving to Photos where the device does.
+    private func menuButtons(_ commands: [PictureCommand]) -> some View {
+        ForEach(commands, id: \.self) { command in
+            Button(command.titleInCopyMenu ?? command.title(otherSideTitle: otherSideTitle), systemImage: command.systemImage) { perform(command) }
+        }
+    }
+
+    /// The picture's commands for its menu: zooming where it zooms, tabs where it has them, saving to Photos where the device does,
+    /// and those of its name where the window offers them.
     private var offeredCommands: [PictureCommand] {
         PictureCommand.allCases.filter { command in
             switch command {
             case .zoomIn: view != nil
             case .openInNewTab: tabbedPicture != nil
             case .openOnOtherSide: tabbedPicture?.opening.otherSideTitle != nil
-            case .saveToPhotos: picturePath.map { path in imageActions?.offeredCommands(for: path).contains(command) ?? false } ?? false
+            case .saveToPhotos, .copyLink, .copyName, .rename, .useAsCover:
+                picturePath.map { path in imageActions?.offeredCommands(for: path).contains(command) ?? false } ?? false
             }
         }
     }
@@ -191,7 +206,7 @@ struct EmbeddedImageView: View {
         case .zoomIn: view?()
         case .openInNewTab: open(at: .newTab)
         case .openOnOtherSide: open(at: .otherGroup)
-        case .saveToPhotos: if let picturePath { imageActions?.perform(command, on: picturePath) }
+        case .saveToPhotos, .copyLink, .copyName, .rename, .useAsCover: if let picturePath { imageActions?.perform(command, on: picturePath) }
         }
     }
 
@@ -240,7 +255,8 @@ struct EmbeddedImageView: View {
     @ViewBuilder private var image: some View {
         switch imageSource {
         case .decoded(let decodedImage):
-            sized(Image(decodedImage, scale: 1, label: Text("Image")).resizable())
+            // By its name, as in the phone's grid: several photos side by side were all "Image" to VoiceOver.
+            sized(Image(decodedImage, scale: 1, label: Text(picturePath?.stem ?? "Image")).resizable())
         case .encoded(let imageData):
             decodingImage(from: imageData)
         }

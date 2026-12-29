@@ -6,8 +6,8 @@
  *              between the pages.
  *
  * Authors: Bahey Shalash
- * Version: 0.17
- * Date: 28/12/2026
+ * Version: 0.18
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -40,7 +40,7 @@ struct PDFPagesSidebar: View {
     @State private var pageListHeight: CGFloat = 0
     @Environment(\.displayScale) private var displayScale
     #if os(macOS)
-    @Environment(\.pageListDragPasteboard) private var pageListDragPasteboard
+    @Environment(\.dragPasteboard) private var dragPasteboard
     #endif
 
     private var shownViewer: PDFSessionViewer { viewer ?? session.viewerInUse }
@@ -117,7 +117,7 @@ struct PDFPagesSidebar: View {
 
     private var pageListDropDelegate: PDFPageListDropDelegate {
         #if os(macOS)
-        PDFPageListDropDelegate(session: session, commands: commands, targeting: pageListDrop, dragPasteboard: pageListDragPasteboard)
+        PDFPageListDropDelegate(session: session, commands: commands, targeting: pageListDrop, dragPasteboard: dragPasteboard)
         #else
         PDFPageListDropDelegate(session: session, commands: commands, targeting: pageListDrop)
         #endif

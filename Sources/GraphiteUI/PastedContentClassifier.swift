@@ -7,8 +7,8 @@
  *              Messages becomes a picture, never the path of its file.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -59,7 +59,8 @@ enum PastedContentClassifier {
 
     /// The kind of an item offering `types`, in the order its app registered them; `isNamed` is
     /// whether the app suggests a file name for it.
-    static func kind(offering types: [UTType], isNamed: Bool) -> PastedContentKind {
+    static func kind(offering offeredTypes: [UTType], isNamed: Bool) -> PastedContentKind {
+        let types = offeredTypes.filter { type in !UTType.ofGraphitesOwnDrags.contains(type) }
         if types.contains(.graphiteVaultItem) { return .vaultItem }
         if let picture = keptPictureTypes.first(where: { picture in types.contains { type in type.conforms(to: picture.type) } }) {
             return .picture(picture.type, fileExtension: picture.fileExtension)

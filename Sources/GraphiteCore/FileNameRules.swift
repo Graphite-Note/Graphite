@@ -5,8 +5,8 @@
  * Description: Which names a file or folder of the vault can have, and how a name is shortened to one the disk takes.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 25/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -57,6 +57,9 @@ public enum FileNameRules {
         return shortened(ownerStem, toBytes: roomInBytes - shortenedName.utf8.count) + separator + shortenedName
     }
 
+    /// Whether `name` holds a character that ends the target of a wikilink, so that no wikilink could name the file.
+    public static func breaksLinks(_ name: String) -> Bool { name.rangeOfCharacter(from: linkBreakingCharacters) != nil }
+
     /// Why `name` cannot be used, or nil when it can.
     public static func problem(with name: String, isNote: Bool) -> String? {
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
@@ -64,7 +67,7 @@ public enum FileNameRules {
         if trimmedName.hasPrefix(".") { return "A name cannot start with a dot, or the file would be hidden." }
         if trimmedName.rangeOfCharacter(from: forbiddenCharacters) != nil { return "A name cannot contain any of these characters: / \\ : * ? \" < > |" }
         if trimmedName.rangeOfCharacter(from: controlCharacters) != nil { return "A name cannot contain line breaks or tabs." }
-        if isNote, trimmedName.rangeOfCharacter(from: linkBreakingCharacters) != nil { return "A note's name cannot contain # ^ [ ] or |, which would break links to it." }
+        if isNote, breaksLinks(trimmedName) { return "A note's name cannot contain # ^ [ ] or |, which would break links to it." }
         if trimmedName.utf8.count > maximumFileNameBytes - reservedSuffixBytes { return "The name is too long." }
         return nil
     }

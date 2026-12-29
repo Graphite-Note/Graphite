@@ -6,8 +6,8 @@
  *              command is called, how the new item's field starts, and the + that adds a value.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -24,6 +24,7 @@ enum PropertyAnotherValue {
     }
 
     static let linkTitle = "Add Another Link"
+    static let pictureTitle = "Add Another Picture"
     static let placeTitle = "Add Another Place"
 
     /// Whether a property can hold a value beside `value`: text of one line, a link or a number. Not where the vault gives

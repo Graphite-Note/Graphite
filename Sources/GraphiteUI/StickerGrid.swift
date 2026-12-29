@@ -6,8 +6,8 @@
  *              search field once there are many, and a sentence on how to make one while there are none.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -128,7 +128,7 @@ struct StickerGrid: View {
         Button { choose(sticker) } label: {
             VStack(spacing: 4) {
                 VaultPictureThumbnail(location: stickers.location(of: sticker), size: CGSize(width: Self.pictureSide, height: Self.pictureSide),
-                                      contentMode: .fit)
+                                      contentMode: .fit, downloadsFromTheCloud: true)
                     .padding(Self.tileInset)
                     .background(.white, in: RoundedRectangle(cornerRadius: GraphiteChrome.cornerRadius, style: .continuous))
                     .overlay {

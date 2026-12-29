@@ -6,8 +6,8 @@
  *              puts its layer over the table.
  *
  * Authors: Bahey Shalash
- * Version: 0.17
- * Date: 24/12/2026
+ * Version: 0.18
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -35,8 +35,9 @@ struct RenderedBlockSourceEditing {
     /// Gives the note's text the keyboard, the caret at the start of the line before or after
     /// the block; an empty line is added first where the block starts or ends the note.
     var placeCaretBesideBlock: (_ editor: ObjectIdentifier, _ side: RenderedBlockSide) -> Void = { _, _ in }
-    /// Gives the note's text the keyboard, the caret where `caretLocation` puts it, given the note's text and the block's range in it.
-    var placeCaretInNote: (_ caretLocation: @escaping (_ source: NSString, _ blockRange: NSRange) -> Int) -> Void = { _ in }
+    /// Gives the note's text the keyboard, the caret where `place` puts it, given the note's text and the block's range in it;
+    /// nil leaves both as they are.
+    var writeInNote: (_ place: @escaping (_ source: NSString, _ blockRange: NSRange) -> NoteWritingPlace?) -> Void = { _ in }
     /// Undoes, or with `isRedo` redoes, the note's last change.
     var undoInNote: (_ isRedo: Bool) -> Void = { _ in }
 }

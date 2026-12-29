@@ -6,8 +6,8 @@
  *              note is parsed again), and the text entry and suggestion helpers its fields share.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.2
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -17,17 +17,8 @@ import GraphiteCore
 struct PropertyFieldQuery: Equatable {
     let text: String
     let isFocused: Bool
-}
-
-extension View {
-    /// The suggestions under a value's field, as a list that takes the panel's width below the value.
-    func suggestingValues(state: PropertySuggestionState, query: String,
-                                      choose: @escaping (PropertySuggestions.Suggestion) -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            self
-            PropertySuggestionList(state: state, query: query, choose: choose)
-        }
-    }
+    /// The list's items, which are not suggested: one added from the empty field leaves the text as it was.
+    var writtenItems: [String] = []
 }
 
 /// The property list the panel's edits build on. Each edit commits the whole list, and

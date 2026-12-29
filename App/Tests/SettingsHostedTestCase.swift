@@ -6,8 +6,8 @@
  *              technology reads, tapped as a finger taps and scrolled to the row wanted.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -88,6 +88,18 @@ class SettingsHostedTestCase: XCTestCase {
 
     private func splitViewControllers(in controller: UIViewController) -> [UISplitViewController] {
         ((controller as? UISplitViewController).map { split in [split] } ?? []) + controller.children.flatMap(splitViewControllers)
+    }
+
+    /// Opens a note's Properties panel, which starts folded on the iPhone and the iPad, by its heading, and folds it again
+    /// after the test: the panel remembers it.
+    func openPropertiesPanel(in controller: UIViewController, showing name: String) async throws {
+        let isHeading = { (object: NSObject) in object.accessibilityLabel?.hasPrefix("Properties") == true }
+        let heading = try await element(in: controller, "the properties' heading", matching: isHeading)
+        if find(in: controller, matching: { object in object.accessibilityLabel?.hasPrefix(name) == true }) == nil {
+            XCTAssertTrue(heading.accessibilityActivate())
+            addTeardownBlock { @MainActor [weak self] in _ = self?.find(in: controller, matching: isHeading)?.accessibilityActivate() }
+        }
+        _ = try await element(in: controller, name) { object in object.accessibilityLabel?.hasPrefix(name) == true }
     }
 
     func textFields(in view: UIView) -> [UITextField] {

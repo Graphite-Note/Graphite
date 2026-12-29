@@ -475,7 +475,7 @@ extension VaultIndex {
 
     /// The SQL condition (starting with " AND ") keeping files with one of `fileExtensions`, and its arguments; none when
     /// there is no limit on extensions.
-    private static func fileExtensionCondition(for fileExtensions: Set<String>?) -> (sql: String, arguments: [String]) {
+    static func fileExtensionCondition(for fileExtensions: Set<String>?) -> (sql: String, arguments: [String]) {
         guard let fileExtensions else { return ("", []) }
         let sortedExtensions = fileExtensions.sorted()
         let conditions = sortedExtensions.map { _ in "folded_path LIKE ? ESCAPE '\\'" }.joined(separator: " OR ")

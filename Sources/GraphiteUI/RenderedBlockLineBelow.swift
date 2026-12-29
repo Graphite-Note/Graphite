@@ -6,8 +6,8 @@
  *              the top, takes another height.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import CoreGraphics
@@ -111,9 +111,10 @@ extension NSTextView {
 #endif
 
 extension MarkdownEditorStyling {
-    /// Restyles a block whose height changed, with the text under it staying where it is on the screen.
+    /// Restyles a block whose height changed, with the text under it staying where it is on the screen. A block being typed
+    /// in stays itself: the list opening under a property's field scrolled the field off the top, and the keyboard went.
     func restyleForNewHeight(of entry: LivePreviewBlockEntry, in textView: any MarkdownStyledTextView) {
-        let lineBelow = RenderedBlockLineBelow(blockIn: entry.range, of: textView)
+        let lineBelow = renderedBlocks.hasKeyboard(inViewOf: entry) ? nil : RenderedBlockLineBelow(blockIn: entry.range, of: textView)
         restyle(entry.range, in: textView)
         lineBelow?.returnToItsPlace(in: textView, blockStart: entry.range.location)
     }

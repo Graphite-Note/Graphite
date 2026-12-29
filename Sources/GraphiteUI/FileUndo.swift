@@ -11,8 +11,8 @@
  *              drawing has the keyboard. Deleting asks first only where no Undo is on screen to take it back.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 25/12/2026
+ * Version: 0.9
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -83,7 +83,7 @@ enum FileUndoAction: Equatable {
         }
     }
 
-    /// The note a picture was taken out of, over which the offer to put it back stands; nil for an action of the file list.
+    /// The note a picture was taken out of; nil for an action of the file list.
     var noteOfRemovedPicture: VaultPath? {
         if case .pictureRemoval(let removed) = self { return removed.note }
         if case .batch(let actions) = self, Self.pictureDeletion(among: actions) != nil { return actions.first?.noteOfRemovedPicture }
@@ -140,6 +140,8 @@ enum FileUndoAction: Equatable {
 struct FileUndoOffer: Equatable, Identifiable {
     let id = UUID()
     let action: FileUndoAction
+    /// The note whose picture was changed, over which the offer stands; nil for an action of the file list.
+    let note: VaultPath?
     /// When the offer leaves, a reading of the model's clock.
     var deadline: Duration
     var message: String { action.message }
@@ -187,7 +189,8 @@ struct FileUndoOffer: Equatable, Identifiable {
         if let lastAction { register(lastAction) }
     }
 
-    func present(_ action: FileUndoAction) {
+    /// - Parameter note: The note a picture was renamed from, over which the offer stands; nil for an action of the file list.
+    func present(_ action: FileUndoAction, overNote note: VaultPath? = nil) {
         guard !isUndoing else { return }
         if heldActions != nil {
             heldActions?.append(action)
@@ -201,7 +204,7 @@ struct FileUndoOffer: Equatable, Identifiable {
         }
         movesWaitingForAnswer = []
         isLastActionAnOpenBatch = false
-        show(action)
+        show(action, overNote: note)
     }
 
     /// Runs `work`, which deletes or moves several items, and makes one offer for what it did: the action itself when it
@@ -230,8 +233,8 @@ struct FileUndoOffer: Equatable, Identifiable {
         show(actions.count == 1 ? firstAction : .batch(actions))
     }
 
-    private func show(_ action: FileUndoAction) {
-        offer = FileUndoOffer(action: action, deadline: clock.now + Self.shownDuration)
+    private func show(_ action: FileUndoAction, overNote note: VaultPath? = nil) {
+        offer = FileUndoOffer(action: action, note: note ?? action.noteOfRemovedPicture, deadline: clock.now + Self.shownDuration)
         lastAction = action
         register(action)
     }

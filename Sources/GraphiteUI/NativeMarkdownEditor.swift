@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.110
- * Date: 26/12/2026
+ * Version: 0.111
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -363,7 +363,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// Which optional keyboard toolbar buttons exist; the toolbar is rebuilt when this changes.
         private var keyboardToolbarButtons: KeyboardToolbarButtons?
         /// Set while Graphite changes the text itself, so its own change is not rewritten again.
-        private var isPerformingEdit = false
+        private(set) var isPerformingEdit = false
         /// Set while lines move: the folds' keys go with their headers, so folds are not
         /// carried from where the headers were.
         private var isMovingLines = false
@@ -386,13 +386,15 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// The text, its rendered blocks, and the edits styling has not caught up with. Every
         /// character edit reaches it from the text storage before UIKit reports the new
         /// selection, so nothing styles the new text with ranges found in the old one.
-        private var textState: LivePreviewTextState { styling.textState }
+        var textState: LivePreviewTextState { styling.textState }
         /// The markup the styling shows as written; see `RevealedMarkup`.
         private var revealedMarkup: RevealedMarkup? { styling.revealedMarkup }
         /// Whether the text view has keyboard focus; markup is revealed only then.
         private var isEditing = false {
-            didSet { styling.revealsMarkupAtSelection = isEditing }
+            didSet { revealMarkupWhileEditing() }
         }
+        /// The gap between the photos of the iPhone's grid the cursor stands in (`NativeMarkdownEditorPictureGridCaret.swift`).
+        let pictureGridCaret = PictureGridCaret()
         private var blockEntries: [LivePreviewBlockEntry] { textState.blockEntries }
         private var renderedBlocks: LivePreviewRenderedBlocks { styling.renderedBlocks }
         private var memoryWarningObserver: NSObjectProtocol?
@@ -854,6 +856,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             // Restyling the whole note re-estimates TextKit's layout, which would otherwise
             // leave the view somewhere else in the note; the edit happens where the person is.
             let contentOffset = textView.contentOffset
+            leavePictureGap()
             let source = currentSource(of: textView)
             // Text put into an empty note, such as a note made from a template, shows the note from its top, with the
             // inline title and Properties: the offset kept from the empty note was taken before the bars' insets reached
@@ -894,12 +897,12 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             session.markInsertionApplied(insertion)
         }
 
-        /// After an insertion, the place the view had, with the cursor kept in sight. Text that filled the empty note shows
-        /// the note's top, and the cursor, at the start of the text (`TemplateInsertion.placingCursorAtTextStart`), is not
-        /// followed: the inserted blocks are laid out from estimates until their views are measured, and Properties of a
-        /// text size not measured yet, estimated from their source lines, put the cursor below the screen, so a note made
-        /// from a template opened scrolled past its title (#401).
-        private func returnToScrollPlace(_ contentOffset: CGPoint, afterFillingEmptyNote fillsEmptyNote: Bool, in textView: UITextView) {
+        /// After an insertion, or a line made beside a picture, the place the view had, with the cursor kept in sight. Text
+        /// that filled the empty note shows the note's top, and the cursor, at the start of the text
+        /// (`TemplateInsertion.placingCursorAtTextStart`), is not followed: the inserted blocks are laid out from estimates
+        /// until their views are measured, and Properties of a text size not measured yet, estimated from their source
+        /// lines, put the cursor below the screen, so a note made from a template opened scrolled past its title (#401).
+        func returnToScrollPlace(_ contentOffset: CGPoint, afterFillingEmptyNote fillsEmptyNote: Bool, in textView: UITextView) {
             textView.layoutIfNeeded()
             guard !fillsEmptyNote else {
                 showsTopWhenOnScreen = textView.window == nil
@@ -1095,8 +1098,10 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
         /// Obsidian's typing helpers, the same on the Mac.
         private func smartEdit(replacing range: NSRange, with replacement: String, in textView: UITextView) -> MarkdownTextEdit? {
-            continuedListMarker.typingEdit(with: configuration.editingBehavior, replacing: range, with: replacement,
-                                           in: currentSource(of: textView), selection: textView.selectedRange)
+            let source = currentSource(of: textView)
+            if isLivePreview, let edit = PictureLineSplitting.returnBetweenPictures(typed: replacement, replacing: range, in: source) { return edit }
+            return continuedListMarker.typingEdit(with: configuration.editingBehavior, replacing: range, with: replacement, in: source,
+                                                  selection: textView.selectedRange)
         }
 
         /// Where the frontmatter ends while it is rendered as properties.
@@ -1221,6 +1226,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                    NativeMarkdownEditor.cutsIntoRenderedProperties(edit.range, propertiesEnd: propertiesEnd) { return }
                 performMovingLines(edit, in: textView)
             default:
+                if command.writesAtCursor { makeRoomBetweenPictures(in: textView) }
                 guard let edit = MarkdownEditing.edit(for: command, in: currentSource(of: textView), selection: textView.selectedRange,
                                                       indentUnit: configuration.editingBehavior.indentUnit, tabSize: configuration.editingBehavior.tabSize) else { return }
                 perform(edit, for: command, in: textView)
@@ -1267,22 +1273,24 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             UIView.animate(springDuration: 0.35, bounce: 0, options: .allowUserInteraction) { textView.contentOffset = offset }
         }
 
+        /// An edit that reaches into a folded section unfolds it first, so nothing is typed into, or deleted from, text that
+        /// cannot be seen.
+        private func unfoldSections(reachedByEditReplacing range: NSRange, in textView: UITextView) {
+            let touched = foldTracking.foldsTouched(byEditReplacing: range, foldedKeys: session.foldedKeys)
+            guard !touched.isEmpty else { return }
+            session.foldedKeys.subtract(touched.map(\.key))
+            applyFolds(in: textView)
+        }
+
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText replacement: String) -> Bool {
+            if let answer = answerToChangeBetweenPictures(replacingWith: replacement, in: textView) { return answer }
             // Return at the end of a folded line starts a line after the folded section.
             if !isPerformingEdit, textView.markedTextRange == nil,
                let edit = foldTracking.newLineAfterFoldedSection(replacing: range, with: replacement, in: textView.text, foldedKeys: session.foldedKeys) {
                 perform(edit, in: textView)
                 return false
             }
-            // An edit that reaches into a folded section unfolds it first, so nothing is
-            // typed into, or deleted from, text that cannot be seen.
-            if !isPerformingEdit {
-                let touched = foldTracking.foldsTouched(byEditReplacing: range, foldedKeys: session.foldedKeys)
-                if !touched.isEmpty {
-                    session.foldedKeys.subtract(touched.map(\.key))
-                    applyFolds(in: textView)
-                }
-            }
+            if !isPerformingEdit { unfoldSections(reachedByEditReplacing: range, in: textView) }
             // Undo and redo also arrive here, restoring earlier text; they must apply exactly
             // as recorded, not as typing that continues a list or pairs a bracket.
             let isHistoryChange = textView.undoManager?.isUndoing == true || textView.undoManager?.isRedoing == true
@@ -1326,8 +1334,10 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             // Text taken from the session was typed in another window, or changed on disk: this window is not the one in use.
             let isChangedHere = session.text.isExactly(lastSynchronizedText)
             if isChangedHere { (textView as? MarkdownTextView)?.isScrolledFromCursor = false }
+            holdGapOfRowPutBack(in: textView)
             settleTextChange(in: textView)
             publish(textView)
+            followTextChangeBetweenPictures(in: textView)
             // Typing can carry the cursor into code, as a fence's closing line does.
             updateKeyboardForCode(in: textView)
             if isChangedHere, textView.isFirstResponder { actions.textDidChange?() }
@@ -1358,6 +1368,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         }
 
         func textViewDidEndEditing(_ textView: UITextView) {
+            leavePictureGap()
             isEditing = false
             session.isTyping = false
             formatCodeBlockLeftBehind(in: textView, editingEnded: true)
@@ -1521,8 +1532,13 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         func endRevealingFoundText(in textView: MarkdownTextView) {
             guard isShowingFoundTextInBlock else { return }
             isShowingFoundTextInBlock = false
-            styling.revealsMarkupAtSelection = isEditing
+            revealMarkupWhileEditing()
             updateRevealedMarkup(in: textView)
+        }
+
+        /// Shows the markup at the cursor while the note is edited, but not a grid's while the cursor stands between its photos.
+        func revealMarkupWhileEditing() {
+            styling.revealsMarkupAtSelection = isEditing && pictureGridCaret.held == nil
         }
 
         /// The Color, Format, Paragraph and Insert submenus; set by the editor.
@@ -1562,6 +1578,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         }
 
         func textViewDidChangeSelection(_ textView: UITextView) {
+            followSelectionBetweenPictures(in: textView)
             // Folds describe the text before an edit until it settles.
             if !textState.cachesDescribeOldText, let target = locationOutsideFolds(for: textView.selectedRange, in: textView) {
                 textView.selectedRange = NSRange(location: target, length: 0)
@@ -1668,6 +1685,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// next to it, such as the heading a jump has just brought to the top.
         func positionWidgets(in textView: MarkdownTextView) {
             guard isLivePreview, let environment, let textLayoutManager = textView.textLayoutManager else {
+                leavePictureGap()
                 removeAllWidgets()
                 return
             }
@@ -1703,6 +1721,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             }
             keepPinnedHeadingAtTop(in: textView)
             jumpHighlight?.follow()
+            showPictureGridCaret(in: textView)
         }
 
         private func makeViewsAheadOnceStill(in textView: MarkdownTextView) {
@@ -1776,7 +1795,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             let isFrontmatter = entry.block.kind == .frontmatter
             return LivePreviewRenderedBlocks.rootView(for: entry, environment: environment, accentHex: configuration.accentHex,
                                                       colorScheme: textView.traitCollection.userInterfaceStyle == .dark ? .dark : .light, revealSource: { [weak self, weak textView] in
-                self?.placeCaret(forBlockWithKey: key, in: textView) { _, blockRange in blockRange.location }
+                self?.write(besideBlockWithKey: key, in: textView) { _, blockRange in .caret(blockRange.location) }
             }, reportHeight: { [weak self, weak textView] height in
                 guard let self, let textView else { return }
                 self.styling.reserveMeasuredHeight(height, forBlockWithKey: key, isFrontmatter: isFrontmatter, in: textView)
@@ -1795,8 +1814,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             }, placeCaretBesideBlock: { [weak self, weak textView] editor, side in
                 guard let self, let textView else { return }
                 self.placeCaret(besideBlockWithKey: key, editedBy: editor, side: side, in: textView)
-            }, placeCaretInNote: { [weak self, weak textView] caretLocation in
-                self?.placeCaret(forBlockWithKey: key, in: textView, at: caretLocation)
+            }, writeInNote: { [weak self, weak textView] place in
+                self?.write(besideBlockWithKey: key, in: textView, at: place)
             }, undoInNote: { [weak textView] isRedo in
                 if isRedo { textView?.undoManager?.redo() } else { textView?.undoManager?.undo() }
             }), currentLocation: { [weak self] in
@@ -1805,12 +1824,22 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         }
 
         /// Gives the note's text the keyboard, the caret where a tap on a rendered block's view puts it.
-        private func placeCaret(forBlockWithKey key: LivePreviewBlockKey, in textView: MarkdownTextView?,
-                                at caretLocation: (_ source: NSString, _ blockRange: NSRange) -> Int) {
-            guard let textView, canStyle(textView), let entry = blockEntries.first(where: { candidate in candidate.key == key }) else { return }
+        private func write(besideBlockWithKey key: LivePreviewBlockKey, in textView: MarkdownTextView?,
+                           at place: (_ source: NSString, _ blockRange: NSRange) -> NoteWritingPlace?) {
+            guard let textView, canStyle(textView), let entry = blockEntries.first(where: { candidate in candidate.key == key }),
+                  let writingPlace = place(currentSource(of: textView), entry.range) else { return }
             textView.beginEditing()
-            textView.selectedRange = NSRange(location: caretLocation(currentSource(of: textView), entry.range), length: 0)
-            textViewDidChangeSelection(textView)
+            switch writingPlace {
+            case .caret(let location):
+                leavePictureGap()
+                textView.selectedRange = NSRange(location: location, length: 0)
+                textViewDidChangeSelection(textView)
+            case .gap(let gap, let location): standBetweenPictures(in: gap, at: location, of: textView)
+            case .newLine(let edit):
+                leavePictureGap()
+                textView.unmarkText()
+                makeRoom(edit, in: textView)
+            }
         }
 
         /// Replaces a rendered block's source with what its view made of it, as a table's cell

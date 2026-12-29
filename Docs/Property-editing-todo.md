@@ -63,3 +63,52 @@ Decisions:
   Done 2026-12-28: `NotePlaceEditing.isWrittenAsPlaces` asks for three decimals in every form, and Pick on Map is offered only for one place or for values written as places (`canBePickedOnMap`), as the place chosen would replace every pair. Tests: `NotePlaceEditingTests.testPairsOfPlainNumbersInOneTextArePlacesOnlyInAPlaceProperty`, `PropertyAnotherValueMacTests.testAPairOfPlainNumbersTakesAnotherValueNotAnotherPlace`. Seen in the picture the Mac test draws; not opened in a simulator.
 - [x] The iPhone's field for another value goes away, and keeps what was typed, however soon it is left. A field that took and lost the keyboard before the row was drawn again stayed there empty, and a value typed in it was not written: the row heard of the keyboard only as it was at each drawing.
   Done 2026-12-29: `PropertyListItemFocus` counts how often the field was left, and `PropertyRow` follows the count. Tests: `PropertyAnotherValueHostedTests.testAFieldLeftBeforeTheRowIsDrawnWithItGoesAway` and `testAValueTypedAndLeftBeforeTheRowIsDrawnIsKept`, which both fail without the change. `testLeavingTheFieldEmptyChangesNothing` had failed once in a full run on 2026-12-28 with the same message as the first of them.
+
+## 4. Choosing a value: every match, and a picture picker (2026-12-29)
+
+Issue: [#609](https://github.com/Graphite-Note/Graphite/issues/609)
+
+Requested 2026-12-29: "you can add a file, usually an image … it's kind of annoying how you cannot scroll after that bunch, and they just look so narrow … when it's empty, you need to show everything, starting with the things already in [that] file … or an option to get something from the photo library".
+
+What was there (2026-12-29, main dea2f614): eight suggestions at most, in a box as wide as the value's column, so photos on an iPhone all read "IMG_482…", the last two behind the keyboard. An empty text property listed nothing until something was typed, and a bare `[[` only notes.
+
+Decisions (2026-12-29):
+
+- The list under a field is as wide as the panel, scrolls through every match, shows a file's folder, and stays above the keyboard. An empty field lists at once: a text or tag property the vault's values, a link the notes linked in this note, then the recent ones, then the rest. Typing a plain value costs no extra tap, and Return on the iPhone still writes what was typed.
+- A property that holds pictures opens a picture picker instead: a sheet on the iPhone, a popover on the iPad and the Mac. It has a search field, Photo Library, Files and Paste, then In This Note (in reading order, embedded or linked), then All Pictures, newest first. A single value is chosen with one tap; a list takes several and writes them once, as one Undo.
+- A property holds pictures when its value, or each item of its list, links to a picture; when most of the vault's links under that name do; or, without any values yet, when its name is cover, image, photo, picture, poster, thumbnail or banner, or the plural of one. This only chooses what opens: no type is written that Obsidian does not know. Type Instead goes to the text field.
+- Pictures only in iCloud show the system's thumbnail. Looking through the picker downloads nothing.
+
+- [ ] Thumbnails of pictures only in iCloud without downloading them.
+  Done 2026-12-29: `VaultPictureThumbnail` (the picker, the suggestions, a property's value, the vault's picture sheet) and the sticker grid read through `ReadingImageCache.browsedThumbnail`, which shows the provider's thumbnail of a picture only in iCloud and the photo symbol where there is none. Tests: `CloudPictureThumbnailTests`, with a stand-in for the provider. Not checked: a picture that really is only in iCloud.
+- [x] The list under a field: as wide as the panel, scrolling, with folders, above the keyboard, and filled before anything is typed.
+  Done 2026-12-29: `PropertySuggestionList` and `PropertySuggestionListPlacer`. Up to 2,000 matches scroll, half a row shows that more follow, thumbnails are 44 points for a finger, the arrows keep their row in sight, and the list keeps its height while letters leave fewer matches. A drag on it leaves the keyboard up, so the short list with a last row that opens everything was not needed. Tests: `PropertySuggestionListTests`, `PropertyCompletionTests`, `NoteFileLinkTests`, `PropertyFieldListHostedTests` (a finger drags the list to its last match, and down at its first row, with the keyboard up and the note in its place; the note is laid out once). Scrolled, narrowed and chosen from with XCUITest's touches on the iPhone simulator.
+- [x] The field stays where it is typed in, with its keyboard, as the list opens under it.
+  Done 2026-12-29: with the panel's top above the screen, the note scrolled by the height of the list that opened, which put the field off the screen and the keyboard away. The scroll keeps the text under a block still (`RenderedBlockLineBelow`), and is now left out for a block that is typed in. Test: `PropertyFieldListHostedTests.testTheFieldKeepsItsPlaceAndTheKeyboardAsTheListOpensInAPanelThatBeginsAboveTheScreen`, which fails without the change on iOS 26.5 and on 27.2.
+- [x] The picture picker, with this note's pictures first and every picture of the vault after them.
+  Done 2026-12-29: `PropertyPicturePicker`, three pictures in a row on the iPhone and one under another at the accessibility text sizes. Among 30,000 files of which 6,000 are pictures, a page of 120 is read in 14 ms at most (`NewestFilesQueryTimingTests`). The vault's picture sheet for covers lists the newest pictures too before anything is typed; it was nearly always empty. Tests: `PropertyPicturesTests`, `PropertyPictureWritingTests`, `PropertyPicturePickerHostedTests`. A picture of this note also stands among All Pictures: with the same identity twice, the grid drew nothing after it, so only 2 of 14 pictures showed (`testTheNotesOwnPicturesAreAmongAllPicturesToo`).
+- [x] Photo Library, Files and Paste into a property.
+  Done 2026-12-29: saved where the vault keeps attachments and written once everything is saved, against the note's text at that moment; a note closed or changed in another app meanwhile is left as it was, with a message that names the saved files. Tests: `PropertyPictureWritingTests`, `PropertyPicturePickerHostedTests.testThePhotoLibraryOpensAfterThePicker`. On the iPhone simulator two photos chosen in the system's photo library were saved and added to a list, one became an empty cover, and a picture chosen in Files took its place; the note's text stayed as it was.
+- [ ] Looked at with real touches on the iPhone, and on the iPad and the Mac.
+  Done 2026-12-29 on the iPhone simulator, with XCUITest's touches. On the iPad simulator the picker's popover was scrolled and two pictures added at once, and a value chosen in the list. On an iPhone simulator with iOS 26.5 a finger scrolled the list through 43 pictures, and a drag down over the keyboard left the keyboard and the note as they were. Open: the Mac app.
+
+## 5. Dropping pictures onto a property (2026-12-29)
+
+Issue: [#610](https://github.com/Graphite-Note/Graphite/issues/610)
+
+Requested 2026-12-29: "a photo from outside the app, you can just drop it into the property and it won't be just embedded there". A photo dropped on a property was embedded at the top of the note's text.
+
+Decisions (2026-12-29):
+
+- A picture or file dropped on a property's row is saved where the vault keeps attachments and linked in that property, not embedded in the text. One already in the vault, from the file list or this note, is linked without a copy, and stays where it is in the note.
+- A list gets it as its next item. A single value is replaced, and Undo brings it back. Several pictures on one value make a list, but a cover or an icon keeps the first.
+- A number, a date, a checkbox, a Select or Status and a place take no picture: the row refuses it and nothing is written, neither there nor in the note. Moving a property by its name works as before.
+
+- [ ] Pictures and files from other apps dropped on a property, on the iPhone, the iPad and the Mac.
+  Done 2026-12-29: `PropertyRowDrop`. Tags and aliases take no file either. A file let go in the panel beside its rows is refused as well (iPad simulator); out at the panel's side it goes to the note. A property let go beside the rows was imported as a file named after it: `LibraryDropReader` and `PastedContentClassifier` now leave Graphite's own drags out. Tests: `PropertyRowDropHostedTests`, `MacPropertyRowDropTests`, `LibraryDropReaderTests`, `PastedContentClassifierTests`, which hand the drop its items. Not checked: a drag from another app.
+- [ ] Files of the file list and pictures of the note dropped on a property.
+  Done 2026-12-29 for files of the file list, and for the note's pictures on the iPhone and the iPad (`NotePictureDragItem`): each is linked where it is, without a copy. On the Mac a picture of the note is moved by its handle, which is no drag, so it cannot be dropped on a property. Tests: `PropertyRowDropHostedTests.testAPictureOfTheNoteIsLinkedAndStaysInItsPlace`, `MacPropertyRowDropTests.testFilesOfTheVaultAreLinkedWhereTheyAre`.
+- [x] A file of the file list dropped on the note's text on the iPad and the iPhone.
+  Done 2026-12-29: found while a real drag was tried. The text took the file, with the green plus beside it, and inserted nothing, also before this work: UIKit was left to insert an item it cannot read (`MarkdownTextView.transformPastedItem`). It is linked where it is let go, a picture shown. Test: `NoteDroppedPicturesHostedTests.testFilesOfTheFileListAreLinkedWhereLetGo`.
+- [ ] A real drag tried on the iPad simulator and on the Mac.
+  Done 2026-12-29 on the iPad simulator, with XCUITest's touches: files of the file list onto a cover, a list, a text and a number, which refuses them, beside the rows and into the note's text, a picture of the note onto a list, and properties moved by their names; on the iPhone a picture of the note onto cover. A drag taken out at the panel's side left the row tinted, which is put right. Not tried: the Mac.

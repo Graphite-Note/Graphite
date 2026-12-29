@@ -6,8 +6,8 @@
  *              Photos app shows them, each opening the picture when tapped, in the reading view and in Live Preview.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 28/12/2026
+ * Version: 0.9
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -25,12 +25,50 @@ struct PictureGridPicture: Equatable, Sendable {
 /// builds), or an embed the tile looks up itself (Live Preview's views are made before that).
 enum PictureGridTileSource {
     case resolved(PictureGridPicture)
-    case embed(EmbedReference, key: String, find: @MainActor () async -> PictureGridPicture?)
+    /// `indexVersion` counts the changes of the vault's index: a picture not found is looked up again after each.
+    case embed(EmbedReference, key: String, indexVersion: Int, find: @MainActor () async -> PictureGridPicture?)
 
     var identity: String {
         switch self {
         case .resolved(let picture): "\(picture.path.rawValue)-\(picture.version)"
-        case .embed(_, let key, _): key
+        case .embed(_, let key, _, _): key
+        }
+    }
+
+    /// What a tile's lookup depends on: a missing picture may be in the index next time, as when a note opened right with its vault.
+    func lookupIdentity(isMissing: Bool) -> String {
+        guard isMissing, case .embed(_, let key, let indexVersion, _) = self else { return identity }
+        return "\(key)-\(indexVersion)"
+    }
+}
+
+/// The pictures grid tiles found last, by what they looked up, so that the tiles of a grid made anew start with their pictures.
+/// Typing between two photos makes two grids of one, and its Undo one of two: each asked the index again and was gray meanwhile.
+@MainActor
+enum PictureGridFindings {
+    private final class Finding {
+        let picture: PictureGridPicture
+        init(_ picture: PictureGridPicture) { self.picture = picture }
+    }
+
+    private static let findings: NSCache<NSString, Finding> = {
+        let cache = NSCache<NSString, Finding>()
+        cache.countLimit = 1000
+        return cache
+    }()
+
+    /// What the tile shows as it appears; it looks the picture up as well, which corrects one that moved since.
+    static func picture(for source: PictureGridTileSource) -> PictureGridPicture? {
+        if case .resolved(let picture) = source { return picture }
+        return findings.object(forKey: source.identity as NSString)?.picture
+    }
+
+    static func remember(_ picture: PictureGridPicture?, for source: PictureGridTileSource) {
+        guard case .embed = source else { return }
+        if let picture {
+            findings.setObject(Finding(picture), forKey: source.identity as NSString)
+        } else {
+            findings.removeObject(forKey: source.identity as NSString)
         }
     }
 }
@@ -41,21 +79,68 @@ enum PictureGridTileSource {
 struct PictureGridView: View {
     let pictures: [PictureGridTileSource]
     /// The room above and below the grid, which finding a tile under a finger counts (`TouchEmbedMoving`).
-    static let verticalPadding: CGFloat = 2
+    nonisolated static let verticalPadding: CGFloat = 2
 
     var body: some View {
         PictureGridLayout {
-            ForEach(Array(pictures.enumerated()), id: \.offset) { _, source in
-                PictureGridTile(source: source)
+            ForEach(Array(pictures.enumerated()), id: \.offset) { index, source in
+                PictureGridTile(source: source, index: index)
             }
         }
+        .modifier(PictureGapTapArea(pictureCount: pictures.count))
         .padding(.vertical, Self.verticalPadding)
+    }
+
+    /// Each tile's frame in a Live Preview block's view `width` wide.
+    nonisolated static func tileFrames(count: Int, inBlockOfWidth width: CGFloat) -> [CGRect] {
+        PictureGridLayout.frames(count: count, width: width).map { frame in
+            frame.offsetBy(dx: 0, dy: RenderedBlockTableRoom.aroundOtherBlocks + verticalPadding)
+        }
+    }
+}
+
+/// In Live Preview, takes the taps between a grid's photos and on the band inside their edges for the cursor there
+/// (`PictureGridCaret`). It is on top of the tiles: a button also takes touches a little outside itself, so that a tap in the
+/// very middle of a gap opened a photo.
+private struct PictureGapTapArea: ViewModifier {
+    let pictureCount: Int
+    /// How far around the grid a tile's button would still take a touch.
+    static let reachAroundGrid: CGFloat = 10
+    @Environment(\.picturesGiveTheirEdgesToTheText) private var givesEdgesToTheText
+    @Environment(\.renderedBlockMenuContext) private var menuContext
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            if givesEdgesToTheText {
+                Color.clear
+                    .contentShape(.interaction, PictureGapShape(pictureCount: pictureCount), eoFill: true)
+                    .onTapGesture(coordinateSpace: .named(LivePreviewTableEditor.blockCoordinateSpaceName)) { point in
+                        menuContext?.placeCaretBesidePicture?(point)
+                    }
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+/// A grid and a little around it, with the middles of its tiles left out by the even-odd rule.
+struct PictureGapShape: Shape {
+    let pictureCount: Int
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path(rect.insetBy(dx: -PictureGapTapArea.reachAroundGrid, dy: -PictureGapTapArea.reachAroundGrid))
+        for frame in PictureGridLayout.frames(count: pictureCount, width: rect.width) {
+            let bandWidth = PictureEdgeTapBand.bandWidth(for: frame.size)
+            path.addRect(frame.offsetBy(dx: rect.minX, dy: rect.minY).insetBy(dx: bandWidth, dy: bandWidth))
+        }
+        return path
     }
 }
 
 /// Square tiles in rows, as wide as the column, `spacing` apart.
 struct PictureGridLayout: Layout {
     nonisolated static let spacing: CGFloat = 4
+    nonisolated static let tileCornerRadius: CGFloat = 6
 
     /// Two columns for two or four pictures (two by two), three for three and more.
     nonisolated static func columnCount(forPictureCount count: Int) -> Int {
@@ -91,6 +176,8 @@ struct PictureGridLayout: Layout {
 /// thread through the reading view's shared cache.
 private struct PictureGridTile: View {
     let source: PictureGridTileSource
+    /// Its place among the grid's pictures.
+    let index: Int
     @Environment(\.readingImageActions) private var imageActions
     @Environment(\.displayScale) private var displayScale
     /// Set in a Live Preview block, whose own menu takes the long press.
@@ -103,13 +190,21 @@ private struct PictureGridTile: View {
     /// Set by a tap on a tile whose picture is still being looked up: the picture opens once it is found.
     @State private var opensWhenFound = false
 
+    init(source: PictureGridTileSource, index: Int) {
+        self.source = source
+        self.index = index
+        let picture = PictureGridFindings.picture(for: source)
+        _picture = State(initialValue: picture)
+        _thumbnail = State(initialValue: picture.flatMap { picture in ReadingImageCache.shared.latestThumbnail(for: picture.location, kind: .tile) })
+    }
+
     /// Enough pixels for the square's shorter side whatever the picture's shape.
     private var displayPixelWidth: Int { Int((max(side, 1) * max(displayScale, 1) * 2).rounded(.up)) }
 
     var body: some View {
         Button(action: open) {
             // The quiet square is the stand-in: a wheel in every tile of a grid turned a line of pictures into a wall of wheels.
-            RoundedRectangle(cornerRadius: 6)
+            RoundedRectangle(cornerRadius: PictureGridLayout.tileCornerRadius)
                 .fill(.quaternary.opacity(0.5))
                 .overlay {
                     if let thumbnail {
@@ -122,7 +217,7 @@ private struct PictureGridTile: View {
                         Image(systemName: "photo").foregroundStyle(.secondary)
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .clipShape(RoundedRectangle(cornerRadius: PictureGridLayout.tileCornerRadius))
                 // Where the picture viewer zooms out of and back into, known before the picture is decoded.
                 .pictureAnchor(path: picture?.path, shownImage: thumbnail?.image)
                 .contentShape(Rectangle())
@@ -136,7 +231,15 @@ private struct PictureGridTile: View {
         .accessibilityLabel(picture?.path.stem ?? "Picture")
         .accessibilityAddTraits([.isImage, .isButton])
         .accessibilityAction(.default, open)
-        .task(id: "\(source.identity)-\(displayPixelWidth)") { await load() }
+        .accessibilityActions {
+            if let blockMenuContext, blockMenuContext.writingItemsOfPicture != nil {
+                ForEach(PictureWritingCommand.allCases, id: \.self) { command in
+                    Button(command.title) { write(command, in: blockMenuContext) }
+                }
+            }
+        }
+        .modifier(PictureAccessibilityActions(path: picture?.path, actions: imageActions))
+        .task(id: "\(source.lookupIdentity(isMissing: didFail))-\(displayPixelWidth)") { await load() }
     }
 
     private func frameInBlock(of picture: PictureGridPicture) -> some View {
@@ -145,6 +248,12 @@ private struct PictureGridTile: View {
                 path: picture.path, frame: geometry.frame(in: .named(LivePreviewTableEditor.blockCoordinateSpaceName)),
                 isEditableDrawing: thumbnail?.isEditableDrawing ?? false, shownImage: thumbnail?.image)])
         }
+    }
+
+    private func write(_ command: PictureWritingCommand, in blockMenuContext: RenderedBlockMenuContext) {
+        // While another tile is still looked up the pictures drawn are not counted as the tiles are.
+        guard let frames = blockMenuContext.drawnPictures?.frames, frames.indices.contains(index), frames[index].path == picture?.path else { return }
+        blockMenuContext.writingItemsOfPicture?(index).first { item in item.title == command.title }?.action?()
     }
 
     private func open() {
@@ -157,20 +266,25 @@ private struct PictureGridTile: View {
         let found: PictureGridPicture?
         switch source {
         case .resolved(let resolved): found = resolved
-        case .embed(_, _, let find): found = await find()
+        case .embed(_, _, _, let find): found = await find()
         }
         guard !Task.isCancelled else { return }
+        PictureGridFindings.remember(found, for: source)
+        let isAnotherPicture = picture?.location != found?.location
         picture = found
-        guard let found else { return didFail = true }
+        guard let found else {
+            thumbnail = nil
+            return didFail = true
+        }
         if opensWhenFound {
             opensWhenFound = false
             imageActions?.viewImage(found.path)
         }
-        if thumbnail == nil {
+        if thumbnail == nil || isAnotherPicture {
             // A picture decoded before shows at once, and only a new one fades in. One decoded for tiles of another size counts:
             // a picture dragged out of the line gives the ones left other tiles, and they are on screen already.
             thumbnail = ReadingImageCache.shared.lastThumbnail(for: found.location, kind: .tile, displayPixelWidth: displayPixelWidth)
-                ?? ReadingImageCache.shared.latestThumbnail(for: found.location, kind: .tile)
+                ?? ReadingImageCache.shared.latestThumbnail(for: found.location, kind: .tile) ?? thumbnail
         }
         do {
             let decoded = try await ReadingImageCache.shared.thumbnail(for: found.location, kind: .tile, displayPixelWidth: displayPixelWidth)

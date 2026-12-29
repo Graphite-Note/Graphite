@@ -7,8 +7,8 @@
  *              (`PictureViewerKind`).
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 23/12/2026
+ * Version: 0.13
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -33,6 +33,8 @@ struct ImageZoomOverlay: View {
     var gallery: PictureGallery?
     /// Takes the picture shown out of its note, or deletes its file; nil where neither can be done.
     var removal: PictureViewerRemoval?
+    /// What the picture's name offers; nil shows the name alone.
+    var naming: PictureViewerNaming?
     let close: () -> Void
     #if canImport(UIKit)
     /// The picture alone, for the gallery when it was not opened from a note.
@@ -43,18 +45,21 @@ struct ImageZoomOverlay: View {
     @State private var picture: ZoomedPictureContent?
     /// The file `picture` was read from: stepping on shows no picture but the one stepped to.
     @State private var imageLocation: URL?
+    /// How many files had moved when `picture` was read (`PictureViewerNaming.fileMoves`).
+    @State private var moveCountWhenRead = 0
     @State private var message: String?
     /// The zoom takes the keyboard from the note behind it, so Escape closes it and typing
     /// does not reach the note.
     @FocusState private var hasKeyboardFocus: Bool
 
     init(location: URL, title: String, drawOnImage: (() -> Void)? = nil, gallery: PictureGallery? = nil,
-         removal: PictureViewerRemoval? = nil, close: @escaping () -> Void) {
+         removal: PictureViewerRemoval? = nil, naming: PictureViewerNaming? = nil, close: @escaping () -> Void) {
         self.location = location
         self.title = title
         self.drawOnImage = drawOnImage
         self.gallery = gallery
         self.removal = removal
+        self.naming = naming
         self.close = close
         #if canImport(UIKit)
         _singlePictureGallery = State(initialValue: PictureGallery(opening: PictureGallery.Picture(path: nil, fileLocation: location, noteLocation: nil)))
@@ -84,7 +89,9 @@ struct ImageZoomOverlay: View {
     var body: some View {
         #if canImport(UIKit)
         if Self.viewerKind == .gallery {
-            PictureGalleryOverlay(gallery: galleryShown, drawOnImage: drawOnImage, removal: removal, isNoteDark: noteColorScheme == .dark, close: close)
+            PictureGalleryOverlay(gallery: galleryShown, drawOnImage: drawOnImage, removal: removal, naming: naming,
+                                  isNoteDark: noteColorScheme == .dark, close: close)
+                .onChange(of: fileMoves) { followedMoves, moves in singlePictureGallery.follow(Array(moves.dropFirst(followedMoves.count))) }
         } else {
             zoom
         }
@@ -101,6 +108,14 @@ struct ImageZoomOverlay: View {
     }
     #endif
 
+    /// Whether the picture's name is a field, which the keys belong to.
+    private var isNaming: Bool { naming?.model.isUnderWay == true }
+
+    /// Escape and the Close button: back to the name while it is typed, else back to the note.
+    private func closeOrCancelNaming() {
+        if let naming, naming.model.isUnderWay { naming.model.cancel() } else { close() }
+    }
+
     /// The picture fitted over the window, as the Mac shows it.
     private var zoom: some View {
         ZStack {
@@ -110,8 +125,10 @@ struct ImageZoomOverlay: View {
                 .onTapGesture(perform: close)
                 .accessibilityHidden(true)
             shownFile
+            PictureNamingCatcher(naming: naming)
         }
         .overlay(alignment: .top) { titleBar }
+        .overlay(alignment: .bottom) { PictureRenameUndoBar(naming: naming) }
         .overlay(alignment: .leading) { stepButton(by: -1) }
         .overlay(alignment: .trailing) { stepButton(by: 1) }
         .environment(\.colorScheme, .dark)
@@ -120,12 +137,13 @@ struct ImageZoomOverlay: View {
         .focusEffectDisabled()
         .focused($hasKeyboardFocus)
         .onKeyPress(.escape) {
-            close()
+            closeOrCancelNaming()
             return .handled
         }
         .onKeyPress(.leftArrow) { step(by: -1) ? .handled : .ignored }
         .onKeyPress(.rightArrow) { step(by: 1) ? .handled : .ignored }
-        .onAppear { hasKeyboardFocus = true }
+        .onAppear { if !isNaming { hasKeyboardFocus = true } }
+        .onChange(of: isNaming) { _, isNaming in if !isNaming { hasKeyboardFocus = true } }
         #if os(macOS)
         .background { PaletteKeyboardReturn(hasKeyboardWithoutField: true) }
         #endif
@@ -138,7 +156,7 @@ struct ImageZoomOverlay: View {
             ZoomedVideo(location: location, mediaPlayers: gallery?.mediaPlayers)
                 .padding(.vertical, 64)
                 .padding(.horizontal, 72)
-        } else if let picture, imageLocation == location {
+        } else if let picture, isPictureOfLocationRead {
             ZoomedPicture(image: picture.image, isOnWhite: picture.isOnWhite(isNoteDark: noteColorScheme == .dark), closeWhenTappedFitted: close)
                 .ignoresSafeArea()
                 .accessibilityLabel(title)
@@ -150,17 +168,25 @@ struct ImageZoomOverlay: View {
         }
     }
 
-    /// Reads the picture shown, sized for the screen; a video plays from its file instead.
+    /// Whether `picture` is the file shown, under the name it had when it was read or the one it has now.
+    private var isPictureOfLocationRead: Bool {
+        imageLocation.map { readLocation in PictureFileMove.location(readLocation, after: fileMoves.dropFirst(moveCountWhenRead)) } == location
+    }
+
+    private var fileMoves: [PictureFileMove] { naming?.fileMoves ?? [] }
+
+    /// Reads the picture shown, sized for the screen; a video plays from its file instead. One that was only renamed stays.
     private func loadImage() async {
         message = nil
-        guard !isVideo else { return }
+        guard !isVideo, !isPictureOfLocationRead else { return }
         do {
-            let readLocation = location
+            let readLocation = location, moveCount = fileMoves.count
             let readPicture = try await ZoomedPictureContent.load(from: readLocation, maximumPixelDimension: Self.maximumPixelDimension)
             // A large picture stepped past goes on being read, and can end after the one stepped to.
             guard !Task.isCancelled else { return }
             picture = readPicture
             imageLocation = readLocation
+            moveCountWhenRead = moveCount
         } catch {
             if !Task.isCancelled { message = error.localizedDescription }
         }
@@ -168,12 +194,13 @@ struct ImageZoomOverlay: View {
 
     /// Shows the note's picture `offset` places on (`PictureGallery.step(by:)`); false for a picture alone.
     @discardableResult private func step(by offset: Int) -> Bool {
-        steppedGallery?.step(by: offset) ?? false
+        guard !isNaming else { return false } // The arrow keys move in the name's field.
+        return steppedGallery?.step(by: offset) ?? false
     }
 
     /// The arrow to the previous or the next picture, at the side of the window; hidden at the first or the last.
     @ViewBuilder private func stepButton(by offset: Int) -> some View {
-        if let gallery = steppedGallery {
+        if let gallery = steppedGallery, !isNaming {
             let isPrevious = offset < 0
             let hasPicture = gallery.canStep(by: offset)
             Button(isPrevious ? "Previous" : "Next", systemImage: isPrevious ? "chevron.left" : "chevron.right") { step(by: offset) }
@@ -190,36 +217,27 @@ struct ImageZoomOverlay: View {
     private var titleBar: some View {
         HStack(spacing: 12) {
             Spacer(minLength: 0)
-            if let drawOnImage {
+            if let drawOnImage, !isNaming {
                 Button("Draw on Image", systemImage: "pencil.tip.crop.circle.badge.plus", action: drawOnImage)
                     .labelStyle(.iconOnly)
                     .help("Draw on Image")
             }
-            if let removal {
+            if let removal, !isNaming {
                 PictureViewerMoreMenu(removal: removal)
                     .help("More")
             }
-            Button("Close", systemImage: "xmark", action: close)
+            Button(isNaming ? "Cancel Rename" : "Close", systemImage: "xmark", action: closeOrCancelNaming)
                 .labelStyle(.iconOnly)
                 .keyboardShortcut(.cancelAction)
-                .help("Close (Esc)")
+                .help(isNaming ? "Cancel Rename (Esc)" : "Close (Esc)")
         }
         .buttonStyle(ImageZoomBarButtonStyle())
-        .overlay {
-            VStack(spacing: 2) {
-                Text(title)
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if let positionText = steppedGallery?.positionText {
-                    Text(positionText)
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.7))
-                }
+        .overlay(alignment: .top) {
+            VStack(spacing: 0) {
+                PictureNameTitle(name: title, positionText: steppedGallery?.positionText, naming: naming)
+                if let naming { NoticeBanner(notice: naming.notice) }
             }
             .padding(.horizontal, 158)
-            .allowsHitTesting(false)
         }
         .padding(.horizontal, 16)
         .padding(.top, 12)

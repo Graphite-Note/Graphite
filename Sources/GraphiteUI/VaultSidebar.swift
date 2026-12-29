@@ -777,6 +777,9 @@ struct VaultSidebar: View {
         }
     }
 
+    /// The search's suggestions stand in a menu under the field, which shows few rows.
+    private static let maximumSearchSuggestionCount = 8
+
     /// The vault's tags after `tag:`, its property names after `[`, and a property's values after `[name:`.
     private func findVaultSearchSuggestions(for query: String) async {
         guard let completion = SearchTermCompletion(query: query) else { vaultSearchSuggestions = []; return }
@@ -787,7 +790,7 @@ struct VaultSidebar: View {
         case .propertyValue(let name, let valueQuery): await suggestions.values(of: name, matching: valueQuery, leavingOut: [])
         }
         guard workspace.sidebarSearch.query == query else { return }
-        vaultSearchSuggestions = Array(found.prefix(PropertySuggestionState.maximumShownCount))
+        vaultSearchSuggestions = Array(found.prefix(Self.maximumSearchSuggestionCount))
     }
 
     /// Obsidian's search operators, offered while the query does not use one yet, and the vault's tags, names and values
