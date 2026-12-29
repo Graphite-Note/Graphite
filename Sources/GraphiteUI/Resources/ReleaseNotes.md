@@ -2,6 +2,17 @@
 
 ## 1.0.3
 
+### 2026-12-29 14:08
+
+- Added [iPhone]: Tap between two photos of a grid to write there.
+- Added: Hold a photo in a note, or Control-click it on the Mac, and choose Write Before or Write After to write beside it.
+- Added: Click or tap a picture's name in the viewer to rename the picture, copy its name or link, or use it as the note's cover.
+- Added: A property that holds pictures opens a picker, with the note's pictures first, then the vault's, your photo library, Files and Paste.
+- Added: Drop a picture or a file on a property to link it there.
+- Changed: The list under a property's field is as wide as the panel, scrolls through every match and shows values before you type.
+- Fixed: A property's field stays on screen and keeps the keyboard as its list opens.
+- Fixed [iPad]: A file dragged from the file list into a note's text is linked there. Before, nothing was inserted.
+
 ### 2026-12-29 12:48
 
 - Changed [Mac]: Graphite opens a little sooner with your last note in front.
