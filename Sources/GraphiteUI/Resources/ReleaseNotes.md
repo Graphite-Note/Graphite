@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-29 03:49
+
+- Changed: Graphite starts with less work, most noticeably on the iPhone.
+
 ### 2026-12-29 01:46
 
 - Fixed [iPad, iPhone]: A note scrolls to its last words again, also by its scroll bar, and no longer jumps back to the cursor while you scroll with the keyboard up.
