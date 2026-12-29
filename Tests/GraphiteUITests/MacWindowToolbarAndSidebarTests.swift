@@ -7,7 +7,7 @@
  *              width that sets the window's.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
+ * Version: 0.11
  * Date: 29/12/2026
  */
 
@@ -173,7 +173,8 @@ final class MacWindowToolbarAndSidebarTests: XCTestCase {
         try await before.openFolderAsVault(vault)
         await before.open(try VaultPath("Note.md"), placement: .currentTab)
 
-        let changes = ToolbarChanges()
+        let changes = ToolbarChanges { window in Self.showsNote("# Note", in: window) }
+        defer { changes.stop() }
         // The time stands still: on a busy Mac the note took longer than the half second the toolbar waits for it.
         let workspace = WorkspaceModel(processServices: device.makeServices(), clock: ManualClock())
         let window = try ReleaseVaultWindow.show(GraphiteRootView(workspace: workspace), for: self)
@@ -185,6 +186,33 @@ final class MacWindowToolbarAndSidebarTests: XCTestCase {
         XCTAssertEqual(changes.added.filter { label in ["New Note", "Back", "Forward", "More"].contains(label) }.sorted(),
                        ["Back", "Forward", "More", "New Note"], "Each once.")
         XCTAssertEqual(changes.removed, [], "Nothing is taken out again.")
+        XCTAssertEqual(changes.addedBeforeTheNote.filter { label in ["New Note", "Back", "Forward", "Format", "More"].contains(label) }, [],
+                       "The note's text is there first: making the controls takes longer than drawing it.")
+    }
+
+    /// The controls come with whatever the tab shows of its file. The clock stands still, so the half second that ends the wait for
+    /// a slow file never passes here.
+    func testALaunchOnACanvasOrAFileThatCannotBeOpenedHasItsControls() async throws {
+        for (name, content) in [("Board.canvas", #"{"nodes":[],"edges":[]}"#), ("Unreadable.md", "# Note")] {
+            let vault = try TemporaryVault.make(prefix: "MacToolbarLaunchOther", files: [name: content], for: self).root
+            let device = try IsolatedWorkspaceDevice.make(for: self)
+            let before = device.makeWorkspace()
+            before.preferences.library.presentation = .list
+            try await before.openFolderAsVault(vault)
+            await before.open(try VaultPath(name), placement: .currentTab)
+            // Saved in UTF-16 by another app while Graphite is closed.
+            if name == "Unreadable.md" { try Data([0xFF, 0xFE, 0x41, 0x00]).write(to: vault.appendingPathComponent(name)) }
+
+            let workspace = WorkspaceModel(processServices: device.makeServices(), clock: ManualClock())
+            let window = try ReleaseVaultWindow.show(GraphiteRootView(workspace: workspace), for: self)
+            window.setContentSize(NSSize(width: 1_200, height: 820))
+            try await waitUntil("the controls are in the toolbar over \(name)") {
+                window.layoutIfNeeded()
+                return Set(["New Note", "Back", "Forward", "More"]).isSubset(of: Self.labels(in: window))
+            }
+            XCTAssertEqual(workspace.layout.activeTab.path?.rawValue, name)
+            XCTAssertEqual(workspace.activeDocument.loadFailure != nil, name == "Unreadable.md")
+        }
     }
 
     /// Seen 2026-12-14: an empty tab's More drew a ▾ beside its symbol, where the note's, the PDF's and the canvas's draw
@@ -244,21 +272,50 @@ final class MacWindowToolbarAndSidebarTests: XCTestCase {
         XCTAssertNotNil(Self.minX(of: "New Note", in: window), "New Note stays in view: \(Self.labels(in: window))")
     }
 
+    /// Whether a note's editor in `window` holds `text` and has a height.
+    private static func showsNote(_ text: String, in window: NSWindow) -> Bool {
+        func hasNote(_ view: NSView) -> Bool {
+            if let textView = view as? NSTextView, !textView.isFieldEditor, textView.string == text, textView.frame.height > 0 { return true }
+            return view.subviews.contains(where: hasNote)
+        }
+        return window.contentView.map(hasNote) ?? false
+    }
+
     /// The names of the toolbar items that come and go while a test runs.
-    private final class ToolbarChanges: NSObject {
+    @MainActor private final class ToolbarChanges: NSObject {
         private(set) var added: [String] = []
         private(set) var removed: [String] = []
+        /// The items that came before a window had drawn the note.
+        private(set) var addedBeforeTheNote: [String] = []
+        private var hasDrawnNote = false
+        private var drawingObserver: CFRunLoopObserver?
 
-        override init() {
+        init(showsNote: @escaping @MainActor (NSWindow) -> Bool) {
             super.init()
+            // After Core Animation has drawn what this turn of the run loop changed (its own observer has the order 2,000,000).
+            let beforeRest = CFRunLoopActivity.beforeWaiting.rawValue
+            drawingObserver = CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault, beforeRest, true, 2_000_001) { [weak self] _, _ in
+                MainActor.assumeIsolated {
+                    if let self, !self.hasDrawnNote, NSApp.windows.contains(where: showsNote) { self.hasDrawnNote = true }
+                }
+            }
+            CFRunLoopAddObserver(CFRunLoopGetMain(), drawingObserver, .commonModes)
             NotificationCenter.default.addObserver(self, selector: #selector(itemComes(_:)), name: NSToolbar.willAddItemNotification, object: nil)
             NotificationCenter.default.addObserver(self, selector: #selector(itemGoes(_:)), name: NSToolbar.didRemoveItemNotification, object: nil)
         }
 
-        @objc @MainActor private func itemComes(_ notification: Notification) { added.append(Self.label(in: notification)) }
-        @objc @MainActor private func itemGoes(_ notification: Notification) { removed.append(Self.label(in: notification)) }
+        @objc private func itemComes(_ notification: Notification) {
+            added.append(Self.label(in: notification))
+            if !hasDrawnNote { addedBeforeTheNote.append(Self.label(in: notification)) }
+        }
 
-        @MainActor private static func label(in notification: Notification) -> String {
+        @objc private func itemGoes(_ notification: Notification) { removed.append(Self.label(in: notification)) }
+
+        func stop() {
+            if let drawingObserver { CFRunLoopObserverInvalidate(drawingObserver) }
+        }
+
+        private static func label(in notification: Notification) -> String {
             (notification.userInfo?["item"] as? NSToolbarItem)?.label ?? ""
         }
     }

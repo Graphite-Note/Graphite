@@ -6,7 +6,7 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.107
+ * Version: 0.108
  * Date: 29/12/2026
  */
 
@@ -243,6 +243,7 @@ struct GraphiteRootView: View {
         .environment(\.isSidebarBesideDocuments, isSidebarBesideDocuments)
         .environment(library)
         .environment(tabOverview)
+        .environment(workspace.documentsOnTheirWay)
         .environment(\.libraryWindowActions, libraryWindowActions)
         // Notes, embeds and content lists draw in the vault's fonts (Settings › Appearance › Font).
         .environment(\.noteTypography, workspace.appearance.typography)

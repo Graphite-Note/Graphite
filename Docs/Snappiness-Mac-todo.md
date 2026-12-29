@@ -2,7 +2,7 @@
 
 Created: 2026-12-22.
 
-Status: baseline measured 2026-12-22 on main 20deac15; the launch no longer waits for Photos and iCloud (section 1), a split keeps the side that was open (section 2), that side keeps its reading place (section 3), and the menus of the menu bar and of the toolbar are made later (sections 4 and 5), formulas need no graphics renderer (section 6), scrolling in Reading lays no text out again (section 7), the Files filter keeps its rows from letter to letter (section 8), a launch makes the toolbar's document buttons once (section 9), a window is resized over formulas without painting their empty places (section 10), a long table comes back into view with the rows it shows (section 11), views ask for their types directly (section 12), and a start makes less of the sidebar and of the New button (section 13). Each fix is a numbered section with its times before and after.
+Status: baseline measured 2026-12-22 on main 20deac15; the launch no longer waits for Photos and iCloud (section 1), a split keeps the side that was open (section 2), that side keeps its reading place (section 3), and the menus of the menu bar and of the toolbar are made later (sections 4 and 5), formulas need no graphics renderer (section 6), scrolling in Reading lays no text out again (section 7), the Files filter keeps its rows from letter to letter (section 8), a launch makes the toolbar's document buttons once (section 9), a window is resized over formulas without painting their empty places (section 10), a long table comes back into view with the rows it shows (section 11), views ask for their types directly (section 12), a start makes less of the sidebar and of the New button (section 13), and it draws the note's text before the toolbar's buttons (section 14). Each fix is a numbered section with its times before and after.
 
 ## Request
 
@@ -429,6 +429,47 @@ Checked on main 317a96a5: `SidebarWaitingForFilesMacTests`, `MacNewMenuImportTes
 
 Not checked: a drop on the sidebar and VoiceOver by hand, and a vault in iCloud.
 
+## 14. A start draws the note's text before the toolbar's buttons
+
+Issue: [#617](https://github.com/Graphite-Note/Graphite/issues/617)
+
+- [x] The buttons of the toolbar that belong to a document are made once the first document of a start has been drawn. Done 2026-12-29: `DocumentsOnTheirWay.documentShown(inTab:)`, called by the first tab's `TabDocumentView` when its file is there or cannot be opened. It ends the wait (`isFirstFileAwaited`) as the last thing the main run loop does before it rests, so after the text's layout and drawing. `MacWindowToolbarAndSidebarTests` (no document button is added before the note is drawn, and each is made once; a start on a canvas and on a note that cannot be read has its buttons), `DocumentsOnTheirWayTests` (the wait ends once, by the document or after half a second at the latest) and `LastVaultReadingTests` (a note already in the first frame is not waited for).
+
+Section 9 made the buttons once, together with the first file. They were then part of the same update as the note, and making them is about a sixth of a start's work until the text, so the text waited for its own buttons. Now the text is drawn first and the buttons follow. In a film of a start the text does not move when they come; they appear in one piece, and the search field folds into its button as before.
+
+A first version ended the wait in a task of its own and gained nothing (729 ms against 711): the task ran before the window was laid out and drawn. The test therefore asks whether the note was drawn, not only which change came first.
+
+Measured on the Mac on main 30797b29, Release, without and with the change in turns, cold starts with a small generated vault and a note in front. Medians of 16 starts of each kind, load average 18 to 22, so every time is longer than on a quiet Mac:
+
+| Start with a small vault | Before | After | Difference in the same round | Lower in |
+| --- | --- | --- | --- | --- |
+| The note's text | 993 ms (717 to 1,240) | 812 ms (510 to 1,057) | 128 ms sooner | 15 of 16 |
+| The document's buttons | 1,006 ms | 999 ms | 43 ms sooner | 9 of 16 |
+| The window | 549 ms | 528 ms | not established | 9 of 16 |
+| Main thread, processor time until the text | 840 ms | 655 ms | 168 ms less | 15 of 16 |
+| Instructions until the text, in millions | 9,140 | 7,311 | 1,695 fewer | 15 of 16 |
+| Instructions until settled | 10,438 | 10,400 | the same | |
+| Memory once settled | 81 MB | 81 MB | the same | |
+
+And of 8 starts of each kind with a large vault, load average 17 to 77:
+
+| Start with a large vault | Before | After | Difference in the same round | Lower in |
+| --- | --- | --- | --- | --- |
+| The note's text | 1,190 ms | 1,019 ms | 122 ms sooner | 6 of 8 |
+| The document's buttons | 1,190 ms | 1,176 ms | not established | 4 of 8 |
+| The window | 743 ms | 725 ms | not established | 4 of 8 |
+| Instructions until the text, in millions | 8,622 | 5,796 | 2,714 fewer | 6 of 8 |
+| Instructions until settled | 15,823 | 15,518 | not established | 4 of 8 |
+| Memory once settled | 80 MB | 80 MB | the same | |
+
+No start is left out but one of each app to warm up. A trial of the same order, one build with a switch and 14 rounds in random order at a load average of 14 to 86, agrees: the text 171 ms sooner, in 13 of 14 rounds, with 1,594 million fewer instructions, in all 14. The work of a start is not less, only in another order. These times cannot be set beside the README's 0.35 s, which was measured with other work at rest.
+
+What it costs: for a moment the note is there without its buttons, about 190 ms in these runs. Before, neither was there.
+
+Checked on main b58d4f77: `DocumentsOnTheirWayTests`, `MacWindowToolbarAndSidebarTests`, `LastVaultReadingTests`, `SidebarWaitingForFilesMacTests` and `MacDocumentToolbarMenusTests` in Release; 5,705 of 5,707 interface tests in Release (those with sound left out), at a load average of 8 to 244. The other two, `ReadingBelowTheTextTests.testAJumpToTheEndShowsTheLastWords` and `PageLookMacWindowTests.testTheReadingViewDrawsTheCoverAndTheFileListTheIconsWhileThePluginIsOn`, ran into their time limits in that parallel run and pass alone, three times out of three, as did two others in the same run on main d16c17ec. The iOS app and its hosted tests build, but were not run. With the branch `split-vault-indexing` merged in, the package and the iOS app build and the five classes pass.
+
+Not checked: VoiceOver by hand, and a vault in iCloud.
+
 ## Known and not repaired
 
 - **A note can come late while macOS hands out no files.** Every file is read under file coordination, which one system process grants to all programs. On 2026-12-25 at 04:10 it granted nothing to any program for 26 seconds, `xcodebuild` among those waiting. Between 01:00 and 04:16 that night 6,324 of 370,786 grants took over 100 ms; nearly all were asked for by Graphite's own test runs. With other work on the Mac a grant took 34 to 38 ms, with little about 1 ms, and the read itself 0.05 ms. Meanwhile the window shows the wheel under the note's name (seen in a copy of the app with its files held from outside: empty at 0.45 s, the wheel at 0.7 s). Reading a file without the grant would end the wait, and was not built: the files are to be read under coordination (`OBJECTIVE.md`, "Safety and interoperability"). At 07:46 the same day, with the load average at up to 75, a note of one line in a test's vault came after 17.8 seconds. To be opened again when such a wait is seen on a Mac that runs none of these tests.
@@ -441,6 +482,9 @@ Not checked: a drop on the sidebar and VoiceOver by hand, and a vault in iCloud.
 
 ## Measured and dropped
 
+- **The file tree held back until the note is drawn, as the buttons are in section 14**, 2026-12-29, main 30797b29, one build with switches, 14 rounds in random order, load average 14 to 86: with the buttons already held back it brought the text no sooner.
+- **Two view modifiers without effect on the Mac left out there** (`accessibilityShowsLargeContentViewer` and `sensoryFeedback`), same runs: no fewer instructions and no time gained.
+- **The anchors of the tips left out**: 80 MB instead of 90 at rest, but only while the tour of a new user is unfinished. A tour that was finished began anew once no anchor was on the screen, so it stays as it is.
 - **The vault read before the first window is made** (as on the iPhone and iPad), 2026-12-25, main 5738db74, 12 starts of each kind in turns, load average about 8: the window came 168 ms later (353.5 ms on main) and the text 18 ms later (741 ms).
 - **The document's buttons shown before the vault is open**, same runs: the window 60 ms and the text 75 ms later. Both together: 156 ms later and 12 ms sooner. The vault opened only after the window is on the screen: 47 and 422 ms later.
 - **Fewer updates of a base's bar, and no picture of a tab that is not looked at**, 2026-12-25, three runs of each build in turns, load average 10 to 20: opening a base takes 0 to 4 % fewer instructions, and its times lie over each other.

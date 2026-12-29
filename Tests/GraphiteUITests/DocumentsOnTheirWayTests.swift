@@ -7,8 +7,8 @@
  *              up in front.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 27/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -54,15 +54,20 @@ final class DocumentsOnTheirWayTests: XCTestCase {
         XCTAssertNil(relaunched.documentsOnTheirWay.tabBeingRestored)
     }
 
-    func testTheFirstFileIsAwaitedUntilItIsThereAndOnlyOnce() {
+    func testTheFirstFileIsAwaitedUntilItIsDrawnAndOnlyOnce() async throws {
         let documents = DocumentsOnTheirWay(clock: ManualClock())
         let tabID = UUID()
         XCTAssertTrue(documents.isFirstFileAwaited, "Before the vault's tabs are there.")
         documents.waitForFile(ofRestoredTab: tabID)
-        documents.fileArrived(inTab: UUID())
+        documents.documentShown(inTab: UUID())
+        await Task.yield()
         XCTAssertTrue(documents.isFirstFileAwaited, "Another tab's file is not the one the window opens on.")
         documents.fileArrived(inTab: tabID)
-        XCTAssertFalse(documents.isFirstFileAwaited)
+        XCTAssertNil(documents.tabBeingRestored)
+        XCTAssertTrue(documents.isFirstFileAwaited, "It is there and not drawn yet.")
+        documents.documentShown(inTab: tabID)
+        XCTAssertTrue(documents.isFirstFileAwaited, "The update that shows it is still under way.")
+        try await waitUntil("the file has been drawn") { !documents.isFirstFileAwaited }
         documents.waitForFile(ofRestoredTab: tabID)
         XCTAssertFalse(documents.isFirstFileAwaited, "Another vault opened in the window leaves its toolbar as it is.")
     }

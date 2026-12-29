@@ -7,8 +7,8 @@
  *              in front, the one asked for last ends up in front. Until the window's first file shows, its file list waits.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 27/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -22,10 +22,14 @@ final class DocumentsOnTheirWay {
     /// The tab in front as the vault's tabs came back, until its file has loaded: a phone's bar does not name the file over
     /// an empty page meanwhile.
     private(set) var tabBeingRestored: UUID?
-    /// Until the window's first file is there, or it opens on none, or half a second has passed. A Mac window's document controls
-    /// come then, in one piece with the file's own: built before it, they were taken out and built again twice in each launch.
+    /// Until the window's first file has been drawn, or it opens on none, or half a second has passed. A Mac window's document
+    /// controls come then, in one piece with the file's own: built before it, they were taken out and built again twice in each
+    /// launch, and built with it, they kept its text from the screen for as long as they took (Docs/Snappiness-Mac-todo.md
+    /// sections 9 and 14).
     private(set) var isFirstFileAwaited = true
     static let longestWaitForFirstFile = Duration.milliseconds(500)
+    /// The tab whose file is the window's first.
+    @ObservationIgnored private var tabOfFirstFile: UUID?
     /// Whether a window's file list still waits for the file the window comes up with, while nobody can see the list
     /// (`FileListAfterFirstFile`): making it is about a third of the work before a launch's first frame. Once it ended it
     /// never begins again in the window, as the list would be made anew.
@@ -98,10 +102,10 @@ final class DocumentsOnTheirWay {
     func waitForFile(ofRestoredTab tabID: UUID?) {
         tabBeingRestored = tabID
         if tabID == nil {
-            waitBegan = nil
+            endWaitForRestoredFile()
             endWaitForFirstFile()
-            if isFileListHeldBack { showFileList(after: Self.restBeforeFileList) }
         } else if isFirstFileAwaited {
+            tabOfFirstFile = tabID
             if !hasFileListWaited {
                 hasFileListWaited = true
                 isFileListHeldBack = true
@@ -112,6 +116,27 @@ final class DocumentsOnTheirWay {
                 self?.endWaitForFirstFile()
             }
         }
+    }
+
+    private func endWaitForRestoredFile() {
+        tabBeingRestored = nil
+        waitBegan = nil
+        if isFileListHeldBack { showFileList(after: Self.restBeforeFileList) }
+    }
+
+    /// `tabID` shows its file, or why it cannot, in the update of the window that is under way: when that is on the screen, the
+    /// wait for the first file is over.
+    func documentShown(inTab tabID: UUID) {
+        guard isFirstFileAwaited, tabID == tabOfFirstFile else { return }
+        // The last thing the main run loop does before it rests, after the window's layout and drawing. A task alone ran before
+        // them, and the controls were then made before the text was drawn after all (measured 2026-12-29).
+        let beforeRest = CFRunLoopActivity.beforeWaiting.rawValue
+        let whenDrawn = CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault, beforeRest, false, CFIndex.max) { [weak self] _, _ in
+            Task { @MainActor [weak self] in self?.endWaitForFirstFile() } // never cancelled: ending twice is harmless
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), whenDrawn, .commonModes)
+        // Without it a window that shows the file in this very moment of rest would leave the observer to the next event.
+        CFRunLoopWakeUp(CFRunLoopGetMain())
     }
 
     private func endWaitForFirstFile() {
@@ -132,7 +157,7 @@ final class DocumentsOnTheirWay {
 
     /// The file a tab was given is there, or cannot be.
     func fileArrived(inTab tabID: UUID) {
-        if tabBeingRestored == tabID { waitForFile(ofRestoredTab: nil) }
+        if tabBeingRestored == tabID { endWaitForRestoredFile() }
     }
 
     /// How long a stand-in still stays quiet before it shows its wheel; nothing once the wait can be noticed.

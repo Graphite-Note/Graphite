@@ -6,8 +6,8 @@
  *              show its note instead of an empty column that is then drawn again and again.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 28/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -159,7 +159,8 @@ extension WorkspaceModel {
         document.markdownSession = session
         document.loadedPath = note.path
         noteFileShown(note.path)
-        documentsOnTheirWay.fileArrived(inTab: tab.id)
+        // In the first frame already, with the window's controls: nothing is waited for.
+        documentsOnTheirWay.waitForFile(ofRestoredTab: nil)
         // The vault's folder is watched since now: what another app wrote after the note was read is told by nobody.
         Task { await session.checkExternalChange() }
     }

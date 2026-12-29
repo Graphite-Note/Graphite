@@ -7,8 +7,8 @@
  *              tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.75
- * Date: 28/12/2026
+ * Version: 0.76
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -725,6 +725,9 @@ struct TabDocumentView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay { if document.isOpening && !isLoadingFirstFile { DelayedProgressView() } }
             .overlay { TabLoadingCover(isLoading: isLoadingFirstFile, earlierWait: restoringWait) }
+            .onChange(of: isLoadingFirstFile, initial: true) { _, isLoading in
+                if !isLoading { workspace.documentsOnTheirWay.documentShown(inTab: tab.id) }
+            }
             // A file that opens in a new tab comes to the front once it is there; a slow one shows here that it is on its way.
             .overlay { if isFocused && workspace.documentsOnTheirWay.tabFilledBehindTheFront != nil { DelayedProgressView() } }
             .task(id: TabLoadKey(tabID: tab.id, path: tab.path)) {
