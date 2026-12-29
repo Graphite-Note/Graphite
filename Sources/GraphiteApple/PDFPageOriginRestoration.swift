@@ -6,8 +6,8 @@
  *              begin at zero, so a place on a page has the same coordinates before and after a save.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 25/12/2026
+ * Version: 0.4
+ * Date: 28/12/2026
  */
 import Foundation
 import PDFKit
@@ -274,12 +274,23 @@ struct EditedObject {
 
     /// Gives the entry this value, a new entry when the dictionary has none of the key.
     mutating func setEntry(_ key: String, to text: String) {
-        if dictionary.entries[key] != nil { replaceValue(of: key, with: text) } else { addEntry(key.withCString(PDFCopiedObjectWriter.nameText) + " " + text) }
+        setEntry(key, to: Data(text.utf8))
+    }
+
+    /// The same with a value's bytes as another object has them, which need not be text.
+    mutating func setEntry(_ key: String, to value: Data) {
+        if let range = dictionary.sourceRanges[key] { return replace(range, with: value) }
+        guard let firstEntry = dictionary.entryRanges.values.map(\.lowerBound).min() else { return }
+        replace(firstEntry..<firstEntry, with: Data((key.withCString(PDFCopiedObjectWriter.nameText) + " ").utf8) + value + Data(" ".utf8))
     }
 
     mutating func removeEntry(_ key: String) {
-        guard let range = dictionary.entryRanges[key] else { return }
-        replace(range, with: "")
+        // A file may have the key twice: the entry before is the key's once the last is gone.
+        while let range = dictionary.entryRanges[key] {
+            let byteCount = bytes.count
+            replace(range, with: "")
+            guard bytes.count < byteCount else { return }
+        }
     }
 
     /// Removes the entry from every dictionary within the value of `outerKey`.
@@ -295,8 +306,10 @@ struct EditedObject {
         }
     }
 
-    private mutating func replace(_ range: Range<Int>, with text: String) {
-        bytes.replaceSubrange((bytes.startIndex + range.lowerBound)..<(bytes.startIndex + range.upperBound), with: Data(text.utf8))
+    private mutating func replace(_ range: Range<Int>, with text: String) { replace(range, with: Data(text.utf8)) }
+
+    private mutating func replace(_ range: Range<Int>, with value: Data) {
+        bytes.replaceSubrange((bytes.startIndex + range.lowerBound)..<(bytes.startIndex + range.upperBound), with: value)
         // The places of the entries after it moved.
         if case .dictionary(let changed)? = Self.value(in: bytes) { dictionary = changed }
     }

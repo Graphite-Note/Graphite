@@ -6,8 +6,8 @@
  *              typed in and the system's find bar over a note or a PDF, not a page nobody types on.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 24/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -56,6 +56,21 @@ final class KeyboardNoticeHostedTests: XCTestCase {
         findInteraction.presentFindNavigator(showingReplace: false)
         defer { findInteraction.dismissFindNavigator() }
         try await waitUntil("the find bar's field counts", timeoutSeconds: 10) { KeyboardNotice.isOfAKeyboardInUse }
+    }
+
+    /// PDFKit's view of the pages says it takes keys. Counted, it kept the phone's bottom bar away on iOS 26 after a PDF was
+    /// opened from Find.
+    func testAPageOfAPDFDoesNotCount() throws {
+        let document = PDFDocument()
+        document.insert(PDFPage(), at: 0)
+        let view = PDFView()
+        view.document = document
+        try show(view)
+        let pages = try XCTUnwrap(view.documentView)
+        XCTAssertTrue(pages is any UIKeyInput, "The reason it is left out by name.")
+        XCTAssertFalse(KeyboardNotice.takesText(pages))
+        XCTAssertTrue(pages.becomeFirstResponder())
+        XCTAssertFalse(KeyboardNotice.isOfAKeyboardInUse)
     }
 
     func testTheFindBarOverAPDFCounts() async throws {

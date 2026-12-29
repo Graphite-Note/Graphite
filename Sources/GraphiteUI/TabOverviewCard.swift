@@ -6,8 +6,8 @@
  *              the side closes it, as in Safari.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 28/12/2026
  */
 
 import SwiftUI
@@ -138,11 +138,16 @@ struct TabOverviewCard: View {
         let shape = RoundedRectangle(cornerRadius: Self.cornerRadiusPoints, style: .continuous)
         return Color.clear
             .aspectRatio(aspectRatio, contentMode: .fit)
-            .overlay(alignment: .top) { previewContent }
+            .overlay(alignment: previewAlignment) { previewContent }
             .background(GraphiteChrome.barBackground)
             .clipShape(shape)
             .overlay { shape.strokeBorder(isActive ? accent : GraphiteChrome.hairline, lineWidth: isActive ? 3 : 1) }
             .shadow(color: .black.opacity(0.14), radius: 12, y: 5)
+    }
+
+    /// A picture wider than the card, such as one of a note while the keyboard is up, keeps the side a note's lines begin at.
+    private var previewAlignment: Alignment {
+        tab.path.map { path in DocumentKind(path: path) } == .markdown ? .topLeading : .top
     }
 
     @ViewBuilder private var previewContent: some View {

@@ -3,7 +3,9 @@ import PDFKit
 import CoreGraphics
 import GraphiteCore
 @testable import GraphiteApple
+#if canImport(GraphiteTestSupport)
 import GraphiteTestSupport
+#endif
 
 /// A save that moves or deletes pages makes PDFKit rewrite the page tree. The written file
 /// must still hold every Graphite key (read here with CoreGraphics, not PDFKit), a backup of
@@ -102,7 +104,8 @@ final class PDFPageTreeRewriteKeepsGraphiteKeysTests: XCTestCase {
             XCTAssertEqual(PDFAnnotationDictionaryReading.number("GraphitePictureRotation", in: picture) ?? 0, 1.5, accuracy: 0.0001, file: file, line: line)
             XCTAssertEqual(PDFAnnotationDictionaryReading.number("GraphitePictureWidth", in: picture), 100, file: file, line: line)
             XCTAssertEqual(PDFAnnotationDictionaryReading.number("GraphitePictureHeight", in: picture), 50, file: file, line: line)
-            XCTAssertEqual(PDFAnnotationDictionaryReading.string("GraphiteAnnotationName", in: highlight), "foreign-1",
+            // iOS 26 keeps the markup as it was in the file, with its name.
+            XCTAssertEqual(PDFAnnotationDictionaryReading.string(PDFKeptFile.isNeeded ? "NM" : "GraphiteAnnotationName", in: highlight), "foreign-1",
                            "Another application's markup gets its `/NM` name backed up, so edits that name it find it.", file: file, line: line)
         }
     }

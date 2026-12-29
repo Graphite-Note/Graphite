@@ -366,7 +366,7 @@ final class PDFPictureTests: XCTestCase {
         let unpreparedPage = try XCTUnwrap(unpreparedDocument.page(at: 0))
         let annotationClasses = { (page: PDFPage) in page.annotations.map { annotation in String(describing: type(of: annotation)) } }
         let insertedClasses = annotationClasses(insertedPage), unpreparedClasses = annotationClasses(unpreparedPage)
-        XCTAssertEqual(insertedClasses.count, 4)
+        XCTAssertEqual(insertedClasses.count, PDFKeptFile.isNeeded ? 5 : 4, "PDFKit of iOS 26 writes a popup for a note; a save leaves it out.")
         XCTAssertEqual(insertedClasses.first, String(describing: PDFPictureAnnotation.self))
         XCTAssertEqual(Array(insertedClasses.dropFirst(2)), Array(unpreparedClasses.dropFirst(2)), "A link and a note are read as before.")
 

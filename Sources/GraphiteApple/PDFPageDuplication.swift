@@ -19,6 +19,7 @@ extension PDFPageManager {
     static func duplicate(_ source: PDFPage, at pageIndex: Int, in document: PDFDocument) throws {
         guard let duplicate = source.copy() as? PDFPage else { throw GraphiteError.invalidFile("Cannot duplicate page.") }
         document.insert(duplicate, at: pageIndex + 1)
+        document.keptFile?.noteCopy(duplicate, of: source)
         PDFAnnotationInFile.remember(on: [source])
         removeAddedPopups(from: duplicate, copiedFrom: source)
         if holdsLinks(source) { carryLinkTargets(from: source, to: duplicate) }

@@ -10,7 +10,9 @@ import AppKit
 #endif
 import GraphiteCore
 @testable import GraphiteApple
+#if canImport(GraphiteTestSupport)
 import GraphiteTestSupport
+#endif
 
 /// Regression tests for PDF saving: ink on offset pages, outline and link destinations
 /// through page changes, other applications' markup, and document structure checks.

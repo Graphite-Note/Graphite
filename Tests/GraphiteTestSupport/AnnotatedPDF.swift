@@ -3,14 +3,17 @@
  * ------------------------
  * Layer: Tests
  * Description: Made-up PDFs with annotations as other applications write them, their objects written out one by one, in the
- *              forms such files have: in one part, with an update added at the end, and with objects packed in a stream.
+ *              forms such files have: in one part, with an update added at the end, and with objects packed in a stream,
+ *              also where the table is wrong about their places in it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 25/12/2026
+ * Version: 0.2
+ * Date: 28/12/2026
  */
 
 import Foundation
+import PDFKit
+import XCTest
 
 public enum AnnotatedPDF {
     public enum Form: CaseIterable {
@@ -19,6 +22,8 @@ public enum AnnotatedPDF {
         case updated
         /// Everything but the streams is in an object stream, found through a cross-reference stream.
         case packed
+        /// As `packed`, but the table says every object is the first of its stream; readers find each by its number.
+        case packedWithWrongPositions
     }
 
     /// What the first page says, which text on it is checked after a save.
@@ -45,10 +50,11 @@ public enum AnnotatedPDF {
     ///   - annotations: The entries of each annotation's dictionary, its kind among them.
     ///   - objects: What the annotations name through `object(_:)`: whole objects, such as `stream(_:_:)` makes.
     ///   - page: The first page's boxes and turn.
+    ///   - catalog: What the document's catalog holds beside its pages.
     public static func file(annotations: [String], objects: [String] = [], form: Form = .oneSection,
-                            page: String = "/MediaBox [0 0 612 792]") -> Data {
+                            page: String = "/MediaBox [0 0 612 792]", catalog: String = "") -> Data {
         var bodies: [Int: String] = [
-            1: "<< /Type /Catalog /Pages 2 0 R >>",
+            1: "<< /Type /Catalog /Pages 2 0 R \(catalog) >>",
             2: "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
             3: "<< /Type /Page /Parent 2 0 R \(page) /Contents 5 0 R /Resources << /Font << /F1 6 0 R >> >> /Annots ["
                 + annotations.indices.map(annotation).joined(separator: " ") + "] >>",
@@ -68,6 +74,7 @@ public enum AnnotatedPDF {
             file.addSection(earlier)
             file.addSection(bodies.filter { number, _ in annotationNumbers.contains(number) })
         case .packed: file.addPackedSection(bodies)
+        case .packedWithWrongPositions: file.addPackedSection(bodies, hasWrongPositions: true)
         }
         return file.bytes
     }
@@ -97,7 +104,7 @@ public enum AnnotatedPDF {
             previousTableOffset = tableOffset
         }
 
-        mutating func addPackedSection(_ bodies: [Int: String]) {
+        mutating func addPackedSection(_ bodies: [Int: String], hasWrongPositions: Bool = false) {
             // One row of the table for each number: a kind, four bytes of offset or stream number, and one of position.
             var rows: [Int: [UInt8]] = [:]
             func bigEndianBytes(_ value: Int) -> [UInt8] { [24, 16, 8, 0].map { shift in UInt8(value >> shift & 255) } }
@@ -110,7 +117,7 @@ public enum AnnotatedPDF {
             for (position, number) in packedNumbers.enumerated() {
                 places += "\(number) \(packed.utf8.count) "
                 packed += (bodies[number] ?? "") + "\n"
-                rows[number] = [2] + bigEndianBytes(streamNumber) + [UInt8(position)]
+                rows[number] = [2] + bigEndianBytes(streamNumber) + [hasWrongPositions ? 0 : UInt8(position)]
             }
             let objectStream = AnnotatedPDF.stream("/Type /ObjStm /N \(packedNumbers.count) /First \(places.utf8.count)", places + packed)
             rows[streamNumber] = [1] + bigEndianBytes(add(streamNumber, Data(objectStream.utf8))) + [0]
@@ -121,5 +128,13 @@ public enum AnnotatedPDF {
             _ = add(tableNumber, Data(entries.utf8) + Data(table) + Data("\nendstream".utf8))
             bytes.append(Data("startxref\n\(tableOffset)\n%%EOF\n".utf8))
         }
+    }
+}
+
+public extension XCTestCase {
+    /// The PDF opened from a file, as the app opens one: a save on iOS 26 takes the pages from that file.
+    func openedPDF(_ data: Data) throws -> PDFDocument {
+        let location = try TemporaryVault.make(prefix: "OpenedPDF", for: self).writeFile("opened.pdf", data: data)
+        return try XCTUnwrap(PDFDocument(url: location))
     }
 }

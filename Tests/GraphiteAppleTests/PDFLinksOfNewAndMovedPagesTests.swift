@@ -13,8 +13,12 @@ import CoreGraphics
 import PDFKit
 import XCTest
 import GraphiteCore
+#if canImport(GraphiteTestSupport)
 import GraphiteTestSupport
+#endif
+#if canImport(NotebookImport)
 import NotebookImport
+#endif
 @testable import GraphiteApple
 
 @MainActor
@@ -56,7 +60,7 @@ final class PDFLinksOfNewAndMovedPagesTests: XCTestCase {
         PDFPageManager.prepareForDisplay(shown)
         for edit in edits { try PDFPageManager.apply(edit, to: shown) }
         XCTAssertEqual(links(of: shown), expected, "\(situation), shown", line: line)
-        let written = try XCTUnwrap(PDFDocument(data: original))
+        let written = try openedPDF(original)
         PDFPageManager.prepareForWriting(written)
         try PDFPageManager.replay(edits, on: written)
         let saved = try XCTUnwrap(PDFPageManager.writtenData(of: written).flatMap(PDFDocument.init(data:)))

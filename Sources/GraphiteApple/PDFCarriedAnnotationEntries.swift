@@ -179,11 +179,12 @@ public struct PDFCarriedAnnotationEntries {
                                 numberOfAnnotation: (CGPDFDictionaryRef) -> Int?) {
         let dictionary = inFile.dictionary
         let isTextBox = written.dictionary.entries["Subtype"] == .name(PDFTextBox.annotationTypeName)
+        let contentKeys = PDFAnnotationFileEntries.name("Subtype", in: dictionary).flatMap { kind in contentKeysByKind[kind] } ?? []
         for key in inFile.keysAddedByPDFKit where !(isTextBox && key == "DA") { written.removeEntry(key) }
         for key in keys(of: dictionary).sorted() where !isLeftOut(key, of: dictionary) && !inFile.keysAddedByPDFKit.contains(key) {
             // PDFKit writes these otherwise: the font by another name than the file's form has it (a text box is drawn with
-            // it), and a link into another file without the file.
-            let replacesWritten = key == "DA" && !isTextBox || key == "A"
+            // it), a link into another file without the file, and before iOS 27 an attached file as one without a content.
+            let replacesWritten = key == "DA" && !isTextBox || key == "A" || contentKeys.contains(key)
             guard replacesWritten || written.dictionary.entries[key] == nil,
                   let value = writer.text(of: key, in: dictionary, numberOfAnnotation: numberOfAnnotation) else { continue }
             written.setEntry(key, to: value)

@@ -7,8 +7,8 @@
  *              buttons, with a usable day grid, at the largest text size.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -161,11 +161,11 @@ final class PhoneReadableTextHostedTests: SettingsHostedTestCase {
             XCTAssertLessThanOrEqual(button.accessibilityFrame.maxX, 402, "\(name) stays on the screen.")
         }
 
-        // A day's button reads its weekday, its number and its month ("Tuesday, 1 December").
+        // A day's button reads its weekday, its number and its month ("Tuesday, 1 December" or "Tuesday, December 1").
         let monthNames = calendar.monthSymbols
         let dayButtons = accessibilityElements(in: controller.view).filter { object in
             let label = object.accessibilityLabel ?? ""
-            return object.accessibilityTraits.contains(.button) && monthNames.contains { month in label.hasSuffix(month) || label.contains(month + ",") }
+            return object.accessibilityTraits.contains(.button) && monthNames.contains { month in label.contains(month) }
         }
         // iPhone Duo's closed display takes a column of the width for the bars at its side.
         let contentWidth = 402 - controller.view.safeAreaInsets.left - controller.view.safeAreaInsets.right

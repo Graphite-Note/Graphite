@@ -4,9 +4,9 @@
  * Layer: UI
  * Description: The tab overview of one window: whether it covers the window, and the thumbnails of the tabs.
  *
- * Authors: felixchvl
- * Version: 0.3
- * Date: 21/12/2026
+ * Authors: felixchvl, Bahey Shalash
+ * Version: 0.4
+ * Date: 28/12/2026
  */
 
 import SwiftUI
@@ -28,6 +28,9 @@ final class TabOverviewModel {
     /// A side's thumbnail waiting for its tab to settle, by tab group.
     @ObservationIgnored private var settledCaptureTasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var filePreviewTask: Task<Void, Never>?
+    /// Whether a palette was over the documents in the frame last drawn, which a thumbnail is read from: it would be in the
+    /// picture. The palette whose command opens the overview has closed by then, and is still on the screen.
+    @ObservationIgnored var isPaletteOnScreen = false
 
     /// How long a tab is on screen before it is captured, so tabs passed through on the way
     /// to another are not.
@@ -52,11 +55,12 @@ final class TabOverviewModel {
     }
 
     /// Shows every tab as a card. The sides on screen are captured first, before the overview
-    /// covers them; the files of tabs never captured are previewed as the library previews them.
+    /// covers them, but under a palette they keep the thumbnail they had; the files of tabs never captured are previewed as
+    /// the library previews them.
     func present(layout: TabLayout, vaultIdentifier: UUID?, previewLoader: LibraryPreviewLoader?) {
         guard !isPresented else { return }
         forgetThumbnailsOfAnotherVault(vaultIdentifier)
-        thumbnails.captureShownTabs(in: layout)
+        if !isPaletteOnScreen { thumbnails.captureShownTabs(in: layout) }
         thumbnails.keepThumbnails(of: layout.allTabs)
         loadFilePreviews(of: layout.allTabs, with: previewLoader)
         withAnimation(Self.presentationAnimation) { isPresented = true }
@@ -93,7 +97,7 @@ final class TabOverviewModel {
                     }
                 } catch { return } // Cancelled: another tab is shown.
                 guard let self else { return }
-                guard !isPresented else { continue }
+                guard !isPresented, !isPaletteOnScreen else { continue }
                 if isSettled() {
                     forgetThumbnailsOfAnotherVault(vaultIdentifier)
                     thumbnails.captureActiveTab(ofGroup: groupID, tabID: tabID, showing: file)

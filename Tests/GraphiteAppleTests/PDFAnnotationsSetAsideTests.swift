@@ -15,7 +15,9 @@ import PDFKit
 import CoreGraphics
 import GraphiteCore
 @testable import GraphiteApple
+#if canImport(GraphiteTestSupport)
 import GraphiteTestSupport
+#endif
 
 final class PDFAnnotationsSetAsideTests: XCTestCase {
     private static let words = "The quick brown fox"
@@ -72,7 +74,9 @@ final class PDFAnnotationsSetAsideTests: XCTestCase {
     }
 
     func testAnExportedPageKeepsWhatIsUnderItsMark() throws {
-        let document = try XCTUnwrap(PDFDocument(data: Self.file(hasAppearance: false)))
+        let document = try openedPDF(Self.file(hasAppearance: false))
+        PDFPageManager.prepareForWriting(document)
+        try PDFPageManager.replay([], on: document)
         let exported = try XCTUnwrap(PDFDocument(data: PDFPageManager.export(pages: [0], from: document))?.page(at: 0))
 
         XCTAssertEqual(exported.string?.trimmingCharacters(in: .whitespacesAndNewlines), Self.words)
@@ -88,7 +92,7 @@ final class PDFAnnotationsSetAsideTests: XCTestCase {
     private func savedFile(from file: Data, edits: [PDFEdit]) throws -> Data {
         let vault = try TemporaryVault.make(for: self)
         let location = vault.root.appendingPathComponent("marked.pdf")
-        let document = try XCTUnwrap(PDFDocument(data: file))
+        let document = try openedPDF(file)
         PDFPageManager.prepareForWriting(document)
         let writesPagesAnew = try PDFPageManager.replay(edits, on: document)
         XCTAssertTrue(PDFFileService.write(document, to: location, writesPagesAnew: writesPagesAnew))
