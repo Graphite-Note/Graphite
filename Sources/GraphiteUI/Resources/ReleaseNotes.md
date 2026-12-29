@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-29 01:46
+
+- Fixed [iPad, iPhone]: A note scrolls to its last words again, also by its scroll bar, and no longer jumps back to the cursor while you scroll with the keyboard up.
+- Fixed [iPhone]: A value added to a property is kept even if you leave the field right away.
+
 ### 2026-12-28 21:46
 
 - Added: A tap or click beside, between, above or below pictures in a note puts the cursor there.
