@@ -7,8 +7,8 @@
  *              window it opens at the screen's edge; the rows of a filtered list too, and a row being renamed nothing.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -34,7 +34,7 @@ final class FileTreeDragHostedTests: SettingsHostedTestCase {
         let vault = try TemporaryVault.make(prefix: "FileTreeDragHosted", files: files, for: self).root
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the vault is indexed") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed") { workspace.indexScan.hasFinished }
         workspace.expandedFolders = [try VaultPath("Courses")]
         return workspace
     }

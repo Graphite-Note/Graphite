@@ -60,7 +60,7 @@ final class WorkspaceRecordingDestinationTests: XCTestCase {
         workspace.store = store
         workspace.index = index
         workspace.vaultSettings = try await store.settings()
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         let recoveryFolder = try makeFolder("RecordingDestinationRecovery")
         workspace.recording.recoveryFolderLocation = { recoveryFolder }
         workspace.recording.makeVideoCaptureSource = { SilentCaptureSource() }

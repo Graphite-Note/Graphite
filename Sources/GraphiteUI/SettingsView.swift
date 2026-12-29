@@ -5,7 +5,7 @@
  * Description: Settings laid out like Obsidian's: a list of options and one page per area or plugin.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.70
+ * Version: 0.71
  * Date: 29/12/2026
  */
 
@@ -328,12 +328,12 @@ private struct GeneralSettingsPage: View {
                 Section {
                     LabeledContent("Status") {
                         HStack(spacing: 8) {
-                            if workspace.isIndexing { ProgressView().controlSize(.small) }
-                            Text(workspace.indexingMessage.isEmpty ? "Not indexed yet" : workspace.indexingMessage).foregroundStyle(.secondary)
+                            if workspace.indexScan.isRunning { ProgressView().controlSize(.small) }
+                            Text(workspace.indexScan.message.isEmpty ? "Not indexed yet" : workspace.indexScan.message).foregroundStyle(.secondary)
                         }
                     }
                     Button("Rebuild Search Index", systemImage: "arrow.clockwise") { Task { await workspace.rebuildIndex() } }
-                        .disabled(workspace.isIndexing)
+                        .disabled(workspace.indexScan.isRunning)
                 } header: {
                     Text("Search")
                 } footer: {

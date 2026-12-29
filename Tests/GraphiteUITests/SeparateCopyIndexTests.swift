@@ -6,8 +6,8 @@
  *              Quick Switcher) at once. macOS's report of the new file is left out as Graphite's own write.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 24/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -31,7 +31,7 @@ final class SeparateCopyIndexTests: XCTestCase {
 
     func testTheCopyOfANoteInConflictIsInTheIndex() async throws {
         let (workspace, vault) = try await testBed.openedWorkspace(files: ["Lecture.md": "First.\n"])
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         try await testBed.open("Lecture.md", in: workspace)
         let note = try XCTUnwrap(workspace.markdownSession)
         note.text += "Marigold.\n"
@@ -44,7 +44,7 @@ final class SeparateCopyIndexTests: XCTestCase {
 
     func testTheCopyOfACanvasInConflictIsInTheIndex() async throws {
         let (workspace, vault) = try await testBed.openedWorkspace(files: ["Board.canvas": #"{"nodes":[],"edges":[]}"#])
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         try await testBed.open("Board.canvas", in: workspace)
         let canvas = try XCTUnwrap(workspace.canvasSession)
         let card = CanvasNode(id: "1", content: .text("Marigold"), frame: CGRect(x: 0, y: 0, width: 200, height: 60))

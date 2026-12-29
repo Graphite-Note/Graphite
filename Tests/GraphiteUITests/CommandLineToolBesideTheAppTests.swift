@@ -6,8 +6,8 @@
  *              nothing of either is lost.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import GraphiteApple
@@ -157,7 +157,7 @@ final class CommandLineToolBesideTheAppTests: XCTestCase {
         let vault = try TemporaryVault.make(files: files.merging([".obsidian/app.json": "{}"]) { file, _ in file }, for: self)
         let workspace = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
         try await workspace.openFolderAsVault(vault.root)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         return (workspace, vault)
     }
 

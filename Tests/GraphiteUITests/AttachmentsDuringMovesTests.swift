@@ -6,8 +6,8 @@
  *              does not take the name of the one the note shows; nor does a cover or a sticker.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 import XCTest
 import GraphiteCore
@@ -75,7 +75,7 @@ final class AttachmentsDuringMovesTests: XCTestCase {
             ".obsidian/app.json": #"{"attachmentFolderPath":"./Pictures"}"#
         ])
         let lecture = try VaultPath("Archive/Lecture.md"), firstPhoto = try VaultPath("Course/Pictures/Photo.png")
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         await workspace.move(try VaultPath("Course/Lecture.md"), to: lecture)
         try await testBed.open(lecture.rawValue, in: workspace)
         let note = try XCTUnwrap(workspace.markdownSession)
@@ -106,7 +106,7 @@ final class AttachmentsDuringMovesTests: XCTestCase {
             "Archive/Lecture.md": "![[Photo.png]]\n", "Course/Pictures/Photo.png": "first",
             ".obsidian/app.json": #"{"attachmentFolderPath":"./Pictures"}"#
         ])
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         let lecture = try VaultPath("Archive/Lecture.md"), firstPhoto = try VaultPath("Course/Pictures/Photo.png")
         try await testBed.open(lecture.rawValue, in: workspace)
         let note = try XCTUnwrap(workspace.markdownSession), index = try XCTUnwrap(workspace.index)

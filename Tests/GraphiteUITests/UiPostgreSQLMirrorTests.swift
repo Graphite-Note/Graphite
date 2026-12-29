@@ -72,7 +72,7 @@ final class UiPostgreSQLMirrorTests: XCTestCase {
         let password = testedPassword
         workspace.postgreSQLMirror.readPassword = { password }
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
 
         // Set up but off: nothing is copied.
         workspace.preferences.postgreSQLMirrorConfiguration = configuration
@@ -109,7 +109,7 @@ final class UiPostgreSQLMirrorTests: XCTestCase {
         let workspace = device.makeWorkspace()
         workspace.postgreSQLMirror.readPassword = { "not the password" }
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         workspace.preferences.postgreSQLMirrorConfiguration = configuration
         workspace.preferences.setEnabled(.postgreSQLMirror, true)
         workspace.copyToPostgreSQLMirrorNow()

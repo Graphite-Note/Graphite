@@ -5,7 +5,7 @@
  * Description: Two windows of one process on the same vault share its index (decision 12 of
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 29/12/2026
  */
 
@@ -49,7 +49,7 @@ final class SharedVaultIndexTests: XCTestCase {
     private func indexedWindow(on vault: URL) async throws -> WorkspaceModel {
         let window = makeWindow()
         try await window.openFolderAsVault(vault)
-        try await waitUntil { window.hasCompletedIndexScan && !window.isIndexing }
+        try await waitUntil { window.indexScan.hasFinished && !window.indexScan.isRunning }
         return window
     }
 
@@ -73,14 +73,14 @@ final class SharedVaultIndexTests: XCTestCase {
         // Both open while the first scan may still be running.
         try await firstWindow.openFolderAsVault(vault)
         try await secondWindow.openFolderAsVault(vault)
-        try await waitUntil { firstWindow.hasCompletedIndexScan && !firstWindow.isIndexing && secondWindow.hasCompletedIndexScan && !secondWindow.isIndexing }
+        try await waitUntil { firstWindow.indexScan.hasFinished && !firstWindow.indexScan.isRunning && secondWindow.indexScan.hasFinished && !secondWindow.indexScan.isRunning }
 
         XCTAssertEqual(firstWindow.currentVaultIdentifier, secondWindow.currentVaultIdentifier)
         XCTAssertIdentical(try XCTUnwrap(firstWindow.index), try XCTUnwrap(secondWindow.index))
         XCTAssertNil(firstWindow.errorMessage)
         XCTAssertNil(secondWindow.errorMessage, "A second scan of the same file used to fail while the first ran.")
-        XCTAssertEqual(firstWindow.indexingMessage, "120 files")
-        XCTAssertEqual(secondWindow.indexingMessage, "120 files")
+        XCTAssertEqual(firstWindow.indexScan.message, "120 files")
+        XCTAssertEqual(secondWindow.indexScan.message, "120 files")
     }
 
     func testARescanInOneWindowKeepsTheRowsTheOtherWindowWrote() async throws {
@@ -91,11 +91,11 @@ final class SharedVaultIndexTests: XCTestCase {
         await firstWindow.createNote(named: "Written in the first window", in: .root)
         try await waitUntil { await self.searchedPaths("Written", in: secondWindow).contains("Written in the first window.md") }
         secondWindow.startIndexing()
-        XCTAssertTrue(secondWindow.isIndexing, "From the asking on, so that its end is the end of this scan")
+        XCTAssertTrue(secondWindow.indexScan.isRunning, "From the asking on, so that its end is the end of this scan")
         // Not for a new index version: a scan that finds nothing changed gives none.
-        try await waitUntil { !secondWindow.isIndexing }
+        try await waitUntil { !secondWindow.indexScan.isRunning }
         // The first window hears the scan the second asked for.
-        try await waitUntil { !firstWindow.isIndexing }
+        try await waitUntil { !firstWindow.indexScan.isRunning }
 
         let fileCount = try await XCTUnwrap(firstWindow.index).fileCount()
         XCTAssertEqual(fileCount, 41)
@@ -109,7 +109,7 @@ final class SharedVaultIndexTests: XCTestCase {
         let vault = try makeVault(notes: Self.manyNotes(count: 200))
         let firstWindow = makeWindow()
         try await firstWindow.openFolderAsVault(vault)
-        XCTAssertTrue(firstWindow.isIndexing)
+        XCTAssertTrue(firstWindow.indexScan.isRunning)
         let secondWindow = makeWindow()
         try await secondWindow.openFolderAsVault(vault)
         let versionBeforeScans = secondWindow.indexVersion
@@ -118,12 +118,12 @@ final class SharedVaultIndexTests: XCTestCase {
         secondWindow.startIndexing()
         // Written after the running scan may have passed it: only the scan that follows finds it.
         try Data("late".utf8).write(to: vault.appendingPathComponent("Late note.md"))
-        try await waitUntil { !secondWindow.isIndexing && !firstWindow.isIndexing }
+        try await waitUntil { !secondWindow.indexScan.isRunning && !firstWindow.indexScan.isRunning }
 
         let indexedFileCount = try await index.fileCount()
         XCTAssertEqual(indexedFileCount, 201, "The running scan, then the one asked for during it.")
         XCTAssertGreaterThanOrEqual(secondWindow.indexVersion - versionBeforeScans, 1)
-        XCTAssertTrue(firstWindow.hasCompletedIndexScan)
+        XCTAssertTrue(firstWindow.indexScan.hasFinished)
         XCTAssertNil(secondWindow.errorMessage)
     }
 
@@ -134,7 +134,7 @@ final class SharedVaultIndexTests: XCTestCase {
 
         let secondWindow = try await indexedWindow(on: vault)
 
-        XCTAssertEqual(secondWindow.indexingMessage, "10 files")
+        XCTAssertEqual(secondWindow.indexScan.message, "10 files")
         XCTAssertEqual(firstWindow.indexVersion, firstVersion, "No scan ran for the second window.")
     }
 
@@ -144,13 +144,13 @@ final class SharedVaultIndexTests: XCTestCase {
         let clock = ManualClock()
         let closingWindow = WorkspaceModel(processServices: processServices, clock: clock)
         try await closingWindow.openFolderAsVault(vault)
-        try await waitUntil { closingWindow.hasCompletedIndexScan && !closingWindow.isIndexing }
+        try await waitUntil { closingWindow.indexScan.hasFinished && !closingWindow.indexScan.isRunning }
         let deletedNote = vault.appendingPathComponent("Notes/Note 3.md")
         try FileManager.default.removeItem(at: deletedNote)
         closingWindow.externalChanges.report([deletedNote])
         let stayingWindow = WorkspaceModel(processServices: processServices, clock: clock)
         try await stayingWindow.openFolderAsVault(vault)
-        try await waitUntil { stayingWindow.hasCompletedIndexScan && !stayingWindow.isIndexing }
+        try await waitUntil { stayingWindow.indexScan.hasFinished && !stayingWindow.indexScan.isRunning }
         let index = try XCTUnwrap(stayingWindow.index)
 
         closingWindow.windowDidClose()
@@ -170,7 +170,7 @@ final class SharedVaultIndexTests: XCTestCase {
         let foundAfterClose = await searchedPaths("shared", in: secondWindow)
         XCTAssertEqual(foundAfterClose.count, 5)
         secondWindow.startIndexing()
-        try await waitUntil { !secondWindow.isIndexing }
+        try await waitUntil { !secondWindow.indexScan.isRunning }
         XCTAssertNil(secondWindow.errorMessage)
 
         secondWindow.windowDidClose()
@@ -211,9 +211,9 @@ final class SharedVaultIndexTests: XCTestCase {
         let secondVersionBeforeRebuild = secondWindow.indexVersion
 
         await firstWindow.rebuildIndex()
-        try await waitUntil { firstWindow.hasCompletedIndexScan && !firstWindow.isIndexing && secondWindow.indexVersion > secondVersionBeforeRebuild && !secondWindow.isIndexing }
+        try await waitUntil { firstWindow.indexScan.hasFinished && !firstWindow.indexScan.isRunning && secondWindow.indexVersion > secondVersionBeforeRebuild && !secondWindow.indexScan.isRunning }
 
-        XCTAssertTrue(secondWindow.hasCompletedIndexScan)
+        XCTAssertTrue(secondWindow.indexScan.hasFinished)
         let found = await searchedPaths("shared", in: secondWindow)
         XCTAssertEqual(found.count, 30)
         XCTAssertNil(firstWindow.errorMessage)

@@ -6,8 +6,8 @@
  *              from inside a note.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 11/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -34,7 +34,7 @@ final class WorkspaceTemplateLibraryNotebookTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: vault.root)
         workspace.store = VaultStore(root: vault.root)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         return (workspace, vault)
     }
 

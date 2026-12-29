@@ -5,8 +5,8 @@
  * Description: The PostgreSQL Mirror core plugin for the open vault: when copies start, retry and are refused.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.5
- * Date: 23/12/2026
+ * Version: 0.6
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -213,7 +213,7 @@ extension WorkspaceModel {
     /// plugin is off or not set up, no vault is open, or the index has not read the whole
     /// vault (a note it does not hold yet would be deleted from the database).
     private var postgreSQLMirrorSource: PostgreSQLMirrorSource? {
-        guard preferences.isEnabled(.postgreSQLMirror), preferences.postgreSQLMirrorConfiguration.missingSetting == nil, hasCompletedIndexScan,
+        guard preferences.isEnabled(.postgreSQLMirror), preferences.postgreSQLMirrorConfiguration.missingSetting == nil, indexScan.hasFinished,
               let index, let store, let root = folderAccess?.root, let currentVaultIdentifier,
               let vault = vaultLibrary.vault(withIdentifier: currentVaultIdentifier) else { return nil }
         let otherVaultNames = vaultLibrary.vaults.filter { other in other.id != vault.id }.map(\.name)

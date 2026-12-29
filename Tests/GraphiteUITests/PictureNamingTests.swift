@@ -6,7 +6,7 @@
  *              rename that keeps the viewer on its picture with every place in the note right.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 29/12/2026
  */
 
@@ -125,7 +125,7 @@ final class PictureNamingTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: vault)
         workspace.store = VaultStore(root: vault)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         workspace.vaultSettings.updatesLinksAutomatically = true
         let note = try VaultPath("Note.md")
         await workspace.open(note, placement: .currentTab)

@@ -7,8 +7,8 @@
  *              and dark on a small demo vault of made-up course notes.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -45,7 +45,7 @@ final class GraphTabHostedTests: SettingsHostedTestCase {
     private func openDemoVault(in workspace: WorkspaceModel) async throws -> URL {
         let vault = try TemporaryVault.make(prefix: "GraphTabHosted", files: Self.demoNotes, for: self).root
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the vault is indexed") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed") { workspace.indexScan.hasFinished }
         return vault
     }
 

@@ -22,7 +22,7 @@ final class WorkspacePictureCreationTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: vault.root)
         workspace.store = VaultStore(root: vault.root)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         return (workspace, vault)
     }
 

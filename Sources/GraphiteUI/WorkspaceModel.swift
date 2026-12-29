@@ -5,7 +5,7 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.187
+ * Version: 0.188
  * Date: 29/12/2026
  */
 
@@ -39,8 +39,6 @@ final class WorkspaceModel {
     var index: VaultIndex?
     /// The file list's rows, on the platforms that draw them with SwiftUI; replaced with the vault.
     @ObservationIgnored var fileTreeContents = FileTreeContents()
-    /// Those waiting for the scan under way to end (`isIndexCompleteAfterRunningScan`).
-    @ObservationIgnored var runningScanWaits: [AsyncStream<Void>.Continuation] = []
     /// The last update of the tasks linked to reminders (`updateLinkedTasksAndReminders`): each update waits for the one
     /// before it, so none decides from a reading older than another's result.
     @ObservationIgnored var linkedTasksUpdate: Task<Void, Never>?
@@ -272,10 +270,6 @@ final class WorkspaceModel {
     var linkClipboardQuestion: LinkClipboardQuestion?
     /// The clipboard's text for the note a link makes (`clipboard`); a test gives its own.
     @ObservationIgnored var readClipboardText: () -> String? = { Pasteboard.text }
-    var indexingMessage = ""
-    var isIndexing = false
-    /// How far the running scan of the vault has come, once it has run long enough to say; nil otherwise.
-    private(set) var indexingProgress: IndexingProgress?
     /// Rises each time New Note from Template is chosen in a New menu; the window then opens its template list.
     var newNoteFromTemplateRequestCount = 0
     /// Moves when a theme or snippet file is added, changed or removed, which no listing shows.
@@ -448,14 +442,8 @@ final class WorkspaceModel {
         readPropertySettingsAgain: { [weak self] in Task { await self?.readPropertySettingsAgain() } },
         settingsFileWasWritten: { [weak self] location in self?.externalChanges.report([location]) },
         itemWasMoved: { [weak self] oldPath, newPath in await self?.followMoveInTurn { (oldPath, newPath) } })
-    /// Set by indexing when a scan of the whole vault finishes; tests that fill the index
-    /// themselves set it too.
-    var hasCompletedIndexScan = false
-    /// The index finished a scan on an earlier launch: it is complete but for what changed since.
-    var indexFinishedAnEarlierScan = false
-    /// Whether what the index answers can be shown as the vault's: after a scan this launch, or
-    /// from the last one. Acting on a name no file has still asks for `hasCompletedIndexScan`.
-    var isIndexUsable: Bool { hasCompletedIndexScan || indexFinishedAnEarlierScan }
+    /// How far the vault's index is: the scan that runs, whether one has finished, and what the window says of it.
+    @ObservationIgnored private(set) lazy var indexScan = VaultIndexScan(clock: clock)
     private(set) var monitor: VaultMonitor?
     /// This window's hold on the open vault's index, which every window on the vault shares
     /// with its scans (`VaultIndexRegistry`).
@@ -465,8 +453,6 @@ final class WorkspaceModel {
     @ObservationIgnored private var indexEventsTask: Task<Void, Never>?
     /// Reads notes iCloud is downloading into the index as they arrive (`WorkspaceCloudNotes.swift`).
     @ObservationIgnored var cloudNoteReading: Task<Void, Never>?
-    /// Notes the last scan found but could not read yet, such as cloud files not downloaded.
-    private var pendingContentFileCount = 0
     /// What other apps change in the vault, taken in once their reports settle (`takeInExternalChanges`).
     @ObservationIgnored private(set) lazy var externalChanges = ExternalChangeQueue(clock: clock) { [weak self] changedLocations in
         await self?.takeInExternalChanges(changedLocations)
@@ -705,8 +691,7 @@ final class WorkspaceModel {
                           settings: ObsidianSettings, appearance: ObsidianAppearance) {
         folderAccess = access; store = vaultStore; monitor = vaultMonitor
         embeddedPDFSessions.useVault(root: access.root, saving: embeddedPDFSaving(of: vaultStore))
-        hasCompletedIndexScan = false
-        indexFinishedAnEarlierScan = false
+        indexScan.forgetVault()
         vaultSettings = settings
         self.appearance.show(appearance)
         currentVaultIdentifier = vaultIdentifier
@@ -843,14 +828,15 @@ final class WorkspaceModel {
             // The index another window has open on this vault, or this vault's own.
             let vaultIndexLease = try await processServices.vaultIndexes.lease(forVault: vaultIdentifier, root: root)
             guard store === vaultStore else { return vaultIndexLease.end() }
-            indexFinishedAnEarlierScan = (try? await vaultIndexLease.index.hasFinishedAScan()) ?? false // Unknown: the first scan's messages show.
+            let hasFinishedAScan = try? await vaultIndexLease.index.hasFinishedAScan() // Unknown: the first scan's messages show.
+            indexScan.hasFinishedOnAnEarlierLaunch = hasFinishedAScan ?? false
             guard store === vaultStore else { return vaultIndexLease.end() }
             useIndex(vaultIndexLease)
             // Another window's scan of this vault, finished or running, serves this one.
             startIndexing(.unlessScanned)
         } catch {
             // The index is a cache: the vault's documents open without it.
-            indexingMessage = "Index needs attention"
+            indexScan.needAttention()
             errorMessage = "Graphite couldn't open this vault's index, so search and links are unavailable. Rebuilding the index in Settings may help."
         }
         // Not once all is read: a settings file or a draft that only iCloud has can take minutes.
@@ -864,7 +850,6 @@ final class WorkspaceModel {
     /// tabs, caches, pending questions and search. Nothing of it is saved into the next vault.
     private func forgetStateOfVaultBeingLeft() {
         monitor?.stop(); stopIndexing(); externalChanges.forgetWaitingChanges()
-        indexingMessage = ""
         vaultReadAtStart?.reading.leave()
         vaultReadAtStart = nil
         vaultShownAtFirst = nil
@@ -1091,7 +1076,7 @@ final class WorkspaceModel {
     func startIndexing(_ request: VaultIndexScanRequest = .always) {
         guard let indexLease else { return }
         // A spaced scan may start later, and says so when it does.
-        if case .spaced = request {} else { isIndexing = true; indexingMessage = "Indexing…" }
+        if case .spaced = request {} else { indexScan.willStart() }
         indexLease.requestScan(request)
     }
 
@@ -1108,59 +1093,53 @@ final class WorkspaceModel {
         // The stream alone, not the lease: a workspace let go of ends its lease, and the
         // stream with it.
         let events = lease.events
-        indexEventsTask = Task { [weak self] in
-            for await event in events {
-                await self?.indexDidChange(event)
-            }
+        indexEventsTask = Task { [weak self] in await Self.tell({ self }, of: events) }
+    }
+
+    /// Hands each scan's steps to the window until its vault is left. What the vault left told before that still comes out of
+    /// the stream afterwards, and would say that the next vault is being scanned, or has been read when it has not.
+    static func tell(_ workspace: () -> WorkspaceModel?, of events: AsyncStream<VaultIndexEvent>) async {
+        for await event in events {
+            guard !Task.isCancelled else { return }
+            await workspace()?.indexDidChange(event)
         }
     }
 
     private func indexDidChange(_ event: VaultIndexEvent) async {
         switch event {
         case .scanStarted:
-            isIndexing = true; indexingMessage = "Indexing…"; indexingProgress = nil
+            indexScan.start()
         case .scanProgress(let progress):
-            // A late word of a scan that has ended is not taken.
-            guard isIndexing, progress.examinedFiles > (indexingProgress?.examinedFiles ?? 0) else { break }
-            indexingProgress = progress
-            indexingMessage = IndexingProgressWording.message(for: progress)
+            indexScan.advance(to: progress)
         case .scanFinished(let report, let isAnotherScanQueued):
-            hasCompletedIndexScan = true
+            indexScan.finish(fileCount: report.discoveredFiles, unreadFileCount: report.pendingContentFiles)
             // A vault opened unchanged since the last copy is still compared with its calendar once.
             scheduleCalendarCopy()
-            pendingContentFileCount = report.pendingContentFiles
-            describeIndex(fileCount: report.discoveredFiles)
             // Everything keyed on the index runs again for this, so a scan that found the
             // vault as the index has it changes nothing shown.
             if report.changedAnything { await indexScanFoundChanges(isAnotherScanQueued: isAnotherScanQueued) }
-            isIndexing = isAnotherScanQueued
+            // The vault was left meanwhile: what follows would say the next vault's scan has ended.
+            guard !Task.isCancelled else { return }
+            indexScan.end(isAnotherQueued: isAnotherScanQueued)
             if !isAnotherScanQueued { startReadingNotesInTheCloud() }
-            indexingProgress = nil
         case .scanCancelled:
-            indexingMessage = "Indexing paused"; isIndexing = false
+            indexScan.pause()
         case .scanFailed(let error):
-            indexingMessage = "Index needs attention"; errorMessage.report(error); isIndexing = false
+            indexScan.needAttention()
+            errorMessage.report(error)
+            indexScan.end()
         case .emptied:
-            // An index being emptied is not complete: a link followed meanwhile creates no note.
-            hasCompletedIndexScan = false
-            indexFinishedAnEarlierScan = false
+            indexScan.forgetFinishedScans()
         }
-        if !isIndexing { indexingProgress = nil; endRunningScanWaits() }
-    }
-
-    func endRunningScanWaits() {
-        for wait in runningScanWaits { wait.finish() }
-        runningScanWaits = []
     }
 
     /// Lets go of the open vault's index: it closes when no other window has the vault open.
     private func stopIndexing() {
-        endRunningScanWaits()
         indexEventsTask?.cancel(); indexEventsTask = nil
         cloudNoteReading?.cancel(); cloudNoteReading = nil
         indexLease?.end(leavingUnreadChanges: externalChanges.hasUnreadChanges)
         indexLease = nil
-        isIndexing = false
+        indexScan.end()
     }
 
     /// The window closed: it stops hearing the vault and what it does again after a while, and lets go of
@@ -1230,13 +1209,13 @@ final class WorkspaceModel {
 
     /// Empties the index and scans the vault again, for every window on it.
     func rebuildIndex() async {
-        guard let indexLease, !isIndexing else { return }
-        let wasIndexComplete = hasCompletedIndexScan
-        hasCompletedIndexScan = false
+        guard let indexLease, !indexScan.isRunning else { return }
+        let wasIndexComplete = indexScan.hasFinished
+        indexScan.hasFinished = false
         do {
             try await indexLease.rebuild()
         } catch {
-            if self.indexLease === indexLease { hasCompletedIndexScan = wasIndexComplete }
+            if self.indexLease === indexLease { indexScan.hasFinished = wasIndexComplete }
             errorMessage.report(error)
         }
     }
@@ -1264,13 +1243,12 @@ final class WorkspaceModel {
                 lastIndexChange = BaseContentChange(version: indexVersion + 1, paths: Set(paths))
                 recordIndexChange(paths: Set(paths), changedStructure: change.changedStructure, changedNames: change.changedNames)
             }
-            if !isIndexing, hasCompletedIndexScan, self.index === index { describeIndex(fileCount: try await index.fileCount()) }
-        } catch { indexingMessage = "Index needs attention" }
-    }
-
-    private func describeIndex(fileCount: Int) {
-        indexingMessage = fileCount == 1 ? "1 file" : "\(fileCount.formatted()) files"
-        if pendingContentFileCount > 0 { indexingMessage += " · \(pendingContentFileCount.formatted()) not yet searchable" }
+            guard !indexScan.isRunning, indexScan.hasFinished, self.index === index else { return }
+            let fileCount = try await index.fileCount()
+            if self.index === index { indexScan.fileCountDidChange(to: fileCount) }
+        } catch {
+            if self.index === index { indexScan.needAttention() } // Else the vault was left meanwhile.
+        }
     }
 
     /// Opens a note at a search match: the match is shown and marked while editing, and
@@ -1642,7 +1620,7 @@ final class WorkspaceModel {
     /// just the name. That needs a complete index to prove; until then it is false, and
     /// the full vault path, always a valid link, is written.
     func isNameUnique(_ path: VaultPath, from note: VaultPath) async -> Bool {
-        guard hasCompletedIndexScan, let index, let fileCount = try? await index.fileCount(named: path.name) else { return false }
+        guard indexScan.hasFinished, let index, let fileCount = try? await index.fileCount(named: path.name) else { return false }
         if fileCount == 0 { return true }
         guard fileCount == 1 else { return false }
         return (try? await index.resolve(path.name, from: note)) == [path]

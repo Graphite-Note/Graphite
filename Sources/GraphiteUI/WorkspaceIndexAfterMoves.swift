@@ -6,7 +6,7 @@
  *              open notes that show one of the files are drawn again.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 29/12/2026
  */
 
@@ -22,7 +22,11 @@ extension WorkspaceModel {
         let previousRefresh = vaultChangesInTurn.indexRefreshFollowingMoves
         vaultChangesInTurn.indexRefreshFollowingMoves = Task(priority: .userInitiated) { [weak self] in
             await previousRefresh?.value
-            do { try await index.refresh(paths: uniquePaths, root: root) } catch { self?.indexingMessage = "Index needs attention" }
+            do {
+                try await index.refresh(paths: uniquePaths, root: root)
+            } catch {
+                if let self, self.index === index { indexScan.needAttention() } // Else the vault was left meanwhile.
+            }
             // Everything is read again for the move, so the next save has none of it left to report.
             let factsVersion = await index.refreshedFactsVersion
             if let self, self.index === index { shownIndexFactsVersion = shownIndexFactsVersion.merged(with: factsVersion) }
@@ -35,7 +39,7 @@ extension WorkspaceModel {
     /// nothing until it ends, so the rows are then refreshed one by one instead.
     func refreshIndexAfterFileChanges(_ paths: [VaultPath]) {
         let uniquePaths = Array(Set(paths))
-        guard uniquePaths.count <= Self.maximumIncrementalRefreshCount || isIndexing else {
+        guard uniquePaths.count <= Self.maximumIncrementalRefreshCount || indexScan.isRunning else {
             scanFollowUp.isRefreshWaiting = true // Open notes that show one of the files are drawn again once it is found gone.
             startIndexing()
             return

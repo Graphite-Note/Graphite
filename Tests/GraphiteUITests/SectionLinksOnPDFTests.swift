@@ -8,8 +8,8 @@
  *              waits, the link opening the section beside the PDF, and a long section placed whole, smaller, on the page.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 24/12/2026
+ * Version: 0.7
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -42,7 +42,7 @@ final class SectionLinksOnPDFTests: XCTestCase {
         try (pageData as Data).write(to: vault.appendingPathComponent("Slides.pdf"))
         let tabID = try await testBed.open("Slides.pdf", in: workspace)
         // A move before that is refused: Graphite does not know yet which files link to the note.
-        try await waitUntil("the vault is indexed") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is indexed") { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         return (workspace, vault, try XCTUnwrap(workspace.document(for: tabID).pdfSession))
     }
 

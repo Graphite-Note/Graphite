@@ -5,7 +5,7 @@
  * Description: Canvases in the hosted workspace.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
+ * Version: 0.10
  * Date: 29/12/2026
  */
 #if os(iOS)
@@ -456,7 +456,7 @@ final class CanvasTests: XCTestCase {
         let index = try VaultIndex(databaseURL: directory.appendingPathExtension("index").appendingPathComponent("index.sqlite"))
         _ = try await index.reconcile(root: directory)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         return workspace
     }
 

@@ -7,7 +7,7 @@
  *              meanwhile is left alone (HUNT-093).
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.7
  * Date: 29/12/2026
  */
 
@@ -474,7 +474,7 @@ final class OpenNotesDuringSlowMovesTests: XCTestCase {
         let (workspace, vault) = try await makeWindowAndVault(files: ["A.md": "", "B.md": "", "New/C.md": "", "Linker.md": "[a](A.md) [b](B.md)"])
         let otherWindow = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
         try await otherWindow.openFolderAsVault(vault)
-        try await waitUntil { otherWindow.hasCompletedIndexScan }
+        try await waitUntil { otherWindow.indexScan.hasFinished }
         for window in [workspace, otherWindow] { window.vaultSettings.updatesLinksAutomatically = true }
         let firstMove = Task { @MainActor in await workspace.move(try VaultPath("A.md"), to: try VaultPath("New/A.md")) }
         let secondMove = Task { @MainActor in await otherWindow.move(try VaultPath("B.md"), to: try VaultPath("New/B.md")) }
@@ -529,7 +529,7 @@ final class OpenNotesDuringSlowMovesTests: XCTestCase {
         let (workspace, vault) = try await makeWindowAndVault(files: ["Lecture.md": "", "Linker.md": "[[Lecture]] "])
         let otherWindow = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
         try await otherWindow.openFolderAsVault(vault)
-        try await waitUntil { otherWindow.hasCompletedIndexScan }
+        try await waitUntil { otherWindow.indexScan.hasFinished }
         workspace.vaultSettings.updatesLinksAutomatically = true
         let linker = try await open("Linker.md", in: otherWindow)
         await workspace.rename(try VaultPath("Lecture.md"), to: "Renamed")
@@ -583,7 +583,7 @@ final class OpenNotesDuringSlowMovesTests: XCTestCase {
     private func makeWindow(onFolder folder: String, of vault: URL) async throws -> WorkspaceModel {
         let window = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
         try await window.openFolderAsVault(vault.appendingPathComponent(folder, isDirectory: true))
-        try await waitUntil { window.hasCompletedIndexScan }
+        try await waitUntil { window.indexScan.hasFinished }
         return window
     }
 
@@ -626,7 +626,7 @@ final class OpenNotesDuringSlowMovesTests: XCTestCase {
             """])
         let otherWindow = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
         try await otherWindow.openFolderAsVault(vault)
-        try await waitUntil { otherWindow.hasCompletedIndexScan }
+        try await waitUntil { otherWindow.indexScan.hasFinished }
         for window in [workspace, otherWindow] { window.vaultSettings.updatesLinksAutomatically = true }
         await workspace.open(try VaultPath("Board.canvas"))
         let canvas = try XCTUnwrap(workspace.canvasSession)
@@ -785,7 +785,7 @@ final class OpenNotesDuringSlowMovesTests: XCTestCase {
         let vault = try makeVault(files: files)
         let window = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
         try await window.openFolderAsVault(vault)
-        try await waitUntil { window.hasCompletedIndexScan }
+        try await waitUntil { window.indexScan.hasFinished }
         return (window, vault)
     }
 

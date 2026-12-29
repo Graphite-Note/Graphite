@@ -6,7 +6,7 @@
  *              was typed for, without a question or a wait, and a command goes on in the vault it was given in.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 29/12/2026
  */
 
@@ -26,7 +26,7 @@ final class LeavingVaultTests: XCTestCase {
         let vault = try testBed.makeVault(files: files)
         let workspace = try testBed.isolatedDevice().makeWorkspace(clock: clock)
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault to be read") { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         return (workspace, vault)
     }
 
@@ -44,9 +44,9 @@ final class LeavingVaultTests: XCTestCase {
 
     /// The scan of this launch as it is in the moments after one: not over, with an index complete from an earlier launch.
     private func showScanUnderWay(in workspace: WorkspaceModel) {
-        workspace.indexFinishedAnEarlierScan = true
-        workspace.hasCompletedIndexScan = false
-        workspace.isIndexing = true
+        workspace.indexScan.hasFinishedOnAnEarlierLaunch = true
+        workspace.indexScan.hasFinished = false
+        workspace.indexScan.willStart()
     }
 
     private func isThere(_ path: String, in vault: URL) -> Bool {
@@ -137,10 +137,10 @@ final class LeavingVaultTests: XCTestCase {
             try await workspace.createVault(named: "Taken", in: .pickedFolder(folderOfTakenName))
             XCTFail("A folder of that name is there.")
         } catch {}
-        workspace.hasCompletedIndexScan = true
-        workspace.isIndexing = false
+        workspace.indexScan.hasFinished = true
+        workspace.indexScan.end()
         try await waitUntil("the question about the links") {
-            workspace.endRunningScanWaits()
+            workspace.indexScan.endWaits()
             return workspace.linkUpdateQuestions.current != nil
         }
 

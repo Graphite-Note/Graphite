@@ -5,7 +5,7 @@
  * Description: Import and drops from other apps: copies into a folder, never moves the source.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
+ * Version: 0.8
  * Date: 29/12/2026
  */
 
@@ -30,7 +30,7 @@ final class WorkspaceImportFilesTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: vault)
         workspace.store = VaultStore(root: vault)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         return (workspace, vault)
     }
 
@@ -110,7 +110,7 @@ final class WorkspaceImportFilesTests: XCTestCase {
         let sources = try TemporaryVault.make(prefix: "ImportedFolderSources", files: ["Thermodynamics/Week 1/Entropy.md": "disorder"], for: self).root
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the vault is indexed") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is indexed") { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         let index = try XCTUnwrap(workspace.index)
 
         let importedPaths = await workspace.importFiles(from: [sources.appendingPathComponent("Thermodynamics", isDirectory: true)], into: .root)
@@ -118,7 +118,7 @@ final class WorkspaceImportFilesTests: XCTestCase {
         XCTAssertNil(workspace.errorMessage)
         let folder = try VaultPath("Thermodynamics")
         XCTAssertEqual(importedPaths, [folder])
-        try await waitUntil("the folder is indexed") { !workspace.isIndexing }
+        try await waitUntil("the folder is indexed") { !workspace.indexScan.isRunning }
         let indexedPaths = try await index.paths(inside: folder)
         XCTAssertEqual(indexedPaths.map(\.rawValue), ["Thermodynamics/Week 1/Entropy.md"])
         workspace.sidebarSearch.query = "disorder"

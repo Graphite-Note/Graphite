@@ -28,7 +28,7 @@ final class WorkspaceModelCanvasEditsDuringMoveTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: vault)
         workspace.store = VaultStore(root: vault)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         workspace.vaultSettings.updatesLinksAutomatically = true
         return (workspace, vault)
     }

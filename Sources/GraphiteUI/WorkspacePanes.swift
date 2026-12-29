@@ -7,8 +7,8 @@
  *              tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.75
- * Date: 28/12/2026
+ * Version: 0.76
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -819,7 +819,7 @@ struct TabDocumentView: View {
                     BaseDocumentView(path: path, viewName: document.baseViewRequest.flatMap { request in request.path == path ? request.viewName : nil },
                                      store: store, index: index, contentVersion: workspace.indexVersion,
                                      contentChange: workspace.lastIndexChange,
-                                     isIndexComplete: workspace.isIndexUsable,
+                                     isIndexComplete: workspace.indexScan.isIndexUsable,
                                      open: { target in workspace.open(target, fromTab: tab.id) },
                                      // The document's cache keeps the base's model, which keeps this closure: with this view in it, and so
                                      // the document and the workspace, a base stayed in memory after its tab or its window was closed.

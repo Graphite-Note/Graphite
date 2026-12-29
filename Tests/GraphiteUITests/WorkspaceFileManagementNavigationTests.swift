@@ -5,8 +5,8 @@
  * Description: What renaming, moving and deleting files does to the tabs, selection and unlocked PDFs.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 25/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -27,7 +27,7 @@ final class WorkspaceFileManagementNavigationTests: XCTestCase {
     /// phone slid the document over the file list the person was working in.
     func testRenamingTheOpenFileIsNotTakenForOpeningAFile() async throws {
         let (workspace, _) = try await testBed.openedWorkspace(files: ["Old.md": "Old.", "Other.md": "Other."])
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         try await testBed.open("Old.md", in: workspace)
         XCTAssertFalse(workspace.takeSelectionChangeFromFileManagement(), "Opening a file is not file management.")
 
@@ -129,7 +129,7 @@ final class WorkspaceFileManagementNavigationTests: XCTestCase {
 
     func testOpeningAFileAfterARenameCountsAsOpeningAgain() async throws {
         let (workspace, _) = try await testBed.openedWorkspace(files: ["Old.md": "Old.", "Other.md": "Other."])
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         try await testBed.open("Old.md", in: workspace)
         await workspace.rename(try VaultPath("Old.md"), to: "New")
         _ = workspace.takeSelectionChangeFromFileManagement()

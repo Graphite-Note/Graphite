@@ -7,7 +7,7 @@
  *              palettes, search, the sidebar's panels and a second window.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 29/12/2026
  */
 #if os(macOS)
@@ -207,7 +207,7 @@ extension PerformanceBenchmarkTests {
         let firstLaunch = device.makeWorkspace()
         firstLaunch.preferences.library.presentation = .list
         try await firstLaunch.openFolderAsVault(vault)
-        try await waitUntil("the vault's index is built", timeoutSeconds: 300) { firstLaunch.hasCompletedIndexScan && !firstLaunch.isIndexing }
+        try await waitUntil("the vault's index is built", timeoutSeconds: 300) { firstLaunch.indexScan.hasFinished && !firstLaunch.indexScan.isRunning }
         for (tabNumber, path) in notes.enumerated() {
             await firstLaunch.open(path, placement: tabNumber == 0 ? .currentTab : .newTab)
         }

@@ -6,8 +6,8 @@
  *              the list Insert › Base… shows, and the embed it writes in the vault's link style.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 14/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -39,7 +39,7 @@ final class BaseEmbedPickingTests: XCTestCase {
         let text = (marked as NSString).replacingCharacters(in: NSRange(location: cursor, length: 1), with: "")
         let (workspace, _) = try await testBed.openedWorkspace(files: ["Courses.base": Self.coursesBase, "Plans/Weekly.base": "views:\n  - type: table\n    name: Week\n",
                                                                        "Editing.md": text])
-        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.indexScan.hasFinished }
         try await testBed.open("Editing.md", in: workspace)
         let session = try XCTUnwrap(workspace.markdownSession)
         let context = try XCTUnwrap(LinkCompletion.context(in: text as NSString, cursor: cursor))
@@ -73,7 +73,7 @@ final class BaseEmbedPickingTests: XCTestCase {
 
     func testANoteStillSuggestsItsHeadingsAfterTheHash() async throws {
         let (workspace, _) = try await testBed.openedWorkspace(files: ["Courses.md": "# Plan\n## Week 1\n", "Editing.md": "[[Courses#"])
-        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.indexScan.hasFinished }
         try await testBed.open("Editing.md", in: workspace)
         let session = try XCTUnwrap(workspace.markdownSession)
         let context = try XCTUnwrap(LinkCompletion.context(in: "[[Courses#" as NSString, cursor: 10))
@@ -98,7 +98,7 @@ final class BaseEmbedPickingTests: XCTestCase {
     func testAChosenViewIsEmbeddedByTheNameTheVaultsLinksUse() async throws {
         let (workspace, _) = try await testBed.openedWorkspace(files: ["Courses.base": Self.coursesBase, "Plans/Weekly.base": "views:\n  - type: table\n    name: Week\n",
                                                                        "Editing.md": ""])
-        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.indexScan.hasFinished }
         let choices = await workspace.baseEmbedChoices()
         XCTAssertEqual(choices.map(\.title), ["Courses › All courses", "Courses › This term", "Weekly › Week"])
         let embed = await workspace.baseEmbedText(for: choices[1], in: try VaultPath("Editing.md"))

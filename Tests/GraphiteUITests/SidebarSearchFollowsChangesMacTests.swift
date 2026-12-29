@@ -5,7 +5,7 @@
  * Description: The results of a search left open in the sidebar follow the vault: a renamed note under its new name, a deleted one gone, an edited one with its lines where they are now.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 29/12/2026
  */
 
@@ -34,7 +34,7 @@ final class SidebarSearchFollowsChangesMacTests: XCTestCase {
         let vault = try TemporaryVault.make(prefix: "SidebarSearch", files: files, for: self).root.resolvingSymlinksInPath()
         let workspace = WorkspaceModel(processServices: device.makeServices(), clock: LiveApplicationClock())
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         return (workspace, vault)
     }
 

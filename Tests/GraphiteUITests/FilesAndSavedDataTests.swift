@@ -6,7 +6,7 @@
  *              temporary vault folders: renames and moves, windows on two vaults, versions, recovery.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.7
  * Date: 29/12/2026
  */
 
@@ -294,7 +294,7 @@ final class FilesAndSavedDataTests: XCTestCase {
         try writeEmptyPDF(at: course.appendingPathComponent("Handout.pdf"))
         let workspace = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         await workspace.open(try VaultPath("Course/Handout.pdf"))
         let pdf = try XCTUnwrap(workspace.tabDocuments.values.compactMap(\.pdfSession).first)
 
@@ -335,7 +335,7 @@ final class FilesAndSavedDataTests: XCTestCase {
         let otherWindow = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
         try await workspace.openFolderAsVault(vault)
         try await otherWindow.openFolderAsVault(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan && otherWindow.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished && otherWindow.indexScan.hasFinished }
         await otherWindow.open(try VaultPath("Course/Handout.pdf"))
         let pdf = try XCTUnwrap(otherWindow.pdfSession)
 
@@ -374,7 +374,7 @@ final class FilesAndSavedDataTests: XCTestCase {
         try writeEmptyPDF(at: location)
         let workspace = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         await workspace.open(try VaultPath("Handout.pdf"))
         let pdf = try XCTUnwrap(workspace.pdfSession)
         let heldSaves = workspace.holdSavesOfOpenNotes(inside: try VaultPath("Handout.pdf"))
@@ -396,7 +396,7 @@ final class FilesAndSavedDataTests: XCTestCase {
         try writeEmptyPDF(at: course.appendingPathComponent("Handout.pdf"))
         let workspace = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         let handout = try VaultPath("Course/Handout.pdf"), slides = try VaultPath("Course/Slides.pdf"), movedSlides = try VaultPath("Course 2026/Slides.pdf")
         await workspace.open(handout)
         await workspace.open(handout, placement: .otherGroup)
@@ -521,7 +521,7 @@ final class FilesAndSavedDataTests: XCTestCase {
         let vault = try makeVault(files: ["Lecture.md": "text", "Other.md": ""])
         let workspace = WorkspaceModel(processServices: processServices, clock: clock)
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         let stopShowing = workspace.movesUnderWay.startShowingProgress(of: try VaultPath("Lecture.md"))
         XCTAssertNil(workspace.notice, "A quick move says nothing.")
         try await waitUntil { clock.pendingSleepDurations.contains(.seconds(1)) }
@@ -538,11 +538,11 @@ final class FilesAndSavedDataTests: XCTestCase {
         let vault = try makeVault(files: ["Lecture.md": "text", "Other.md": ""])
         let workspace = WorkspaceModel(processServices: processServices, clock: clock)
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         // As in the moments after a launch, the index complete from an earlier launch, before this launch's scan ends.
-        workspace.indexFinishedAnEarlierScan = true
-        workspace.hasCompletedIndexScan = false
-        workspace.isIndexing = true
+        workspace.indexScan.hasFinishedOnAnEarlierLaunch = true
+        workspace.indexScan.hasFinished = false
+        workspace.indexScan.willStart()
         let lecture = try VaultPath("Lecture.md")
         let renamed = try VaultPath("Renamed.md")
         let moving = Task { await workspace.move(lecture, to: renamed) }
@@ -611,7 +611,7 @@ final class FilesAndSavedDataTests: XCTestCase {
         let vault = try makeVault(files: files)
         let workspace = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         return (workspace, vault)
     }
 

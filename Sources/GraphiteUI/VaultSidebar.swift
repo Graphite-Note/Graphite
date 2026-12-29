@@ -6,7 +6,7 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.83
+ * Version: 0.84
  * Date: 29/12/2026
  */
 
@@ -746,7 +746,7 @@ struct VaultSidebar: View {
             if workspace.sidebarSearch.results.isEmpty {
                 SidebarSearchEmptyContent(state: .state(queryProblem: workspace.sidebarSearch.queryProblem,
                                                         isSearching: searchedQuery != workspace.sidebarSearch.query,
-                                                        isIndexUsable: workspace.isIndexUsable),
+                                                        isIndexUsable: workspace.indexScan.isIndexUsable),
                                           query: workspace.sidebarSearch.query, usesPhoneLayout: isCompactWidth,
                                           nameFilter: workspace.fileTreeContents.searchNameFilter) { workspace.sidebarSearch.query = $0 }
             }

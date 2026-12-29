@@ -9,7 +9,7 @@
  *              the chosen rows while the tree has the keyboard.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 29/12/2026
  */
 
@@ -176,7 +176,7 @@ final class FileTreeKeysMacTests: XCTestCase {
         let index = try VaultIndex(databaseURL: indexFolder.appendingPathComponent("index.sqlite"))
         _ = try await index.reconcile(root: vault)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         let lecture = try VaultPath("Lecture.md"), course = try VaultPath("Course"), movedLecture = try VaultPath("Course/Lecture.md")
         await workspace.open(lecture)
         try await waitUntil("the open note's row is selected") { outlineView.selectedRow == 1 }

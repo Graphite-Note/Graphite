@@ -7,8 +7,8 @@
  *              person chooses to, a day's note opened from the month, and Settings › Calendar.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -35,7 +35,7 @@ final class CalendarPanelHostedTests: SettingsHostedTestCase {
         device.defaults.set(SidebarPanel.calendar.rawValue, forKey: SidebarPanelSettingKey.panel)
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the vault is indexed") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed") { workspace.indexScan.hasFinished }
         return workspace
     }
 

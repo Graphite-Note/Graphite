@@ -7,8 +7,8 @@
  *              a byte-order mark off a file.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 24/12/2026
+ * Version: 0.9
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -210,7 +210,7 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
     /// The base told the window of a note at the old place, where no tab was any more.
     func testANoteABaseWroteJustBeforeItsFileMovedShowsTheChange() async throws {
         let (workspace, vault) = try await testBed.openedWorkspace(files: ["Dune.md": "---\nrating: 4\n---\nText\n"])
-        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault to be read") { workspace.indexScan.hasFinished }
         try await testBed.open("Dune.md", in: workspace)
         let note = try XCTUnwrap(workspace.markdownSession), store = try XCTUnwrap(workspace.store)
         let oldPath = note.path
@@ -234,7 +234,7 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
             "First.md": "---\nrating: 1\n---\nText\n", "Reading list.md": "---\nrating: 2\n---\nUniversity\n"
         ])
         let home = try testBed.makeVault(files: ["Reading list.md": "---\nrating: 3\n---\nHome\n"])
-        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault to be read") { workspace.indexScan.hasFinished }
         let readStarted = expectation(description: "The first note is being read")
         readStarted.assertForOverFulfill = false
         let presenter = PausingNotePresenter(location: university.appendingPathComponent("First.md"), readStarted: readStarted)
@@ -258,7 +258,7 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
     /// A tab that had read the note just before the rename wrote it went on with the old name, and its next save was a question.
     func testANoteBeingOpenedAsItsPropertyIsRenamedShowsTheNewName() async throws {
         let (workspace, vault) = try await testBed.openedWorkspace(files: ["First.md": "---\nrating: 1\n---\nText\n"])
-        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault to be read") { workspace.indexScan.hasFinished }
         let store = try XCTUnwrap(workspace.store), path = try VaultPath("First.md")
         let snapshotOfTheTab = try await store.read(path, maximumBytes: MarkdownSession.maximumEditableBytes)
         let readStarted = expectation(description: "The rename is reading the note")
@@ -285,7 +285,7 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
         let store = try XCTUnwrap(workspace.store)
         let statusChoices = PropertyChoiceSet.starting(style: .status, withValues: ["Open"])
         try await store.updatePropertyChoices { written in written.setChoices(statusChoices, forKey: "status") }
-        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault to be read") { workspace.indexScan.hasFinished }
 
         await workspace.renameProperty("status", to: "stage")
 
@@ -303,7 +303,7 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
         let store = try XCTUnwrap(workspace.store), index = try XCTUnwrap(workspace.index)
         let statusChoices = PropertyChoiceSet.starting(style: .status, withValues: ["Open"])
         try await store.updatePropertyChoices { written in written.setChoices(statusChoices, forKey: "status") }
-        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault to be read") { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
 
         await workspace.renameProperty("status", to: "stage")
 
@@ -317,7 +317,7 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
     /// A property typed a moment before was not in the index yet, so its note kept the old name without a word.
     func testAPropertyJustTypedIsRenamedToo() async throws {
         let (workspace, vault) = try await testBed.openedWorkspace(files: ["Book.md": "Text\n", "Other.md": "---\nrating: 2\n---\n"])
-        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault to be read") { workspace.indexScan.hasFinished }
         try await testBed.open("Book.md", in: workspace)
         let note = try XCTUnwrap(workspace.markdownSession)
         note.text = "---\nrating: 1\n---\nText\n"
@@ -333,8 +333,8 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
     /// Only the notes read so far would be renamed, and the rest would keep the old name without a word.
     func testAPropertyIsNotRenamedBeforeTheVaultWasRead() async throws {
         let (workspace, vault) = try await testBed.openedWorkspace(files: ["Book.md": "---\nrating: 1\n---\n"])
-        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
-        workspace.hasCompletedIndexScan = false
+        try await waitUntil("the vault to be read") { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
+        workspace.indexScan.hasFinished = false
 
         await workspace.renameProperty("rating", to: "score")
 
@@ -357,7 +357,7 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
     /// Add Property in another note started the property in its old type until some note had been saved.
     func testATypeGivenInTheSidebarIsTheOneAddPropertyUses() async throws {
         let (workspace, _) = try await testBed.openedWorkspace(files: ["Agent.md": "---\ncode: 7\n---\nText\n"])
-        try await waitUntil { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         let typeBefore = await workspace.propertySuggestions.vaultNames().first?.type
 
         await workspace.setPropertyType(.text, forKey: "code")
@@ -370,7 +370,7 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
 
     func testALinkWithPrependPutsItsTextAtTheStartOfTheNoteOfThatName() async throws {
         let (workspace, vault) = try await testBed.openedWorkspace(files: ["Journal/Log.md": "---\nstatus: open\n---\nFirst"])
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         await workspace.handle(try XCTUnwrap(URL(string: "obsidian://new?name=Log&content=Second&prepend=true&silent=true")))
         XCTAssertNil(workspace.errorMessage)
         let text = try String(contentsOf: vault.appendingPathComponent("Journal/Log.md"), encoding: .utf8)
@@ -516,7 +516,7 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
     /// The full path names one place, and a link without a name names no note: both replaced a note of another folder.
     func testALinkThatOverwritesReplacesNoNoteItDoesNotName() async throws {
         let (workspace, vault) = try await testBed.openedWorkspace(files: ["Old/Course/Log.md": "Kept", "Old/Untitled.md": "Kept", "Untitled.md": "Kept"])
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         var wholePath = URLComponents()
         wholePath.scheme = "obsidian"
         wholePath.host = "new"
@@ -585,7 +585,7 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
         XCTAssertEqual(workspace.errorMessage?.contains("no heading “Missing”"), true, workspace.errorMessage ?? "No message")
         XCTAssertEqual(try testBed.text(of: "Log.md", in: vault), "# Tasks\n- one\n- two\n# Ideas\n")
 
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         await workspace.handle(try XCTUnwrap(URL(string: "obsidian://new?file=Absent&heading=Tasks&content=Lost&silent=true")))
         XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Absent.md").path))
     }
@@ -703,7 +703,7 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
         let path = try VaultPath("Log.md"), fileRecovery = try XCTUnwrap(workspace.fileRecovery)
         try fileRecovery.takeSnapshot(of: "Earlier.", for: path, minimumInterval: 0)
         let snapshot = try XCTUnwrap(try fileRecovery.snapshots(for: path).first)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         await workspace.rename(path, to: "Diary")
         await workspace.latestRecoveryWork?.value
 

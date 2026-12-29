@@ -80,7 +80,7 @@ final class CommunityPluginHostOpenAndSelectTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: vault)
         workspace.store = VaultStore(root: vault)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         workspace.communityPlugins.vaultDidOpen(workspace)
         return workspace
     }

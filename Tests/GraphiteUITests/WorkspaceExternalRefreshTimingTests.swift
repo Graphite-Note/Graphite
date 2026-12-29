@@ -6,7 +6,7 @@
  *              for
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 29/12/2026
  */
 
@@ -82,7 +82,7 @@ final class WorkspaceExternalRefreshTimingTests: XCTestCase {
         let vault = try testBed.makeVault(files: ["Top.md": "![[Middle]]", "Middle.md": "![[Bottom]]", "Bottom.md": "text"])
         let workspace = try testBed.isolatedDevice().makeWorkspace(clock: clock)
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the index has read the vault") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the index has read the vault") { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         await workspace.open(try VaultPath("Top.md"))
         let versionBeforeTheChange = workspace.drawingVersion
 

@@ -7,7 +7,7 @@
  *              above their menu, and Select moves or deletes several files with one Undo.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
+ * Version: 0.8
  * Date: 29/12/2026
  */
 
@@ -29,7 +29,7 @@ final class FileListPadUndoHostedTests: SettingsHostedTestCase {
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(vaultFolder)
         // A move waits for the vault to be read, as its notes' links are updated with it.
-        try await waitUntil("the vault is indexed") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed") { workspace.indexScan.hasFinished }
         // The vault's own trash is always a place Undo reaches, wherever the temporary folder is.
         workspace.vaultSettings.deletionMethod = .vaultTrash
         workspace.vaultSettings.confirmsDeletion = true

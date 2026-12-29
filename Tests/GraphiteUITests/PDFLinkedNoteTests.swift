@@ -6,8 +6,8 @@
  *              following a renamed note.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -41,7 +41,7 @@ final class PDFLinkedNoteTests: XCTestCase {
         try XCTUnwrap(document.dataRepresentation()).write(to: vault.appendingPathComponent("Course/Notebook.pdf"))
         let tabID = try await testBed.open("Course/Notebook.pdf", in: workspace)
         // Before that a rename is refused, as links to the item may be missed.
-        try await waitUntil("the vault is read") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is read") { workspace.indexScan.hasFinished }
         return (workspace, vault, try XCTUnwrap(workspace.document(for: tabID).pdfSession))
     }
 

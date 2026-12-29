@@ -7,8 +7,8 @@
  *              finds the vault unchanged (Docs/iPad-UX-todo.md, the cold-launch embeds).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -36,7 +36,7 @@ final class IndexArrivalTests: XCTestCase {
         // The launch before: the vault is indexed and the index kept in the device's caches.
         var earlierLaunch: WorkspaceModel? = device.makeWorkspace()
         try await earlierLaunch?.openFolderAsVault(vault)
-        try await waitUntil("the earlier launch's scan ends") { earlierLaunch?.hasCompletedIndexScan == true }
+        try await waitUntil("the earlier launch's scan ends") { earlierLaunch?.indexScan.hasFinished == true }
         let foundEarlier = await earlierLaunch?.resolveLink("Circuit drawing.png", from: note)
         XCTAssertEqual(foundEarlier, picture)
         earlierLaunch = nil
@@ -51,7 +51,7 @@ final class IndexArrivalTests: XCTestCase {
         let versionBeforeTheIndex = workspace.indexVersion
 
         try await opening.value
-        try await waitUntil("the cold launch's scan ends") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the cold launch's scan ends") { workspace.indexScan.hasFinished }
         XCTAssertNotEqual(workspace.indexVersion, versionBeforeTheIndex,
                           "The index's arrival tells the embeds that found nothing to look again, though the scan found no change.")
         let foundWithTheIndex = await workspace.resolveLink("Circuit drawing.png", from: note)

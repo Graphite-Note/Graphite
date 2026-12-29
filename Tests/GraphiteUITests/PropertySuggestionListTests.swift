@@ -6,7 +6,7 @@
  *              the room it keeps while fewer match, and a link written only for the row chosen.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 29/12/2026
  */
 
@@ -97,7 +97,7 @@ final class PropertySuggestionListTests: XCTestCase {
         var files = ["Trip.md": "Text."]
         for number in 0..<60 { files["Attachments/IMG_\(4800 + number).png"] = "" }
         let (workspace, _) = try await testBed.openedWorkspace(files: files)
-        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.indexScan.hasFinished }
         let found = await workspace.propertySuggestionLookup(linkingFrom: try VaultPath("Trip.md")).notes("IMG")
         XCTAssertEqual(found.count, 60, "Forty were listed, of which eight were shown.")
         XCTAssertEqual(Set(found.map(\.folderText)), ["Attachments"])

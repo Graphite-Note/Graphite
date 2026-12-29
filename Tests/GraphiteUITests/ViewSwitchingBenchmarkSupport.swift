@@ -7,8 +7,8 @@
  *              Mac's and the iPad's switching tests and benchmarks.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 28/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -191,7 +191,7 @@ enum ViewSwitchingWindow {
         let workspace = device.makeWorkspace()
         workspace.preferences.library.presentation = .library
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the vault's index is built", timeoutSeconds: 300) { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault's index is built", timeoutSeconds: 300) { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         for (tabNumber, path) in notes.enumerated() {
             await workspace.open(path, placement: tabNumber == 0 ? .currentTab : .newTab)
         }

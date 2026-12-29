@@ -457,7 +457,7 @@ final class WorkspaceConflictVersionsTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: vault)
         workspace.store = VaultStore(root: vault)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         let store = try FakeConflictVersionStore()
         workspace.conflictVersions.store = store
         return (workspace, store, vault)

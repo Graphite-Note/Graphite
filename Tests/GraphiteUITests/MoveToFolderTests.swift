@@ -6,8 +6,8 @@
  *              moved into lately first and New Folder moving the item into the folder it makes.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -125,7 +125,7 @@ final class MoveToFolderTests: XCTestCase {
         let vault = try testBed.makeVault(files: ["Inbox/A.md": "a", "Inbox/B.md": "b", "Projects/Plan.md": "p", "Welcome.md": "w"])
         let workspace = try testBed.isolatedDevice().makeWorkspace()
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.indexScan.hasFinished }
         return workspace
     }
 

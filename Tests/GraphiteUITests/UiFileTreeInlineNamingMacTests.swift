@@ -6,7 +6,7 @@
  *              sheets stand in when no tree is on screen.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 29/12/2026
  */
 
@@ -137,7 +137,7 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
         let index = try VaultIndex(databaseURL: indexFolder.appendingPathComponent("index.sqlite"))
         _ = try await index.reconcile(root: vault)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         await workspace.listings.listAgain()
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 2 }
@@ -239,7 +239,7 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
         let index = try VaultIndex(databaseURL: indexFolder.appendingPathComponent("index.sqlite"))
         _ = try await index.reconcile(root: vault)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         await workspace.listings.listAgain()
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 1 }
@@ -286,7 +286,7 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
             let index = try VaultIndex(databaseURL: indexFolder.appendingPathComponent("index.sqlite"))
             _ = try await index.reconcile(root: vault)
             workspace.index = index
-            workspace.hasCompletedIndexScan = true
+            workspace.indexScan.hasFinished = true
             workspace.expandedFolders = [try VaultPath("Course")]
             await workspace.listings.listAgain()
             let outlineView = try await showSidebar(of: workspace)

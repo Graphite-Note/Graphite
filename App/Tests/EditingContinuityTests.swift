@@ -5,7 +5,7 @@
  * Description: Undo and redo across tab switches, tab moves, renames and reading view, in the hosted workspace.
  *
  * Authors: Bahey Shalash
- * Version: 0.18
+ * Version: 0.19
  * Date: 29/12/2026
  */
 
@@ -93,7 +93,7 @@ final class EditingContinuityTests: XCTestCase {
     /// undo history; undo then goes on saving at the new place.
     func testUndoSurvivesRenamingTheNoteAndKeepsWritingToTheNewPath() async throws {
         let workspace = try await makeWorkspace(notes: ["Lecture.md": "Lecture notes.\n"])
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         let lectureTab = try await openTab("Lecture.md", in: workspace, placement: .currentTab)
         let controller = try host(workspace)
         let session = try XCTUnwrap(workspace.document(for: lectureTab).markdownSession)

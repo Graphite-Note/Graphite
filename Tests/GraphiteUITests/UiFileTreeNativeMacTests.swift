@@ -7,7 +7,7 @@
  *              Reveal in Finder included, and a cut-off name in full on hover.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.11
+ * Version: 0.12
  * Date: 29/12/2026
  */
 
@@ -145,7 +145,7 @@ final class UiFileTreeNativeMacTests: XCTestCase {
         let index = try VaultIndex(databaseURL: vault.deletingLastPathComponent().appendingPathComponent("NativeTreeIndex-\(UUID().uuidString).sqlite"))
         _ = try await index.reconcile(root: vault)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         await workspace.listings.listAgain()
         workspace.expandedFolders.insert(try VaultPath("Course"))
         let outlineView = try await showSidebar(of: workspace)

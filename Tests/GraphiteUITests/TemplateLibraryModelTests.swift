@@ -6,7 +6,7 @@
  *              the pictures of the tiles, the move of My Templates, and a page chosen of a PDF or a picture.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 29/12/2026
  */
 
@@ -121,7 +121,7 @@ final class TemplateLibraryModelTests: XCTestCase {
         try textPDF(["Grid"]).write(to: paperFolder.appendingPathComponent("Grid.pdf"))
         let window = try testBed.isolatedDevice().makeWorkspace()
         try await window.openFolderAsVault(vault)
-        try await waitUntil("the vault to be read") { window.hasCompletedIndexScan }
+        try await waitUntil("the vault to be read") { window.indexScan.hasFinished }
         let model = TemplateLibraryModel()
         model.use(try XCTUnwrap(window.templateLibrarySource))
         model.sheetOpened()

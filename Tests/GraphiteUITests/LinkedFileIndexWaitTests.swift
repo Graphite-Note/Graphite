@@ -6,7 +6,7 @@
  *              soon as the scan has found it, and says the note is missing once the scan ended or a person would no longer wait.
  *
  * Authors: Bahey Shalash
- * Version: 0.03
+ * Version: 0.04
  * Date: 29/12/2026
  */
 
@@ -39,7 +39,7 @@ final class LinkedFileIndexWaitTests: XCTestCase {
         try await waitUntil("the link waits for the scan") { self.clock.pendingSleepDurations.contains(.seconds(10)) }
 
         _ = try await index.reconcile(root: vault)
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
 
         let opened = await opening.value
         XCTAssertEqual(opened, try VaultPath("Notes/Target.md"))
@@ -66,7 +66,7 @@ final class LinkedFileIndexWaitTests: XCTestCase {
         try await waitUntil("the link waits for the scan") { self.clock.pendingSleepDurations.contains(.seconds(10)) }
 
         _ = try await index.reconcile(root: vault)
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
 
         await adding.value
         XCTAssertNil(workspace.errorMessage)
@@ -78,7 +78,7 @@ final class LinkedFileIndexWaitTests: XCTestCase {
         let (workspace, _, _) = try makeUnreadWorkspace()
         let opening = Task { await workspace.openLinkedFile("Nowhere") }
         try await waitUntil("the link waits for the scan") { self.clock.pendingSleepDurations.contains(.seconds(10)) }
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         let opened = await opening.value
         XCTAssertNil(opened)
         XCTAssertNotNil(workspace.errorMessage)
@@ -102,7 +102,7 @@ final class LinkedFileIndexWaitTests: XCTestCase {
         try await waitUntil("the picture waits for the scan") { self.clock.pendingSleepDurations.contains(.seconds(10)) }
 
         _ = try await index.reconcile(root: vault)
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
 
         let location = await finding.value
         XCTAssertEqual(location, try VaultPath("Attachments/Photo.png").url(in: vault))
@@ -116,7 +116,7 @@ final class LinkedFileIndexWaitTests: XCTestCase {
         try await waitUntil("the cover waits for the scan") { self.clock.pendingSleepDurations.contains(.seconds(10)) }
 
         _ = try await index.reconcile(root: vault)
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
 
         let picture = await finding.value
         let path = try VaultPath("Attachments/Cover.png")

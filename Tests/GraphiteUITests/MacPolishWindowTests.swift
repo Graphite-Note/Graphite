@@ -7,7 +7,7 @@
  *              page strip and the motion's length.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 29/12/2026
  */
 #if os(macOS)
@@ -129,7 +129,7 @@ final class MacPolishWindowTests: XCTestCase {
         let workspace = device.makeWorkspace()
         let files = ["Zebra crossing.md": "stripes", "Zebra herd.md": "grass"]
         try await workspace.openFolderAsVault(try TemporaryVault.make(prefix: "SwitcherKeys", files: files, for: self).root)
-        try await waitUntil("the vault is indexed") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is indexed") { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         let window = show(QuickSwitcher(workspace: workspace, close: {}), width: 700, height: 600)
         try await waitUntil("the switcher's field has the keyboard") { (window.firstResponder as? NSTextView)?.isFieldEditor == true }
         try press(6, "z", in: window)
@@ -151,7 +151,7 @@ final class MacPolishWindowTests: XCTestCase {
         let workspace = device.makeWorkspace(clock: clock)
         let vault = try TemporaryVault.make(prefix: "Switcher", files: ["Zebra crossing.md": "stripes", "Other.md": "other"], for: self).root
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the vault is indexed") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is indexed") { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         let window = show(QuickSwitcher(workspace: workspace, close: {}), width: 700, height: 600)
         try await waitUntil("the switcher's field has the keyboard") { (window.firstResponder as? NSTextView)?.isFieldEditor == true }
         try await turnRunLoop(seconds: 0.2)
@@ -182,7 +182,7 @@ final class MacPolishWindowTests: XCTestCase {
         let workspace = device.makeWorkspace(clock: clock)
         let vault = try TemporaryVault.make(prefix: "SidebarSearch", files: ["Zebra crossing.md": "stripes", "Other.md": "other"], for: self).root
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the vault is indexed") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is indexed") { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         let sidebar = VaultSidebar(workspace: workspace, creation: .constant(nil), showsSettings: .constant(false), showsVaultManager: .constant(false))
         _ = show(NavigationStack { sidebar }, width: 300, height: 600)
         try await turnRunLoop(seconds: 0.2)

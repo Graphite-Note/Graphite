@@ -9,7 +9,7 @@
  *              whose folders stay open.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.9
  * Date: 29/12/2026
  */
 
@@ -54,7 +54,7 @@ final class FileTreeFilterMacTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: vault)
         workspace.store = VaultStore(root: vault)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         await workspace.listings.listAgain()
         return workspace
     }

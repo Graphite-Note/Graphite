@@ -7,8 +7,8 @@
  *              a screenshot of each page, and what went wrong; the Mac's and the iPad's tests run it.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 27/11/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -107,7 +107,7 @@ final class ReleaseVaultPass {
         let isDark = ProcessInfo.processInfo.environment[appearanceVariable] == "dark"
         if isDark { workspace.preferences.appearanceMode = .dark }
         try await workspace.openFolderAsVault(vaultRoot)
-        try await waitUntil("the release vault is indexed", timeoutSeconds: 120) { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the release vault is indexed", timeoutSeconds: 120) { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         let window = try ReleaseVaultWindow.show(GraphiteRootView(workspace: workspace), for: testCase)
         #if os(macOS)
         // The pass's window is light whatever Graphite's scheme; a scene's window follows `preferredColorScheme`.

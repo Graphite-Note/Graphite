@@ -21,7 +21,7 @@ final class WorkspaceModelImageEmbedReplacementTests: XCTestCase {
         workspace.store = store
         workspace.index = index
         // A complete scan makes the name check wait on the index, after the text is read.
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         let notePath = try VaultPath("Note.md")
         let session = try MarkdownSession(path: notePath, snapshot: try await store.read(notePath), store: store, didSave: { _ in })
         return (workspace, session)

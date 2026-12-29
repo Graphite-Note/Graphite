@@ -6,8 +6,8 @@
  *              move and after Graphite quits.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 27/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -76,7 +76,7 @@ final class PDFWritingGuidesTests: XCTestCase {
         try vault.writeFile("Course/Notebook.pdf", data: paper)
         let workspace = try IsolatedWorkspaceDevice.make(for: self).makeWorkspace()
         try await workspace.openFolderAsVault(vault.root)
-        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault to be read") { workspace.indexScan.hasFinished }
         await workspace.open(try VaultPath("Course/Notebook.pdf"))
         let session = try XCTUnwrap(workspace.pdfSession)
         session.writingGuides.chosen = squared

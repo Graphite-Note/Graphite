@@ -6,7 +6,7 @@
  *              telling the other windows' file lists (`VaultListings`) of an item made or deleted.
  *
  * Authors: Bahey Shalash
- * Version: 0.17
+ * Version: 0.18
  * Date: 29/12/2026
  */
 
@@ -103,25 +103,10 @@ extension WorkspaceModel {
     /// index is complete from an earlier launch, for as long as a person would wait on a tap.
     func isIndexCompleteAfterRunningScan() async -> Bool {
         // A vault being left waits for nothing (`moveOnceVaultIsRead`).
-        guard isIndexUsable, !vaultLeaving.isUnderWay else { return hasCompletedIndexScan }
-        await waitForRunningScan()
-        return hasCompletedIndexScan
+        guard indexScan.isIndexUsable, !vaultLeaving.isUnderWay else { return indexScan.hasFinished }
+        await indexScan.waitForFirst()
+        return indexScan.hasFinished
     }
-
-    /// Waits for the first scan under way, for as long as a person would wait on a tap.
-    func waitForRunningScan() async {
-        guard !hasCompletedIndexScan, isIndexing else { return }
-        let (scanEnd, ended) = AsyncStream.makeStream(of: Void.self)
-        runningScanWaits.append(ended)
-        let timeLimit = Task { [clock] in
-            try? await clock.sleep(for: Self.longestWaitForRunningScan) // Cancelled: the scan ended first.
-            ended.finish()
-        }
-        for await _ in scanEnd {}
-        timeLimit.cancel()
-    }
-
-    private static let longestWaitForRunningScan = Duration.seconds(10)
 
     // MARK: Coming back to the front
 

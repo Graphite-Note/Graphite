@@ -7,8 +7,8 @@
  *              at the accessibility text sizes, and the room around a property row.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.6
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -34,7 +34,7 @@ final class PhoneNoteHeaderTests: XCTestCase {
         let vault = try testBed.makeVault(files: files)
         let workspace = try testBed.isolatedDevice().makeWorkspace()
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         return (workspace, vault)
     }
 

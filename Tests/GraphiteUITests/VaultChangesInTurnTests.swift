@@ -6,7 +6,7 @@
  *              waits for ever behind one whose file provider does not answer.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 29/12/2026
  */
 
@@ -61,7 +61,7 @@ final class VaultChangesInTurnTests: XCTestCase {
         let propertyRename = Task { @MainActor in await workspace.renameProperty("status", to: "state") }
         await Task.yield()
         try await workspace.openFolderAsVault(secondVault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
 
         presenter.letGo()
         try await move.value
@@ -124,7 +124,7 @@ final class VaultChangesInTurnTests: XCTestCase {
         let waitingRename = Task { @MainActor in await workspace.move(try VaultPath("Draft.md"), to: try VaultPath("Final.md")) }
         try await waitUntil { workspace.movesUnderWay.paths.contains(try VaultPath("Draft.md")) }
         try await workspace.openFolderAsVault(secondVault)
-        workspace.hasCompletedIndexScan = false
+        workspace.indexScan.hasFinished = false
 
         presenter.letGo()
         try await move.value
@@ -224,7 +224,7 @@ final class VaultChangesInTurnTests: XCTestCase {
         let secondVault = try makeVault(files: ["Note.md": ""])
         workspace.vaultSettings.updatesLinksAutomatically = true
         workspace.vaultLeaving.begin()
-        workspace.hasCompletedIndexScan = false
+        workspace.indexScan.hasFinished = false
         await workspace.rename(try VaultPath("Folder"), to: "Work")
         await workspace.rename(try VaultPath("Lecture.md"), to: "Renamed")
         try await workspace.openFolderAsVault(secondVault)
@@ -334,7 +334,7 @@ final class VaultChangesInTurnTests: XCTestCase {
     private func openWindow(on vault: URL, clock: any ApplicationClock = LiveApplicationClock()) async throws -> WorkspaceModel {
         let window = WorkspaceModel(processServices: processServices, clock: clock)
         try await window.openFolderAsVault(vault)
-        try await waitUntil { window.hasCompletedIndexScan }
+        try await waitUntil { window.indexScan.hasFinished }
         return window
     }
 

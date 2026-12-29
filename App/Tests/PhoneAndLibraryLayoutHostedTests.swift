@@ -7,8 +7,8 @@
  *              swatch of the Pencil bar in dark appearance with the size of its buttons.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 24/12/2026
+ * Version: 0.8
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -109,7 +109,7 @@ final class PhoneAndLibraryLayoutHostedTests: SettingsHostedTestCase {
         attachScreenshot(named: "Phone's file list before the rename")
 
         // A rename plans its link updates from the index, as in the workspace's own tests of it.
-        try await waitUntil("the vault is indexed") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed") { workspace.indexScan.hasFinished }
         await workspace.rename(try VaultPath("Old.md"), to: "New")
         XCTAssertEqual(workspace.selection?.rawValue, "New.md", "The rename changed the selection, as before the fix.")
         let quietUntil = ContinuousClock.now + .seconds(2)

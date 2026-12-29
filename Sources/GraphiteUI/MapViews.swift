@@ -7,8 +7,8 @@
  *              note, Show on Map, and a marker dragged to another place with Undo.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.17
- * Date: 27/12/2026
+ * Version: 0.18
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -54,7 +54,8 @@ struct LocalMapPanel: View {
                     ContentUnavailableView {
                         Label("No Places", systemImage: "map")
                     } description: {
-                        Text(workspace.isIndexUsable ? "This note and the notes it links to have no coordinates property." : "Still reading the vault.")
+                        Text(workspace.indexScan.isIndexUsable
+                            ? "This note and the notes it links to have no coordinates property." : "Still reading the vault.")
                     } actions: {
                         Button("Place This Note…", systemImage: "mappin.and.ellipse") {
                             placePickerRequest = PlacePickerRequest(notePath: session.path, startingPlace: nil)

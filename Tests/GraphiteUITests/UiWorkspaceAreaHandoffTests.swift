@@ -5,7 +5,7 @@
  * Description: PDF session behavior that other groups' fixes asked the workspace area to complete.
  *
  * Authors: Bahey Shalash
- * Version: 0.13
+ * Version: 0.14
  * Date: 29/12/2026
  */
 
@@ -222,7 +222,7 @@ final class UiWorkspaceAreaHandoffTests: XCTestCase {
         workspace.store = store
         workspace.index = index
         workspace.vaultSettings = try await store.settings()
-        workspace.hasCompletedIndexScan = marksScanComplete
+        workspace.indexScan.hasFinished = marksScanComplete
         return workspace
     }
 

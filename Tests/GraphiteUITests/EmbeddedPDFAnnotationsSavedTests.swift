@@ -6,8 +6,8 @@
  *              Graphite quits.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 25/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 import XCTest
 import PDFKit
@@ -31,7 +31,7 @@ final class EmbeddedPDFAnnotationsSavedTests: XCTestCase {
         try PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .blank), pageCount: 1).write(to: vault.appendingPathComponent(slides))
         let workspace = try testBed.isolatedDevice().makeWorkspace()
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault to be read") { workspace.indexScan.hasFinished }
         try await testBed.open("Note.md", in: workspace)
         let embed = try await workspace.embeddedPDFSessions.openSession(at: vault.appendingPathComponent(slides))
         workspace.embeddedPDFSessions.add(embed)

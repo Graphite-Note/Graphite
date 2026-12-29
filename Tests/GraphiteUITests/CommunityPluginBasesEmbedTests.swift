@@ -6,8 +6,8 @@
  *              them.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 25/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -67,7 +67,7 @@ final class CommunityPluginBasesEmbedTests: XCTestCase {
         let workspace = try await testBed.workspaceWithRunningPlugins([("week-table", Self.weekTablePlugin)], files: files)
         try await waitUntil("the view type is known", timeoutSeconds: 10) { workspace.communityPlugins.pluginBasesViews["week-table"] != nil }
         // The tests' embeds are not told of a later change of the index.
-        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.indexScan.hasFinished }
         return workspace
     }
 

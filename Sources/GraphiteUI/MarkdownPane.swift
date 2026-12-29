@@ -5,7 +5,7 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 1.15
+ * Version: 1.16
  * Date: 29/12/2026
  */
 
@@ -143,7 +143,7 @@ struct MarkdownPane: View {
                                                                       format: { [session] command, range in session.format(command, at: range) }))
             .environment(\.readingImageActions, readingImageActions)
             .environment(\.embeddedFileChanges, workspace.embeddedFileChanges)
-            .environment(\.isReadingVault, !workspace.isIndexUsable)
+            .environment(\.isReadingVault, !workspace.indexScan.isIndexUsable)
             .environment(\.readingNoteLinkOpening, noteLinkOpening(from: session.path))
             .environment(\.readingMediaPlayers, session.mediaPlayers)
             .environment(\.noteBlockViews, session.blockViews)
@@ -631,7 +631,7 @@ struct MarkdownPane: View {
             pictureRemoval: workspace.pictureRemovalActions(for: session), pictureNaming: workspace.pictureNameActions(for: session),
             editDrawing: pictureActions.editDrawing, drawOnImage: pictureActions.drawOnImage,
             pictureTabOpening: workspace.pictureTabOpening(fromTab: tabID), noteLinkOpening: noteLinkOpening(from: notePath),
-            indexVersion: workspace.indexVersion, isReadingVault: { [workspace] in !workspace.isIndexUsable },
+            indexVersion: workspace.indexVersion, isReadingVault: { [workspace] in !workspace.indexScan.isIndexUsable },
             // Reading view's column, a little wider than Live Preview's, bounds the decode.
             embeddedImageColumnWidth: workspace.usesReadableLineLength ? ReadingConfiguration.readableColumnWidth(forTextSize: noteTextSize) : nil,
             lassoNoteDestination: LassoNoteDestination.note(session, in: workspace), stickers: stickers, sidePencilToolbox: sidePencilToolbox,

@@ -7,7 +7,7 @@
  *              bottom of the iPhone's file list and of the iPad's sidebar.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.7
  * Date: 29/12/2026
  */
 
@@ -66,7 +66,7 @@ extension VaultSidebar {
             FileUndoBar(model: workspace.fileUndo, shows: { offer in offer.note == nil }) {
                     Task { await workspace.undoLastFileAction() }
                 }
-            IndexingProgressLine(progress: workspace.indexingProgress)
+            IndexingProgressLine(progress: workspace.indexScan.progress)
         }
     }
 

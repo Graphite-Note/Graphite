@@ -6,8 +6,8 @@
  *              reading view in the vault and drawn above the note as its cover, in the app on the iPad.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -77,7 +77,7 @@ final class NotionImportCoverHostedTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: vault)
         workspace.store = VaultStore(root: vault)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
 
         XCTAssertTrue(workspace.importNoteAppExport([try makeExport()], from: .notion, into: .root))
         try await waitUntil("the Notion import has ended", timeoutSeconds: 60) {

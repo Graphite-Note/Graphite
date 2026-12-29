@@ -6,7 +6,7 @@
  *              typed for, without a question and without holding up the vault that opens.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 29/12/2026
  */
 
@@ -54,7 +54,7 @@ extension WorkspaceModel {
         // Where the vault's folder is gone, a new item would make it again.
         guard let root = folderAccess?.root, FileManager.default.fileExists(atPath: root.path) else { return }
         vaultLeaving.begin()
-        endRunningScanWaits() // A rename that waits for the scan goes on once the vault is left.
+        indexScan.endWaits() // A rename that waits for the scan goes on once the vault is left.
         await fileTreeNaming?.keepNameBeingTyped()
         await libraryNaming?.keepNameBeingTyped()
         await titleNaming?.keepNameBeingTyped()
@@ -142,10 +142,10 @@ extension WorkspaceModel {
     /// A vault opened again shows before the window has its index back, and refuses renames until it has heard that the
     /// scan, which has ended by now, did.
     private func waitUntilWindowKnowsOfScan(ofVault identifier: UUID) async {
-        while !hasCompletedIndexScan, currentVaultIdentifier == identifier {
+        while !indexScan.hasFinished, currentVaultIdentifier == identifier {
             let (changes, changed) = AsyncStream.makeStream(of: Void.self)
             withObservationTracking {
-                _ = hasCompletedIndexScan
+                _ = indexScan.hasFinished
                 _ = currentVaultIdentifier
             } onChange: { changed.finish() }
             for await _ in changes {}

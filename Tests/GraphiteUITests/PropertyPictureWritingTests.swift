@@ -6,7 +6,7 @@
  *              attachments and linked in it once, in the note as it is then; and what opens after the picture picker.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 29/12/2026
  */
 
@@ -37,7 +37,7 @@ final class PropertyPictureWritingTests: XCTestCase {
         }
         let workspace = try bed.isolatedDevice().makeWorkspace()
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.indexScan.hasFinished }
         let tabID = try await bed.open("Trip.md", in: workspace)
         return (workspace, try XCTUnwrap(workspace.document(for: tabID).markdownSession), vault)
     }

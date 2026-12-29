@@ -6,7 +6,7 @@
  *              takes it as its next item, a number takes none, and a property dragged by its name still moves.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 29/12/2026
  */
 
@@ -55,7 +55,7 @@ final class MacPropertyRowDropTests: XCTestCase {
         let vault = try bed.makeVault(files: files.merging(["Trip.md": "---\n" + properties + "\n---\nText\n"]) { _, note in note })
         let workspace = try bed.isolatedDevice().makeWorkspace()
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.indexScan.hasFinished }
         let tab = try await bed.open("Trip.md", in: workspace)
         let session = try XCTUnwrap(workspace.document(for: tab).markdownSession)
         let pasteboard = NSPasteboard.withUniqueName()

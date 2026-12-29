@@ -6,7 +6,7 @@
  *              kind of file, coming back to the list, tabs, view modes, search and the sidebar's panels.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 29/12/2026
  */
 
@@ -363,7 +363,7 @@ final class SnappinessBenchmarkHostedTests: XCTestCase {
         let workspace = device.makeWorkspace()
         workspace.preferences.library.presentation = .list
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the vault's index is built", timeoutSeconds: 120) { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault's index is built", timeoutSeconds: 120) { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         let controller = UIHostingController(rootView: GraphiteRootView(workspace: workspace))
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { scene in scene as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)

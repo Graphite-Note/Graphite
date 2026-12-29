@@ -6,7 +6,7 @@
  *              recording once it is saved and keep naming it when it moves. No microphone is opened and nothing is played.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 29/12/2026
  */
 
@@ -151,7 +151,7 @@ final class WorkspaceRecordedDrawingsTests: XCTestCase {
         try await recorded.record(in: window)
         for name in ["Course/Sketch.svg", "Course/Scrap.svg"] { window.drawingWasWrittenOn(at: try saveDrawing(name, writtenAt: [5], in: vault)) }
         // A rename waits for the vault to have been read, as links to the drawing are looked up in it.
-        try await waitUntil("the vault has been read") { window.hasCompletedIndexScan }
+        try await waitUntil("the vault has been read") { window.indexScan.hasFinished }
         _ = await window.move(try VaultPath("Course/Sketch.svg"), to: try VaultPath("Course/Waves.svg"))
         try FileManager.default.removeItem(at: vault.appendingPathComponent("Course/Scrap.svg"))
         try await recorded.stopAndSave(in: window)
@@ -200,7 +200,7 @@ final class WorkspaceRecordedDrawingsTests: XCTestCase {
         let names = ["Closed.png", "Closed.pdf", "Open.svg"]
         for name in names { try saveDrawing(name, writtenAt: [5], recordings: [lecture], in: vault) }
         await workspace.refreshIndexAndRecordChange(for: try names.map { name in try VaultPath(name) })
-        try await waitUntil("the vault is indexed") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is indexed") { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         workspace.vaultSettings.updatesLinksAutomatically = true
         let request = try editorRequest(for: "Open.svg", in: vault), openedRevision = try FileRevision.read(vault.appendingPathComponent("Open.svg"))
         workspace.drawingBeingEdited.request = request

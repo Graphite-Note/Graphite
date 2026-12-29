@@ -7,8 +7,8 @@
  *              answers for EventKit.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -405,7 +405,7 @@ final class UiBasesCalendarTests: XCTestCase {
         ], for: self).root
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(vault)
-        for _ in 0..<500 where !workspace.hasCompletedIndexScan { await moment() }
+        for _ in 0..<500 where !workspace.indexScan.hasFinished { await moment() }
         XCTAssertFalse(workspace.preferences.isEnabled(.calendarCopy), "Off until it is turned on.")
         let questionsWhileOff = await device.calendarCopyStore.questionCount
         XCTAssertEqual(questionsWhileOff, 0)

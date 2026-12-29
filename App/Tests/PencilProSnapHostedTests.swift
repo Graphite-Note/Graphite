@@ -9,8 +9,8 @@
  *              generator, the call the Apple Pencil Pro is felt through, from that view at that point.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 19/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -267,7 +267,7 @@ final class PencilProSnapHostedTests: XCTestCase {
         locations.append(directory.appendingPathExtension("index"))
         _ = try await index.reconcile(root: directory)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         let path = try VaultPath("Board.canvas")
         await workspace.open(path)
         let tabID = try XCTUnwrap(workspace.layout.tabID(showing: path), workspace.errorMessage ?? "")

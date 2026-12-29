@@ -209,7 +209,7 @@ final class UiFileManagementFixTests: XCTestCase {
         workspace.store = VaultStore(root: vault)
         workspace.index = index
         // The index has read the whole vault above.
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         return (workspace, vault)
     }
 

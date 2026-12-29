@@ -7,7 +7,7 @@
  *              Select bar's wording and the preview of a file row.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
+ * Version: 0.8
  * Date: 29/12/2026
  */
 
@@ -262,7 +262,7 @@ final class WorkspaceFileBatchTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: vault)
         workspace.store = VaultStore(root: vault)
         workspace.index = index
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         workspace.vaultSettings.deletionMethod = .vaultTrash
         return (workspace, vault)
     }
@@ -459,13 +459,13 @@ final class WorkspaceFileBatchTests: XCTestCase {
         await workspace.move([try VaultPath("A.md")], into: try VaultPath("Archive"))
         XCTAssertTrue(exists("Archive/A.md", in: vault))
 
-        workspace.hasCompletedIndexScan = false
+        workspace.indexScan.hasFinished = false
         await workspace.undoLastFileAction()
         XCTAssertNotNil(workspace.errorMessage)
         XCTAssertEqual(workspace.fileUndo.offer?.message, "Moved “A” to Archive")
 
         workspace.errorMessage = nil
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         workspace.vaultSettings.updatesLinksAutomatically = false
         await workspace.undoLastFileAction()
         XCTAssertNotNil(workspace.linkUpdateQuestions.current, "Moving it back asks about the link.")

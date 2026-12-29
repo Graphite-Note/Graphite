@@ -6,7 +6,7 @@
  *              to one line with an ellipsis.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 29/12/2026
  */
 
@@ -42,7 +42,7 @@ final class SidebarExplanationsMacTests: XCTestCase {
         let vault = try TemporaryVault.make(prefix: "SidebarExplanations", files: ["Note.md": "Words."], for: self).root
         let workspace = try IsolatedWorkspaceDevice.make(for: self).makeWorkspace()
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the vault is read") { workspace.isIndexUsable }
+        try await waitUntil("the vault is read") { workspace.indexScan.isIndexUsable }
         let overview = VaultOverviewModel()
         overview.hasLoadedProperties = true
         overview.hasLoadedTags = true

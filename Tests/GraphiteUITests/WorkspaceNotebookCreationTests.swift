@@ -6,8 +6,8 @@
  *              embedded notebook goes for each attachment setting.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 18/11/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -42,7 +42,7 @@ final class WorkspaceNotebookCreationTests: XCTestCase {
         // Attachments in the note's own folder.
         let vault = try makeVault(files: ["Courses/Week 1.md": "Before\nAfter", ".obsidian/app.json": #"{"attachmentFolderPath": "./"}"#])
         let (workspace, session) = try await openedNote("Courses/Week 1.md", in: vault)
-        workspace.hasCompletedIndexScan = true
+        workspace.indexScan.hasFinished = true
         let cursor = NSRange(location: ("Before\n" as NSString).length, length: 0)
 
         await workspace.createNotebook(named: "Sketches", options: options, placement: .embeddedInNote, from: session, at: cursor, textWhenChosen: session.text)
@@ -68,7 +68,7 @@ final class WorkspaceNotebookCreationTests: XCTestCase {
         for (attachmentFolderPath, expectedPath) in settingsAndFolders {
             let vault = try makeVault(files: ["Courses/Week 1.md": "Notes", ".obsidian/app.json": #"{"attachmentFolderPath": "\#(attachmentFolderPath)"}"#])
             let (workspace, session) = try await openedNote("Courses/Week 1.md", in: vault)
-            workspace.hasCompletedIndexScan = true
+            workspace.indexScan.hasFinished = true
 
             await workspace.createNotebook(named: "Sketches", options: options, placement: .embeddedInNote, from: session,
                                            at: NSRange(location: 0, length: 0), textWhenChosen: session.text)

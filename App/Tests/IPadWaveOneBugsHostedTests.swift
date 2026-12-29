@@ -7,8 +7,8 @@
  *              arrives; with a hardware keyboard the note shows no strip of Graphite's at the screen's bottom.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 04/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -44,7 +44,7 @@ final class IPadWaveOneBugsHostedTests: SettingsHostedTestCase {
         try await earlierLaunch?.openFolderAsVault(vault)
         await earlierLaunch?.open(note, placement: .currentTab)
         earlierLaunch?.saveTabLayout()
-        try await waitUntil("the earlier launch's scan ends") { earlierLaunch?.hasCompletedIndexScan == true }
+        try await waitUntil("the earlier launch's scan ends") { earlierLaunch?.indexScan.hasFinished == true }
         earlierLaunch = nil
 
         // The cold launch, the window already up.
@@ -61,7 +61,7 @@ final class IPadWaveOneBugsHostedTests: SettingsHostedTestCase {
         }
         try await waitUntil("the vault opens", timeoutSeconds: 30, pollingIntervalSeconds: 0.005) {
             lookForMissing()
-            return workspace.hasCompletedIndexScan && workspace.index != nil
+            return workspace.indexScan.hasFinished && workspace.index != nil
         }
         _ = try await opening.value
         let picture = try await element(in: controller, "the picture drawn") { object in object.accessibilityHint == Self.pictureHint }

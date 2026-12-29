@@ -5,8 +5,8 @@
  * Description: A link, a bookmark, a block and a search result under one of several headings of the same name go to that heading, not to the first one.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -39,7 +39,7 @@ final class PlacesInANoteTests: XCTestCase {
         let vault = try TemporaryVault.make(prefix: "PlacesInANote", files: ["Course.md": Self.course, "Home.md": "[[Course#Chapter 2#Exercises]]"], for: self).root
         let workspace = WorkspaceModel(processServices: device.makeServices(), clock: LiveApplicationClock())
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         return (workspace, try VaultPath("Course.md"))
     }
 

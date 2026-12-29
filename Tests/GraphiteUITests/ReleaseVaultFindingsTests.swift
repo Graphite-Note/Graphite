@@ -6,7 +6,7 @@
  *              each pinned where the Mac package can reach it.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 29/12/2026
  */
 
@@ -36,7 +36,7 @@ final class ReleaseVaultFindingsTests: XCTestCase {
         let vault = try TemporaryVault.make(prefix: "GraphCancel", files: ["Note.md": "A link to [[Other]].", "Other.md": "Text."], for: self)
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(vault.root)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         workspace.wholeVaultReadings.forgetVault()
 
         // Cancelled before it starts: the index's read throws CancellationError at once.
@@ -54,7 +54,7 @@ final class ReleaseVaultFindingsTests: XCTestCase {
         let vault = try TemporaryVault.make(prefix: "OpenCancel", files: ["Note.md": "Text.", "Other.md": "More text."], for: self)
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(vault.root)
-        try await waitUntil { workspace.hasCompletedIndexScan }
+        try await waitUntil { workspace.indexScan.hasFinished }
         _ = await workspace.open(try VaultPath("Note.md"))
         workspace.markdownSession?.text += " Typed."
 

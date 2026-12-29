@@ -7,7 +7,7 @@
  *              narrowing the notes to those inside it.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 29/12/2026
  */
 
@@ -42,7 +42,7 @@ final class MacFolderSearchInAppHostedTests: XCTestCase {
         let device = try IsolatedWorkspaceDevice.make(for: self)
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(vaultRoot)
-        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         let window = try ReleaseVaultWindow.show(GraphiteRootView(workspace: workspace), for: self)
         window.makeKey()
         let batikha = try VaultPath("Courses/Batikha-hour")

@@ -7,8 +7,8 @@
  *              cells show the notes' icons. Pictures are written when a folder is named.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -100,7 +100,7 @@ final class PageLookMacWindowTests: XCTestCase {
         let workspace = device.makeWorkspace()
         workspace.preferences.library.presentation = .list
         try await workspace.openFolderAsVault(try makeVault())
-        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         workspace.expandedFolders.formUnion([try VaultPath("Courses"), try VaultPath("Courses/Physics")])
         await workspace.open(try VaultPath("Courses/Page look linked.md"), placement: .currentTab)
         await workspace.open(try VaultPath("Courses/Page look.md"), placement: .newTab)
@@ -133,7 +133,7 @@ final class PageLookMacWindowTests: XCTestCase {
         let device = try IsolatedWorkspaceDevice.make(for: self)
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(try makeVault())
-        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         await workspace.open(try VaultPath("Courses/Physics/Magnetism.md"), placement: .currentTab)
         await workspace.open(try VaultPath("Courses/Physics/Optics.md"), placement: .currentTab)
         await workspace.open(try VaultPath("Courses/Page look.md"), placement: .currentTab)

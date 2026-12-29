@@ -6,8 +6,8 @@
  *              a property's link value) instead of a photo symbol, and a link value is changed without Source mode.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -131,7 +131,7 @@ final class PicturePreviewsAndLinkValuesTests: XCTestCase {
         try writePicture(to: vault.appendingPathComponent("Media/Photo.png"), red: 0.9)
         let workspace = try testBed.isolatedDevice().makeWorkspace()
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.indexScan.hasFinished }
         try await testBed.open("Editing.md", in: workspace)
         return (workspace, vault)
     }

@@ -8,7 +8,7 @@
  *              filtering of 30,000 files fits in a frame, and the list makes only the rows near the screen.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.7
  * Date: 29/12/2026
  */
 
@@ -27,7 +27,7 @@ final class FileTreeFilterHostedTests: SettingsHostedTestCase {
         let vault = try TemporaryVault.make(prefix: "FileTreeFilterHosted", files: files, for: self).root
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the vault is indexed") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed") { workspace.indexScan.hasFinished }
         workspace.expandedFolders = [try VaultPath("Courses")]
         return workspace
     }
@@ -113,7 +113,7 @@ final class FileTreeFilterHostedTests: SettingsHostedTestCase {
         let vault = try TemporaryVault.make(prefix: "FileTreeFilterThousands", files: files, for: self).root
         let workspace = device.makeWorkspace()
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { workspace.indexScan.hasFinished }
         let controller: UIViewController
         if SettingsDevice.current == .phone {
             controller = try host(GraphiteRootView(workspace: workspace), size: CGSize(width: 402, height: 874), horizontalSizeClass: .compact)

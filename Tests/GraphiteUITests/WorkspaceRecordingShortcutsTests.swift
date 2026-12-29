@@ -6,7 +6,7 @@
  *              recording; Stop Recording answers with the file it saved, embedded in the note it was started from.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 29/12/2026
  */
 
@@ -48,7 +48,7 @@ final class WorkspaceRecordingShortcutsTests: XCTestCase {
     private func openedWorkspace(files: [String: String]) async throws -> WorkspaceModel {
         let workspace = try await testBed.openedWorkspace(files: files).workspace
         try prepare(workspace)
-        try await waitUntil("the vault is indexed") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed") { workspace.indexScan.hasFinished }
         return workspace
     }
 

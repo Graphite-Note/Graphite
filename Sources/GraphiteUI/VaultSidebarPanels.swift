@@ -5,7 +5,7 @@
  * Description: What the left sidebar lists, as the tabs of Obsidian's left sidebar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.17
+ * Version: 0.18
  * Date: 29/12/2026
  */
 
@@ -263,13 +263,13 @@ struct VaultPropertiesList: View {
             }
             if !overview.hasLoadedProperties {
                 ProgressView().frame(maxWidth: .infinity)
-            } else if overview.properties.isEmpty && workspace.isIndexUsable {
+            } else if overview.properties.isEmpty && workspace.indexScan.isIndexUsable {
                 Text("No properties in this vault yet. Add them to a note from its Properties.")
                     .foregroundStyle(GraphiteChrome.explanatoryText).wrappingInList()
             }
         } footer: {
             Group {
-                if !workspace.isIndexUsable { Text("Still reading the vault; more properties may appear.").wrappingInList() }
+                if !workspace.indexScan.isIndexUsable { Text("Still reading the vault; more properties may appear.").wrappingInList() }
             }
             .explanatoryFooterText()
         }

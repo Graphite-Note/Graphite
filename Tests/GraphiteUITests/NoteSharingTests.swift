@@ -6,8 +6,8 @@
  *              files named as missing, the temporary folder removed, and what the apps that take text get.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -28,7 +28,7 @@ final class NoteSharingTests: XCTestCase {
         vault = try TemporaryVault.make(prefix: "NoteSharing", files: files, for: self)
         workspace = try IsolatedWorkspaceDevice.make(for: self).makeWorkspace()
         try await workspace.openFolderAsVault(vault.root)
-        try await waitUntil("the vault is indexed") { workspace.hasCompletedIndexScan }
+        try await waitUntil("the vault is indexed") { workspace.indexScan.hasFinished }
     }
 
     private func sharing(_ note: VaultPath) async throws -> NoteSharing {

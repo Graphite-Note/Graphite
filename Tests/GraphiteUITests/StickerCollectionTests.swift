@@ -6,7 +6,7 @@
  *              failed save is told in the form or the window, and the grid's search, highlight and unreadable folder.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 29/12/2026
  */
 
@@ -175,7 +175,7 @@ final class StickerCollectionTests: XCTestCase {
     func testARenamedStickersFolderStaysTheOneUsed() async throws {
         let (workspace, _) = try await testBed.openedWorkspace(files: ["Stickers/Star.png": "png"])
         let collection = try XCTUnwrap(workspace.makeStickerCollection())
-        try await waitUntil("the vault is read") { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil("the vault is read") { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         await workspace.move(StickerListing.defaultFolder, to: try VaultPath("Icons"))
         let stickers = try await collection.stickers()
         XCTAssertEqual(stickers.map(\.rawValue), ["Icons/Star.png"])

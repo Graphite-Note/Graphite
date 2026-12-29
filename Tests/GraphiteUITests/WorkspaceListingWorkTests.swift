@@ -5,7 +5,7 @@
  * Description: What a change in the vault costs the workspace, counted in listings done and versions moved.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
+ * Version: 0.12
  * Date: 29/12/2026
  */
 
@@ -34,7 +34,7 @@ final class WorkspaceListingWorkTests: XCTestCase {
         let device = try testBed.isolatedDevice()
         let workspace = clock.map { clock in device.makeWorkspace(clock: clock) } ?? device.makeWorkspace()
         try await workspace.openFolderAsVault(vault)
-        try await waitUntil { workspace.hasCompletedIndexScan && !workspace.isIndexing }
+        try await waitUntil { workspace.indexScan.hasFinished && !workspace.indexScan.isRunning }
         return (workspace, vault, try XCTUnwrap(workspace.store))
     }
 
@@ -412,7 +412,7 @@ final class WorkspaceListingWorkTests: XCTestCase {
         await workspace.open(try VaultPath("Open.md"))
         func reportTheFolder() async throws {
             await workspace.applyExternalChanges(ExternalChangeRefresh(changedLocations: [vault.appendingPathComponent("Synced")], root: vault, maximumFileCount: 200))
-            try await waitUntil { !workspace.isIndexing }
+            try await waitUntil { !workspace.indexScan.isRunning }
         }
         // What the vault's first scan found came before any report.
         try await reportTheFolder()
@@ -437,7 +437,7 @@ final class WorkspaceListingWorkTests: XCTestCase {
         for _ in 0..<3 { await reportOnlyTheVaultFolder(workspace, vault: vault) }
         // Follows the scans those reports asked for.
         workspace.startIndexing()
-        try await waitUntil { !workspace.isIndexing }
+        try await waitUntil { !workspace.indexScan.isRunning }
 
         XCTAssertEqual(store.directoryListingCount, listingsBefore, "Was three listings: with 30,000 files at the root, 90,000 metadata reads.")
         XCTAssertEqual(workspace.drawingVersion, drawingVersionBefore, "Was three rebuilds of the open documents.")
@@ -500,7 +500,7 @@ final class WorkspaceListingWorkTests: XCTestCase {
         let versionBefore = workspace.indexVersion
 
         workspace.startIndexing()
-        try await waitUntil { !workspace.isIndexing }
+        try await waitUntil { !workspace.indexScan.isRunning }
 
         XCTAssertEqual(workspace.indexVersion, versionBefore)
     }
@@ -511,7 +511,7 @@ final class WorkspaceListingWorkTests: XCTestCase {
         try Data("new".utf8).write(to: vault.appendingPathComponent("New.md"))
 
         workspace.startIndexing()
-        try await waitUntil { !workspace.isIndexing && workspace.indexVersion > versionBefore }
+        try await waitUntil { !workspace.indexScan.isRunning && workspace.indexVersion > versionBefore }
     }
 
     // MARK: HUNT-040
@@ -715,15 +715,15 @@ final class WorkspaceListingWorkTests: XCTestCase {
         let device = try testBed.isolatedDevice()
         let firstLaunch = device.makeWorkspace()
         try await firstLaunch.openFolderAsVault(vault)
-        XCTAssertFalse(firstLaunch.indexFinishedAnEarlierScan, "A first build says it is one.")
-        try await waitUntil { firstLaunch.hasCompletedIndexScan && !firstLaunch.isIndexing }
+        XCTAssertFalse(firstLaunch.indexScan.hasFinishedOnAnEarlierLaunch, "A first build says it is one.")
+        try await waitUntil { firstLaunch.indexScan.hasFinished && !firstLaunch.indexScan.isRunning }
         firstLaunch.windowDidClose()
         let vaultToReopen = try XCTUnwrap(firstLaunch.vaultLibrary.list.mostRecentlyOpened)
         // The registry closes the index when its last lease ends.
         let secondLaunch = device.makeWorkspace()
         await secondLaunch.openVaultOfWindow(vaultToReopen.id, tabs: .vaultsLast, showing: nil)
-        XCTAssertTrue(secondLaunch.indexFinishedAnEarlierScan)
-        XCTAssertTrue(secondLaunch.isIndexUsable)
+        XCTAssertTrue(secondLaunch.indexScan.hasFinishedOnAnEarlierLaunch)
+        XCTAssertTrue(secondLaunch.indexScan.isIndexUsable)
     }
 
     // MARK: HUNT-038

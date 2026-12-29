@@ -6,8 +6,8 @@
  *              last scan, which changes none of the index's properties; the file tree draws a picture icon as its file is.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -53,13 +53,13 @@ final class NoteIconCatalogLoadMacTests: XCTestCase {
         let device = try IsolatedWorkspaceDevice.make(for: self)
         let first = device.makeWorkspace()
         try await first.openFolderAsVault(vault)
-        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { first.hasCompletedIndexScan && !first.isIndexing }
+        try await waitUntil("the vault is indexed", timeoutSeconds: 60) { first.indexScan.hasFinished && !first.indexScan.isRunning }
         // Opened again, nothing changed: the window is up before the vault, as when the app restores its last vault.
         let second = device.makeWorkspace()
         let probe = CatalogProbe()
         showPageLookLayer(of: second, probe: probe)
         try await second.openFolderAsVault(vault)
-        try await waitUntil("the vault is scanned", timeoutSeconds: 60) { second.hasCompletedIndexScan && !second.isIndexing }
+        try await waitUntil("the vault is scanned", timeoutSeconds: 60) { second.indexScan.hasFinished && !second.indexScan.isRunning }
         let lab = try VaultPath("Lab.md")
         try await waitUntil("the icons are read", timeoutSeconds: 20) { probe.catalog?.icon(of: lab) == .emoji("🧪") }
     }
