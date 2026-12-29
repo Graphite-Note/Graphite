@@ -9,8 +9,8 @@
  *              the chosen rows while the tree has the keyboard.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -203,7 +203,7 @@ final class FileTreeKeysMacTests: XCTestCase {
         workspace.vaultSettings.deletionMethod = .permanent
         try press(FileTreeKey.deleteKeyCode, modifiers: .command, onRow: 0, isRepeat: true, of: outlineView)
         for _ in 0..<20 { await Task.yield() }
-        XCTAssertNil(workspace.pendingDeletion, "A repeat of the key asks for nothing.")
+        XCTAssertNil(workspace.deletionQuestions.item, "A repeat of the key asks for nothing.")
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Lecture.md").path))
         XCTAssertFalse(FileTreeKey.isRepeat(nil), "A menu item chosen with the pointer deletes.")
     }
@@ -214,7 +214,7 @@ final class FileTreeKeysMacTests: XCTestCase {
         let lecture = vault.appendingPathComponent("Lecture.md")
         try press(FileTreeKey.deleteKeyCode, modifiers: .command, onRow: 0, of: outlineView)
         try await waitUntil("the note is in the vault's trash") { !FileManager.default.fileExists(atPath: lecture.path) }
-        XCTAssertNil(workspace.pendingDeletion, "No dialog: Edit › Undo takes it back.")
+        XCTAssertNil(workspace.deletionQuestions.item, "No dialog: Edit › Undo takes it back.")
         let history = try XCTUnwrap(outlineView.undoManager, "The tree reaches the window's history, as ⌘Z does.")
         try await waitUntil("Edit › Undo names the deletion") { history.canUndo }
         XCTAssertEqual(history.undoActionName, "Delete “Lecture”")
@@ -227,7 +227,7 @@ final class FileTreeKeysMacTests: XCTestCase {
         let (workspace, vault, outlineView) = try await showTree(files: ["Lecture.md"])
         workspace.vaultSettings.deletionMethod = .permanent
         try press(FileTreeKey.deleteKeyCode, modifiers: .command, onRow: 0, of: outlineView)
-        try await waitUntil("the deletion waits for an answer") { workspace.pendingDeletion != nil }
+        try await waitUntil("the deletion waits for an answer") { workspace.deletionQuestions.item != nil }
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Lecture.md").path))
         XCTAssertEqual(VaultEntryAction.macDeletionTitle(method: .permanent), "Delete Immediately…")
         XCTAssertEqual(VaultEntryAction.macDeletionTitle(method: .vaultTrash), "Move to Trash")
@@ -282,8 +282,8 @@ final class FileTreeKeysMacTests: XCTestCase {
         outlineView.window?.makeFirstResponder(outlineView)
         outlineView.selectRowIndexes(IndexSet([0, 1]), byExtendingSelection: false)
         try press(FileTreeKey.deleteKeyCode, modifiers: .command, of: outlineView)
-        try await waitUntil("one question for both") { workspace.pendingDeletionOfItems?.count == 2 }
-        XCTAssertNil(workspace.pendingDeletion)
+        try await waitUntil("one question for both") { workspace.deletionQuestions.chosenItems?.count == 2 }
+        XCTAssertNil(workspace.deletionQuestions.item)
 
         let controller = try XCTUnwrap((outlineView as? FileTreeOutlineView)?.controller)
         let titles = try XCTUnwrap(controller.menu(forRow: 1)).items.map(\.title)

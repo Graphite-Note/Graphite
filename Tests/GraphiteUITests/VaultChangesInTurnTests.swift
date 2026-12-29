@@ -6,8 +6,8 @@
  *              waits for ever behind one whose file provider does not answer.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 25/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -80,11 +80,11 @@ final class VaultChangesInTurnTests: XCTestCase {
         await workspace.open(try VaultPath("Linker.md"))
         let linker = try XCTUnwrap(workspace.markdownSession)
         await workspace.rename(try VaultPath("A.md"), to: "A2")
-        let question = try XCTUnwrap(workspace.pendingMove)
+        let question = try XCTUnwrap(workspace.linkUpdateQuestions.current)
         linker.text = "[[A]] typed"
         try await linker.save()
         await otherWindow.rename(try VaultPath("B.md"), to: "B2")
-        XCTAssertNotNil(otherWindow.pendingMove)
+        XCTAssertNotNil(otherWindow.linkUpdateQuestions.current)
 
         await workspace.resolve(question, updatesLinks: true)
 
@@ -100,7 +100,7 @@ final class VaultChangesInTurnTests: XCTestCase {
         let move = Task { @MainActor in await workspace.rename(try VaultPath("Lecture.md"), to: "Renamed") }
         try await waitUntil("the move to reach the file") { presenter.isHoldingAWriter }
         let waitingRename = Task { @MainActor in await workspace.move(try VaultPath("Draft.md"), to: try VaultPath("Final.md")) }
-        try await waitUntil { workspace.pathsBeingMoved.contains(try VaultPath("Draft.md")) }
+        try await waitUntil { workspace.movesUnderWay.paths.contains(try VaultPath("Draft.md")) }
         await workspace.delete(try VaultPath("Draft.md"))
         try Data("new".utf8).write(to: vault.appendingPathComponent("Draft.md"))
 
@@ -122,7 +122,7 @@ final class VaultChangesInTurnTests: XCTestCase {
         let move = Task { @MainActor in await workspace.rename(try VaultPath("Lecture.md"), to: "Renamed") }
         try await waitUntil("the move to reach the file") { presenter.isHoldingAWriter }
         let waitingRename = Task { @MainActor in await workspace.move(try VaultPath("Draft.md"), to: try VaultPath("Final.md")) }
-        try await waitUntil { workspace.pathsBeingMoved.contains(try VaultPath("Draft.md")) }
+        try await waitUntil { workspace.movesUnderWay.paths.contains(try VaultPath("Draft.md")) }
         try await workspace.openFolderAsVault(secondVault)
         workspace.hasCompletedIndexScan = false
 
@@ -149,7 +149,7 @@ final class VaultChangesInTurnTests: XCTestCase {
         let move = Task { @MainActor in await workspace.rename(try VaultPath("Lecture.md"), to: "Renamed") }
         try await waitUntil("the move to reach the file") { presenter.isHoldingAWriter }
         let waitingRename = Task { @MainActor in await otherWindow.move(try VaultPath("Draft.md"), to: try VaultPath("Final.md")) }
-        try await waitUntil { otherWindow.pathsBeingMoved.contains(try VaultPath("Draft.md")) }
+        try await waitUntil { otherWindow.movesUnderWay.paths.contains(try VaultPath("Draft.md")) }
         linker.text += "typed"
         XCTAssertNotNil(linker.moveHold)
 
@@ -228,7 +228,7 @@ final class VaultChangesInTurnTests: XCTestCase {
         await workspace.rename(try VaultPath("Folder"), to: "Work")
         await workspace.rename(try VaultPath("Lecture.md"), to: "Renamed")
         try await workspace.openFolderAsVault(secondVault)
-        await workspace.vaultChangesAskedFor.waitUntilAllEnded()
+        await workspace.workUnderWay.changesAskedFor.waitUntilAllEnded()
 
         XCTAssertNil(workspace.errorMessage)
         XCTAssertEqual(try text(of: "Work/Linker.md", in: firstVault), "[[Renamed]]")

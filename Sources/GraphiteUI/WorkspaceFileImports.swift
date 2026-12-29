@@ -5,8 +5,8 @@
  * Description: Files brought into the vault from outside it, by a drop, the file picker or another app's Open in.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 25/12/2026
+ * Version: 0.7
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -34,7 +34,7 @@ extension WorkspaceModel {
                      importers: [FileTypeImporter] = DroppedFileImporters.registered,
                      zipArchives: ZipArchiveHandling = .unpacked) async -> [VaultPath] {
         // Graphite quit in the middle of a drop of many files left the rest of them out without a word.
-        await filesBeingCopied.including {
+        await workUnderWay.copies.including {
             await importFilesNow(from: chosenSources, into: directory, stagedCopies: stagedCopies, importers: importers, zipArchives: zipArchives)
         }
     }

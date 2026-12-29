@@ -6,8 +6,8 @@
  *              before its file is deleted, and putting the picture back where it was in the note.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -135,7 +135,7 @@ extension WorkspaceModel {
     func askToDeletePicture(_ path: VaultPath, shownIn session: MarkdownSession) async {
         let note = session.path
         let notesUsingPicture = try? await index?.backlinks(to: path, includesPropertyLinks: true) // Nil: the question says it cannot tell.
-        pendingPictureDeletion = PictureDeletionQuestion(picture: path, note: note,
+        deletionQuestions.picture = PictureDeletionQuestion(picture: path, note: note,
                                                          otherNoteCount: notesUsingPicture.map { notes in Set(notes).subtracting([note]).count })
     }
 

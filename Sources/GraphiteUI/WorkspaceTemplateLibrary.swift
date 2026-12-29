@@ -5,8 +5,8 @@
  * Description: The open vault's Templates folder for the window's library model, and notebooks made of its covers and paper.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -39,15 +39,9 @@ extension WorkspaceModel {
                 }
             },
             askInWindow: { [weak self] question in
-                if self?.store === store { self?.askInTurn(question) }
+                if self?.store === store { self?.linkUpdateQuestions.askInTurn(question) }
             },
             tellInWindow: { [weak self] problem in self?.errorMessage = problem }))
-    }
-
-    /// Asks a question the library's sheet left. One already asked goes first, and this move is planned again after it.
-    private func askInTurn(_ question: PendingMove) {
-        guard let pendingMove else { return pendingMove = question }
-        for request in [question.request] + question.queuedMoves.removeAll() { pendingMove.queuedMoves.append(request) }
     }
 
     /// Makes a change the library asked for, in the vault it was asked in, and gives what the window would say of it: the

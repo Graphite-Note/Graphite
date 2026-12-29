@@ -6,7 +6,7 @@
  *              rename that keeps the viewer on its picture with every place in the note right.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 29/12/2026
  */
 
@@ -222,17 +222,17 @@ final class PictureNamingTests: XCTestCase {
         naming.begin(renaming: try VaultPath("Boat.png"))
         naming.type("Ship")
         let cancelled = Task { await workspace.finishRenamingViewedPicture() }
-        try await waitUntil("the question") { workspace.pendingMove != nil }
+        try await waitUntil("the question") { workspace.linkUpdateQuestions.current != nil }
         XCTAssertEqual(naming.stage, .renaming)
-        workspace.pendingMove = nil
+        workspace.linkUpdateQuestions.current = nil
         await cancelled.value
         XCTAssertEqual(naming.stage, .typing(problem: nil))
         XCTAssertEqual(naming.typedName, "Ship")
         XCTAssertEqual(workspace.viewedImage?.name, "Boat.png")
 
         let answered = Task { await workspace.finishRenamingViewedPicture() }
-        try await waitUntil("the question again") { workspace.pendingMove != nil }
-        let question = try XCTUnwrap(workspace.pendingMove)
+        try await waitUntil("the question again") { workspace.linkUpdateQuestions.current != nil }
+        let question = try XCTUnwrap(workspace.linkUpdateQuestions.current)
         await workspace.resolve(question, updatesLinks: false)
         await answered.value
         XCTAssertEqual(naming.stage, .shown)

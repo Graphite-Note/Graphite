@@ -7,8 +7,8 @@
  *              them. Deleting several asks once, where deleting one would ask.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 24/12/2026
+ * Version: 0.8
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -20,7 +20,7 @@ extension WorkspaceModel {
     /// cannot move (its folder already holds the name) is reported while the others still move.
     func move(_ paths: [VaultPath], into folder: VaultPath) async {
         // Of all of them, so that quitting between two does not leave the rest where they were.
-        await vaultChangesAskedFor.including { await moveOneAfterAnother(paths, into: folder) }
+        await workUnderWay.changesAskedFor.including { await moveOneAfterAnother(paths, into: folder) }
     }
 
     private func moveOneAfterAnother(_ paths: [VaultPath], into folder: VaultPath) async {
@@ -62,7 +62,7 @@ extension WorkspaceModel {
     func requestDeletion(of paths: [VaultPath], undoIsVisible: Bool) async {
         let outermostPaths = Self.outermost(paths)
         if outermostPaths.count == 1 { return await requestDeletion(of: outermostPaths[0], undoIsVisible: undoIsVisible) }
-        if deletionAsksFirst(undoIsVisible: undoIsVisible) { pendingDeletionOfItems = outermostPaths } else { await delete(outermostPaths) }
+        if deletionAsksFirst(undoIsVisible: undoIsVisible) { deletionQuestions.chosenItems = outermostPaths } else { await delete(outermostPaths) }
     }
 
     /// The paths not inside another of them: a folder chosen with items inside it moves, copies or deletes them with it.

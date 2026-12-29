@@ -6,8 +6,8 @@
  *              typed for, without a question and without holding up the vault that opens.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -82,7 +82,7 @@ extension WorkspaceModel {
                                    asksAboutLinks: !vaultSettings.updatesLinksAutomatically)
         let decision = vaultLeaving.decision()
         Task {
-            await vaultChangesAskedFor.including {
+            await workUnderWay.changesAskedFor.including {
                 do { try await finishMove(of: path, to: destination, in: vault, leavingDecided: decision) } catch { errorMessage.report(error) }
             }
         }
@@ -124,7 +124,7 @@ extension WorkspaceModel {
             if plan.hasNameThatBreaksWikilinks {
                 throw GraphiteError.invalidFile(FileMoveRefusal.nameBreaksWikilinks(newName: destination.name, movedName: path.name).message)
             }
-            let report = try await vaultChangesUnderWay.including {
+            let report = try await workUnderWay.changesOfFiles.including {
                 try await changesInTurn.moveItem(clock: clock) { itemDidMove in
                     try await fileOperations.move(path, to: destination, applying: plan, didMove: itemDidMove)
                 }
@@ -134,7 +134,7 @@ extension WorkspaceModel {
             try? await lease.index.refresh(paths: Array(report.moves.keys) + Array(report.moves.values) + report.updatedNotes, root: vault.access.root)
             _ = finishMoveInClosedVault(vault.identifier, report, from: path, to: destination, updatesLinks: true)
             if vault.asksAboutLinks, plan.changedLinkCount > 0 {
-                notice = Self.linksUpdatedUnasked(renaming: path, to: destination, inVaultNamed: vault.access.root.lastPathComponent)
+                notice = MoveMessages.linksUpdatedUnasked(renaming: path, to: destination, inVaultNamed: vault.access.root.lastPathComponent)
             }
         }
     }
@@ -188,11 +188,5 @@ extension WorkspaceModel {
             if note.vaultRoot.standardizedFileURL == vault.access.root.standardizedFileURL { savedPaths.append(note.path) }
         }
         return savedPaths
-    }
-
-    /// Links were changed in a vault whose settings ask first, but the question would have gone with the vault, and left as
-    /// they were the links would no longer lead anywhere.
-    static func linksUpdatedUnasked(renaming path: VaultPath, to destination: VaultPath, inVaultNamed vaultName: String) -> String {
-        "“\(path.name)” in “\(vaultName)” is now “\(destination.name)”, and the links to it were updated."
     }
 }

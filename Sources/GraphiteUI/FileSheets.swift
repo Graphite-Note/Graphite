@@ -6,7 +6,7 @@
  *              file chooser of Import….
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.14
+ * Version: 0.15
  * Date: 29/12/2026
  */
 
@@ -59,22 +59,22 @@ struct FileManagementPresentation: ViewModifier {
                     .tint(workspace.accentColor)
                     .closesSheetWithCommandW()
             }
-            .modifier(LinkUpdateQuestion(question: $workspace.pendingMove, vaultName: workspace.title) { pendingMove, answer in
+            .modifier(LinkUpdateQuestion(question: Bindable(workspace.linkUpdateQuestions).current, vaultName: workspace.title) { pendingMove, answer in
                 Task { await workspace.resolve(pendingMove, updatesLinks: answer != .leavesLinks, alwaysUpdates: answer == .alwaysUpdatesLinks) }
             })
-            .confirmationDialog("Delete “\(workspace.pendingDeletion?.name ?? "")”?", isPresented: Binding(get: { workspace.pendingDeletion != nil }, set: { isPresented in
-                if !isPresented { workspace.pendingDeletion = nil }
-            }), titleVisibility: .visible, presenting: workspace.pendingDeletion) { path in
+            .confirmationDialog("Delete “\(workspace.deletionQuestions.item?.name ?? "")”?", isPresented: Binding(get: { workspace.deletionQuestions.item != nil }, set: { isPresented in
+                if !isPresented { workspace.deletionQuestions.item = nil }
+            }), titleVisibility: .visible, presenting: workspace.deletionQuestions.item) { path in
                 Button("Delete", role: .destructive) { Task { await workspace.delete(path) } }
                 Button("Cancel", role: .cancel) {}
             } message: { _ in
                 Text(workspace.vaultSettings.deletionMethod.confirmationExplanation(itemCount: 1))
             }
-            .modifier(PictureDeletionConfirmation(question: $workspace.pendingPictureDeletion,
+            .modifier(PictureDeletionConfirmation(question: Bindable(workspace.deletionQuestions).picture,
                                                   deletionMethod: workspace.vaultSettings.deletionMethod) { question in
                 Task { await workspace.deletePicture(question) }
             })
-            .modifier(ItemsDeletionConfirmation(pendingPaths: $workspace.pendingDeletionOfItems,
+            .modifier(ItemsDeletionConfirmation(pendingPaths: Bindable(workspace.deletionQuestions).chosenItems,
                                                 deletionMethod: workspace.vaultSettings.deletionMethod) { paths in
                 Task { await workspace.delete(paths) }
             })
@@ -120,7 +120,7 @@ struct LinkUpdateQuestion: ViewModifier {
     }
 }
 
-/// The question before a picture's file is deleted from the note that shows it (`WorkspaceModel.pendingPictureDeletion`).
+/// The question before a picture's file is deleted from the note that shows it (`DeletionQuestions.picture`).
 private struct PictureDeletionConfirmation: ViewModifier {
     @Binding var question: PictureDeletionQuestion?
     let deletionMethod: DeletionMethod
@@ -142,7 +142,7 @@ private struct PictureDeletionConfirmation: ViewModifier {
     }
 }
 
-/// The one question before deleting several items chosen together (`WorkspaceModel.pendingDeletionOfItems`).
+/// The one question before deleting several items chosen together (`DeletionQuestions.chosenItems`).
 private struct ItemsDeletionConfirmation: ViewModifier {
     @Binding var pendingPaths: [VaultPath]?
     let deletionMethod: DeletionMethod

@@ -6,8 +6,8 @@
  *              new place, or until a property has its new name in every note.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -33,7 +33,7 @@ final class QuittingDuringMovesTests: XCTestCase {
             await workspace.rename(try VaultPath("Lecture.md"), to: "Seminar")
         }
         // Looked for at each turn: it can be over in a moment.
-        while workspace.vaultChangesAskedFor.isEmpty, !hasRenameEnded { await Task.yield() }
+        while workspace.workUnderWay.changesAskedFor.isEmpty, !hasRenameEnded { await Task.yield() }
 
         try await workspace.openWindow.saveOpenDocuments()
 
@@ -47,7 +47,7 @@ final class QuittingDuringMovesTests: XCTestCase {
     func testGraphiteStaysOpenWhileAMoveIsChangingFiles() async throws {
         let (workspace, _) = try await testBed.openedWorkspace(files: ["Lecture.md": "Text\n"])
 
-        let isSafeDuringTheMove = await workspace.vaultChangesUnderWay.including {
+        let isSafeDuringTheMove = await workspace.workUnderWay.changesOfFiles.including {
             await workspace.keepUnsavedDocumentsBeforeQuitting(writesPDFCopies: false)
         }
         let isSafeAfterwards = await workspace.keepUnsavedDocumentsBeforeQuitting(writesPDFCopies: false)
@@ -61,9 +61,9 @@ final class QuittingDuringMovesTests: XCTestCase {
         let (workspace, vault) = try await testBed.openedWorkspace(files: ["Lecture.md": "Text\n", "First.md": "See [[Lecture]].\n"])
         try await waitUntil("the vault to be read") { workspace.hasCompletedIndexScan }
         await workspace.rename(try VaultPath("Lecture.md"), to: "Seminar")
-        let question = try XCTUnwrap(workspace.pendingMove)
+        let question = try XCTUnwrap(workspace.linkUpdateQuestions.current)
         let answering = Task { await workspace.resolve(question, updatesLinks: true, alwaysUpdates: true) }
-        while workspace.pendingMove != nil { await Task.yield() }
+        while workspace.linkUpdateQuestions.current != nil { await Task.yield() }
         XCTAssertTrue(workspace.hasMoreToSaveBeforeQuitting)
 
         try await workspace.openWindow.saveOpenDocuments()
@@ -83,7 +83,7 @@ final class QuittingDuringMovesTests: XCTestCase {
             await workspace.renameProperty("rating", to: "score")
             hasRenamingEnded = true
         }
-        while workspace.vaultChangesAskedFor.isEmpty, !hasRenamingEnded { await Task.yield() }
+        while workspace.workUnderWay.changesAskedFor.isEmpty, !hasRenamingEnded { await Task.yield() }
 
         try await workspace.openWindow.saveOpenDocuments()
 
@@ -99,7 +99,7 @@ final class QuittingDuringMovesTests: XCTestCase {
         let sources = names.map { name in outside.location(of: name) }
         let importing = Task { await workspace.importFiles(from: sources, into: .root) }
         let copying = Task { await workspace.duplicate([try VaultPath("Course")]) }
-        while workspace.filesBeingCopied.isEmpty { await Task.yield() }
+        while workspace.workUnderWay.copies.isEmpty { await Task.yield() }
         XCTAssertTrue(workspace.openWindow.hasMoreToSave())
         XCTAssertEqual(workspace.lossesByQuittingNow(), ["The files still being copied into the vault: those not there yet are left out."])
 
@@ -117,7 +117,7 @@ final class QuittingDuringMovesTests: XCTestCase {
         let release = AsyncStream<Void>.makeStream()
         let save = Task { for await _ in release.stream {} }
         workspace.attachmentSavesUnderWay[UUID()] = save
-        let losses = await workspace.vaultChangesUnderWay.including { workspace.lossesByQuittingNow() }
+        let losses = await workspace.workUnderWay.changesOfFiles.including { workspace.lossesByQuittingNow() }
         XCTAssertEqual(losses.count, 2, losses.joined(separator: " "))
         XCTAssertTrue(losses.contains("A file you pasted or dropped, which is not in the vault yet."))
         workspace.attachmentSavesUnderWay = [:]

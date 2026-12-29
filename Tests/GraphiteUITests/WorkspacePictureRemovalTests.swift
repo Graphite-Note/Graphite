@@ -6,8 +6,8 @@
  *              place in the note, and where the two commands stand in a menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -51,7 +51,7 @@ final class WorkspacePictureRemovalTests: XCTestCase {
         workspace.pictureRemovalActions(for: session).remove(tent, location)
         XCTAssertEqual(session.text, Self.noteText.replacingOccurrences(of: " ![[Tent.png]]", with: ""))
         XCTAssertTrue(workspace.isInVault(tent), "The file stays.")
-        XCTAssertNil(workspace.pendingPictureDeletion, "Nothing is asked.")
+        XCTAssertNil(workspace.deletionQuestions.picture, "Nothing is asked.")
         let offer = try XCTUnwrap(workspace.fileUndo.offer)
         XCTAssertEqual(offer.message, "Removed “Tent.png” from the note")
         XCTAssertTrue(workspace.isOfferForPictureOfOpenNote(offer))
@@ -64,14 +64,14 @@ final class WorkspacePictureRemovalTests: XCTestCase {
     func testDeleteAsksFirstAndSaysWhoElseUsesThePicture() async throws {
         let (workspace, session) = try await openNote()
         await workspace.askToDeletePicture(try VaultPath("Tent.png"), shownIn: session)
-        let question = try XCTUnwrap(workspace.pendingPictureDeletion)
+        let question = try XCTUnwrap(workspace.deletionQuestions.picture)
         XCTAssertEqual(question.otherNoteCount, 2, "The note itself is not counted.")
         XCTAssertEqual(question.message(for: .vaultTrash), "2 other notes use this picture. It goes to the vault's .trash folder.")
         XCTAssertEqual(session.text, Self.noteText, "Asking changes nothing.")
         XCTAssertTrue(workspace.isInVault(question.picture))
 
         await workspace.askToDeletePicture(try VaultPath("Boat.png"), shownIn: session)
-        XCTAssertEqual(workspace.pendingPictureDeletion?.message(for: .permanent),
+        XCTAssertEqual(workspace.deletionQuestions.picture?.message(for: .permanent),
                        "No other note uses this picture. It is deleted for good. This cannot be undone.")
     }
 

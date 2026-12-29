@@ -5,7 +5,7 @@
  * Description: PDF session behavior that other groups' fixes asked the workspace area to complete.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
+ * Version: 0.12
  * Date: 29/12/2026
  */
 
@@ -369,9 +369,9 @@ final class UiWorkspaceAreaHandoffTests: XCTestCase {
     }
 
     func testNotesNotUpdatedAreListedWithTheirOwnReasons() throws {
-        let message = WorkspaceModel.describeNotesNotUpdated([
-            try VaultPath("Large.md"): .tooLarge,
-            try VaultPath("Edited.md"): .changedSincePlanning
+        let message = MoveMessages.notesNotUpdated([
+            try VaultPath("Large.md"): LinkUpdateFailure.tooLarge.explanation,
+            try VaultPath("Edited.md"): LinkUpdateFailure.changedSincePlanning.explanation
         ], movedItemName: "Renamed.md")
         XCTAssertTrue(message.contains("2 notes"), message)
         XCTAssertTrue(message.contains("“Edited.md” (it changed elsewhere in the meantime)"), message)

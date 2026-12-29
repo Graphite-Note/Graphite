@@ -6,8 +6,8 @@
  *              was typed for, without a question or a wait, and a command goes on in the vault it was given in.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -54,7 +54,7 @@ final class LeavingVaultTests: XCTestCase {
     }
 
     private func linksUpdated(in vault: URL) throws -> String {
-        WorkspaceModel.linksUpdatedUnasked(renaming: try VaultPath("Lecture.md"), to: try VaultPath("Seminar.md"), inVaultNamed: vault.lastPathComponent)
+        MoveMessages.linksUpdatedUnasked(renaming: try VaultPath("Lecture.md"), to: try VaultPath("Seminar.md"), inVaultNamed: vault.lastPathComponent)
     }
 
     // MARK: Names being typed
@@ -67,7 +67,7 @@ final class LeavingVaultTests: XCTestCase {
 
         try await workspace.openFolderAsVault(otherVault)
 
-        XCTAssertNil(workspace.pendingMove)
+        XCTAssertNil(workspace.linkUpdateQuestions.current)
         XCTAssertNil(workspace.errorMessage)
         XCTAssertTrue(isThere("Seminar.md", in: vault))
         XCTAssertEqual(try testBed.text(of: "First.md", in: vault), "See [[Seminar]].\n")
@@ -84,7 +84,7 @@ final class LeavingVaultTests: XCTestCase {
 
         try await workspace.openFolderAsVault(otherVault)
         XCTAssertEqual(workspace.folderAccess?.root.lastPathComponent, otherVault.lastPathComponent)
-        await workspace.vaultChangesAskedFor.waitUntilAllEnded()
+        await workspace.workUnderWay.changesAskedFor.waitUntilAllEnded()
 
         XCTAssertNil(workspace.errorMessage)
         XCTAssertTrue(isThere("Seminar.md", in: vault))
@@ -103,7 +103,7 @@ final class LeavingVaultTests: XCTestCase {
         showScanUnderWay(in: workspace)
 
         try await workspace.openFolderAsVault(try testBed.makeVault(files: ["Other.md": ""]))
-        await workspace.vaultChangesAskedFor.waitUntilAllEnded()
+        await workspace.workUnderWay.changesAskedFor.waitUntilAllEnded()
         await workspace.latestRecoveryWork?.value
 
         XCTAssertFalse(try copies.snapshots(for: VaultPath("Seminar.md")).isEmpty)
@@ -120,7 +120,7 @@ final class LeavingVaultTests: XCTestCase {
         showScanUnderWay(in: workspace)
 
         try await workspace.openFolderAsVault(vault)
-        await workspace.vaultChangesAskedFor.waitUntilAllEnded()
+        await workspace.workUnderWay.changesAskedFor.waitUntilAllEnded()
 
         XCTAssertNil(workspace.errorMessage)
         XCTAssertTrue(isThere("Seminar.md", in: vault))
@@ -141,7 +141,7 @@ final class LeavingVaultTests: XCTestCase {
         workspace.isIndexing = false
         try await waitUntil("the question about the links") {
             workspace.endRunningScanWaits()
-            return workspace.pendingMove != nil
+            return workspace.linkUpdateQuestions.current != nil
         }
 
         XCTAssertTrue(isThere("Lecture.md", in: vault), "Nothing is renamed before the answer.")

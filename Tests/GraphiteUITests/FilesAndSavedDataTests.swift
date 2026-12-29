@@ -6,7 +6,7 @@
  *              temporary vault folders: renames and moves, windows on two vaults, versions, recovery.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 29/12/2026
  */
 
@@ -299,7 +299,7 @@ final class FilesAndSavedDataTests: XCTestCase {
         let pdf = try XCTUnwrap(workspace.tabDocuments.values.compactMap(\.pdfSession).first)
 
         await workspace.rename(try VaultPath("Course"), to: "Course 2026")
-        let question = try XCTUnwrap(workspace.pendingMove, "Graphite asks whether to update the 2,000 links")
+        let question = try XCTUnwrap(workspace.linkUpdateQuestions.current, "Graphite asks whether to update the 2,000 links")
         // Made while the question is open: saved before anything moves.
         try pdf.rotatePages([0], clockwise: true)
         var hasMoveEnded = false
@@ -510,8 +510,8 @@ final class FilesAndSavedDataTests: XCTestCase {
     func testAskingToMoveAnItemAlreadyMovingSaysSo() async throws {
         let (workspace, _) = try await makeWorkspace(files: ["Lecture.md": "text", "Other.md": ""])
         let path = try VaultPath("Lecture.md")
-        workspace.pathsBeingMoved.insert(path)
-        let outcome = await workspace.move(path, to: try VaultPath("Renamed.md"))
+        let destination = try VaultPath("Renamed.md")
+        let outcome = await workspace.movesUnderWay.including(path) { await workspace.move(path, to: destination) }
         XCTAssertEqual(outcome, .refused(.alreadyMoving))
         XCTAssertEqual(workspace.notice, FileMoveRefusal.alreadyMoving.message)
     }
@@ -522,7 +522,7 @@ final class FilesAndSavedDataTests: XCTestCase {
         let workspace = WorkspaceModel(processServices: processServices, clock: clock)
         try await workspace.openFolderAsVault(vault)
         try await waitUntil { workspace.hasCompletedIndexScan }
-        let stopShowing = workspace.startShowingMoveProgress(of: try VaultPath("Lecture.md"))
+        let stopShowing = workspace.movesUnderWay.startShowingProgress(of: try VaultPath("Lecture.md"))
         XCTAssertNil(workspace.notice, "A quick move says nothing.")
         try await waitUntil { clock.pendingSleepDurations.contains(.seconds(1)) }
         clock.advance(by: .seconds(1))
@@ -549,14 +549,14 @@ final class FilesAndSavedDataTests: XCTestCase {
         try await waitUntil("the move waits for the scan") {
             clock.pendingSleepDurations.contains(.seconds(1)) && clock.pendingSleepDurations.contains(.seconds(10))
         }
-        XCTAssertTrue(workspace.pathsBeingMoved.contains(lecture), "Asking again says it is already moving.")
+        XCTAssertTrue(workspace.movesUnderWay.paths.contains(lecture), "Asking again says it is already moving.")
         clock.advance(by: .seconds(1))
         try await waitUntil("the wait says the item is moving") { workspace.notice == "Moving “Lecture.md”…" }
         clock.advance(by: .seconds(9))
         let outcome = await moving.value
         XCTAssertEqual(outcome, .refused(.vaultStillBeingRead(movedName: "Lecture.md")))
         XCTAssertNil(workspace.notice)
-        XCTAssertTrue(workspace.pathsBeingMoved.isEmpty)
+        XCTAssertTrue(workspace.movesUnderWay.paths.isEmpty)
     }
 
     // MARK: HUNT-101: copies before deleting
@@ -618,7 +618,7 @@ final class FilesAndSavedDataTests: XCTestCase {
     /// A rename, with "Update Links" chosen when Graphite asks.
     private func renameAnsweringUpdateLinks(_ path: VaultPath, to name: String, in workspace: WorkspaceModel) async {
         await workspace.rename(path, to: name)
-        if let question = workspace.pendingMove { await workspace.resolve(question, updatesLinks: true) }
+        if let question = workspace.linkUpdateQuestions.current { await workspace.resolve(question, updatesLinks: true) }
     }
 
     private func coordinatedMove(from oldLocation: URL, to newLocation: URL) throws {

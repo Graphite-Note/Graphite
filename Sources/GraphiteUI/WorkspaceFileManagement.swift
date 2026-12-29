@@ -2,10 +2,10 @@
  * File: WorkspaceFileManagement.swift
  * -----------------------------------
  * Layer: UI
- * Description: File explorer actions: new folders, moves with link updates, moves made elsewhere, and deletion.
+ * Description: File explorer actions: new folders, and moves and renames with link updates.
  *
  * Authors: Bahey Shalash
- * Version: 0.45
+ * Version: 0.46
  * Date: 29/12/2026
  */
 
@@ -50,20 +50,35 @@ struct PlannedMove {
     }
 }
 
-/// Changes made to an open note while its file was moving, for its new place.
-struct EditDuringMove {
-    let newPath: VaultPath
-    /// The whole file as the open document would save it.
-    let data: Data
-    /// The file as it was just before the move, which the changes were made over;
-    /// nil when it could not be read then.
-    let revisionBeforeMove: FileRevision?
-    /// The draft of the text, which goes once the text is in a file.
-    var draftKeeper: DocumentDraftKeeper?
+/// An item on its way to its new place, with the plan it moves by.
+struct MoveBeingMade {
+    /// Where the item was, and where it goes. The request's own paths follow the move itself.
+    let path: VaultPath
+    let destination: VaultPath
+    let updatesLinks: Bool
+    let planned: PlannedMove
+    let fileOperations: VaultFileOperations
 }
 
-/// File explorer actions: new folders, renaming and moving with link updates, and deletion, following the vault's Obsidian
-/// settings.
+/// What must be read before an item moves, as its files are no longer at their old places afterwards.
+struct ReadBeforeMove {
+    /// The files of the open notes inside the item, which text typed during the move was typed over.
+    let revisionsOfOpenNotes: [VaultPath: FileRevision]
+    /// The PDFs and drawings whose ink links to a file of the move.
+    let filesLinkingFromInk: Set<VaultPath>
+}
+
+/// What the open documents of a moved item had not saved as it moved.
+struct TypedDuringMove {
+    /// The notes that went on at the new place, which save there.
+    let notesFollowing: [MarkdownSession]
+    /// The text of the notes that could not.
+    let edits: [EditDuringMove]
+    /// The PDFs that could not.
+    let pdfs: [PDFSession]
+}
+
+/// File explorer actions: new folders, and renaming and moving with link updates, following the vault's Obsidian settings.
 extension WorkspaceModel {
     /// The PDFs whose pages link to a note of the move, or to a recording their ink was written during, and the drawings
     /// written during one, read from the index before anything moves (the index records them, `PDFTypedAnnotationText.indexedText`
@@ -118,39 +133,36 @@ extension WorkspaceModel {
         let path = request.path, destination = request.destination
         // Without them, a vault may be left before its index has opened.
         guard let fileOperations else { return vaultLeaving.isUnderWay ? moveOnceVaultIsRead(path, to: destination) : .refused(.noVaultOpen) }
-        guard !pathsBeingMoved.contains(path) else {
+        guard !movesUnderWay.paths.contains(path) else {
             notice = FileMoveRefusal.alreadyMoving.message
             return .refused(.alreadyMoving)
         }
         // A drop of several items asks one question at a time; the rest wait for its answer,
         // and their links are planned only once the earlier moves are done.
-        if let pendingMove {
-            if pendingMove.request.path == path { return .awaitingAnswer }
-            pendingMove.queuedMoves.append(request)
-            return .queued
-        }
+        if let outcome = linkUpdateQuestions.outcomeWhileAsking(request) { return outcome }
         if isTakenByAnotherItem(destination, movingFrom: path) {
             return refuse(with: .destinationTaken(destination))
         }
         // The move is shown as under way from here: waiting for the index below can take seconds after a launch,
         // in which the item kept its old name with no sign that the rename had been taken.
-        pathsBeingMoved.insert(path)
-        let stopShowingProgress = startShowingMoveProgress(of: path)
-        defer {
-            pathsBeingMoved.remove(path)
-            stopShowingProgress()
+        return await movesUnderWay.including(path) {
+            await vaultChangesInTurn.inTurn { await planMoveInTurn(request, ofItemAt: path, through: fileOperations, asking: ask) }
         }
-        return await vaultChangesInTurn.inTurn {
-            guard isVaultOpen(fileOperations) else { return refuseMoveInClosedVault(of: path) } // What follows asks about the vault open now.
-            // Notes linking to the item are found through the index. Before a scan this launch
-            // finishes, some would be missed and their links silently left broken. An index
-            // complete from an earlier launch is checked in moments, so that is waited for.
-            guard await isIndexCompleteAfterRunningScan() else {
-                if vaultLeaving.isUnderWay { return moveOnceVaultIsRead(request.path, to: request.destination) }
-                return refuse(with: .vaultStillBeingRead(movedName: path.name))
-            }
-            return await planAndCompleteMove(of: request, through: fileOperations, asking: ask)
+    }
+
+    /// Plans a move whose turn has come, once the index can tell which notes link to its item.
+    /// - Parameter path: Where the item was when the move began to wait for its turn, by which a refusal names it.
+    private func planMoveInTurn(_ request: RequestedMove, ofItemAt path: VaultPath, through fileOperations: VaultFileOperations,
+                                asking ask: ((PendingMove) -> Void)?) async -> FileMoveOutcome {
+        guard isVaultOpen(fileOperations) else { return refuseMoveInClosedVault(of: path) } // What follows asks about the vault open now.
+        // Notes linking to the item are found through the index. Before a scan this launch
+        // finishes, some would be missed and their links silently left broken. An index
+        // complete from an earlier launch is checked in moments, so that is waited for.
+        guard await isIndexCompleteAfterRunningScan() else {
+            if vaultLeaving.isUnderWay { return moveOnceVaultIsRead(request.path, to: request.destination) }
+            return refuse(with: .vaultStillBeingRead(movedName: path.name))
         }
+        return await planAndCompleteMove(of: request, through: fileOperations, asking: ask)
     }
 
     /// Whether the window still has the vault `fileOperations` acts on. Paths mean nothing in
@@ -233,12 +245,13 @@ extension WorkspaceModel {
         return try await fileOperations.linkUpdates(forMoving: request.path, to: request.destination, givingBack: request.textsBeforeMove)
     }
 
+    /// Moves the item with its links, and takes everything open and remembered of it along.
     private func completeMove(_ request: RequestedMove, plan firstPlan: LinkUpdatePlan, updatesLinks: Bool,
                               through fileOperations: VaultFileOperations) async -> FileMoveOutcome {
         let path = request.path, destination = request.destination
         guard isVaultOpen(fileOperations) else { return refuseMoveInClosedVault(of: path) }
         let vaultIdentifier = currentVaultIdentifier
-        let stopShowingProgress = startShowingMoveProgress(of: path)
+        let stopShowingProgress = movesUnderWay.startShowingProgress(of: path)
         defer { stopShowingProgress() }
         do {
             let changesInTurn = vaultChangesInTurn // Another vault, with its own, may open during the move.
@@ -246,53 +259,88 @@ extension WorkspaceModel {
             guard let plannedMove = try await planHoldingSaves(updating: firstPlan, updatesLinks: updatesLinks, for: request, through: fileOperations)
             else { return refuseMoveInClosedVault(of: path) }
             defer { plannedMove.releaseSaves() }
-            let plan = plannedMove.links
-            guard !(updatesLinks && plan.hasNameThatBreaksWikilinks) else { return refuseNameThatBreaksWikilinks(movingFrom: path, to: destination) }
-            let revisionsBeforeMove = await revisionsOfOpenNotes(inside: path)
-            let linkingFiles = updatesLinks ? await filesLinkingFromInk(toFilesOf: plan.moves) : []
-            // Told first: the links are rewritten after the item has moved, and the file list may be read again meanwhile.
-            fileTreeNaming?.itemIsMoved(path, to: destination)
-            let report = try await changesInTurn.moveItem(clock: clock, whenUnanswered: plannedMove.releaseSavesOfWhatStays) { itemDidMove in
-                try await fileOperations.move(path, to: destination, applying: updatesLinks ? plan : nil, didMove: itemDidMove)
+            guard !(updatesLinks && plannedMove.links.hasNameThatBreaksWikilinks) else {
+                return refuseNameThatBreaksWikilinks(movingFrom: path, to: destination)
             }
-            changesInTurn.itemMoved(from: path, to: destination)
+            let move = MoveBeingMade(path: path, destination: destination, updatesLinks: updatesLinks, planned: plannedMove, fileOperations: fileOperations)
+            let readBefore = await readBeforeMove(move)
+            let report = try await moveItem(move, inTurnOf: changesInTurn)
             guard isVaultOpen(fileOperations) else {
                 return finishMoveInClosedVault(vaultIdentifier, report, from: path, to: destination, updatesLinks: updatesLinks)
             }
-            // A note goes on at the new place in its own session, undo history and text typed meanwhile included.
-            let notesFollowing = followMoveInOpenNotesOfEveryWindow(from: path, to: destination)
-            // After those notes put aside the drafts that must not reach the new place.
-            moveDrafts(from: path, to: destination)
-            // Read before the tabs let go of their sessions, with no suspension in between,
-            // so every keystroke made during the move is kept.
-            let editsDuringMove = unsavedEdits(inside: path, movedTo: destination, revisionsBeforeMove: revisionsBeforeMove)
-            let pdfsEditedDuringMove = pdfSessionsLeftBehind(inside: path, movedTo: destination)
-            expandedFolders = Set(expandedFolders.map { folder in (try? folder.replacingPrefix(path, with: destination)) ?? folder })
-            // Tabs whose session could not follow load their files again from the new place.
-            followMoveInNavigation(from: path, to: destination)
-            plannedMove.heldNotes.release()
-            // First: a note typed in whose links the move changed would be saved over the version before them, and be refused.
-            await checkOpenNotes(changedByMove: Set(report.updatedNotes), heldBy: plannedMove.heldNotes)
-            await saveTextOfNotes(notesFollowing)
-            let (keptEditPaths, editProblems) = await saveEditsMadeDuringMove(editsDuringMove, in: fileOperations.store)
-            let (keptPDFPaths, pdfProblems) = await savePDFEditsMadeDuringMove(pdfsEditedDuringMove, from: path, to: destination, in: fileOperations.store)
-            // Without link updates the report lists only the moved item itself; the plan
-            // lists every indexed file inside a moved folder.
-            let movedFiles = report.moves.merging(plan.moves) { reportedDestination, _ in reportedDestination }
-            let relinked = updatesLinks ? await relinkPDFsAndDrawings(linkingFiles, after: movedFiles) : (written: [], problems: [])
-            refreshIndexFollowingMove(Array(movedFiles.keys) + Array(movedFiles.values) + report.updatedNotes + keptEditPaths + keptPDFPaths + relinked.written)
-            // A base or a link can have written a note just before its file moved, and looked for its tab at the old place.
-            await checkOpenNotes(changedByMove: Set(keptEditPaths + notesFollowing.compactMap(path(ofOpenNote:))), heldBy: plannedMove.heldNotes)
-            await takeInMove(of: path, to: destination, on: plannedMove.heldCanvases)
-            await refreshDirectoryAndTellOthers(ofMoveFrom: path, to: destination)
-            redrawEmbedsOfMovedFiles(Array(movedFiles.keys) + Array(movedFiles.values), in: fileOperations.store)
-            tellAbout(report, problems: editProblems + pdfProblems + relinked.problems, movedItemName: destination.name, updatesLinks: updatesLinks)
-            offerUndoOfMove(.move(from: path, to: destination, textsBefore: report.textsBeforeMove), to: destination)
-            await readAgainRelinkedPDFs(relinked.written)
+            await followMove(move, report: report, readBefore: readBefore)
             return .moved
         } catch {
             return refuse(for: error)
         }
+    }
+
+    private func readBeforeMove(_ move: MoveBeingMade) async -> ReadBeforeMove {
+        let revisions = await revisionsOfOpenNotes(inside: move.path)
+        let linkingFiles = move.updatesLinks ? await filesLinkingFromInk(toFilesOf: move.planned.links.moves) : []
+        return ReadBeforeMove(revisionsOfOpenNotes: revisions, filesLinkingFromInk: linkingFiles)
+    }
+
+    /// Moves the item on the disk and rewrites the links to it, and tells the moves that wait where it is now.
+    private func moveItem(_ move: MoveBeingMade, inTurnOf changesInTurn: VaultChangesInTurn) async throws -> MoveReport {
+        // Told first: the links are rewritten after the item has moved, and the file list may be read again meanwhile.
+        fileTreeNaming?.itemIsMoved(move.path, to: move.destination)
+        let report = try await changesInTurn.moveItem(clock: clock, whenUnanswered: move.planned.releaseSavesOfWhatStays) { itemDidMove in
+            try await move.fileOperations.move(move.path, to: move.destination, applying: move.updatesLinks ? move.planned.links : nil, didMove: itemDidMove)
+        }
+        changesInTurn.itemMoved(from: move.path, to: move.destination)
+        return report
+    }
+
+    /// Takes all that the window and the others have of the item to its new place, and tells what could not go along.
+    private func followMove(_ move: MoveBeingMade, report: MoveReport, readBefore: ReadBeforeMove) async {
+        let path = move.path, destination = move.destination, store = move.fileOperations.store
+        let typedDuringMove = takeOpenDocumentsAlong(with: move, revisionsBeforeMove: readBefore.revisionsOfOpenNotes)
+        move.planned.heldNotes.release()
+        // First: a note typed in whose links the move changed would be saved over the version before them, and be refused.
+        await checkOpenNotes(changedByMove: Set(report.updatedNotes), heldBy: move.planned.heldNotes)
+        await saveTextOfNotes(typedDuringMove.notesFollowing)
+        let savedEdits = await EditsMadeDuringMove(store: store).save(typedDuringMove.edits)
+        let savedPDFs = await savePDFEditsMadeDuringMove(typedDuringMove.pdfs, from: path, to: destination, in: store)
+        // Without link updates the report lists only the moved item itself; the plan
+        // lists every indexed file inside a moved folder.
+        let movedFiles = report.moves.merging(move.planned.links.moves) { reportedDestination, _ in reportedDestination }
+        let relinked = move.updatesLinks ? await relinkPDFsAndDrawings(readBefore.filesLinkingFromInk, after: movedFiles) : (written: [], problems: [])
+        let filesOfMove = Array(movedFiles.keys) + Array(movedFiles.values)
+        refreshIndexFollowingMove(filesOfMove + report.updatedNotes + savedEdits.writtenPaths + savedPDFs.writtenPaths + relinked.written)
+        // A base or a link can have written a note just before its file moved, and looked for its tab at the old place.
+        await checkOpenNotes(changedByMove: Set(savedEdits.writtenPaths + typedDuringMove.notesFollowing.compactMap(self.path(ofOpenNote:))),
+                             heldBy: move.planned.heldNotes)
+        await takeInMove(of: path, to: destination, on: move.planned.heldCanvases)
+        await refreshDirectoryAndTellOthers(ofMoveFrom: path, to: destination)
+        redrawEmbedsOfMovedFiles(filesOfMove, in: store)
+        tellAbout(report, problems: savedEdits.problems + savedPDFs.problems + relinked.problems, movedItemName: destination.name,
+                  updatesLinks: move.updatesLinks)
+        offerUndoOfMove(.move(from: path, to: destination, textsBefore: report.textsBeforeMove), to: destination)
+        await readAgainRelinkedPDFs(relinked.written)
+    }
+
+    /// Shows the item's open documents, folders and tabs at the new place. All in one turn, with no suspension, so that every
+    /// keystroke made during the move is kept.
+    private func takeOpenDocumentsAlong(with move: MoveBeingMade, revisionsBeforeMove: [VaultPath: FileRevision]) -> TypedDuringMove {
+        let path = move.path, destination = move.destination
+        // A note goes on at the new place in its own session, undo history and text typed meanwhile included.
+        let notesFollowing = followMoveInOpenNotesOfEveryWindow(from: path, to: destination)
+        // After those notes put aside the drafts that must not reach the new place.
+        moveDrafts(from: path, to: destination)
+        // Read before the tabs let go of their sessions.
+        let typedDuringMove = TypedDuringMove(notesFollowing: notesFollowing,
+                                              edits: unsavedEdits(inside: path, movedTo: destination, revisionsBeforeMove: revisionsBeforeMove),
+                                              pdfs: pdfSessionsLeftBehind(inside: path, movedTo: destination))
+        followMoveInExpandedFolders(from: path, to: destination)
+        // Tabs whose session could not follow load their files again from the new place.
+        followMoveInNavigation(from: path, to: destination)
+        return typedDuringMove
+    }
+
+    /// Folders open in the file tree stay open under their new paths. One that cannot be named there keeps its path.
+    func followMoveInExpandedFolders(from oldPath: VaultPath, to newPath: VaultPath) {
+        expandedFolders = Set(expandedFolders.map { folder in (try? folder.replacingPrefix(oldPath, with: newPath)) ?? folder }) // As said above.
     }
 
     /// Another vault opened as this one's file moved. Its paths mean nothing to the tabs and
@@ -317,10 +365,10 @@ extension WorkspaceModel {
 
     private func tellAbout(_ report: MoveReport, problems: [String], movedItemName: String, updatesLinks: Bool) {
         var problems = problems
-        if !report.failures.isEmpty { problems.append(Self.describeNotesNotUpdated(report.failures, movedItemName: movedItemName)) }
+        if !report.failures.isEmpty { problems.append(MoveMessages.notesNotUpdated(report.failures.mapValues(\.explanation), movedItemName: movedItemName)) }
         if !problems.isEmpty { messages.tell(problems.joined(separator: "\n\n"), ofWrittenWork: true) }
         if !report.notesNotChecked.isEmpty, updatesLinks {
-            notice = Self.describeNotesNotChecked(report.notesNotChecked, movedItemName: movedItemName)
+            notice = MoveMessages.notesNotChecked(report.notesNotChecked, movedItemName: movedItemName)
         }
     }
 
@@ -342,20 +390,21 @@ extension WorkspaceModel {
             let plan = try await linkPlan(for: request, through: fileOperations)
             if plan.hasNameThatBreaksWikilinks { return refuseNameThatBreaksWikilinks(movingFrom: path, to: destination) }
             guard isVaultOpen(fileOperations) else { return refuseMoveInClosedVault(of: path) }
-            if let pendingMove {
-                // Another move asked its question while this one was being planned.
-                pendingMove.queuedMoves.append(request)
-                return .queued
-            }
+            // Another move may have asked its question while this one was being planned.
+            if linkUpdateQuestions.queueBehindCurrent(request) { return .queued }
             let asksAboutLinks = plan.changedLinkCount > 0 && !vaultSettings.updatesLinksAutomatically
             if asksAboutLinks, !vaultLeaving.isUnderWay {
                 let question = PendingMove(request: request, plan: plan, fileOperations: fileOperations)
-                if let ask { ask(question) } else { pendingMove = question }
+                if let ask { ask(question) } else { linkUpdateQuestions.current = question }
                 return .awaitingAnswer
             }
-            let outcome = await changingSeveralFiles { await completeMove(request, plan: plan, updatesLinks: true, through: fileOperations) }
+            let outcome = await workUnderWay.changingFiles(in: folderAccess) {
+                await completeMove(request, plan: plan, updatesLinks: true, through: fileOperations)
+            }
             // The question would have gone with the vault, and the typed name with it.
-            if asksAboutLinks, outcome == .moved { vaultLeaving.notice = Self.linksUpdatedUnasked(renaming: path, to: destination, inVaultNamed: title) }
+            if asksAboutLinks, outcome == .moved {
+                vaultLeaving.notice = MoveMessages.linksUpdatedUnasked(renaming: path, to: destination, inVaultNamed: title)
+            }
             return outcome
         } catch {
             return refuse(for: error)
@@ -378,29 +427,32 @@ extension WorkspaceModel {
     }
 
     /// What `resolve(_:updatesLinks:alwaysUpdates:asking:)` does with the answer.
-    func carryOutAnswer(to pendingMove: PendingMove, updatesLinks: Bool, alwaysUpdates: Bool, asking ask: ((PendingMove) -> Void)?) async {
-        if self.pendingMove?.id == pendingMove.id { self.pendingMove = nil }
-        // Marked before the first suspension, so whoever waits for one of these moves never
-        // sees it neither asked about nor moving while the answer is carried out.
-        let answeredPaths = Set([pendingMove.path] + pendingMove.queuedMoves.requests.map { request in request.askedPath })
-        pathsMovingAfterAnswer.formUnion(answeredPaths)
-        defer { pathsMovingAfterAnswer.subtract(answeredPaths) }
-        if alwaysUpdates {
-            var settings = vaultSettings
-            settings.updatesLinksAutomatically = true
-            await updateVaultSettings(settings)
+    func carryOutAnswer(to question: PendingMove, updatesLinks: Bool, alwaysUpdates: Bool, asking ask: ((PendingMove) -> Void)?) async {
+        await linkUpdateQuestions.answering(question) {
+            if alwaysUpdates { await updateLinksAutomaticallyFromNowOn() }
+            // Written on a PDF in another window while the question was open; one that cannot be saved is as in `planAndCompleteMove`.
+            if isVaultOpen(question.fileOperations) { try? await saveEditsInEveryWindow(of: [question.path]) }
+            let outcome = await vaultChangesInTurn.inTurn {
+                await workUnderWay.changingFiles(in: folderAccess) { await completeAnsweredMove(question, updatesLinks: updatesLinks) }
+            }
+            linkUpdateQuestions.record(outcome, ofMoveOf: question.path)
+            guard isVaultOpen(question.fileOperations) else { return } // The moves queued behind it name paths of that vault.
+            await makeMovesQueued(behind: question, asking: ask)
         }
-        // Written on a PDF in another window while the question was open; one that cannot be saved is as in `planAndCompleteMove`.
-        if isVaultOpen(pendingMove.fileOperations) { try? await saveEditsInEveryWindow(of: [pendingMove.path]) }
-        answeredMoveOutcomes[pendingMove.path] = await vaultChangesInTurn.inTurn {
-            await changingSeveralFiles { await completeAnsweredMove(pendingMove, updatesLinks: updatesLinks) }
-        }
-        guard isVaultOpen(pendingMove.fileOperations) else { return } // The moves queued behind it name paths of that vault.
-        // A queued move that needs its own question asks it, and the rest queue behind that one.
-        for request in pendingMove.queuedMoves.removeAll() {
+    }
+
+    private func updateLinksAutomaticallyFromNowOn() async {
+        var settings = vaultSettings
+        settings.updatesLinksAutomatically = true
+        await updateVaultSettings(settings)
+    }
+
+    /// One that needs its own question asks it, and the rest queue behind that one.
+    private func makeMovesQueued(behind question: PendingMove, asking ask: ((PendingMove) -> Void)?) async {
+        for request in question.queuedMoves.removeAll() {
             let outcome = await planMove(request, asking: ask)
             // A move that asks its own question is answered by a later `resolve`.
-            if outcome != .awaitingAnswer && outcome != .queued { answeredMoveOutcomes[request.askedPath] = outcome }
+            if outcome != .awaitingAnswer && outcome != .queued { linkUpdateQuestions.record(outcome, ofMoveOf: request.askedPath) }
         }
     }
 
@@ -429,73 +481,6 @@ extension WorkspaceModel {
               let destinationIdentifier = try? destinationLocation.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier
         else { return true }
         return !sourceIdentifier.isEqual(destinationIdentifier)
-    }
-
-    /// The notes shown by name in the message; a folder move can leave many more.
-    private static let maximumListedNotesNotUpdated = 20
-
-    /// Which notes kept their old links, each with the reason `VaultFileOperations` gave.
-    static func describeNotesNotUpdated(_ failures: [VaultPath: LinkUpdateFailure], movedItemName: String) -> String {
-        let notes = failures.keys.sorted()
-        var listedNotes = notes.prefix(maximumListedNotesNotUpdated).map { note in
-            "“\(note.name)” (\(failures[note]?.explanation ?? "it could not be updated"))"
-        }
-        if notes.count > maximumListedNotesNotUpdated { listedNotes.append("\(notes.count - maximumListedNotesNotUpdated) more") }
-        let noteCount = notes.count == 1 ? "1 note" : "\(notes.count) notes"
-        return "“\(movedItemName)” was moved, but the links to it in \(noteCount) were not updated: " + listedNotes.joined(separator: "; ") + "."
-    }
-
-    func delete(_ path: VaultPath) async {
-        guard let store else { return }
-        // Read now: a vault opened before the file goes has a setting of its own, which can be to delete for good.
-        let deletionMethod = vaultSettings.deletionMethod
-        do {
-            // Edits still waiting for autosave are saved first: the copy in the trash is then
-            // complete, and a deletion that fails loses nothing. The tabs close only once the
-            // deletion succeeds (`closeTabsOfDeletedItem`); a save attempted after that finds the
-            // file gone and fails rather than bringing it back.
-            try await saveEditsInEveryWindow(of: [path])
-            guard self.store === store else { return } // Another vault was opened meanwhile, where the path is another item's.
-            let removedFiles = isDirectory(path) ? (try await index?.paths(inside: path) ?? []) : [path]
-            // Copies first, with any unsaved edits: the vault's settings may delete permanently.
-            let notesWithoutCopy = await snapshotBeforeDeleting(removedFiles)
-            let changesInTurn = vaultChangesInTurn // Another vault may open during the deletion.
-            let (outcome, trashedLocation) = try await store.deleteKeepingRestorePoint(path, method: deletionMethod)
-            changesInTurn.itemDeleted(path)
-            if let location = try? path.url(in: store.root) { // A path in the vault, just deleted there.
-                for window in processServices.openWindows.all where window !== openWindow { window.closeTabsOfDeletedItem(location) }
-            }
-            guard self.store === store else { return } // As above: the other vault's note of this name keeps its tab and its draft.
-            fileTreeNaming?.itemLeftItsFolder(path)
-            offerUndoOfDeletion(of: path, removedFiles: removedFiles, outcome: outcome, trashedLocation: trashedLocation)
-            expandedFolders = expandedFolders.filter { folder in !folder.isInside(path) }
-            closeTabsOfDeletedItem(at: path)
-            refreshIndexAfterFileChanges(removedFiles)
-            // Last what can suspend, as another vault may open then too.
-            await forgetDrafts(inside: path)
-            guard self.store === store else { return }
-            await showInListings(path)
-            if case .movedToVaultTrash = outcome, deletionMethod == .systemTrash {
-                notice = "This storage has no system trash, so “\(path.name)” was moved to the vault's .trash folder instead."
-            }
-            if notesWithoutCopy > 0 {
-                notice = "File recovery kept copies of \(Self.maximumNotesCopiedBeforeDeletion) of the notes in “\(path.name)”, the most it copies at once; "
-                    + "\(notesWithoutCopy.formatted()) more have none."
-            }
-        } catch { errorMessage.report(error) }
-    }
-
-    /// Closes this window's tabs of an item another window has deleted, as that window closes its own.
-    func closeTabsOfItemDeletedInAnotherWindow(at location: URL) {
-        if let path = vaultPath(for: location) { closeTabsOfDeletedItem(at: path) } // Else it is of another vault.
-    }
-
-    /// Closes the window's tabs of a deleted item: such a tab showed a note that is in no file any more, and asked about
-    /// another version as soon as something was typed in it. A tab with something typed since the deletion saved it, which
-    /// in a cloud folder can take seconds, stays, and asks.
-    private func closeTabsOfDeletedItem(at path: VaultPath) {
-        let hasUnsavedChanges = tabDocuments.values.contains { document in document.loadedPath?.isInside(path) == true && document.hasUnsavedChanges }
-        if !hasUnsavedChanges { forgetInNavigation(path) }
     }
 
     func collapseAllFolders() {

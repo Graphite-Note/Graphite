@@ -6,8 +6,8 @@
  *              what a person feels as something is done; and the row marked while its file is opened.
  *
  * Authors: Bahey Shalash
- * Version: 0.02
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -59,7 +59,7 @@ final class NewNoteUndoTests: XCTestCase {
 
         await workspace.undoLastFileAction()
 
-        XCTAssertEqual(workspace.pendingDeletion, try VaultPath("Untitled.md"))
+        XCTAssertEqual(workspace.deletionQuestions.item, try VaultPath("Untitled.md"))
         XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("Untitled.md"), encoding: .utf8), "Kept")
     }
 

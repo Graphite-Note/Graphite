@@ -7,8 +7,8 @@
  *              meanwhile is left alone (HUNT-093).
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.6
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -443,8 +443,8 @@ final class OpenNotesDuringSlowMovesTests: XCTestCase {
         for move in moves { outcomes.append(try await move.value) }
         XCTAssertEqual(outcomes, [.awaitingAnswer, .queued])
 
-        await workspace.resolve(try XCTUnwrap(workspace.pendingMove), updatesLinks: true)
-        await workspace.resolve(try XCTUnwrap(workspace.pendingMove), updatesLinks: true)
+        await workspace.resolve(try XCTUnwrap(workspace.linkUpdateQuestions.current), updatesLinks: true)
+        await workspace.resolve(try XCTUnwrap(workspace.linkUpdateQuestions.current), updatesLinks: true)
 
         XCTAssertNil(workspace.errorMessage)
         XCTAssertEqual(try text(of: "Linker.md", in: vault), "[a](New/A.md) [b](New/B.md)")
@@ -464,8 +464,8 @@ final class OpenNotesDuringSlowMovesTests: XCTestCase {
         workspace.vaultSettings.updatesLinksAutomatically = false
         await workspace.rename(try VaultPath("Work"), to: "Home")
         await workspace.rename(try VaultPath("Work/B.md"), to: "B2")
-        await workspace.resolve(try XCTUnwrap(workspace.pendingMove), updatesLinks: true)
-        await workspace.resolve(try XCTUnwrap(workspace.pendingMove), updatesLinks: true)
+        await workspace.resolve(try XCTUnwrap(workspace.linkUpdateQuestions.current), updatesLinks: true)
+        await workspace.resolve(try XCTUnwrap(workspace.linkUpdateQuestions.current), updatesLinks: true)
         XCTAssertNil(workspace.errorMessage)
         XCTAssertEqual(try text(of: "Linker.md", in: vault), "[a](Home/A2.md) [b](Home/B2.md)")
     }
@@ -514,7 +514,7 @@ final class OpenNotesDuringSlowMovesTests: XCTestCase {
         workspace.vaultSettings.updatesLinksAutomatically = false
         let linker = try await open("Linker.md", in: workspace)
         await workspace.rename(try VaultPath("Lecture.md"), to: "Renamed")
-        let question = try XCTUnwrap(workspace.pendingMove)
+        let question = try XCTUnwrap(workspace.linkUpdateQuestions.current)
         linker.text = "[[Lecture]] and [[Lecture|again]]"
         try await linker.save()
         await workspace.resolve(question, updatesLinks: true)
@@ -732,7 +732,7 @@ final class OpenNotesDuringSlowMovesTests: XCTestCase {
         let secondVault = try makeVault(files: ["Lecture.md": "second"])
         let outcome = await workspace.move(try VaultPath("Lecture.md"), to: try VaultPath("Renamed.md"))
         XCTAssertEqual(outcome, .awaitingAnswer)
-        let pendingMove = try XCTUnwrap(workspace.pendingMove)
+        let pendingMove = try XCTUnwrap(workspace.linkUpdateQuestions.current)
         try await workspace.openFolderAsVault(secondVault)
 
         await workspace.resolve(pendingMove, updatesLinks: true)

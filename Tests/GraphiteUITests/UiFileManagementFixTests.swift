@@ -33,14 +33,14 @@ final class UiFileManagementFixTests: XCTestCase {
         await workspace.move(try VaultPath("A.md"), into: folder)
         await workspace.move(try VaultPath("B.md"), into: folder)
 
-        let firstQuestion = try XCTUnwrap(workspace.pendingMove)
+        let firstQuestion = try XCTUnwrap(workspace.linkUpdateQuestions.current)
         XCTAssertEqual(firstQuestion.path, try VaultPath("A.md"))
         await workspace.resolve(firstQuestion, updatesLinks: true)
-        let secondQuestion = try XCTUnwrap(workspace.pendingMove, "The second item asks its own question once the first is answered.")
+        let secondQuestion = try XCTUnwrap(workspace.linkUpdateQuestions.current, "The second item asks its own question once the first is answered.")
         XCTAssertEqual(secondQuestion.path, try VaultPath("B.md"))
         await workspace.resolve(secondQuestion, updatesLinks: true)
 
-        XCTAssertNil(workspace.pendingMove)
+        XCTAssertNil(workspace.linkUpdateQuestions.current)
         XCTAssertNil(workspace.errorMessage)
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Sub/A.md").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Sub/B.md").path))
@@ -53,9 +53,9 @@ final class UiFileManagementFixTests: XCTestCase {
         let (workspace, _) = try await makeWorkspace(files: ["A.md": "a", "Linker.md": "[a](A.md)"])
         await workspace.rename(try VaultPath("A.md"), to: "Renamed")
         await workspace.rename(try VaultPath("A.md"), to: "Renamed")
-        let question = try XCTUnwrap(workspace.pendingMove)
+        let question = try XCTUnwrap(workspace.linkUpdateQuestions.current)
         await workspace.resolve(question, updatesLinks: true)
-        XCTAssertNil(workspace.pendingMove)
+        XCTAssertNil(workspace.linkUpdateQuestions.current)
         XCTAssertNil(workspace.errorMessage)
     }
 
@@ -63,7 +63,7 @@ final class UiFileManagementFixTests: XCTestCase {
     func testMoveOntoExistingNameFailsBeforeAskingAboutLinks() async throws {
         let (workspace, vault) = try await makeWorkspace(files: ["A.md": "root", "Sub/A.md": "sub", "Linker.md": "[a](A.md)"])
         await workspace.move(try VaultPath("A.md"), into: try VaultPath("Sub"))
-        XCTAssertNil(workspace.pendingMove)
+        XCTAssertNil(workspace.linkUpdateQuestions.current)
         XCTAssertEqual(workspace.errorMessage, "“Sub/A.md” already exists.")
         XCTAssertEqual(try text(of: "A.md", in: vault), "root")
         XCTAssertEqual(try text(of: "Sub/A.md", in: vault), "sub")
@@ -76,7 +76,7 @@ final class UiFileManagementFixTests: XCTestCase {
         let (workspace, _) = try await makeWorkspace(files: ["F/N.md": "note", "Linker.md": "[n](F/N.md)"])
         let index = try XCTUnwrap(workspace.index)
         await workspace.rename(try VaultPath("F"), to: "G")
-        let question = try XCTUnwrap(workspace.pendingMove)
+        let question = try XCTUnwrap(workspace.linkUpdateQuestions.current)
         await workspace.resolve(question, updatesLinks: false)
 
         try await waitUntil { try await index.paths(inside: VaultPath("G")) == [VaultPath("G/N.md")] }
@@ -179,7 +179,7 @@ final class UiFileManagementFixTests: XCTestCase {
     func testLinkingNoteChangedWhileTheQuestionWasOpenIsReportedAsChangedElsewhere() async throws {
         let (workspace, vault) = try await makeWorkspace(files: ["A.md": "a", "Linker.md": "[a](A.md)"])
         await workspace.rename(try VaultPath("A.md"), to: "Renamed")
-        let question = try XCTUnwrap(workspace.pendingMove)
+        let question = try XCTUnwrap(workspace.linkUpdateQuestions.current)
         try Data("[a](A.md) edited in another app".utf8).write(to: vault.appendingPathComponent("Linker.md"))
 
         await workspace.resolve(question, updatesLinks: true)

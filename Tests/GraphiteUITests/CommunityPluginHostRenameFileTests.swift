@@ -40,8 +40,8 @@ final class CommunityPluginHostRenameFileTests: XCTestCase {
         let answerTask = Task { @MainActor in
             await self.renameAnswer(in: workspace, from: sourceDestinationPaths.source, to: sourceDestinationPaths.destination)
         }
-        try await waitUntil { workspace.pendingMove != nil }
-        let question = try XCTUnwrap(workspace.pendingMove)
+        try await waitUntil { workspace.linkUpdateQuestions.current != nil }
+        let question = try XCTUnwrap(workspace.linkUpdateQuestions.current)
         await workspace.resolve(question, updatesLinks: true)
         let answer = await answerTask.value
 
@@ -60,8 +60,8 @@ final class CommunityPluginHostRenameFileTests: XCTestCase {
         let (workspace, vault) = try await makeWorkspace(files: ["A.md": "first", "Linker.md": "[a](A.md)"])
         workspace.communityPlugins.renameAnswerDeadline = .zero
         let answerTask = Task { @MainActor in await self.renameAnswer(in: workspace, from: "A.md", to: "Renamed.md") }
-        try await waitUntil { workspace.pendingMove != nil }
-        let question = try XCTUnwrap(workspace.pendingMove)
+        try await waitUntil { workspace.linkUpdateQuestions.current != nil }
+        let question = try XCTUnwrap(workspace.linkUpdateQuestions.current)
         // Another writer holds the file, so the move runs well past the deadline. The hold ends
         // after a second at most; nothing here waits on it but the move.
         let heldFile = vault.appendingPathComponent("A.md")

@@ -6,7 +6,7 @@
  *              writing what is chosen, pasted or dropped, as one edit of the note's text as it is once everything is saved.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 29/12/2026
  */
 
@@ -145,7 +145,7 @@ extension WorkspaceModel {
                                                 fileExtension: source.pathExtension, store: store)
         let destination = try path.url(in: store.root)
         let writer = store.writer
-        _ = try await filesBeingCopied.including {
+        _ = try await workUnderWay.copies.including {
             try await Task.detached { try writer.copy(from: source, to: destination, expecting: .absent) }.value
         }
         await showSavedAttachment(path, in: store)

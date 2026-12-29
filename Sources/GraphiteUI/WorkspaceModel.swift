@@ -5,7 +5,7 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.185
+ * Version: 0.186
  * Date: 29/12/2026
  */
 
@@ -97,14 +97,10 @@ final class WorkspaceModel {
     static func expandedFoldersKey(for vaultIdentifier: UUID) -> String {
         "GraphiteExpandedFolders." + vaultIdentifier.uuidString
     }
-    /// A move whose link updates wait for the person's answer.
-    var pendingMove: PendingMove?
-    /// A deletion waiting for confirmation ("Confirm file deletion").
-    var pendingDeletion: VaultPath?
-    /// Several items chosen together, waiting for one confirmation (`requestDeletion(of:undoIsVisible:)` with several paths).
-    var pendingDeletionOfItems: [VaultPath]?
-    /// A picture of a note whose file is to be deleted, asked about first (`askToDeletePicture`).
-    var pendingPictureDeletion: PictureDeletionQuestion?
+    /// The question "Update links?", and the moves that wait for its answer.
+    @ObservationIgnored let linkUpdateQuestions = LinkUpdateQuestions()
+    /// The deletions that wait for the person's answer.
+    @ObservationIgnored let deletionQuestions = DeletionQuestions()
     /// What the file list can take back, for a few seconds (`FileUndoBar`).
     let fileUndo: FileUndoModel
     /// A rename, move, or new folder sheet on screen.
@@ -131,24 +127,15 @@ final class WorkspaceModel {
     /// Files opened in Graphite from another app while no vault was open and several are known, waiting for the person
     /// to choose the vault they go into (`importOpenedFiles(_:into:)`).
     var openedFilesAwaitingVault: OpenedFilesAwaitingVault?
-    /// Files and folders with a move or rename under way; a second request for one is
-    /// ignored (the title bar can report the same rename twice).
-    var pathsBeingMoved: Set<VaultPath> = []
-    /// How each move that waited for the person's "Update links?" answer ended, by the moved
-    /// path, until whoever waited for it (a plugin's rename) takes it.
-    @ObservationIgnored var answeredMoveOutcomes: [VaultPath: FileMoveOutcome] = [:]
-    /// Moved paths whose "Update links?" answer is being carried out, from the answer until
-    /// `resolve` returns; by then each has an outcome or a question of its own.
-    @ObservationIgnored var pathsMovingAfterAnswer: Set<VaultPath> = []
-    /// The moves and renames asked for, of an item or of a property in every note, from the request until all is written or a
-    /// question about it is asked: quitting waits for them.
-    @ObservationIgnored let vaultChangesAskedFor = WorkUnderWay()
-    /// The imports and copies of files and folders into the vault: quitting waits for them.
-    @ObservationIgnored let filesBeingCopied = WorkUnderWay()
-    /// Those of them that change files now. An item that has moved while the notes linking to it still name its old place
-    /// must not be left so: Graphite stays open until they are written.
-    @ObservationIgnored let vaultChangesUnderWay = WorkUnderWay()
-    /// Those of them that plan or write links now, one after another, shared with the other windows on the vault.
+    /// The items being moved or renamed now, and the message that says so.
+    @ObservationIgnored private(set) lazy var movesUnderWay = MovesUnderWay(clock: clock, showMessage: { [weak self] message in
+        self?.notice = message
+    }, removeMessage: { [weak self] message in
+        if self?.notice == message { self?.notice = nil }
+    })
+    /// The moves, renames and copies that quitting and closing the window wait for.
+    @ObservationIgnored let workUnderWay = VaultWorkUnderWay()
+    /// The moves and renames that plan or write links now, one after another, shared with the other windows on the vault.
     @ObservationIgnored private(set) var vaultChangesInTurn = VaultChangesInTurn()
     /// The open tabs and the split, remembered per vault.
     var layout = TabLayout() {
@@ -489,9 +476,8 @@ final class WorkspaceModel {
     @ObservationIgnored private(set) lazy var externalChanges = ExternalChangeQueue(clock: clock) { [weak self] changedLocations in
         await self?.takeInExternalChanges(changedLocations)
     }
-    /// The last move of another app being followed, which the next one waits for, and those that led nowhere so far.
-    @ObservationIgnored var externalMoveUnderWay: Task<Void, Never>?
-    @ObservationIgnored var unfollowedMoves = UnfollowedMoves()
+    /// The moves by other apps and windows, which this window follows one after another.
+    @ObservationIgnored let outsideMoves: OutsideMoves
     let resolver = AttachmentResolver()
     /// What the delays of the workspace and of the sessions it opens are counted on: the
     /// settling of external changes and canvas autosave.
@@ -506,6 +492,7 @@ final class WorkspaceModel {
     init(processServices: ProcessServices, clock: any ApplicationClock, vaultAtFirst: LastVaultReading.InWindow? = nil) {
         self.clock = clock
         fileUndo = FileUndoModel(clock: clock)
+        outsideMoves = OutsideMoves(clock: clock)
         documentsOnTheirWay = DocumentsOnTheirWay(clock: clock)
         postgreSQLMirror = PostgreSQLMirrorController(clock: clock, copyStore: MirroredVaultCopyStore(defaults: processServices.defaults))
         calendarCopy = CalendarCopyController(clock: clock, store: processServices.calendarCopyStore, defaults: processServices.defaults)
@@ -907,9 +894,9 @@ final class WorkspaceModel {
         embeddedBaseModelCache = EmbeddedBaseModelCache()
         // `expandedFolders` is replaced once the new vault is current: clearing it here would
         // save an empty list for the vault being left.
-        pendingMove = nil; answeredMoveOutcomes = [:]; pendingDeletion = nil; pendingDeletionOfItems = nil; pendingPictureDeletion = nil
+        linkUpdateQuestions.forgetVault(); deletionQuestions.forgetVault()
         fileSheet = nil; linkClipboardQuestion = nil
-        fileUndo.clear(); unfollowedMoves = UnfollowedMoves()
+        fileUndo.clear(); outsideMoves.forgetVault()
         conflictVersions.forgetVault()
         // Left open, File Recovery would restore the left vault's text over a note of the same path in the next vault.
         fileRecoveryRequest = nil; closeNoteShareOfVaultBeingLeft()
@@ -1515,7 +1502,7 @@ final class WorkspaceModel {
                                                     fileExtension: source.pathExtension, store: store)
             let destination = try path.url(in: store.root)
             let writer = store.writer
-            _ = try await filesBeingCopied.including {
+            _ = try await workUnderWay.copies.including {
                 try await Task.detached { try writer.copy(from: source, to: destination, expecting: .absent) }.value
             }
             await insertEmbed(embed(for: path, in: session.path, settings: settings), of: path, into: session, at: range, chosenIn: textWhenChosen)

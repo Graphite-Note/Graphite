@@ -6,8 +6,8 @@
  *              and their live sessions go on at the new place with what they show and their undo history.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 24/12/2026
+ * Version: 0.8
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -344,7 +344,7 @@ extension WorkspaceModel {
             guard !hasUnsavedCanvas, pdfSessionsWithEdits(inside: oldPath).isEmpty else { continue }
             _ = followMoveInOpenNotes(from: oldPath, to: newPath)
             moveDrafts(from: oldPath, to: newPath)
-            expandedFolders = Set(expandedFolders.map { folder in (try? folder.replacingPrefix(oldPath, with: newPath)) ?? folder }) // As it was.
+            followMoveInExpandedFolders(from: oldPath, to: newPath)
             followMoveInNavigation(from: oldPath, to: newPath)
         }
     }
