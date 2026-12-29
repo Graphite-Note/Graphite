@@ -5,8 +5,8 @@
  * Description: Every open tab as a card, as Safari's tab overview, with each tab's thumbnail, name and the note's icon.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.10
- * Date: 24/12/2026
+ * Version: 0.11
+ * Date: 28/12/2026
  */
 
 import SwiftUI
@@ -67,6 +67,7 @@ struct TabOverview: View {
         // As Safari's tab overview on the Mac: its controls are the window toolbar's, at the toolbar's size.
         .toolbar { macToolbarItems(tabCount: layout.allTabs.count) }
         #endif
+        .clearOfKeyboard()
         .background { Rectangle().fill(.regularMaterial).ignoresSafeArea() }
         #if canImport(UIKit)
         // Done is a menu on a touch screen, which takes no shortcut.

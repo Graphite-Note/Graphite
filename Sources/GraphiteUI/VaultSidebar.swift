@@ -214,6 +214,10 @@ struct VaultSidebar: View {
         }
         .propertyRenameAlert(overview, workspace: workspace)
         .bookmarkAlerts(overview, workspace: workspace)
+        #if canImport(UIKit)
+        // Before the search, whose suggestions would be hidden with the list.
+        .hiddenBehindSearchSuggestions(isSearchFocused && !searchSuggestions.isEmpty)
+        #endif
         // The Mac's file tree is an outline view, which SwiftUI cannot put its sidebar field
         // over: there the field is in the toolbar, as Notes' and Mail's, and its results fill
         // the sidebar. Every platform's field reads Search Notes and lists the notes whose names match before those whose
@@ -221,7 +225,7 @@ struct VaultSidebar: View {
         #if os(macOS)
         .searchable(text: $workspace.searchQuery, placement: .toolbar, prompt: "Search Notes")
         #else
-        .searchable(text: $workspace.searchQuery, placement: .sidebar, prompt: "Search Notes")
+        .searchable(text: $workspace.searchQuery, placement: .sidebarKeptInView(isPhoneList: isPhoneList), prompt: "Search Notes")
         #endif
         .modifier(SearchNamesFollowing(query: workspace.searchQuery, filter: workspace.fileTreeContents.searchNameFilter))
         .onSubmit(of: .search) { workspace.recordSearch(workspace.searchQuery) }
@@ -784,15 +788,15 @@ struct VaultSidebar: View {
     /// Obsidian's search operators, offered while the query does not use one yet, and the vault's tags, names and values
     /// while a `tag:` or `[` term is typed; on a phone Tags, Properties and the recent searches before anything is typed, and the
     /// operators one tap away.
-    @ViewBuilder private var searchSuggestions: some View {
+    private var searchSuggestions: SidebarSearchSuggestionList {
         let offeredPanels = isPhoneList && workspace.store != nil
             ? SidebarPanel.reachedFromSearch(among: availablePanels, listsBookmarksAboveFiles: hasBookmarksAboveFiles) : []
-        SidebarSearchSuggestionList(query: workspace.searchQuery, recentSearches: workspace.recentSearches,
-                                    vaultSuggestions: vaultSearchSuggestions, vaultCompletion: SearchTermCompletion(query: workspace.searchQuery),
-                                    usesPhoneLayout: isCompactWidth, isOperatorListOpen: isSearchOperatorListOpen, offeredPanels: offeredPanels,
-                                    showPanel: { panel in
-                                        searchOpening.choose(clock: workspace.clock) { isSearchFocused = false; workspace.showSidebarPanel(panel) }
-                                    }, clearRecentSearches: { workspace.recentSearches = RecentSearches() })
+        return SidebarSearchSuggestionList(query: workspace.searchQuery, recentSearches: workspace.recentSearches,
+                                           vaultSuggestions: vaultSearchSuggestions, vaultCompletion: SearchTermCompletion(query: workspace.searchQuery),
+                                           usesPhoneLayout: isCompactWidth, isOperatorListOpen: isSearchOperatorListOpen, offeredPanels: offeredPanels,
+                                           showPanel: { panel in
+                                               searchOpening.choose(clock: workspace.clock) { isSearchFocused = false; workspace.showSidebarPanel(panel) }
+                                           }, clearRecentSearches: { workspace.recentSearches = RecentSearches() })
     }
 }
 

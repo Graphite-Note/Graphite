@@ -162,17 +162,17 @@ Some of what got faster since 21 December 2026:
 
 | | Before | Now |
 | --- | --- | --- |
-| Starting until the last note is there, iPhone and iPad | 1.6 and 2.1 s | 1.2 and 1.7 s |
+| Starting until the note in front is there, iPhone and iPad | 0.80 and 0.90 s | 0.63 and 0.65 s |
 | Scrolling tables, links and code, work per frame, iPhone and iPad | 14 to 20 ms | 2 to 4 ms |
 | First letter in the filter of 30,000 files, iPhone and iPad | 1.5 and 1.8 s | 0.2 and 0.3 s |
 | Jump to a heading far off in the reading view, longest stop, iPhone and iPad | 0.35 and 0.31 s | 0.10 and 0.12 s |
 | From Reading back to writing in a note of 1,500 sections, longest stop, iPhone and iPad | 0.38 to 0.63 and 0.49 to 0.50 s | 0.04 to 0.06 and 0.07 to 0.08 s |
-| Dragging the scroll bar of a base of 1,000 notes, work per step, iPad | 59 to 77 ms | 43 ms |
+| Typing in a long note with the same note in Reading beside it, work per letter, iPad | 23 ms | 13 ms |
+| Rubbing over the same words with the pixel eraser, longest stroke, iPhone and iPad | 0.30 and 0.48 s | 0.04 and 0.05 s |
 | Turning an iPad with 7,000 files open in the file list, work for the list | 66 to 107 ms | 22 to 24 ms |
 | A note full of formulas on the Mac, a frame while scrolling and while resizing | 36 and 66 ms | 6 and 24 ms |
 | Opening a PDF on the Mac | 257 ms | 112 ms |
 | Searching 100,000 notes for a word none of them has | 21 ms | 4 ms |
-| Finding the videos to offload among 70,000 files, Mac | 3.5 s | 0.4 s |
 
 Notes with big tables, splits, canvases, formulas, bases, the graph, the quick switcher and the first reading of a vault got faster too. [Speed improvements](Docs/Speed-improvements.md) lists all of it with the figures, and what got slower.
 
@@ -184,7 +184,7 @@ Graphite is in beta on TestFlight as **Graphite Note**, for iPad, iPhone and Mac
 
 ## Building
 
-Requirements: Xcode 27 and the iOS 27 and macOS 27 SDKs. The app runs on iOS and iPadOS 27 and macOS 26 or later ([why iOS 26 is not supported, and what macOS 26 shows instead](Docs/OS-26-support-todo.md)).
+Requirements: Xcode 27 and the iOS 27 and macOS 27 SDKs. The app runs on iOS, iPadOS and macOS 26 or later ([what 26 shows instead of what only 27 has](Docs/OS-26-support-todo.md)).
 
 1. Open `Graphite.xcodeproj` and run the **Graphite** scheme on an iPad, an iPhone, a simulator or My Mac. Set your own development team under Signing & Capabilities.
 2. Run the package tests from the command line:

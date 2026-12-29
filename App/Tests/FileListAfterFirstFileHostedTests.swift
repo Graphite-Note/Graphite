@@ -6,8 +6,8 @@
  *              and on the iPad held upright; the list is there soon after, and at once when it is asked for.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 28/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -50,6 +50,16 @@ final class FileListAfterFirstFileHostedTests: SettingsHostedTestCase {
         try await waitUntil("the list waits no longer", timeoutSeconds: 15) { !workspace.documentsOnTheirWay.isFileListHeldBack }
 
         workspace.fileRevealRequest = FileRevealRequest(path: try VaultPath("Left here.md"), showsHiddenSidebar: true)
+        _ = try await element(in: controller, "the folder's row") { object in object.accessibilityLabel == "Recipes" }
+    }
+
+    /// A list made at the moment it is asked for takes the request and clears it, now and then before the window read it.
+    func testTheListComesWhenItsRequestIsClearedAtOnce() async throws {
+        let (workspace, controller) = try await relaunch()
+        try await waitUntil("the list waits no longer", timeoutSeconds: 15) { !workspace.documentsOnTheirWay.isFileListHeldBack }
+
+        workspace.fileRevealRequest = FileRevealRequest(path: try VaultPath("Left here.md"), showsHiddenSidebar: true)
+        workspace.fileRevealRequest = nil
         _ = try await element(in: controller, "the folder's row") { object in object.accessibilityLabel == "Recipes" }
     }
 

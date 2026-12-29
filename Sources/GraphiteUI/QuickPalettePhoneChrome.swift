@@ -8,8 +8,8 @@
  *              kept where it is while a row's menu has the keyboard put away, and the Return key of its field.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.6
+ * Date: 28/12/2026
  */
 
 import SwiftUI
@@ -230,14 +230,12 @@ struct PaletteTopEdgeFade: ViewModifier {
 struct PaletteCancelButton: View {
     let close: () -> Void
     @Environment(\.accent) private var accent
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Button("Cancel", action: close)
             .font(.body)
-            // In light appearance the vault's accent, as the panel's other controls: the system blue on the glass was 3:1. The
-            // palette's accent is not lightened for dark grounds (2.4:1 there), where the system blue reads (measured 2026-12-04).
-            .tint(colorScheme == .light ? accent : nil)
+            // The vault's accent, as the panel's other controls: the system blue on the glass was 3:1 in light appearance.
+            .tint(accent)
             .frame(minHeight: 44)
             // One word on one line at every text size: it wrapped to "Can-cel" at the accessibility sizes.
             .fixedSize()

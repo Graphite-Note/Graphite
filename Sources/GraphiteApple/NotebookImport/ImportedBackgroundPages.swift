@@ -119,7 +119,12 @@ struct ImportedBackgroundPages {
 
     /// The source PDF's page, copied when it already has the plan's size, else drawn again at that size.
     private mutating func sourcePaper(numbered pageNumber: Int, of file: ImportedSourceFile, size: CGSize, pageIndex: Int) throws -> Paper {
-        let (sourcePage, linkTargets) = try page(numbered: pageNumber, of: file)
+        let (document, linkTargets) = try openDocument(file)
+        // Before iOS 27 a page whose document is gone is copied without its annotations.
+        defer { withExtendedLifetime(document) {} }
+        guard pageNumber >= 1, pageNumber <= document.pageCount, let sourcePage = document.page(at: pageNumber - 1) else {
+            throw NotebookImportWriterError.sourcePageMissing(file, pageNumber: pageNumber, sourcePageCount: document.pageCount)
+        }
         if sourcePage.rotation % 360 == 0, Self.isSameSize(sourcePage.bounds(for: .cropBox).size, size),
            let copiedPage = sourcePage.copy() as? PDFPage {
             return Paper(page: copiedPage, replacesUnreadableBackground: false, linkTargets: linkTargets)
@@ -156,14 +161,6 @@ struct ImportedBackgroundPages {
             Int((min(max(component.isFinite ? component : 0, 0), 1) * 255).rounded())
         }
         return "#" + components.map { component in String(format: "%02x", component) }.joined()
-    }
-
-    private mutating func page(numbered pageNumber: Int, of file: ImportedSourceFile) throws -> (page: PDFPage, linkTargets: PDFLinkTargets) {
-        let (document, linkTargets) = try openDocument(file)
-        guard pageNumber >= 1, pageNumber <= document.pageCount, let page = document.page(at: pageNumber - 1) else {
-            throw NotebookImportWriterError.sourcePageMissing(file, pageNumber: pageNumber, sourcePageCount: document.pageCount)
-        }
-        return (page, linkTargets)
     }
 
     /// A document of its own for the file, so the page taken from it shares its annotations with no other page.

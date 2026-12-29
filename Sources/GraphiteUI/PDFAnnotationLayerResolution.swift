@@ -6,8 +6,8 @@
  *              boxes) at the screen's resolution, within a memory bound, on the Mac and the iPad.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 25/12/2026
+ * Version: 0.8
+ * Date: 28/12/2026
  */
 import PDFKit
 import SwiftUI
@@ -245,7 +245,7 @@ final class PDFAnnotationLayerResolution: NSObject {
         #endif
         let targets = Self.boundedScales(forLayerSizes: annotationLayers.map(\.bounds.size), wantedScales: wantedScales)
         let layersToDraw = zip(annotationLayers, targets).filter { layer, target in
-            abs(layer.contentsScale - target) > target * Self.resolutionTolerance
+            abs(layer.contentsScale - target) > target * Self.resolutionTolerance || Self.isBlurredPicture(layer)
         }
         guard !layersToDraw.isEmpty else { return }
         var layersOnScreen: [(CALayer, CGFloat)] = []
@@ -275,15 +275,23 @@ final class PDFAnnotationLayerResolution: NSObject {
         for (layer, scale) in layersAndScales {
             if drawnCount > 0, !hasTimeLeft() { break }
             layer.contentsScale = scale
-            #if canImport(UIKit)
-            if showsAPicture(layer) { layer.drawsAsynchronously = false }
-            #endif
+            if isBlurredPicture(layer) { layer.drawsAsynchronously = false }
             // Drawn here rather than when Core Animation commits, so the time it takes is counted.
             layer.setNeedsDisplay()
             layer.displayIfNeeded()
             drawnCount += 1
         }
         return drawnCount
+    }
+
+    /// Whether the layer is a picture's that Core Animation draws, softer than Core Graphics does. PDFKit of iOS 26 gives its
+    /// layers the screen's resolution, so that this may be all there is to change.
+    private static func isBlurredPicture(_ layer: CALayer) -> Bool {
+        #if canImport(UIKit)
+        layer.drawsAsynchronously && showsAPicture(layer)
+        #else
+        false
+        #endif
     }
 
     #if canImport(UIKit)

@@ -57,17 +57,26 @@ struct CalendarPanel: View {
 
     /// The month's name, then its buttons. At the accessibility text sizes the name takes a row of its own above them:
     /// beside Capture, Today and the two arrows it had about a third of a phone's width and broke mid-word ("De-cem-ber").
-    private var monthHeader: some View {
+    @ViewBuilder private var monthHeader: some View {
         #if os(macOS)
-        // A sidebar can be too narrow for the month and the four buttons on one line: the buttons then go under the month
-        // rather than breaking their words ("Cap ture").
+        monthHeaderThatFits
+        #else
+        // A phone's list is wide enough at the usual text sizes; the iPad's sidebar cut "December 2026" at its edge.
+        if PencilToolbarStyle.isPhone || CalendarMonthHeaderLayout.stacksTitleAboveButtons(at: dynamicTypeSize) {
+            monthHeader(stacked: CalendarMonthHeaderLayout.stacksTitleAboveButtons(at: dynamicTypeSize))
+        } else {
+            monthHeaderThatFits
+        }
+        #endif
+    }
+
+    /// A sidebar can be too narrow for the month and the four buttons on one line: the buttons then go under the month
+    /// rather than breaking their words ("Cap ture").
+    private var monthHeaderThatFits: some View {
         ViewThatFits(in: .horizontal) {
             monthHeader(stacked: false)
             monthHeader(stacked: true)
         }
-        #else
-        monthHeader(stacked: CalendarMonthHeaderLayout.stacksTitleAboveButtons(at: dynamicTypeSize))
-        #endif
     }
 
     private func monthHeader(stacked: Bool) -> some View {
@@ -170,6 +179,8 @@ struct CalendarPanel: View {
         case .notAsked:
             Button("Show Events from Calendar", systemImage: "calendar.badge.clock") { Task { await model.allowEvents(actions: actions) } }
                 .tint(accent)
+                // iOS 26 drew the row's symbol in black at times.
+                .listItemTint(.fixed(accent))
             Text("Graphite asks once to read your calendars. Events stay on this device, and go into a note only when you ask.")
                 .font(.footnote).foregroundStyle(GraphiteChrome.explanatoryText).wrappingInList()
         case .unavailable(let access):

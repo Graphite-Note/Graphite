@@ -3,7 +3,9 @@ import PDFKit
 import CoreGraphics
 import GraphiteCore
 @testable import GraphiteApple
+#if canImport(GraphiteTestSupport)
 import GraphiteTestSupport
+#endif
 
 /// What `PDFFileService.save` refuses to write and when it replaces the file: never a PDF
 /// that is locked or forbids comments or changes, and only the file at the revision it read.

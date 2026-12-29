@@ -5,8 +5,8 @@
  * Description: Bases views hosted in the app.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 26/11/2026
+ * Version: 0.6
+ * Date: 28/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -54,6 +54,34 @@ final class BasesViewsTests: XCTestCase {
         XCTAssertEqual(BaseTableView.columnWidths(for: try XCTUnwrap(model.result)), [240, 260, 170])
         try await Task.sleep(for: .milliseconds(300))
         attachScreenshot(of: controller, named: "Table after the author column was widened to 260 points")
+    }
+
+    /// iOS 26 sets content smaller than a view that scrolls both ways in its middle, which left an empty band over the
+    /// header (`Docs/OS-26-support-todo.md` section 3).
+    func testATableOfFewRowsStartsAtTheTopOfItsView() async throws {
+        let (_, controller) = try await hostedBase("Books.base", files: [
+            "Books/Dune.md": "---\nyear: 1965\n---\n",
+            "Books.base": "filters: file.inFolder(\"Books\")\nviews:\n  - type: table\n    name: Books\n    order: [file.name, note.year]\n",
+        ])
+        await settle()
+        let table = try XCTUnwrap(Self.tallestScrollView(in: controller.view), "The table scrolls in a view of its own.")
+        let frame = table.convert(table.bounds, to: controller.view)
+        let image = try XCTUnwrap(screenshot(of: controller))
+        attachScreenshot(of: controller, named: "Table of one row")
+        let background = try XCTUnwrap(color(in: image, at: CGPoint(x: frame.midX, y: frame.maxY - 60)))
+        let firstRow = stride(from: frame.minY + 10, to: frame.minY + BaseTableView.shortRowHeight(on: .current) - 8, by: 2)
+        let showsHeader = firstRow.contains { rowY in
+            stride(from: frame.minX + 10, to: frame.minX + 120, by: 2).contains { columnX in
+                guard let found = color(in: image, at: CGPoint(x: columnX, y: rowY)) else { return false }
+                return abs(found.red - background.red) > 0.25
+            }
+        }
+        XCTAssertTrue(showsHeader, "The header's words stand in the first \(BaseTableView.shortRowHeight(on: .current)) points of the table.")
+    }
+
+    private static func tallestScrollView(in view: UIView) -> UIScrollView? {
+        let found = view.subviews.compactMap(tallestScrollView(in:)) + [view as? UIScrollView].compactMap { scrollView in scrollView }
+        return found.max { first, second in first.bounds.height < second.bounds.height }
     }
 
     // MARK: html()

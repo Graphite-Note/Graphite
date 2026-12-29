@@ -7,8 +7,8 @@
  *              moves clear of the keyboard; without the tree the sheet stands in.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -36,6 +36,8 @@ final class FileTreeRowNamingHostedTests: SettingsHostedTestCase {
         let controller = try host(GraphiteRootView(workspace: workspace), size: CGSize(width: 1180, height: 820), horizontalSizeClass: .regular)
         try await showSidebar(in: controller)
         try await waitUntil("the tree's rows") { workspace.fileTreeContents.shownRows.contains { row in row.entry.path.rawValue == "Root.md" } }
+        // The sidebar slides in; until it is in place a sheet asks for the name.
+        try await waitUntil("the tree is on screen") { workspace.fileTreeNaming?.canNameInRows == true }
         return controller
     }
 
@@ -43,9 +45,15 @@ final class FileTreeRowNamingHostedTests: SettingsHostedTestCase {
     private func nameField(in controller: UIViewController, placeholder: String?) async throws -> UITextField {
         var found: UITextField?
         try await waitUntil("the row's name field has the keyboard") {
-            found = self.textFields(in: controller.view).first { field in
-                field.window != nil && field.isFirstResponder && (placeholder == nil || field.placeholder == placeholder)
+            let shown = self.textFields(in: controller.view).filter { field in field.window != nil }
+            if #unavailable(iOS 27), let nameField = shown.first(where: { field in
+                !["Filter by Name", "Search Notes"].contains(field.placeholder ?? "")
+            }) {
+                // Before iOS 27 SwiftUI gives no field of a hosted window the keyboard by itself; in the app it does (seen on
+                // iPadOS 26.5).
+                nameField.becomeFirstResponder()
             }
+            found = shown.first { field in field.isFirstResponder && (placeholder == nil || field.placeholder == placeholder) }
             return found != nil
         }
         return try XCTUnwrap(found)

@@ -21,7 +21,7 @@ import UIKit
 /// names the app, and says that the app does not support searching when it has none. Nothing of a note reaches Siri: the
 /// results are Graphite's own, in its window. The description names neither Siri nor Apple, which App Store Connect refuses
 /// there (`InfoPropertyListDeclarationsTests`).
-@available(macOS 27, *)
+@available(macOS 27, iOS 27, *)
 @AppIntent(schema: .system.searchInApp)
 struct SearchNotesIntent: ShowInAppSearchResultsIntent {
     static let title: LocalizedStringResource = "Search Notes"

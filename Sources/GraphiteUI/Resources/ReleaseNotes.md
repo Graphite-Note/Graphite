@@ -2,6 +2,16 @@
 
 ## 1.0.3
 
+### 2026-12-29 06:56
+
+- Changed [iPad, iPhone]: Graphite runs on iOS 26 and iPadOS 26 again, with everything new since November.
+- Fixed [iPad, iPhone]: On iOS 26 and iPadOS 26, saving a PDF keeps its page labels, attached files, form fields and searchable text.
+- Fixed [iPad]: The calendar shows the whole name of the month.
+- Fixed [iPad, iPhone]: Pictures in the tab overview no longer cut off a note's first letters or show the command palette.
+- Fixed [iPad, iPhone]: The file list always opens when it is asked for right after Graphite starts.
+- Fixed [iPad, iPhone]: On a PDF, a double tap goes to your saved zoom again after you copied something in Graphite.
+- Fixed: Saving a PDF keeps all its fonts and pictures when their names are in Chinese or another old encoding.
+
 ### 2026-12-29 03:49
 
 - Changed: Graphite starts with less work, most noticeably on the iPhone.

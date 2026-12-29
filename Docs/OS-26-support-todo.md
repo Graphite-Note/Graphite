@@ -1,8 +1,8 @@
-# Running on macOS 26 (and why not iPadOS 26): TODO
+# Running on iOS, iPadOS and macOS 26: TODO
 
 Created: 2026-11-18.
 
-Status: built on the branch `macos-26-support` 2026-11-18 and merged into `main` (f8d86359), with both deployment targets at 26.0. On 2026-11-27 the app and the hosted suite ran on an iPadOS 26.5 simulator, which found that iOS 26's PDFKit drops data at every save that Graphite's PDF features depend on (section 2). Decided the same day: the iOS and iPadOS deployment target is 27.0 again, and macOS keeps 26.0. The iOS 26 fallbacks and the tests' iOS 26 paths are removed. macOS 26 was not run, since this Mac runs macOS 27.2. Both sections are done. Issues: [#213](https://github.com/Graphite-Note/Graphite/issues/213) (section 1), [#261](https://github.com/Graphite-Note/Graphite/issues/261) (section 2).
+Status: since 2026-12-28 the newest Graphite runs on iOS and iPadOS 26 again (section 3), after a month in which iPhones and iPads with 26 stayed on the build of 2026-11-24. Section 1 brought macOS, iOS and iPadOS 26 in on 2026-11-18; section 2 took iOS and iPadOS out on 2026-11-27, because iOS 26's PDFKit drops data at every save. Section 3 answers that finding: on 26 a PDF is written from the objects of its own file, and PDFKit's output gives only what was changed. macOS 26 was not run, since the development Mac runs macOS 27.
 
 ## Request
 
@@ -10,20 +10,27 @@ Requested 2026-11-18: "i think we should also support macos26 as a lot of people
 
 Decided 2026-11-27, after section 2's finding: "Require iOS 27", with macOS staying at 26.0.
 
+Requested 2026-12-27: iOS and iPadOS 26 get the newest version, or at least most of what is new, with every fix; what is just not possible there may be missing. The look and feel of the old version was named as the most shocking part, so the screens come first.
+
 ## What the result must be
 
-- **The Mac app on 26 and 27.** Graphite installs and runs on macOS 26.0 and later, and on iOS and iPadOS 27.0 and later. It is still built with Xcode 27 and the 27 SDKs.
-- **27 keeps what it has.** Each API macOS has only from 27 (or 26.1) sits behind `#available`; on 27 the code that runs is the code that ran before.
-- **The compiler guards it.** With the macOS deployment target at 26.0, any new use of a macOS 27-only API fails to build until it has a fallback.
+- **26 and 27.** Graphite installs and runs on macOS, iOS and iPadOS 26.0 and later. It is still built with Xcode 27 and the 27 SDKs.
+- **27 keeps what it has.** Each API the systems have only from 27 (or 26.1) sits behind `#available`; on 27 the code that runs is the code that ran before.
+- **The compiler guards it.** With the deployment targets at 26.0, any new use of a 27-only API fails to build until it has a fallback.
 
 ## Decisions
 
-- Deployment targets: macOS 26.0 (`Package.swift`, `Packages/NotebookImport`, the Xcode project's four build configurations), not 26.1: 26.0 is the first release most people still on 26 have, and the one 26.1 API (`visibilityPriority` on the Mac) has a harmless fallback. iOS and iPadOS 27.0, since 2026-11-27 (section 2); from 2026-11-18 to then they were 26.0 too. `Packages/MermaidDiagrams`, a repository of its own, keeps iOS 26.0, which a 27.0 app may use.
+- Deployment targets: macOS 26.0 (`Package.swift`, `Packages/NotebookImport`, the Xcode project's four build configurations), not 26.1: 26.0 is the first release most people still on 26 have, and the one 26.1 API (`visibilityPriority` on the Mac) has a harmless fallback. iOS and iPadOS 26.0 as well: from 2026-11-18 to 2026-11-27, and again since 2026-12-28 (section 3). `Packages/MermaidDiagrams`, a repository of its own, has iOS 26.0 too.
 - What macOS 26 shows instead, where 27's API has no older equal:
   - **Items kept in view (macOS 26.0).** `visibilityPriority(.high)` is macOS 26.1; before, those items fold like any other (`keptInViewWhenNarrow()`, `ToolbarFallbacks.swift`).
   - **Neural voice playback (macOS 26).** `connectNode(_:to:format:)` and `playAudio()` throw from 27; on 26 the engine uses `connect(_:to:format:)` and `play()`, whose failures raise an Objective-C exception instead of an error.
   - **Camera preview (macOS 26).** `sampleBufferReceiver(adding:)` is macOS 27; on macOS 26 the renderer is added to the synchronizer and frames are enqueued in it directly, flushing it first when it needs a flush to decode again.
-- ~~What iOS 26 showed instead: a Library tile dragged alone (no drag containers), a More menu button of its own (no `ToolbarOverflowMenu`), items folded when the bar is narrow, and audio interruptions read from the interruption notification.~~ Removed 2026-11-27 with the iOS 27.0 target: `LibraryDragging.swift`, `ToolbarFallbacks.swift` (`MoreToolbarMenu` is gone), `AudioSessionInterruption.swift` and `PresentationSceneAccessory.swift` run the iOS 27 code alone.
+- What iOS and iPadOS 26 show instead:
+  - **The More menu** is a button of the bar's own (`MoreToolbarMenu`, `ToolbarFallbacks.swift`), where 27 has the system's overflow menu with the same items.
+  - **Audio interruptions** are read from the session's interruption notification (`AudioSessionInterruption`).
+  - **An external display** gets its scene from Info.plist, without the scene accessory 27 asks for.
+  - **"Search in Graphite" for Siri** (`SearchNotesIntent`) is left out: its App Intents schema is 27's.
+  - **PDFs** are written from the objects of their own file (section 3).
 
 ## 1. Build and run on 26
 
@@ -56,3 +63,45 @@ Found 2026-11-27 by the hosted suite on an iOS 26.5 simulator: a small PDF with 
 - [x] Build what is decided, with the ten hosted tests that fail on iOS 26.5 passing there or answered: `PDFObjectCompactionTests` (the saved catalog; a picture and a turned picture stored as their JPEG), `PDFAnnotationTests` (an outlined ink's `/NM`; ink removed by another application), `PDFPictureTests` (pictures of inserted pages), `PDFPageSharpnessHostedTests`, `PDFPageInkReadingTests` and `PDFInkOnTheDeviceHostedTests` (2). The dropped data is shown for the first five; the causes of the other five are not examined yet.
   Done 2026-11-27: `IPHONEOS_DEPLOYMENT_TARGET` 27.0 in the Xcode project's four configurations and `.iOS("27.0")` in `Package.swift` and `Packages/NotebookImport`; the iOS 26 fallbacks and tests' iOS 26 paths are removed (section 1, Decisions). The ten tests no longer run on iOS 26, which Graphite does not install on; they pass on iOS 27.2. Checked: the Graphite scheme builds for iOS and macOS, the changed hosted classes pass on an iPad Pro 11-inch (M5) simulator with iOS 27.2, rules and sizes.
 
+## 3. The newest version on iOS and iPadOS 26
+
+Issue: [#600](https://github.com/Graphite-Note/Graphite/issues/600)
+
+- [x] The app and its tests build with an iOS and iPadOS deployment target of 26.0, with a replacement for each part only 27 has (Decisions).
+  Done 2026-12-28: `IPHONEOS_DEPLOYMENT_TARGET` 26.0 in the Xcode project and `.iOS("26.0")` in the packages; the app and the hosted tests build for the simulator, and the app was used on an iPhone and an iPad simulator with 26.5.
+- [x] PDFs keep what they hold when they are saved on 26. Measured on an iOS 26.5 simulator on 2026-12-27: PDFKit draws every page into a new file at each write. The pages look the same, but page labels, names, attached files, form fields, opacity, answers to comments and what hidden layers hold are gone, and in files of pdfLaTeX words with "ffi", Greek letters and roots can no longer be found. `PDFKeptFileWriter` therefore writes the file read, object by object and byte for byte, and takes from PDFKit's output only the annotations that changed, new pages and the outline.
+  Done 2026-12-28: `PDFKeptFile`, `PDFKeptFileWriter`, `PDFPageManager.editedPageIndex` and `PDFSyntaxScanner`; `PDFKeptFileTests` and `PDFKeptFileUnusualFilesTests`. 274 PDF tests ran on 26.5 and on 27.2: only two failed, on both, and those two are the keychain's (`CommunityPluginSecretStoreTests`), which the test's process may not use.
+- [x] A save on 26 takes no longer for a long PDF than for a short one, nor for a full page than on 27: PDFKit is given the edited pages alone, without the ink that did not change (`PDFKeptFile.writeEditedPages`, `setUnchangedInkAside`). Measured with one new shape on a page of 6,000 strokes, debug build, iOS 26.5 simulator: 18.6 s for the write with that ink, 3.0 s without it; 6.7 s on 27.2.
+  Done 2026-12-28: `PDFKeptFileTests.testInkThatDidNotChangeIsTheFilesOwnAndStaysInItsPlace` and `testAChangedAnswerToInkStillNamesIt`; the times above, and nine full pages edited at once: about 30 s on 26.5, 39 s on 27.2.
+- [x] Files other programs write in rare but valid ways, and damaged ones, are saved without losing what they hold, or are written by PDFKit whole (`PDFKeptFileUnusualFilesTests`): two kinds of table in one file, objects at another place than the table says, annotations written in the page's own list or shared by two pages, attached PDFs, numbers with large gaps, tables that lead in a circle.
+  - On 27 and the Mac too: in a PDF whose fonts or pictures have names that are not UTF-8, such as Chinese ones in GBK, two different names were taken for one, and a save could drop one of the two.
+  - Done 2026-12-28: `PDFKeptFileUnusualFilesTests`, on 26.5 and 27.2.
+- [x] The main screens on 26.5 and 27.2 are compared side by side, on an iPhone and on an iPad in portrait and landscape, and what looks worse on 26 is fixed.
+  - iPhone: the note bar had no room for the Reading, Live Preview and Source switch once Back was shown; "Add" is in the More menu there instead.
+  - After typing in a note, the keyboard covered the field of Find Note on the iPhone and half the tab overview's search bar on both; both are lifted over it (`KeyboardOverlapFallback`).
+  - iPhone and iPad: the rows of a base's table floated under an empty band; a table starts at its top.
+  - iPhone and iPad: the symbols in Settings were black; they have the accent colour.
+  - iPad: the sidebar's search field scrolled away with the list; it stays in view.
+  - iPhone and iPad: the search suggestions were drawn over the file list; the list is hidden behind them.
+  - iPad: More was not the last item of the bar while the recording control was shown.
+  - iPad: turned upright with the file list beside the note, the bar had no Show Sidebar button, and no swipe brought the files back. SwiftUI leaves the button to the split view, which took it away; it is kept (`SidebarOverDocumentUpright`, `PDFTurnHostedTests`).
+  - iPhone: a PDF opened from Find Note for the first time had no bottom bar (Find Note, New Note). PDFKit's page view took the focus with a notice of a keyboard and says it takes keys, so the bar waited for a keyboard that was not there; a page no longer counts as typing (`KeyboardNotice`, `KeyboardNoticeHostedTests`).
+  - A picture placed on a PDF page is drawn by Core Graphics on 26 as well, as Core Animation's drawing of it was soft on an iPad with 27 (HUNT-320); in the simulator with 26.5 both look the same (`PDFAnnotationLayerResolution`).
+  - On 27 too: the calendar panel cut "December 2026" on the iPad; the heading now fits.
+  - On 27 too: "Show All Tabs" chosen in the command palette put the palette into the tab's picture; no picture is taken under a palette.
+  - On 27 too: a note's picture in the tab overview, taken while the keyboard was up, was cut at both sides ("ables" for "Tables"); it keeps the side its lines begin at.
+  - On 27 too: Find Note and the command palette were in the default blue; they have the vault's accent colour.
+  - On 27 too: a file list asked for in the moment it is made after a start, as by Reveal in Sidebar, could stay hidden. It cleared the request before the window had read it; the window follows a count that is not cleared (`fileRevealCount`, `FileListAfterFirstFileHostedTests`). Seen in 1 of 16 runs on an iPad with 26.5 and in none of 16 on 27.2.
+  - Done 2026-12-29: each was seen in the app on 26.5 after its fix, but for the last one, which the test shows.
+- [x] The hosted suite passes on iOS 26.5, or each failure is answered; the changed classes pass on 27.2 and in the Mac package suite.
+  Done 2026-12-29, without the classes that play sound (Read Aloud, speech, voice, audio, recording):
+  - iPad with 26.5, 59 PDF classes: 337 of 338 tests passed. The one left, `PDFInkOnTheDeviceHostedTests.testWritingOnAFullPageAsItComesOnScreenFreezesNoFrame` (54,000 strokes on a page), fails on 27.2 too.
+  - iPad with 26.5, the 231 other classes: 1,046 tests passed, eight failed and one ended the process. Corrected since, and passing in each repeat: the file list after a start (a fault of the app, above), the page deleted in the Pages sheet, and the far jump in Reading, where one frame on 26 shows a place three or four sections past the heading. The other five are tests of the iPhone's own screens, which pass on an iPhone with 26.5. The process ended in `KeyboardNoticeHostedTests.testTheFindBarOverANoteCounts`, only when `EmbedMovingInputHostedTests` ran before it in the same process: that class lifts a system drag with made touches. After each of the 23 other classes tried, and alone, it passes.
+  - iPhone with 26.5 and 27.2: the changed classes and those about the phone pass.
+  - iPad with 27.2: the changed classes pass, but for the iPhone's own tests, which fail on every iPad.
+  - Mac package suite: 1,035 tests about PDFs and the changed files, none failed.
+  - A hosted test on 26 does some things another way: the split view shows the file list, since a hosted window has no Show Sidebar button; a field is given the keyboard, which SwiftUI does by itself only in the app; and a menu's entry is run from the menu, which takes no synthesized tap. Each of these works by touch in the app on 26.5.
+  - Not run: a real iPhone or iPad with 26, iOS 26.0 to 26.4, and macOS 26.
+- [ ] TestFlight: the build's minimum OS shows 26.0.
+
+Not on 26, by the system: a page inserted from another PDF is PDFKit's drawing of it (its text can lose "ffi" and Greek letters for the search), the finest fountain pen lines are drawn a little broader by PencilKit, importing a notebook with very full pages takes longer (4,000 strokes on a page: 7.6 s in the debug build), and what the list under Decisions names. A PDF whose objects cannot be read one by one, because its table of objects is damaged, is written by PDFKit whole, as before.

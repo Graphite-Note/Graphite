@@ -16,7 +16,9 @@ import PDFKit
 import CoreGraphics
 import GraphiteCore
 @testable import GraphiteApple
+#if canImport(GraphiteTestSupport)
 import GraphiteTestSupport
+#endif
 
 final class PDFCarriedAnnotationEntriesTests: XCTestCase {
     private typealias Reading = PDFAnnotationDictionaryReading
@@ -58,7 +60,10 @@ final class PDFCarriedAnnotationEntriesTests: XCTestCase {
 
     func testAnAttachedFileComesAlongIntoAnotherPDFAndOntoOtherPaper() throws {
         let file = AnnotatedPDF.file(annotations: [Self.attachment], objects: [Self.attachedStream])
-        let exported = try PDFPageManager.export(pages: [0], from: XCTUnwrap(PDFDocument(data: file)))
+        let document = try openedPDF(file)
+        PDFPageManager.prepareForWriting(document)
+        try PDFPageManager.replay([], on: document)
+        let exported = try PDFPageManager.export(pages: [0], from: document)
         XCTAssertEqual(try attachedFiles(in: exported, pageNumber: 1), ["notes.txt": Self.attachedFile])
         for edit in [PDFEdit.insert(data: exported, at: 1), .replacePages(data: [1: exported])] {
             let saved = try savedFile(from: AnnotatedPDF.file(annotations: []), edits: [edit])
@@ -256,6 +261,8 @@ final class PDFCarriedAnnotationEntriesTests: XCTestCase {
             let document = try XCTUnwrap(PDFDocument(data: saved))
             XCTAssertTrue(document.isEncrypted)
             XCTAssertFalse(document.isLocked)
+            // PDFKit of iOS 26 applies the mark as it encrypts the test's file, before anything is saved: no mark and no words are left to keep.
+            if PDFKeptFile.isNeeded { continue }
             XCTAssertEqual(try wordsOfPage(pageNumber, in: saved), AnnotatedPDF.words, "The words under the mark are not taken out.")
             try Reading.withAnnotationDictionaries(in: saved, pageNumber: pageNumber) { dictionaries in
                 XCTAssertEqual(dictionaries.map { dictionary in Reading.name("Subtype", in: dictionary) }, ["Highlight", "Text", "Redact", "FileAttachment"])
@@ -306,7 +313,7 @@ final class PDFCarriedAnnotationEntriesTests: XCTestCase {
     /// The file as saving leaves it: the edits replayed, written and compacted.
     private func savedFile(from file: Data, edits: [PDFEdit]) throws -> Data {
         let location = try TemporaryVault.make(for: self).root.appendingPathComponent("annotated.pdf")
-        let document = try XCTUnwrap(PDFDocument(data: file))
+        let document = try openedPDF(file)
         PDFPageManager.prepareForWriting(document)
         let writesPagesAnew = try PDFPageManager.replay(edits, on: document)
         XCTAssertTrue(PDFFileService.write(document, to: location, writesPagesAnew: writesPagesAnew))

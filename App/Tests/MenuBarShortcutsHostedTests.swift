@@ -7,8 +7,8 @@
  *              UIKit's items had on Graphite's item alone, the View and Go menus' items, and no shortcut twice (HUNT-444).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 25/12/2026
+ * Version: 0.3
+ * Date: 28/12/2026
  */
 
 #if os(iOS)
@@ -117,7 +117,9 @@ final class MenuBarShortcutsHostedTests: XCTestCase {
         XCTAssertTrue(repeatedShortcuts.isEmpty, "Shortcuts in the menu bar twice: \(repeatedShortcuts.sorted())")
 
         let titles = Set(Self.titles(in: menuBar.children))
-        for title in ["Open…", "Find Previous", "Use Selection for Find"] {
+        // UIKit adds Open… for the document browser from iOS 27 on.
+        let documentTitles = if #available(iOS 27, *) { ["Open…"] } else { [String]() }
+        for title in documentTitles + ["Find Previous", "Use Selection for Find"] {
             XCTAssertTrue(titles.contains(title), "UIKit's \(title) is gone from the menu bar.")
         }
     }

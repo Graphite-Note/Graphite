@@ -5,8 +5,8 @@
  * Description: A jump to a heading far down or up a note read begins close to the heading, and ends with it at the top.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -168,7 +168,11 @@ final class ReadingHeadingJumpHostedTests: XCTestCase {
         // With Reduce Motion the note is at the heading at once, and nothing scrolls.
         if !GraphiteMotion.isReduced {
             XCTAssertGreaterThan(offsetsNearby.count, 4, "The scroll to section \(section) is seen: \(offsetsNearby.sorted()).")
-            XCTAssertTrue(shown.first.map { first in section > start ? first < section : first > section } ?? false,
+            // Before iOS 27 the stack's estimate of the rows it has not made puts one frame three or four sections past the
+            // heading (iOS 26.5); the next one is on the right side.
+            let firstFrames: Int
+            if #available(iOS 27, *) { firstFrames = 1 } else { firstFrames = 2 }
+            XCTAssertTrue(shown.prefix(firstFrames).contains { shownSection in section > start ? shownSection < section : shownSection > section },
                           "It comes from the side the view was on: \(seen).")
         }
     }

@@ -5,8 +5,8 @@
  * Description: The edits of a PDF (`PDFEdit`) and how each is applied to a document.
  *
  * Authors: Bahey Shalash
- * Version: 0.35
- * Date: 27/12/2026
+ * Version: 0.36
+ * Date: 29/12/2026
  */
 import Foundation
 import PDFKit
@@ -143,6 +143,13 @@ public enum PDFEdit: Sendable {
              .putBack(let reference, _), .replaceNote(let reference, _): reference.pageIndex
         default: nil
         }
+    }
+
+    /// The page the edit changes in the file, whether or not it then looks otherwise.
+    var editedPageIndex: Int? {
+        if case .addInkRecording(let pageIndex, _) = self { return pageIndex }
+        if case .relinkInkRecordings(let pageIndex, _, _) = self { return pageIndex }
+        return changedPageIndex
     }
 }
 
@@ -484,7 +491,11 @@ public enum PDFPageManager {
     /// The rewrite also carries out the redactions another application only marked, so those marks are set aside for it, and
     /// each annotation read from the file is marked, to get back what the rewrite leaves out (`PDFCarriedAnnotationEntries`).
     public static func preserveGraphiteKeysThroughPageTreeRewrite(in document: PDFDocument) {
-        for pageIndex in 0..<document.pageCount {
+        preserveGraphiteKeysThroughPageTreeRewrite(in: document, onPages: Array(0..<document.pageCount))
+    }
+
+    private static func preserveGraphiteKeysThroughPageTreeRewrite(in document: PDFDocument, onPages pageIndices: [Int]) {
+        for pageIndex in pageIndices {
             for annotation in document.page(at: pageIndex)?.annotations ?? [] {
                 for key in graphiteAnnotationKeys {
                     if let storedValue = annotation.value(forAnnotationKey: key) { annotation.setValue(storedValue, forAnnotationKey: key) }
@@ -498,7 +509,7 @@ public enum PDFPageManager {
                 PDFAnnotationsSetAside.setAside(annotation)
             }
         }
-        PDFCarriedAnnotationEntries.mark(document, onPages: 0..<document.pageCount)
+        PDFCarriedAnnotationEntries.mark(document, onPages: pageIndices)
     }
 
     /// Replays edits on a document that will be written, and returns whether PDFKit then writes every page anew.
@@ -507,8 +518,14 @@ public enum PDFPageManager {
         var rewritesPageTree = edits.contains(where: \.changesPageTree)
         let changesOutline = edits.contains(where: \.changesOutline)
         // Without a page change only an edited page can have annotations taken off and added back.
-        let editedPageIndices = rewritesPageTree || changesOutline ? [] : Set(edits.compactMap(\.changedPageIndex))
-        if rewritesPageTree || changesOutline { rememberAnnotationsOfFile(in: document) }
+        let editedPageIndices = rewritesPageTree || changesOutline ? [] : Set(edits.compactMap(\.editedPageIndex))
+        // Nil where PDFKit keeps the file's own objects, and for a file that cannot be read object by object.
+        let mayChangeAnyPage = rewritesPageTree || changesOutline || edits.contains { edit in edit.editedPageIndex == nil }
+        let keptPageIndices = mayChangeAnyPage ? Set(0..<document.pageCount) : editedPageIndices
+        let keptFile = PDFKeptFile.remember(document, editedPageIndices: keptPageIndices)
+        keptFile?.noteEdits(edits)
+        let isDrawnAnew = PDFKeptFile.isNeeded && keptFile == nil
+        if rewritesPageTree || changesOutline || isDrawnAnew { rememberAnnotationsOfFile(in: document) }
         PDFAnnotationInFile.remember(on: editedPageIndices.compactMap(document.page(at:)))
         // Resolving every page's links reads all annotations, so only documents that will
         // be written do it; the displayed document reads those of pages with links when a page
@@ -544,12 +561,21 @@ public enum PDFPageManager {
             rewritesPageTree = true
         }
         linkDestinations?.restore(in: document)
+        keptFile?.noteChanges(on: document, changesPages: rewritesPageTree)
+        keepAnnotationEntries(in: document, onEditedPages: editedPageIndices.sorted(), rewritesPageTree: rewritesPageTree || isDrawnAnew)
+        return rewritesPageTree || PDFKeptFile.isNeeded
+    }
+
+    /// Sets again, or marks, what PDFKit would leave out of the annotations it writes anew.
+    private static func keepAnnotationEntries(in document: PDFDocument, onEditedPages editedPageIndices: [Int], rewritesPageTree: Bool) {
         if rewritesPageTree {
             preserveGraphiteKeysThroughPageTreeRewrite(in: document)
+        } else if document.keptFile != nil {
+            // Only the edited pages' annotations are taken from what PDFKit writes.
+            preserveGraphiteKeysThroughPageTreeRewrite(in: document, onPages: editedPageIndices)
         } else {
-            PDFCarriedAnnotationEntries.mark(document, onPages: editedPageIndices.sorted(), onlyAddedBack: true)
+            PDFCarriedAnnotationEntries.mark(document, onPages: editedPageIndices, onlyAddedBack: true)
         }
-        return rewritesPageTree
     }
 
     /// A PDF with only the given pages. The document is written and read back first so
@@ -563,6 +589,7 @@ public enum PDFPageManager {
             throw GraphiteError.invalidFile("Could not prepare the pages for export.")
         }
         prepareForWriting(exported)
+        let keptFile = PDFKeptFile.remember(exported, editedPageIndices: 0..<exported.pageCount, fileData: documentData)
         rememberAnnotationsOfFile(in: exported)
         // Outline entries and links to pages that are not exported are removed rather than
         // written as destinations to the first page.
@@ -571,6 +598,7 @@ public enum PDFPageManager {
             exported.removePage(at: pageIndex)
         }
         destinations.restore(in: exported)
+        keptFile?.noteChanges(on: exported, changesPages: true)
         preserveGraphiteKeysThroughPageTreeRewrite(in: exported)
         guard exported.pageCount == selectedPages.count, let exportedData = writtenData(of: exported) else {
             throw GraphiteError.invalidFile("Could not export the selected pages.")
@@ -585,9 +613,14 @@ public enum PDFPageManager {
     public static func writtenData(of document: PDFDocument) -> Data? {
         let pageOrigins = PDFPageOrigins(of: document), carriedEntries = document.carriedAnnotationEntries
         guard let writtenData = document.dataRepresentation() else { return nil }
-        if let compacted = PDFObjectCompaction.compacted(writtenData, pageOrigins: pageOrigins, carriedEntries: carriedEntries)?.data,
-           let compactedDocument = PDFDocument(data: compacted), compactedDocument.pageCount == document.pageCount,
-           pageOrigins.areKept(in: compactedDocument), carriedEntries?.areKept(in: compactedDocument) != false { return compacted }
+        let compactedData = PDFObjectCompaction.compacted(writtenData, pageOrigins: pageOrigins, carriedEntries: carriedEntries)?.data
+        // Without the compaction the annotations of a page that does not begin at zero are not where they were.
+        let keptFile = compactedData != nil || pageOrigins.isEmpty ? document.keptFile : nil
+        if let keptData = keptFile?.data(of: document, written: compactedData ?? writtenData, isComplete: { keptDocument in
+            keptDocument.pageCount == document.pageCount && pageOrigins.areKept(in: keptDocument)
+        }) { return keptData }
+        if let compactedData, let compactedDocument = PDFDocument(data: compactedData), compactedDocument.pageCount == document.pageCount,
+           pageOrigins.areKept(in: compactedDocument), carriedEntries?.areKept(in: compactedDocument) != false { return compactedData }
         return pageOrigins.isEmpty || PDFDocument(data: writtenData).map(pageOrigins.areKept) == true ? writtenData : nil
     }
 }
