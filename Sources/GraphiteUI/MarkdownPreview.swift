@@ -5,8 +5,8 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.154
- * Date: 27/12/2026
+ * Version: 0.155
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -1177,6 +1177,7 @@ final class ReadingPosition {
         lastReportNumber += 1
         blockReportNumbers[identifier] = lastReportNumber
         letGoBlocks[identifier] = nil
+        rememberPlaceAfterThisTurn()
     }
 
     func forget(_ identifier: String) {
@@ -1250,6 +1251,65 @@ final class ReadingPosition {
     }
 
     func frame(ofBlock identifier: String) -> CGRect? { blockFrames[identifier] }
+
+    /// The text at the top of the view, as last laid out, for when the view is made again.
+    private(set) var placeLeft: ReadingPlaceLeft?
+    /// The way back to it, while the view made again is on it.
+    private(set) var comeback: ReadingReturn?
+
+    private var isRememberingPlace = false
+
+    /// Notes what is at the top once the layout has told of all the blocks and of the view: each block on screen reports at
+    /// every scroll step, and one whose picture has loaded does without a scroll.
+    private func rememberPlaceAfterThisTurn() {
+        guard !isRememberingPlace else { return }
+        isRememberingPlace = true
+        DispatchQueue.main.async { [weak self] in
+            self?.isRememberingPlace = false
+            self?.rememberPlace()
+        }
+    }
+
+    /// Not while the view goes back to the place.
+    private func rememberPlace() {
+        guard comeback == nil else { return }
+        var across: (identifier: String, frame: CGRect)?
+        var below: (identifier: String, frame: CGRect)?
+        for (identifier, frame) in blockFrames where frame.maxY > visibleTop + 1 {
+            if frame.minY <= visibleTop + 1 {
+                // As in `blockLocationAtTop`: of two across the top edge, the one that reported last is on screen.
+                if (blockReportNumbers[identifier] ?? 0) > (across.flatMap { across in blockReportNumbers[across.identifier] } ?? -1) { across = (identifier, frame) }
+            } else if frame.minY < below?.frame.minY ?? .infinity {
+                below = (identifier, frame)
+            }
+        }
+        guard let (identifier, frame) = across ?? below else { return }
+        placeLeft = ReadingPlaceLeft(blockIdentifier: identifier, distanceBelowTop: frame.minY - visibleTop, blockHeight: frame.height)
+    }
+
+    /// Starts the way back to the text that was at the top, false when `blocks`, the ones shown now, have it no more. What
+    /// the view before told of its blocks no longer holds.
+    func beginComeback(showing blocks: some Sequence<String>) -> Bool {
+        guard let placeLeft, blocks.contains(placeLeft.blockIdentifier) else { return false }
+        comeback = ReadingReturn(place: placeLeft)
+        blockFrames = [:]
+        blockReportNumbers = [:]
+        letGoBlocks = [:]
+        return true
+    }
+
+    /// The next step back, nil when the view is on no way back.
+    func nextStepBack(verticalOffset: CGFloat, maximumVerticalOffset: CGFloat, viewHeight: CGFloat) -> (block: String, step: ReadingReturn.Step)? {
+        guard var comeback else { return nil }
+        let block = comeback.place.blockIdentifier
+        let step = comeback.nextStep(blockFrame: blockFrames[block], visibleTop: visibleTop, verticalOffset: verticalOffset,
+                                     maximumVerticalOffset: maximumVerticalOffset, viewHeight: viewHeight)
+        self.comeback = step == .arrived ? nil : comeback
+        return (block, step)
+    }
+
+    /// The view goes elsewhere: a scroll by hand, or a place of its own.
+    func endComeback() { comeback = nil }
 
     /// Where a jump to a block from far off starts its scroll, nil for a block near enough to scroll to from where the
     /// view is, or while it is unknown where that is.
@@ -1461,6 +1521,9 @@ struct MarkdownPreview: View {
         theme?.readableColumnWidth(forTextSize: configuration.textSize) ?? ReadingConfiguration.readableColumnWidth(forTextSize: configuration.textSize)
     }
     @State private var hasRestoredPosition = false
+    /// Counts the layouts of a view that goes back to the place it was left at: each is followed by a step there, in the
+    /// same frame (`ReadingReturn`).
+    @State private var comebackLayoutCount = 0
     /// Keeps the view at its top while its width changes (`ReadingTopHold`).
     @State private var topHold = ReadingTopHold()
     /// Whether the view is placing the text the editor showed, hidden meanwhile, nil until the view knows, while
@@ -1587,6 +1650,7 @@ struct MarkdownPreview: View {
                                 topInset: geometry.contentInsets.top, height: geometry.containerSize.height, width: geometry.containerSize.width)
             } action: { _, viewport in
                 follow(viewport)
+                if savedPosition?.comeback != nil { comebackLayoutCount += 1 }
                 savedPosition?.visibleHeight = viewport.height - viewport.topInset
                 savedPosition?.recordShownVerticalOffset(viewport.verticalOffset, topInset: viewport.topInset)
                 // Until a saved position is restored, the view's first offsets must not
@@ -1611,6 +1675,7 @@ struct MarkdownPreview: View {
                 // including when edits have shortened the document since it was read.
                 if phase == .interacting {
                     pendingRestorationOffset = nil
+                    savedPosition?.endComeback()
                     scrollState.handScrollCount += 1
                     scrollState.jumpToTheEnd.end()
                     linkPreviews?.close()
@@ -1649,11 +1714,19 @@ struct MarkdownPreview: View {
                 // top. A link or a search match to show wins over it.
                 if !hasRestoredPosition, let start = takeStart?() {
                     hasRestoredPosition = true
+                    savedPosition?.endComeback()
                     await begin(at: start, scrollProxy: scrollProxy)
                 }
                 // Shown whatever happened to the placing: cancelled, or nothing to place.
                 isPlacingShownText = false
                 didShowText?()
+                if !hasRestoredPosition, savedPosition?.comeback != nil {
+                    // This task can begin before the first layout, whose steps lead back.
+                    do { try await headingScrollClock.sleep(for: Self.headingApproachDelay) } catch { return }
+                    stepBack(scrollProxy: scrollProxy)
+                    hasRestoredPosition = true
+                    savedPosition?.verticalOffset = scrollState.viewport.verticalOffset
+                }
                 if !hasRestoredPosition {
                     hasRestoredPosition = true
                     if headingScrollRequest == nil || headingScrollRequest?.token == handledScrollToken,
@@ -1674,14 +1747,20 @@ struct MarkdownPreview: View {
                 guard !request.anchor.isEmpty else { return }
                 await scroll(toTarget: request.readingScrollTarget(in: blocks), scrollProxy: scrollProxy, isAnimated: isNoteShownAlready)
             }
+            .onChange(of: comebackLayoutCount) { stepBack(scrollProxy: scrollProxy) }
             .onChange(of: savedPosition?.blocksLoss.count) { if !scrollState.isReturningFromBelowTheText { belowTextReturnCount += 1 } }
             .task(id: belowTextReturnCount) { await returnFromBelowTheText(scrollProxy: scrollProxy) }
             .task(id: shortJumpCount) { await finishJumpToTheEnd(scrollProxy: scrollProxy) }
         }
+        // Before the view is first drawn: the task below runs after it, and the note came back as an empty page first.
+        .onAppear {
+            savedPosition?.endComeback()
+            if blocks.isEmpty, let keptBuild { showAtPlaceLeft(keptBuild) }
+        }
         .task(id: buildRequest) {
             if let shownBuildKey, shownBuildKey.describesBuild(of: source, path: path, root: root, configuration: configuration) { return }
-            if blocks.isEmpty, let cachedBuild = blocksCache?.lastBuild, cachedBuild.key.describesBuild(of: source, path: path, root: root, configuration: configuration) {
-                show(cachedBuild)
+            if blocks.isEmpty, let keptBuild {
+                showAtPlaceLeft(keptBuild)
                 return
             }
             do {
@@ -1696,7 +1775,7 @@ struct MarkdownPreview: View {
                 let cachedBuild = ReadingBlocksCache.Build(key: key, blocks: build.blocks, hasMissingEmbeds: hasMissingEmbeds,
                                                           blockLocations: build.blockLocations, foldKeys: build.foldKeys, pageLook: build.pageLook,
                                                           inlineAudioLocations: build.inlineAudioLocations)
-                show(cachedBuild)
+                if blocks.isEmpty { showAtPlaceLeft(cachedBuild) } else { show(cachedBuild) }
                 blocksCache?.lastBuild = cachedBuild
             } catch is CancellationError {
             } catch {
@@ -1868,6 +1947,38 @@ struct MarkdownPreview: View {
                 bringIntoStack: { identifier in scrollProxy.scrollTo(identifier, anchor: .top) },
                 scrollTo: { offset in scrollPosition.scrollTo(y: offset) },
                 didPlace: { isPlacingShownText = false; didShowText?() }, addRoomBelow: { room in roomBelowShownText += room })
+        }
+    }
+
+    /// The note's last build, while it still says how the note is drawn now.
+    private var keptBuild: ReadingBlocksCache.Build? {
+        guard let lastBuild = blocksCache?.lastBuild,
+              lastBuild.key.describesBuild(of: source, path: path, root: root, configuration: configuration) else { return nil }
+        return lastBuild
+    }
+
+    /// Shows a note that comes back with its tab in the view's first frame, at the text it was left at. Shown by the view's
+    /// tasks, it was an empty page, then the note's top, and only then near its place. A link, a search match, or the text
+    /// the editor showed (`startsHidden`) has a place of its own, which the view's task goes to.
+    private func showAtPlaceLeft(_ build: ReadingBlocksCache.Build) {
+        show(build)
+        guard !hasRestoredPosition, !startsHidden, headingScrollRequest == nil || headingScrollRequest?.token == handledScrollToken,
+              let savedPosition, savedPosition.verticalOffset > 0 else { return }
+        let shownBlocks = ReadingBlocksView.visible(build.blocks, folding: folding, foldKeys: build.foldKeys)
+        guard savedPosition.beginComeback(showing: shownBlocks.lazy.map(\.block.id)) else { return }
+        // About there, for the first layout; the steps after it go to the text itself.
+        scrollPosition.scrollTo(y: savedPosition.verticalOffset)
+    }
+
+    /// Makes the next step back to the place the view was left at.
+    private func stepBack(scrollProxy: ScrollViewProxy) {
+        let viewport = scrollState.viewport
+        guard let (block, step) = savedPosition?.nextStepBack(verticalOffset: viewport.verticalOffset, maximumVerticalOffset: viewport.maximumVerticalOffset,
+                                                              viewHeight: viewport.height) else { return }
+        switch step {
+        case .showBlock(let anchor): scrollProxy.scrollTo(block, anchor: anchor)
+        case .scroll(let verticalOffset): scrollPosition.scrollTo(y: verticalOffset)
+        case .arrived: break
         }
     }
 
