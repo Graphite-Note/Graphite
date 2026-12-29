@@ -8,8 +8,8 @@
  *              filtering of 30,000 files fits in a frame, and the list makes only the rows near the screen.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.6
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -144,18 +144,18 @@ final class FileTreeFilterHostedTests: SettingsHostedTestCase {
         try await waitUntil("the filtered tree") { self.shownRows(of: workspace) == ["Root.md"] }
 
         // The sidebar's search runs as before: full-text results, no folder without folder:, and no filter field.
-        workspace.searchQuery = "steak"
-        try await waitUntil("full-text results") { Set(workspace.searchResults.map(\.path.rawValue)) == ["Batikha-hour/Steak.md", "Courses/Week 1.md"] }
-        XCTAssertTrue(workspace.searchResults.allSatisfy { result in result.kind == .file })
+        workspace.sidebarSearch.query = "steak"
+        try await waitUntil("full-text results") { Set(workspace.sidebarSearch.results.map(\.path.rawValue)) == ["Batikha-hour/Steak.md", "Courses/Week 1.md"] }
+        XCTAssertTrue(workspace.sidebarSearch.results.allSatisfy { result in result.kind == .file })
         try await waitUntil("the filter field gives way to the results") { self.filterField(in: controller) == nil }
 
-        workspace.searchQuery = "folder:bati"
+        workspace.sidebarSearch.query = "folder:bati"
         let folderResult = try await element(in: controller, "the folder result, above the notes") { object in
             object.accessibilityLabel == "Batikha-hour" && object.accessibilityHint == "Folder. Reveals it in the file tree"
         }
         attachScreenshot(named: "folder:bati results")
         await follow(folderResult)
-        try await waitUntil("the search is cleared") { workspace.searchQuery.isEmpty }
+        try await waitUntil("the search is cleared") { workspace.sidebarSearch.query.isEmpty }
         XCTAssertTrue(workspace.fileTreeContents.filter.text.isEmpty, "Revealing a folder shows the whole tree")
         try await waitUntil("the folder revealed, expanded") { self.shownRows(of: workspace).prefix(2) == ["Batikha-hour", "Batikha-hour/Steak.md"] }
         attachScreenshot(named: "Folder revealed")

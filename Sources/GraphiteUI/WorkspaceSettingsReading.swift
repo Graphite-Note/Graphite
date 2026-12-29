@@ -6,8 +6,8 @@
  *              waits for a moment, and with them those it does not need.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 25/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -61,7 +61,7 @@ extension WorkspaceModel {
 
     private func reloadSettingsForDocuments(from store: VaultStore?) async {
         guard let store, store === self.store else { return }
-        async let appearanceReading: Void = reloadVaultAppearance()
+        async let appearanceReading: Void = appearance.reload()
         async let applicationSettingsReading: Void = reloadApplicationSettings(from: store)
         _ = await (appearanceReading, applicationSettingsReading)
     }

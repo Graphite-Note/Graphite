@@ -5,8 +5,8 @@
  * Description: What the core plugin Page Preview reads and opens in the open vault.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -22,9 +22,9 @@ extension WorkspaceModel {
                                                  runsFromRightToLeft: vaultSettings.runsFromRightToLeft,
                                                  colorsEnabled: preferences.isEnabled(.colors), paletteHexByName: preferences.colorPaletteHexByName,
                                                  showsProperties: false,
-                                                 textSize: GraphitePreferences.noteTextSize(Double(noteBaseFontSize), for: dynamicTypeSize),
+                                                 textSize: GraphitePreferences.noteTextSize(Double(appearance.baseFontSize), for: dynamicTypeSize),
                                                  drawingVersion: drawingVersion, embeddedFileChangeCounts: embeddedFileChanges.counts,
-                                                 indexVersion: indexVersion, marksUnresolvedLinks: noteTheme != nil)
+                                                 indexVersion: indexVersion, marksUnresolvedLinks: appearance.theme.style != nil)
         return LinkPreviewReading(vault: vault, configuration: configuration)
     }
 

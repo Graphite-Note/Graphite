@@ -5,8 +5,8 @@
  * Description: Obsidian's Templates and Daily notes core plugins, with the vault's own settings files.
  *
  * Authors: Bahey Shalash
- * Version: 0.16
- * Date: 25/12/2026
+ * Version: 0.17
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -41,10 +41,7 @@ extension WorkspaceModel {
         dailyNoteSettingsReading = .unreadable(reason: "Its Daily notes settings are still being read.")
         bookmarks = BookmarkList()
         keyboardShortcuts.show(.read(HotkeyFile()))
-        // A text size changed as the vault was left would be written into the next one.
-        pendingAppearanceSave?.cancel()
-        pendingAppearanceSave = nil
-        appearanceBeforeUnsavedChanges = nil
+        appearance.forgetUnsavedChanges()
     }
 
     /// Tells the person that a settings file cannot be read, once: the same message is not

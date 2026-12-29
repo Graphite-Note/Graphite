@@ -10,7 +10,7 @@ extension CommunityPluginHost {
     /// installed themes and snippets, as the runtime's `app.customCss` reports them.
     func vaultStyles() async -> [String: Any] {
         guard let workspace, let store = workspace.store else { return [:] }
-        let appearance = workspace.vaultAppearance
+        let appearance = workspace.appearance.settings
         var styles: [String: Any] = [
             "installedThemes": await store.installedThemeNames(),
             "snippetNames": await store.snippetNames(),
@@ -66,7 +66,7 @@ extension CommunityPluginHost {
     /// `appearance.json` and shows it, as its own settings would.
     func applyAppearanceSetting(_ key: String, value: Any?) {
         guard let workspace else { return }
-        workspace.updateVaultAppearance { appearance in
+        workspace.appearance.update { appearance in
             switch key {
             case ObsidianAppearance.cssThemeKey:
                 if let themeName = value as? String, themeName.isEmpty || ObsidianStyleFiles.isUsableName(themeName) { appearance.cssTheme = themeName }

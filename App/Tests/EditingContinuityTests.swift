@@ -5,8 +5,8 @@
  * Description: Undo and redo across tab switches, tab moves, renames and reading view, in the hosted workspace.
  *
  * Authors: Bahey Shalash
- * Version: 0.17
- * Date: 26/12/2026
+ * Version: 0.18
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -445,10 +445,10 @@ final class EditingContinuityTests: XCTestCase {
         let note = "# Lecture\n\nBody text with `inline code` in it.\n\n```\nlet answer = 42\n```\n\n$$x^2$$\n\nEnd.\n"
         let workspace = try await makeWorkspace(notes: ["Lecture.md": note])
         try writeAppearance(#"{"textFontFamily": "\"Bookerly\", Georgia, serif", "monospaceFontFamily": "Courier New", "baseFontSize": 20}"#)
-        await workspace.reloadVaultAppearance()
-        XCTAssertEqual(workspace.noteTypography.textFamily, .installed("Georgia"), "Bookerly is not on the device, so the next family of the list is used.")
-        XCTAssertEqual(workspace.noteTypography.monospaceFamily, .installed("Courier New"))
-        XCTAssertEqual(workspace.noteBaseFontSize, 20)
+        await workspace.appearance.reload()
+        XCTAssertEqual(workspace.appearance.typography.textFamily, .installed("Georgia"), "Bookerly is not on the device, so the next family of the list is used.")
+        XCTAssertEqual(workspace.appearance.typography.monospaceFamily, .installed("Courier New"))
+        XCTAssertEqual(workspace.appearance.baseFontSize, 20)
 
         _ = try await openTab("Lecture.md", in: workspace, placement: .currentTab)
         let controller = try hostWithTypography(workspace)
@@ -473,7 +473,7 @@ final class EditingContinuityTests: XCTestCase {
         let cursor = NSRange(location: source.range(of: "with").location, length: 0)
         editor.selectedRange = cursor
         let blockViewBefore = try XCTUnwrap(renderedBlockViews(in: editor).first)
-        workspace.updateVaultAppearance { appearance in appearance.textFontFamilies = FontFamilyList(families: ["Avenir Next"]) }
+        workspace.appearance.update { appearance in appearance.textFontFamilies = FontFamilyList(families: ["Avenir Next"]) }
         try await waitUntil { (try? self.font(at: source.range(of: "Body").location, in: editor).familyName) == "Avenir Next" }
         XCTAssertEqual(editor.selectedRange, cursor, "Restyling keeps the cursor where it was.")
         XCTAssertTrue(editor.isFirstResponder)
@@ -482,7 +482,7 @@ final class EditingContinuityTests: XCTestCase {
         // once a block is placed again, and must still be the same view.
         try await waitUntil("the math block is placed again") { self.renderedBlockViews(in: editor).count == 1 }
         XCTAssertTrue(renderedBlockViews(in: editor).contains { view in view === blockViewBefore }, "The rendered math block is kept, not built again.")
-        await workspace.saveVaultAppearanceNow()
+        await workspace.appearance.saveNow()
         let written = try String(contentsOf: try XCTUnwrap(vaultDirectory).appendingPathComponent(".obsidian/appearance.json"), encoding: .utf8)
         XCTAssertTrue(written.contains(#""textFontFamily": "Avenir Next""#), written)
         XCTAssertTrue(written.contains(#""monospaceFontFamily": "Courier New""#), "Unchanged keys stay as they were: \(written)")
@@ -562,11 +562,11 @@ final class EditingContinuityTests: XCTestCase {
         let editor = try await visibleEditor(in: controller, showing: session)
         let editorPinch = try XCTUnwrap(editor.gestureRecognizers?.compactMap { $0 as? QuickFontSizePinchRecognizer }.first)
         XCTAssertFalse(editorPinch.isEnabled)
-        workspace.updateVaultAppearance { appearance in appearance.adjustsFontSizeQuickly = true }
+        workspace.appearance.update { appearance in appearance.adjustsFontSizeQuickly = true }
         try await waitUntil { editorPinch.isEnabled }
         editorPinch.adjustment?.setSize(24)
-        XCTAssertEqual(workspace.noteBaseFontSize, 24)
-        await workspace.saveVaultAppearanceNow()
+        XCTAssertEqual(workspace.appearance.baseFontSize, 24)
+        await workspace.appearance.saveNow()
     }
 
     func testPinchingMovesTheSizeInWholeStepsWithinTheRange() {
@@ -588,7 +588,7 @@ final class EditingContinuityTests: XCTestCase {
         defer { workspace.preferences.chosenAccentHex = previousChoice }
         workspace.preferences.chosenAccentHex = nil
         try writeAppearance(##"{"accentColor": "#2E8B57"}"##)
-        await workspace.reloadVaultAppearance()
+        await workspace.appearance.reload()
         XCTAssertEqual(workspace.accentHex, "#2e8b57")
         workspace.preferences.chosenAccentHex = "#e93147"
         XCTAssertEqual(workspace.accentHex, "#e93147", "A choice made in Graphite wins.")
@@ -610,9 +610,9 @@ final class EditingContinuityTests: XCTestCase {
         try Data(".theme-light { --h1-color: #aa0000; --h1-size: 2em; --callout-warning: 0, 128, 0; } .theme-dark { --h1-color: #ff8080; }".utf8)
             .write(to: folder.appendingPathComponent("theme.css"))
         try writeAppearance(#"{"cssTheme": "Test"}"#)
-        await workspace.reloadVaultAppearance()
-        await workspace.refreshVaultTheme()
-        let theme = try XCTUnwrap(workspace.noteTheme, "The theme is resolved and handed to notes.")
+        await workspace.appearance.reload()
+        await workspace.appearance.theme.refresh()
+        let theme = try XCTUnwrap(workspace.appearance.theme.style, "The theme is resolved and handed to notes.")
         let lightTraits = UITraitCollection(userInterfaceStyle: .light), darkTraits = UITraitCollection(userInterfaceStyle: .dark)
         XCTAssertEqual(ThemeColor(platform: try XCTUnwrap(theme.headingColors[0]).resolvedColor(with: lightTraits)).hex, "#aa0000")
         XCTAssertEqual(ThemeColor(platform: try XCTUnwrap(theme.headingColors[0]).resolvedColor(with: darkTraits)).hex, "#ff8080")
@@ -657,8 +657,8 @@ final class EditingContinuityTests: XCTestCase {
         XCTAssertEqual(measurement.width, expectedWidth, accuracy: 3, "Reading view takes the theme's heading size.")
 
         workspace.preferences.usesVaultTheme = false
-        await workspace.refreshVaultTheme()
-        XCTAssertNil(workspace.noteTheme, "With the setting off, notes keep Graphite's look.")
+        await workspace.appearance.theme.refresh()
+        XCTAssertNil(workspace.appearance.theme.style, "With the setting off, notes keep Graphite's look.")
     }
 
     // MARK: Theme shapes Live Preview draws, and a long note's restyle cost (theme Phase 3)
@@ -680,9 +680,9 @@ final class EditingContinuityTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data(css.utf8).write(to: folder.appendingPathComponent("theme.css"))
         try writeAppearance(#"{"cssTheme": "Shapes"}"#)
-        await workspace.reloadVaultAppearance()
-        await workspace.refreshVaultTheme()
-        return try XCTUnwrap(workspace.noteTheme, "The theme is resolved and handed to notes.")
+        await workspace.appearance.reload()
+        await workspace.appearance.theme.refresh()
+        return try XCTUnwrap(workspace.appearance.theme.style, "The theme is resolved and handed to notes.")
     }
 
     /// The theme's tag pill and highlight shapes, round checkboxes, heading underline and quote
@@ -734,7 +734,7 @@ final class EditingContinuityTests: XCTestCase {
         let previousSetting = workspace.preferences.usesVaultTheme
         defer { workspace.preferences.usesVaultTheme = previousSetting }
         workspace.preferences.usesVaultTheme = false
-        await workspace.refreshVaultTheme()
+        await workspace.appearance.theme.refresh()
 
         _ = try await openTab("Long.md", in: workspace, placement: .currentTab)
         let controller = try hostWithTypography(workspace)
@@ -1066,7 +1066,7 @@ private struct TypographyHostedPanes: View {
 
     var body: some View {
         WorkspacePanes(workspace: workspace, showsLinksInspector: .constant(false), create: { _ in }, showQuickSwitcher: {})
-            .environment(\.noteTypography, workspace.noteTypography)
+            .environment(\.noteTypography, workspace.appearance.typography)
     }
 }
 #endif

@@ -6,7 +6,7 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.106
+ * Version: 0.107
  * Date: 29/12/2026
  */
 
@@ -14,7 +14,6 @@ import SwiftUI
 import QuickLook
 import GraphiteCore
 import GraphiteApple
-import GraphiteIndex
 
 struct GraphiteRootView: View {
     @State private var workspace: WorkspaceModel
@@ -246,9 +245,9 @@ struct GraphiteRootView: View {
         .environment(tabOverview)
         .environment(\.libraryWindowActions, libraryWindowActions)
         // Notes, embeds and content lists draw in the vault's fonts (Settings › Appearance › Font).
-        .environment(\.noteTypography, workspace.noteTypography)
+        .environment(\.noteTypography, workspace.appearance.typography)
         // Notes take the vault's Obsidian theme (Settings › Appearance › Use the Vault's Obsidian Theme).
-        .environment(\.noteTheme, workspace.noteTheme)
+        .environment(\.noteTheme, workspace.appearance.theme.style)
         // Code blocks take the code theme chosen in Settings › Editor.
         .environment(\.codeColorTheme, workspace.preferences.codeColorTheme)
         // The menu bar's commands and their shortcuts act on this window (`GraphiteCommands`).
@@ -344,7 +343,7 @@ struct GraphiteRootView: View {
             isLaunchSettled = true
         }
         .modifier(WindowRequestsFollowing(requests: { workspace.windowRequests }, takesPluginRequests: { workspace.isWindowOfItsPlugins },
-                                          showPluginView: { identifier in workspace.searchQuery = ""; workspace.showPluginViewInSidebar(identifier) },
+                                          showPluginView: { identifier in workspace.sidebarSearch.query = ""; workspace.showPluginViewInSidebar(identifier) },
                                           showSidebar: showSidebar, showDocumentColumn: showDocumentColumn, showLinkedFile: showLinkedFile, layoutWasSaved: {
             // The scene keeps the window's tabs, for its own restoration after a relaunch.
             keptWindowTabs = workspace.windowTabsToKeep()
@@ -1022,7 +1021,7 @@ struct GraphiteRootView: View {
             await save()
             // What was typed in Settings without Return is saved as its page closes, which is too late once iPadOS ends the app.
             await workspace.typedSettings.save()
-            await workspace.saveVaultAppearanceNow()
+            await workspace.appearance.saveNow()
             // Plugins' views of files (an Excalidraw drawing) save what they hold too, as when
             // Obsidian closes; their writes go through the vault like any plugin write.
             await workspace.communityPlugins.saveOpenFileViews()

@@ -7,8 +7,8 @@
  *              goes back to the note left.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 24/12/2026
+ * Version: 0.8
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -130,7 +130,7 @@ final class PhoneBackAndHomeHostedTests: SettingsHostedTestCase {
         // A screen-edge pan takes no synthesized touch: the swipe's anchor is told the finger's travel instead.
         let anchor = try XCTUnwrap(swipeAnchors(in: try XCTUnwrap(window)).first, "The note's column has the swipe.")
         let width = try XCTUnwrap(window).bounds.width
-        workspace.searchQuery = "Second"
+        workspace.sidebarSearch.query = "Second"
         anchor.follow(state: .began, translation: 0, velocity: 0)
         anchor.follow(state: .changed, translation: width * 0.4, velocity: 0)
         anchor.follow(state: .changed, translation: width * 0.7, velocity: 0)
@@ -139,7 +139,7 @@ final class PhoneBackAndHomeHostedTests: SettingsHostedTestCase {
         try await waitUntil("the file list in front and the note left closed", timeoutSeconds: 10) { workspace.selection == nil }
         XCTAssertEqual(workspace.history.current?.name, second, "The swipe went Home, not back to First.")
         XCTAssertEqual(workspace.layout.closedPaths.map(\.name), [second])
-        XCTAssertEqual(workspace.searchQuery, "", "The list shows the vault's root, not a search.")
+        XCTAssertEqual(workspace.sidebarSearch.query, "", "The list shows the vault's root, not a search.")
     }
 
     /// The note let go past the middle runs home by itself; a finger that catches it on the way decides again.

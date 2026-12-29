@@ -6,8 +6,8 @@
  *              bar: the note is made at each text size from 16 to 30, in a short window, in the window's root view.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 19/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -64,7 +64,7 @@ final class NoteFromTemplateOpensAtTopMacTests: XCTestCase {
         var scrolledOpenings: [String] = []
         for size in Self.textSizes {
             let previousPath = workspace.markdownSession?.path
-            workspace.setNoteBaseFontSize(size)
+            workspace.appearance.setBaseFontSize(size)
             await workspace.createNote(fromTemplate: template)
             try await waitUntil("the note made from the template at \(size) is shown") {
                 workspace.markdownSession?.path != previousPath

@@ -8,8 +8,8 @@
  *              Filter field, so typing, editing and clearing it happen beside the results. Both fields are one query.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 14/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -25,7 +25,7 @@ enum SidebarSearchResultsFieldPlace {
 extension VaultSidebar {
     /// The Mac's search results show the query's field above them (`SidebarSearchResultsField`).
     var showsSearchFieldOverResults: Bool {
-        SidebarSearchResultsFieldPlace.isShown(isMac: SettingsDevice.current == .mac, hasVault: workspace.store != nil, query: workspace.searchQuery)
+        SidebarSearchResultsFieldPlace.isShown(isMac: SettingsDevice.current == .mac, hasVault: workspace.store != nil, query: workspace.sidebarSearch.query)
     }
 }
 

@@ -8,8 +8,8 @@
  *              to PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/11/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -151,8 +151,8 @@ final class MacDiagramsInAppHostedTests: XCTestCase {
         let picked = ProcessInfo.processInfo.environment[Self.pickedVariable].map { list in Set(list.split(separator: ",").map(String.init)) }
         let texts = try noteTexts().filter { name, _ in picked?.contains(name) ?? true }
         let (window, workspace, _) = try await openWindow(notes: texts)
-        try await waitUntil("the vault's theme is measured", timeoutSeconds: 60) { workspace.noteTheme != nil }
-        let theme = try XCTUnwrap(workspace.noteTheme)
+        try await waitUntil("the vault's theme is measured", timeoutSeconds: 60) { workspace.appearance.theme.style != nil }
+        let theme = try XCTUnwrap(workspace.appearance.theme.style)
         try note("theme diagram colors light: \(theme.tokens.light.diagramColors.keys.sorted()) dark: \(theme.tokens.dark.diagramColors.keys.sorted())")
         let vault = try XCTUnwrap(ReadingVault(workspace.folderAccess?.root, workspace.index, store: workspace.store))
         for (name, text) in texts {
@@ -168,7 +168,7 @@ final class MacDiagramsInAppHostedTests: XCTestCase {
             window.appearance = NSAppearance(named: .aqua)
             workspace.preferences.appearanceMode = .light
             let source = NotePDFSource(text: text, path: try VaultPath(name + ".md"), vault: vault, readingConfiguration: ReadingConfiguration(), title: name,
-                                       appearance: NotePDFAppearance(typography: workspace.noteTypography, codeColorTheme: workspace.preferences.codeColorTheme,
+                                       appearance: NotePDFAppearance(typography: workspace.appearance.typography, codeColorTheme: workspace.preferences.codeColorTheme,
                                                                      accent: workspace.accentColor))
             let pdf = try await NotePDFRenderer(source: source, options: NotePDFOptions()).render { _ in }
             let folder = try XCTUnwrap(outputFolder)

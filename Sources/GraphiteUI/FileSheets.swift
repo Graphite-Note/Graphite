@@ -6,8 +6,8 @@
  *              file chooser of Import….
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.13
- * Date: 22/12/2026
+ * Version: 0.14
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -54,7 +54,7 @@ struct FileManagementPresentation: ViewModifier {
                 guard case .success(let sources) = result, !sources.isEmpty else { return }
                 Task { await workspace.importFiles(from: sources, into: workspace.newFileDirectory(nil)) }
             }
-            .sheet(item: $workspace.conflictVersionsRequest) { request in
+            .sheet(item: Bindable(workspace.conflictVersions).request) { request in
                 ConflictVersionsSheet(workspace: workspace, request: request)
                     .tint(workspace.accentColor)
                     .closesSheetWithCommandW()

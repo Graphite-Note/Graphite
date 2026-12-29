@@ -8,8 +8,8 @@
  *              with their name and whether they are open, and touch targets of 44 points.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 27/12/2026
+ * Version: 0.8
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -190,11 +190,11 @@ final class FileListPhoneAccessibilityHostedTests: SettingsHostedTestCase {
         try await choose("Tags")
         try await assertBar(titled: "Tags", backTo: "Files")
         await follow(try await element(in: controller, "the tag") { object in (object.accessibilityLabel ?? "").contains("breakfast") })
-        try await waitUntil("the tag's notes are searched") { workspace.searchQuery == "tag:#breakfast" }
+        try await waitUntil("the tag's notes are searched") { workspace.sidebarSearch.query == "tag:#breakfast" }
         try await waitUntil("the bar leads back to the tags") { self.shownInBar("Back to Tags") != nil }
         await follow(try XCTUnwrap(shownInBar("Back to Tags")))
         try await assertBar(titled: "Tags", backTo: "Files")
-        XCTAssertEqual(workspace.searchQuery, "")
+        XCTAssertEqual(workspace.sidebarSearch.query, "")
     }
 
     /// On iPhone Duo's closed display the field stayed half off the screen with the keyboard, the list beside it narrower. In a
@@ -289,7 +289,7 @@ final class FileListPhoneAccessibilityHostedTests: SettingsHostedTestCase {
         _ = try await element(in: controller, "the way back to the files") { object in object.accessibilityLabel == "Back to Files" }
         await workspace.handle(try XCTUnwrap(URL(string: "graphite://search?query=pancakes")))
         try await waitUntil("the files are under the search") { workspace.sidePanels.sidebarPanel == .files }
-        XCTAssertEqual(workspace.searchQuery, "pancakes")
+        XCTAssertEqual(workspace.sidebarSearch.query, "pancakes")
         XCTAssertNil(find(in: controller) { object in object.accessibilityLabel == "Back to Calendar" })
     }
 
@@ -300,9 +300,9 @@ final class FileListPhoneAccessibilityHostedTests: SettingsHostedTestCase {
         workspace.showSidebarPanel(.tags)
         _ = try await element(in: controller, "the way back to the files") { object in object.accessibilityLabel == "Back to Files" }
 
-        workspace.searchQuery = "pancakes"
+        workspace.sidebarSearch.query = "pancakes"
         await follow(try await element(in: controller, "the way back to the tags") { object in object.accessibilityLabel == "Back to Tags" })
-        try await waitUntil("the search has ended") { workspace.searchQuery.isEmpty }
+        try await waitUntil("the search has ended") { workspace.sidebarSearch.query.isEmpty }
         XCTAssertEqual(workspace.sidePanels.sidebarPanel, .tags)
         _ = try await element(in: controller, "the way back to the files again") { object in object.accessibilityLabel == "Back to Files" }
     }

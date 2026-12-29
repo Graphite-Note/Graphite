@@ -6,8 +6,8 @@
  *              failed save is told in the form or the window, and the grid's search, highlight and unreadable folder.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -187,7 +187,7 @@ final class StickerCollectionTests: XCTestCase {
     /// Save beside the name field had the color chosen on the device, and Graphite's own blue without one.
     func testTheNameFormHasTheAccentOfTheWindowsVault() async throws {
         let (workspace, _) = try await testBed.openedWorkspace(files: [".obsidian/appearance.json": ##"{"accentColor": "#445566"}"##])
-        await workspace.reloadVaultAppearance()
+        await workspace.appearance.reload()
         let collection = try XCTUnwrap(workspace.makeStickerCollection())
         XCTAssertEqual(collection.accentColor(), GraphitePreferences.accentColor(forHex: "#445566"))
 

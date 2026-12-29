@@ -5,8 +5,8 @@
  * Description: Settings > Appearance > Font: Obsidian's font settings, stored in the vault's appearance.json, and the pages that choose a font family.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.9
- * Date: 22/12/2026
+ * Version: 0.10
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -72,7 +72,7 @@ struct FontSettingsSection: View {
     /// the editing callbacks, so it is saved as it is made.
     @State private var isDraggingSlider = false
 
-    private var shownFontSize: Int { draggedFontSize.map { size in Int(size.rounded()) } ?? workspace.noteBaseFontSize }
+    private var shownFontSize: Int { draggedFontSize.map { size in Int(size.rounded()) } ?? workspace.appearance.baseFontSize }
 
     var body: some View {
         Section {
@@ -91,8 +91,8 @@ struct FontSettingsSection: View {
             fontSizeRow
             // The Mac has no pinch to turn on or off: its keys always change the size, and the footer says so.
             if SettingsDevice.current != .mac {
-                Toggle(isOn: Binding(get: { workspace.vaultAppearance.adjustsFontSizeQuickly }, set: { isOn in
-                    workspace.updateVaultAppearance { appearance in appearance.adjustsFontSizeQuickly = isOn }
+                Toggle(isOn: Binding(get: { workspace.appearance.settings.adjustsFontSizeQuickly }, set: { isOn in
+                    workspace.appearance.update { appearance in appearance.adjustsFontSizeQuickly = isOn }
                 })) {
                     Text("Quick Font Size Adjustment")
                     Text(SettingsDevice.current.quickFontSizeAdjustmentSummary)
@@ -113,26 +113,26 @@ struct FontSettingsSection: View {
 
     /// The chosen family's name, or Default; a vault naming only fonts this device lacks says so.
     private func fontName(for role: VaultFontRole) -> String {
-        if workspace.vaultAppearance[keyPath: role.keyPath].isEmpty { return "Default" }
+        if workspace.appearance.settings[keyPath: role.keyPath].isEmpty { return "Default" }
         if isDefaultBecauseMissing(role) { return "Default (Not Installed)" }
-        return role.resolvedFamily(in: workspace.noteTypography).displayName
+        return role.resolvedFamily(in: workspace.appearance.typography).displayName
     }
 
     /// Whether the vault names fonts for this role and none of them is installed here.
     private func isDefaultBecauseMissing(_ role: VaultFontRole) -> Bool {
-        let list = workspace.vaultAppearance[keyPath: role.keyPath]
+        let list = workspace.appearance.settings[keyPath: role.keyPath]
         return !list.isEmpty && list.firstAvailableFamily { name in InstalledFontFamilies.family(named: name) } == nil
     }
 
     private var fontSizeRow: some View {
         LabeledContent {
             HStack(spacing: 12) {
-                Slider(value: Binding(get: { draggedFontSize ?? Double(workspace.noteBaseFontSize) }, set: { size in
-                    if isDraggingSlider { draggedFontSize = size } else { workspace.setNoteBaseFontSize(Int(size.rounded())) }
+                Slider(value: Binding(get: { draggedFontSize ?? Double(workspace.appearance.baseFontSize) }, set: { size in
+                    if isDraggingSlider { draggedFontSize = size } else { workspace.appearance.setBaseFontSize(Int(size.rounded())) }
                 }), in: Double(NoteFontSize.adjustableRange.lowerBound)...Double(NoteFontSize.adjustableRange.upperBound), step: 1) { isEditing in
                     isDraggingSlider = isEditing
                     guard !isEditing, let draggedFontSize else { return }
-                    workspace.setNoteBaseFontSize(Int(draggedFontSize.rounded()))
+                    workspace.appearance.setBaseFontSize(Int(draggedFontSize.rounded()))
                     self.draggedFontSize = nil
                 }
                 .frame(maxWidth: 240)
@@ -141,15 +141,15 @@ struct FontSettingsSection: View {
                 // A step by VoiceOver is one point, as ⌘+ is, and is saved as it is made.
                 .accessibilityAdjustableAction { direction in
                     switch direction {
-                    case .increment: workspace.adjustNoteBaseFontSize(bySteps: 1)
-                    case .decrement: workspace.adjustNoteBaseFontSize(bySteps: -1)
+                    case .increment: workspace.appearance.adjustBaseFontSize(bySteps: 1)
+                    case .decrement: workspace.appearance.adjustBaseFontSize(bySteps: -1)
                     @unknown default: break
                     }
                 }
                 Text("\(shownFontSize)").monospacedDigit().foregroundStyle(.secondary)
                     .frame(minWidth: 24, alignment: .trailing)
                     .accessibilityHidden(true)
-                Button("Restore Default Font Size", systemImage: "arrow.counterclockwise") { workspace.resetNoteBaseFontSize() }
+                Button("Restore Default Font Size", systemImage: "arrow.counterclockwise") { workspace.appearance.resetBaseFontSize() }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
                     .frame(minWidth: GraphiteChrome.minimumTarget, minHeight: GraphiteChrome.minimumTarget)
@@ -164,7 +164,7 @@ struct FontSettingsSection: View {
 
     /// A line in the note's text font at the note's size, as notes will show it.
     private var preview: some View {
-        let typography = workspace.noteTypography
+        let typography = workspace.appearance.typography
         let size = GraphitePreferences.noteTextSize(Double(shownFontSize), for: dynamicTypeSize)
         return VStack(alignment: .leading, spacing: 6) {
             Text("The quick brown fox jumps over the lazy dog.")
@@ -189,8 +189,8 @@ struct FontFamilyPickerPage: View {
     @State private var families: [String] = []
     @State private var showsSystemFontPicker = false
 
-    private var chosenFamily: ResolvedFontFamily { role.resolvedFamily(in: workspace.noteTypography) }
-    private var isDefaultChosen: Bool { workspace.vaultAppearance[keyPath: role.keyPath].isEmpty }
+    private var chosenFamily: ResolvedFontFamily { role.resolvedFamily(in: workspace.appearance.typography) }
+    private var isDefaultChosen: Bool { workspace.appearance.settings[keyPath: role.keyPath].isEmpty }
 
     private var shownFamilies: [String] {
         let query = searchText.trimmingCharacters(in: .whitespaces)
@@ -252,11 +252,11 @@ struct FontFamilyPickerPage: View {
     }
 
     private var missingFamilies: [String] {
-        workspace.vaultAppearance[keyPath: role.keyPath].missingFamilies { name in InstalledFontFamilies.family(named: name) }
+        workspace.appearance.settings[keyPath: role.keyPath].missingFamilies { name in InstalledFontFamilies.family(named: name) }
     }
 
     private func choose(_ list: FontFamilyList) {
-        workspace.updateVaultAppearance { appearance in appearance[keyPath: role.keyPath] = list }
+        workspace.appearance.update { appearance in appearance[keyPath: role.keyPath] = list }
     }
 
     /// A family's name in its own face; VoiceOver reads the name and whether it is chosen.

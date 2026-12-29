@@ -7,8 +7,8 @@
  *              window as the palette's does, and the Insert menu keeps its items, dimmed, while no note is edited.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -98,10 +98,10 @@ final class MenuBarPaletteItemsTests: XCTestCase {
         let actions = workspace.viewMenuPanelActions(window: window)
         XCTAssertTrue(actions.isFocusModeActive)
         XCTAssertNotNil(actions.toggleFocusMode)
-        workspace.searchQuery = "words"
+        workspace.sidebarSearch.query = "words"
         try XCTUnwrap(actions.showBookmarks)()
         XCTAssertEqual(workspace.sidePanels.sidebarPanel, .bookmarks)
-        XCTAssertEqual(workspace.searchQuery, "", "The panel shows in place of the search's results.")
+        XCTAssertEqual(workspace.sidebarSearch.query, "", "The panel shows in place of the search's results.")
         XCTAssertEqual(shownSidebar, 1)
 
         XCTAssertNil(actions.unfoldAll, "Nothing is folded yet.")
@@ -146,9 +146,9 @@ final class MenuBarPaletteItemsTests: XCTestCase {
         try XCTUnwrap(workspace.fileVersionsMenuActions().showFileRecovery)()
         XCTAssertEqual(workspace.fileRecoveryRequest?.path, note)
         XCTAssertNil(workspace.fileVersionsMenuActions().reviewVersions, "The note has one version.")
-        workspace.conflictedPaths = [note]
+        workspace.conflictVersions.conflictedPaths = [note]
         try XCTUnwrap(workspace.fileVersionsMenuActions().reviewVersions)()
-        XCTAssertEqual(workspace.conflictVersionsRequest?.path, note)
+        XCTAssertEqual(workspace.conflictVersions.request?.path, note)
 
         workspace.preferences.setEnabled(.fileRecovery, false)
         XCTAssertNil(workspace.fileVersionsMenuActions().showFileRecovery)

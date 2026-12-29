@@ -6,8 +6,8 @@
  *              temporary vault folders: renames and moves, windows on two vaults, versions, recovery.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 25/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import Synchronization
@@ -243,7 +243,7 @@ final class FilesAndSavedDataTests: XCTestCase {
         let (workspace, vault) = try await makeWorkspace(files: ["Lecture.md": "saved", "Other.md": ""])
         let lecture = try VaultPath("Lecture.md")
         let conflictVersions = try FakeConflictVersionStore()
-        workspace.conflictVersionStore = conflictVersions
+        workspace.conflictVersions.store = conflictVersions
         let location = vault.appendingPathComponent("Lecture.md")
         let version = try conflictVersions.addVersion(of: location, contents: Data("kept version".utf8), deviceName: "Mac", modified: .now)
         await workspace.open(lecture)

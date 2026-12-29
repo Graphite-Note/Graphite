@@ -7,8 +7,8 @@
  *              with the vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 24/12/2026
+ * Version: 0.7
+ * Date: 29/12/2026
  */
 import XCTest
 import GraphiteCore
@@ -584,10 +584,10 @@ final class CommunityPluginHostStartOnFirstUseTests: XCTestCase {
         let hostWithoutStyles = try await reopen(vault, in: workspace, pluginCount: 2)
         XCTAssertEqual(Set(hostWithoutStyles.waitingPlugins.keys), ["styler", "greeter"], "Without a theme or snippets, notes take no plugin's styles.")
 
-        workspace.updateVaultAppearance { appearance in appearance.enabledCssSnippets = ["headings"] }
+        workspace.appearance.update { appearance in appearance.enabledCssSnippets = ["headings"] }
         try await waitUntil("a snippet turned on starts the plugin that styles the page", timeoutSeconds: 30) { hostWithoutStyles.loadStates["styler"] == .loaded }
         XCTAssertEqual(Set(hostWithoutStyles.waitingPlugins.keys), ["greeter"])
-        await workspace.saveVaultAppearanceNow()
+        await workspace.appearance.saveNow()
 
         let host = try await reopen(vault, in: workspace, pluginCount: 2)
         XCTAssertEqual(Set(host.waitingPlugins.keys), ["greeter"])

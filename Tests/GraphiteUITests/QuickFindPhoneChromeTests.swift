@@ -7,8 +7,8 @@
  *              the row that searches inside the notes, and the Links sheet's tabs shown whole.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -143,7 +143,7 @@ final class QuickFindPhoneChromeTests: XCTestCase {
         XCTAssertEqual(item.title, "Search inside notes for “bread”")
         let requestsBefore = workspace.searchFocusRequest
         item.run()
-        XCTAssertEqual(workspace.searchQuery, "bread")
+        XCTAssertEqual(workspace.sidebarSearch.query, "bread")
         XCTAssertEqual(workspace.searchFocusRequest, requestsBefore + 1)
     }
 

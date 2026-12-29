@@ -5,8 +5,8 @@
  * Description: Vault switching, link following, external changes, and attachment saving in the
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.16
- * Date: 23/12/2026
+ * Version: 0.17
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -445,7 +445,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         // waiting save on the main actor, then writes the appearance and unloads the plugins before its
         // last save. The text is typed, and another app changes the note, from that cancellation: before
         // the switch comes back from those waits, however busy the machine.
-        workspace.pendingAppearanceSave = Task.immediate { @MainActor in
+        workspace.appearance.pendingSave = Task.immediate { @MainActor in
             await self.suspendUntilCancelled {
                 session.text = "original plus words typed while the plugins unload"
                 session.hasExternalConflict = true
@@ -470,18 +470,18 @@ final class UiWorkspaceModelFixTests: XCTestCase {
     func testATextSizeChosenWhileTheAppearanceFileIsReadStays() async throws {
         let vault = try makeVault(files: [".obsidian/appearance.json": #"{"baseFontSize": 16}"#])
         let workspace = try await openedWorkspace(vault)
-        XCTAssertEqual(workspace.noteBaseFontSize, 16)
+        XCTAssertEqual(workspace.appearance.baseFontSize, 16)
         try Data(##"{"baseFontSize": 16, "accentColor": "#ff0000"}"##.utf8)
             .write(to: vault.appendingPathComponent(".obsidian/appearance.json"))
 
         // Runs up to its wait for the file at once, so the size is chosen while the file is read.
-        let reading = Task.immediate { @MainActor in await workspace.reloadVaultAppearance() }
-        workspace.setNoteBaseFontSize(20)
+        let reading = Task.immediate { @MainActor in await workspace.appearance.reload() }
+        workspace.appearance.setBaseFontSize(20)
         await reading.value
 
         XCTAssertNil(workspace.errorMessage)
-        XCTAssertEqual(workspace.noteBaseFontSize, 20)
-        XCTAssertEqual(workspace.vaultAppearance.accentHex?.lowercased(), "#ff0000")
+        XCTAssertEqual(workspace.appearance.baseFontSize, 20)
+        XCTAssertEqual(workspace.appearance.settings.accentHex?.lowercased(), "#ff0000")
         let written = try XCTUnwrap(fileText(".obsidian/appearance.json", in: vault))
         XCTAssertTrue(written.contains("20"), written)
         XCTAssertTrue(written.contains("#ff0000"), "The other app's change stays: \(written)")
@@ -517,7 +517,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         let staleQuery = Task.immediate { @MainActor in await workspace.vaultGraph() }
         // What the switch's reset does while the old vault's query runs.
         workspace.index = nextIndex
-        workspace.graphCache = nil
+        workspace.wholeVaultReadings.forgetVault()
         let staleGraph = await staleQuery.value
         let currentGraph = await workspace.vaultGraph()
 
@@ -595,7 +595,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         await Task.yield()
         // What the switch's reset does while the old vault's query runs.
         workspace.index = nextIndex
-        workspace.placedNotesCache = nil
+        workspace.wholeVaultReadings.forgetVault()
         let staleNotes = await staleQuery.value
         let currentNotes = await workspace.placedNotes()
 
@@ -682,7 +682,7 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         await workspace.follow("Summary", from: try VaultPath("Course/Source.md"))
 
         XCTAssertEqual(workspace.selection, try VaultPath("Course/Summary.md"))
-        XCTAssertEqual(workspace.searchQuery, "")
+        XCTAssertEqual(workspace.sidebarSearch.query, "")
         XCTAssertNil(workspace.notice)
         XCTAssertNil(workspace.errorMessage)
         XCTAssertEqual(workspace.searchFocusRequest, searchFocusRequests)
@@ -1057,9 +1057,9 @@ final class UiWorkspaceModelFixTests: XCTestCase {
     /// A sync that keeps reporting changes used to postpone the refresh until it paused.
     func testSteadyExternalChangesRefreshWithinTwoSeconds() {
         let firstReport = Duration.seconds(100)
-        XCTAssertEqual(WorkspaceModel.externalRefreshDeadline(firstReport: firstReport, latestReport: firstReport), firstReport + .milliseconds(500))
-        XCTAssertEqual(WorkspaceModel.externalRefreshDeadline(firstReport: firstReport, latestReport: firstReport + .seconds(1)), firstReport + .milliseconds(1_500))
-        XCTAssertEqual(WorkspaceModel.externalRefreshDeadline(firstReport: firstReport, latestReport: firstReport + .seconds(10)), firstReport + .seconds(2))
+        XCTAssertEqual(ExternalChangeQueue.deadline(firstReport: firstReport, latestReport: firstReport), firstReport + .milliseconds(500))
+        XCTAssertEqual(ExternalChangeQueue.deadline(firstReport: firstReport, latestReport: firstReport + .seconds(1)), firstReport + .milliseconds(1_500))
+        XCTAssertEqual(ExternalChangeQueue.deadline(firstReport: firstReport, latestReport: firstReport + .seconds(10)), firstReport + .seconds(2))
     }
 
     func testManyChangedFilesScanTheWholeVault() throws {

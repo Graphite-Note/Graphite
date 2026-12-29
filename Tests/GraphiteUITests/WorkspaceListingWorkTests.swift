@@ -5,8 +5,8 @@
  * Description: What a change in the vault costs the workspace, counted in listings done and versions moved.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 24/12/2026
+ * Version: 0.10
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -730,41 +730,41 @@ final class WorkspaceListingWorkTests: XCTestCase {
 
     func testAFolderListedAgainAsksAboutOnlyItsNewFiles() async throws {
         let (workspace, _, _) = try await opened(files: ["Top.md": "text"])
-        try await waitUntil { workspace.conflictCheckTask == nil && workspace.pendingConflictChecks.isEmpty }
+        try await waitUntil { workspace.conflictVersions.checkTask == nil && workspace.conflictVersions.pendingChecks.isEmpty }
         let conflictStore = try FakeConflictVersionStore()
-        workspace.conflictVersionStore = conflictStore
+        workspace.conflictVersions.store = conflictStore
         let listed = try ["A.md", "B.md"].map { name in try VaultPath("Folder/" + name) }
 
-        workspace.checkConflictVersions(ofListedFiles: listed)
-        try await waitUntil { workspace.conflictCheckTask == nil && workspace.pendingConflictChecks.isEmpty }
+        workspace.conflictVersions.check(listedFiles: listed)
+        try await waitUntil { workspace.conflictVersions.checkTask == nil && workspace.conflictVersions.pendingChecks.isEmpty }
         XCTAssertEqual(conflictStore.pathsAskedAbout.count, 2)
 
-        workspace.checkConflictVersions(ofListedFiles: listed + [try VaultPath("Folder/C.md")])
-        try await waitUntil { workspace.conflictCheckTask == nil && workspace.pendingConflictChecks.isEmpty }
+        workspace.conflictVersions.check(listedFiles: listed + [try VaultPath("Folder/C.md")])
+        try await waitUntil { workspace.conflictVersions.checkTask == nil && workspace.conflictVersions.pendingChecks.isEmpty }
         XCTAssertEqual(conflictStore.pathsAskedAbout.count, 3)
 
         // A version gained or lost is reported as a change to the file, which asks again.
-        workspace.checkConflictVersions(of: [listed[0]])
-        try await waitUntil { workspace.conflictCheckTask == nil && workspace.pendingConflictChecks.isEmpty }
+        workspace.conflictVersions.check([listed[0]])
+        try await waitUntil { workspace.conflictVersions.checkTask == nil && workspace.conflictVersions.pendingChecks.isEmpty }
         XCTAssertEqual(conflictStore.pathsAskedAbout.count, 4)
     }
 
     func testAListingBeyondTheLimitKeepsItsFirstFilesAndARowOnScreenIsAskedAboutFirst() async throws {
         let (workspace, _, _) = try await opened(files: ["Top.md": "text"])
-        try await waitUntil { workspace.conflictCheckTask == nil && workspace.pendingConflictChecks.isEmpty }
-        workspace.conflictCheckTask = Task {} // Holds the queue still for this test.
-        let manyPaths = try (0..<(WorkspaceModel.maximumPendingConflictChecks + 100)).map { number in try VaultPath("Note \(number).md") }
+        try await waitUntil { workspace.conflictVersions.checkTask == nil && workspace.conflictVersions.pendingChecks.isEmpty }
+        workspace.conflictVersions.checkTask = Task {} // Holds the queue still for this test.
+        let manyPaths = try (0..<(ConflictVersionTracker.maximumPendingChecks + 100)).map { number in try VaultPath("Note \(number).md") }
 
-        workspace.checkConflictVersions(ofListedFiles: manyPaths)
+        workspace.conflictVersions.check(listedFiles: manyPaths)
 
-        XCTAssertEqual(workspace.pendingConflictChecks.count, WorkspaceModel.maximumPendingConflictChecks)
-        XCTAssertEqual(workspace.pendingConflictChecks.first, manyPaths[0], "The first rows of a list are kept; the last 5,000 used to be.")
+        XCTAssertEqual(workspace.conflictVersions.pendingChecks.count, ConflictVersionTracker.maximumPendingChecks)
+        XCTAssertEqual(workspace.conflictVersions.pendingChecks.first, manyPaths[0], "The first rows of a list are kept; the last 5,000 used to be.")
         let lastPath = try XCTUnwrap(manyPaths.last)
-        XCTAssertFalse(workspace.pendingConflictChecks.contains(lastPath))
+        XCTAssertFalse(workspace.conflictVersions.pendingChecks.contains(lastPath))
 
-        workspace.checkConflictVersionsOfRowShown(lastPath)
-        XCTAssertEqual(workspace.pendingConflictChecks.first, lastPath)
-        workspace.resetConflictVersions()
+        workspace.conflictVersions.checkRowShown(lastPath)
+        XCTAssertEqual(workspace.conflictVersions.pendingChecks.first, lastPath)
+        workspace.conflictVersions.forgetVault()
     }
 }
 

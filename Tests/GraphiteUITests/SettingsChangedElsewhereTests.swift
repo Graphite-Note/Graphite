@@ -5,8 +5,8 @@
  * Description: The vault's settings as another device, Obsidian or another window changes them while Graphite is in front.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 25/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -45,7 +45,7 @@ final class SettingsChangedElsewhereTests: XCTestCase {
         try await workspace.openFolderAsVault(vault)
         await workspace.reloadVaultSettings()
 
-        workspace.scheduleExternalRefresh([
+        workspace.externalChanges.report([
             try write(#"{"strictLineBreaks": true, "attachmentFolderPath": "Media"}"#, at: ".obsidian/app.json", in: vault),
             try write(#"{"folder": "Models"}"#, at: ".obsidian/templates.json", in: vault),
             try write(#"{"folder": "Journal"}"#, at: ".obsidian/daily-notes.json", in: vault),
@@ -70,7 +70,7 @@ final class SettingsChangedElsewhereTests: XCTestCase {
         let waitingFile = try FileThatWaitsToBeRead(at: settingsFile)
         defer { waitingFile.stopWaiting() }
 
-        workspace.scheduleExternalRefresh([settingsFile, try write("changed text", at: "Note.md", in: vault)])
+        workspace.externalChanges.report([settingsFile, try write("changed text", at: "Note.md", in: vault)])
 
         try await waitUntil("the note shows its new text") { workspace.markdownSession?.text == "changed text" }
     }
@@ -127,7 +127,7 @@ final class SettingsChangedElsewhereTests: XCTestCase {
         var otherChoices = PropertyChoiceList(), otherSets = PropertySetList()
         otherChoices.setChoices(PropertyChoiceSet(style: .select, choices: [PropertyChoice(value: "Idea", color: .pink)]), forKey: "stage")
         try otherSets.save(PropertySet(name: "Project", properties: [PropertySetProperty(name: "due", type: .date)]), replacing: nil)
-        workspace.scheduleExternalRefresh([
+        workspace.externalChanges.report([
             try write(#"{"types": {"code": "text"}}"#, at: VaultStore.propertyTypesPath, in: vault),
             try write(String(decoding: otherChoices.configurationData(), as: UTF8.self), at: PropertyChoiceList.configurationPath, in: vault),
             try write(String(decoding: otherSets.configurationData(), as: UTF8.self), at: PropertySetList.configurationPath, in: vault),
@@ -269,17 +269,17 @@ final class SettingsChangedElsewhereTests: XCTestCase {
         let secondWindow = WorkspaceModel(processServices: services, clock: LiveApplicationClock())
         try await firstWindow.openFolderAsVault(try testBed.makeVault(files: [".obsidian/appearance.json": ##"{"accentColor": "#445566"}"##]))
         try await secondWindow.openFolderAsVault(try testBed.makeVault(files: [".obsidian/appearance.json": ##"{"accentColor": "#998877"}"##]))
-        await firstWindow.reloadVaultAppearance()
-        await secondWindow.reloadVaultAppearance()
+        await firstWindow.appearance.reload()
+        await secondWindow.appearance.reload()
         XCTAssertEqual([firstWindow.accentHex, secondWindow.accentHex], ["#445566", "#998877"])
 
         firstWindow.preferences.chosenAccentHex = "#112233"
         XCTAssertEqual([firstWindow.accentHex, secondWindow.accentHex], ["#112233", "#112233"], "The device's choice is for every window.")
-        XCTAssertEqual(firstWindow.vaultAccentHex, "#445566", "The vault's own stays as it was.")
+        XCTAssertEqual(firstWindow.appearance.vaultAccentHex, "#445566", "The vault's own stays as it was.")
 
         firstWindow.preferences.chosenAccentHex = nil
         XCTAssertEqual([firstWindow.accentHex, secondWindow.accentHex], ["#445566", "#998877"])
-        firstWindow.applyVaultAppearance(ObsidianAppearance())
+        firstWindow.appearance.show(ObsidianAppearance())
         XCTAssertEqual(firstWindow.accentHex, GraphiteTheme.defaultAccentHex)
     }
 }

@@ -6,8 +6,8 @@
  *              delete. A phone's file menu is short enough to show without scrolling and copies a link, not a path.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.9
- * Date: 24/12/2026
+ * Version: 0.10
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -55,9 +55,9 @@ struct VaultEntryMenu: View {
     }
 
     private var conflictItems: [VaultEntryMenuItem] {
-        guard workspace.conflictedPaths.contains(entry.path) else { return [] }
+        guard workspace.conflictVersions.conflictedPaths.contains(entry.path) else { return [] }
         return [VaultEntryMenuItem(.reviewVersions, "Review Versions…", systemImage: "square.on.square") {
-            workspace.conflictVersionsRequest = ConflictVersionsRequest(path: entry.path)
+            workspace.conflictVersions.request = ConflictVersionsRequest(path: entry.path)
         }]
     }
 

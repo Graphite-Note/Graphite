@@ -5,8 +5,8 @@
  * Description: The vault's tags and properties for the sidebar lists, and searching for one.
  *
  * Authors: Bahey Shalash
- * Version: 0.17
- * Date: 27/12/2026
+ * Version: 0.18
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -19,20 +19,6 @@ struct PropertySummary: Identifiable, Equatable {
     let fileCount: Int
     let type: PropertyType
     var id: String { key.lowercased() }
-}
-
-/// Each property's values as last read for suggestions, most used first, with the index and version they were read at: a
-/// keystroke filters them in memory instead of reading up to 20,000 rows of the index again.
-struct PropertyValueSuggestionCache {
-    let key: SuggestionCacheKey
-    var valuesByKey: [String: [PropertyValueCount]]
-}
-
-/// What the suggestions read once are kept for: the index they were read from and its version. The version alone can be
-/// the same in the vault a window left, whose index stays until the next one's is open (HUNT-384).
-struct SuggestionCacheKey: Equatable {
-    let index: ObjectIdentifier?
-    let indexVersion: Int
 }
 
 /// Obsidian's Tags view and Properties view over the whole vault.
@@ -56,6 +42,19 @@ extension WorkspaceModel {
         }
     }
 
+    /// The lists suggestions are filtered from, read from the open vault. The workspace, which holds them, is held weakly.
+    func makeSuggestionLists() -> VaultSuggestionLists {
+        VaultSuggestionLists(currentState: { [weak self] in
+            let indexState = VaultSuggestionLists.IndexState(index: self?.index.map(ObjectIdentifier.init), version: self?.indexVersion ?? 0)
+            return VaultSuggestionLists.NamesState(index: indexState, propertyTypesVersion: self?.propertyTypesVersion ?? 0)
+        }, reads: VaultSuggestionLists.Reads(
+            propertySummaries: { [weak self] in try await self?.vaultProperties() },
+            propertyValues: { [weak self] key in
+                try await self?.index?.propertyValues(of: key, matching: "", limit: VaultIndex.maximumPropertyValuesKeptForSuggestions)
+            },
+            tagCounts: { [weak self] in try await self?.index?.tags(matching: "", limit: VaultIndex.maximumTagsKeptForSuggestions) }))
+    }
+
     /// The vault's property names, values and tags suggested while they are typed, read from the index. The workspace is
     /// held weakly: the suggestions live in editors and panels that the workspace outlives.
     var propertySuggestions: PropertySuggestions { propertySuggestions(linkingFrom: nil) }
@@ -63,13 +62,13 @@ extension WorkspaceModel {
     /// `propertySuggestions` whose `[[` links are written as the vault's link format writes them from `notePath`.
     func propertySuggestions(linkingFrom notePath: VaultPath?) -> PropertySuggestions {
         var suggestions = PropertySuggestions(vaultTags: { [weak self] query, limit in
-            let tags = VaultIndex.tags(await self?.cachedTagCounts() ?? [], matching: query, limit: limit)
+            let tags = VaultIndex.tags(await self?.suggestionLists.tagCounts() ?? [], matching: query, limit: limit)
             return tags.map { tagCount in (tagCount.tag, tagCount.fileCount) }
         }, vaultValues: { [weak self] name, query, limit in
-            let values = VaultIndex.propertyValues(await self?.cachedPropertyValues(of: name) ?? [], matching: query, limit: limit)
+            let values = VaultIndex.propertyValues(await self?.suggestionLists.propertyValues(of: name) ?? [], matching: query, limit: limit)
             return values.map { value in (value.value, value.fileCount, value.isText) }
         }, vaultNames: { [weak self] in
-            await self?.cachedPropertySummaries() ?? []
+            await self?.suggestionLists.propertySummaries() ?? []
         })
         suggestions.vaultNotes = { [weak self] query, limit in
             guard let self else { return [] }
@@ -123,63 +122,18 @@ extension WorkspaceModel {
         return lookup
     }
 
-    /// What the suggestions read once are kept for.
-    var suggestionCacheKey: SuggestionCacheKey {
-        SuggestionCacheKey(index: index.map(ObjectIdentifier.init), indexVersion: indexVersion)
-    }
-
-    /// The vault's property names with their types, read once for each version of the index and of the types given: the names
-    /// change only when a note is indexed again, and reading them all takes longer than a keystroke's frame in a large vault.
-    private func cachedPropertySummaries() async -> [PropertySummary] {
-        let key = suggestionCacheKey, typesVersion = propertyTypesVersion
-        if let cached = propertySuggestionCache, cached.key == key, cached.typesVersion == typesVersion { return cached.summaries }
-        guard let summaries = try? await vaultProperties() else { return [] } // No answer: no suggestions, nothing kept.
-        // The index or a type changed while reading: answer, but keep nothing.
-        guard suggestionCacheKey == key, propertyTypesVersion == typesVersion else { return summaries }
-        propertySuggestionCache = PropertySuggestionCache(key: key, typesVersion: typesVersion, summaries: summaries)
-        return summaries
-    }
-
-    /// A property's values for suggestions, read once for each version of the index: reading them takes about 0.1 s in a
-    /// vault of 33,000 notes on a Mac, several frames, while filtering them as each key is typed takes well under one.
-    private func cachedPropertyValues(of key: String) async -> [PropertyValueCount] {
-        let cacheKey = suggestionCacheKey
-        let folded = key.lowercased()
-        if let cached = propertyValueSuggestionCache, cached.key == cacheKey, let values = cached.valuesByKey[folded] { return values }
-        let limit = VaultIndex.maximumPropertyValuesKeptForSuggestions
-        guard let values = try? await index?.propertyValues(of: key, matching: "", limit: limit) else { return [] } // No answer: none kept.
-        guard suggestionCacheKey == cacheKey else { return values } // The index changed while reading: answer, but keep nothing.
-        if propertyValueSuggestionCache?.key != cacheKey {
-            propertyValueSuggestionCache = PropertyValueSuggestionCache(key: cacheKey, valuesByKey: [:])
-        }
-        propertyValueSuggestionCache?.valuesByKey[folded] = values
-        return values
-    }
-
-    /// The vault's tags for suggestions, read once for each version of the index: matching them in the index took 10 to
-    /// 20 ms at each keystroke in a vault of 33,000 notes on a Mac, a frame or more, while filtering them takes well under.
-    private func cachedTagCounts() async -> [TagCount] {
-        let key = suggestionCacheKey
-        if let tagSuggestionCache, tagSuggestionCache.key == key { return tagSuggestionCache.tags }
-        let limit = VaultIndex.maximumTagsKeptForSuggestions
-        guard let tags = try? await index?.tags(matching: "", limit: limit) else { return [] } // No answer: none kept.
-        guard suggestionCacheKey == key else { return tags } // The index changed while reading: answer, but keep nothing.
-        tagSuggestionCache = (key, tags)
-        return tags
-    }
-
     /// Shows the notes with a tag, nested tags included, in the sidebar's search.
     func searchForTag(_ tag: String) {
-        searchQuery = "tag:#" + tag
+        sidebarSearch.query = "tag:#" + tag
     }
 
     /// Adds a tag to the sidebar's search as one more condition, so the notes with every tag added are listed; a search that
     /// has the tag already is left as it is.
     func addTagToSearch(_ tag: String) {
         let term = "tag:#" + tag
-        let query = searchQuery.trimmingCharacters(in: .whitespaces)
+        let query = sidebarSearch.query.trimmingCharacters(in: .whitespaces)
         guard !query.split(separator: " ").contains(Substring(term)) else { return }
-        searchQuery = query.isEmpty ? term : query + " " + term
+        sidebarSearch.query = query.isEmpty ? term : query + " " + term
     }
 
     /// `searchForTag`, for a tag chosen outside the sidebar: the sidebar with the results comes forward.
@@ -191,12 +145,12 @@ extension WorkspaceModel {
     /// Shows the notes with a property in the sidebar's search.
     func searchForProperty(_ key: String) {
         let needsQuotes = key.contains(where: { character in ":[]() ".contains(character) }) && !key.contains("\"")
-        searchQuery = "[" + (needsQuotes ? "\"\(key)\"" : key) + "]"
+        sidebarSearch.query = "[" + (needsQuotes ? "\"\(key)\"" : key) + "]"
     }
 
     /// Shows the notes whose property `key` holds `value` in the sidebar's search: `[key:value]`, quoted where needed.
     func searchForPropertyValue(_ key: String, value: String) {
-        searchQuery = "[" + SearchTermCompletion.quotedIfNeeded(key) + ":" + SearchTermCompletion.quotedIfNeeded(value) + "]"
+        sidebarSearch.query = "[" + SearchTermCompletion.quotedIfNeeded(key) + ":" + SearchTermCompletion.quotedIfNeeded(value) + "]"
     }
 
     /// The values a property takes in the vault with how many notes give each, most used first, for the phone's

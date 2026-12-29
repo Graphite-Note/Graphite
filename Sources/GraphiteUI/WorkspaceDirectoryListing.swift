@@ -7,8 +7,8 @@
  *              sorted by modified time, and what coming back to the front lists.
  *
  * Authors: Bahey Shalash
- * Version: 0.15
- * Date: 25/12/2026
+ * Version: 0.16
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -68,7 +68,7 @@ extension WorkspaceModel {
         // An unchanged listing asks the file provider about nothing again, and no row is drawn.
         guard entries != rootEntries else { return }
         rootEntries = entries
-        checkConflictVersions(ofListedFiles: entries.lazy.filter { entry in !entry.isDirectory }.map(\.path))
+        conflictVersions.check(listedFiles: entries.lazy.filter { entry in !entry.isDirectory }.map(\.path))
     }
 
     /// A file or folder Graphite just made or deleted at `path`: the listings of the folders above it, which may be new as
@@ -171,7 +171,7 @@ extension WorkspaceModel {
             // with a whole folder reported, any open document may be inside it.
             await checkOpenDocumentsForExternalChanges(limitedTo: folders.isEmpty ? Set(files) : nil)
             // A provider reports a version it gained or lost as a change to the file.
-            checkConflictVersions(of: files)
+            conflictVersions.check(files)
             var foldersToListAgain = Set((files + folders).map(\.parent))
             foldersToListAgain.formUnion(folders)
             foldersToListAgain.formUnion(expandedFolders.filter { expandedFolder in folders.contains { folder in expandedFolder.isInside(folder) } })
@@ -189,7 +189,7 @@ extension WorkspaceModel {
             for folder in folders { startIndexing(.folder(folder)) }
         case .wholeVault:
             await checkOpenDocumentsForExternalChanges()
-            checkConflictVersions(of: tabDocuments.values.compactMap(\.loadedPath))
+            conflictVersions.check(tabDocuments.values.compactMap(\.loadedPath))
             await refreshAfterChangeNotNamed()
             startIndexing(.spaced)
         }
@@ -217,7 +217,7 @@ extension WorkspaceModel {
     /// A scan found the vault different from the index, so what is keyed on the index runs again.
     func indexScanFoundChanges(isAnotherScanQueued: Bool) async {
         recordIndexChange(paths: nil)
-        if !searchQuery.isEmpty { await search(followsChanges: true) }
+        if !sidebarSearch.query.isEmpty { await search(followsChanges: true) }
         let due = scanFollowUp.scanFoundChanges(isAnotherScanQueued: isAnotherScanQueued)
         if due.listsRoot { await listRoot() }
         if due.redraws { drawingVersion += 1 }

@@ -7,8 +7,8 @@
  *              searches are chosen.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 28/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -38,7 +38,7 @@ extension WorkspaceModel {
         recentFiles.record(path)
         recordFileUse(path)
         if let currentVaultIdentifier { vaultLibrary.setLastOpenedDocument(path, inVault: currentVaultIdentifier) }
-        checkConflictVersions(of: [path])
+        conflictVersions.check([path])
     }
 
     /// The folders of `folders` that Move to… moved items into, most used lately as of `now` first; a folder never moved into

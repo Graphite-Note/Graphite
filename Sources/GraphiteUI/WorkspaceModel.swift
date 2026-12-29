@@ -5,7 +5,7 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.184
+ * Version: 0.185
  * Date: 29/12/2026
  */
 
@@ -253,7 +253,7 @@ final class WorkspaceModel {
     var pdfSession: PDFSession? { activeDocument.loadedPath == selection ? activeDocument.pdfSession : nil }
     /// Back and forward through the focused tab. Kept in step with `layout`.
     private(set) var history = NavigationHistory()
-    var searchQuery = ""
+    let sidebarSearch: SidebarSearch
     /// Increases when a command asks for the sidebar's search field.
     var searchFocusRequest = 0
     /// Increases when the phone's Home asks the file list for the vault's root (`showVaultRootForPhoneHome`): the list
@@ -277,14 +277,6 @@ final class WorkspaceModel {
     /// Increases when a `graphite://` link opened a file: the root view shows it on a phone even when it was the file
     /// already selected, whose selection does not change.
     var linkedFileShowRequest = 0
-    var searchResults: [SearchResult] = []
-    /// Where more results start; nil when every result is shown.
-    private(set) var searchContinuation: SearchContinuation?
-    private(set) var isLoadingMoreSearchResults = false
-    /// The index's version when the last search that ended was asked for, and how long that search took; the sidebar runs an open
-    /// search again by them. No view draws them.
-    @ObservationIgnored private(set) var searchedIndexVersion: Int?
-    @ObservationIgnored private(set) var lastSearchDuration: Duration = .zero
     /// The messages of the window's alert, one after another.
     var messages = WindowMessages()
     /// The message the alert shows. One set while another is shown waits until that one is dismissed, which is what nil says.
@@ -323,16 +315,12 @@ final class WorkspaceModel {
             scheduleCalendarCopy()
         }
     }
-    /// The vault's property names read for suggestions, kept until the index changes (`PropertySuggestions`).
-    @ObservationIgnored var propertySuggestionCache: PropertySuggestionCache?
+    /// The property names, values and tags that typing suggests (`PropertySuggestions`).
+    @ObservationIgnored private(set) lazy var suggestionLists = makeSuggestionLists()
     /// The vault's Select and Status choices (`.obsidian/graphite-property-choices.json`).
     @ObservationIgnored let propertyChoiceBook = PropertyChoiceBook()
     /// The vault's property sets (`.obsidian/graphite-property-sets.json`).
     @ObservationIgnored let propertySetBook = PropertySetBook()
-    /// Each property's values read for suggestions, kept until the index changes (`PropertySuggestions`).
-    @ObservationIgnored var propertyValueSuggestionCache: PropertyValueSuggestionCache?
-    /// The vault's tags read for suggestions, most used first, kept until the index changes (`PropertySuggestions`).
-    @ObservationIgnored var tagSuggestionCache: (key: SuggestionCacheKey, tags: [TagCount])?
     /// Which files Graphite's own save changed for the newest `indexVersion`; open bases that
     /// none of them can affect do not run again.
     @ObservationIgnored var lastIndexChange: BaseContentChange?
@@ -347,24 +335,8 @@ final class WorkspaceModel {
     /// Changes when Graphite writes `.obsidian/types.json`, so lists of property types reload.
     var propertyTypesVersion = 0
     var vaultSettings = ObsidianSettings()
-    /// Obsidian's appearance settings for the open vault (`.obsidian/appearance.json`).
-    /// Changed through `applyVaultAppearance` and `updateVaultAppearance` only, which keep
-    /// the resolved fonts and the accent in step (`WorkspaceAppearance.swift`).
-    var vaultAppearance = ObsidianAppearance()
-    /// The open vault's Obsidian accent (`accentColor` in `appearance.json`). Each window has its own: another can show another vault.
-    var vaultAccentHex: String?
-    /// The fonts `vaultAppearance` names, resolved once per change.
-    var noteTypography = NoteTypography.standard
-    /// The vault's Obsidian theme as notes draw it (`WorkspaceTheme.swift`), or nil for Graphite's look.
-    var noteTheme: NoteThemeStyle?
-    @ObservationIgnored var themeRefreshTask: Task<Void, Never>?
-    @ObservationIgnored let themeResolver = ThemeTokenResolver()
-    @ObservationIgnored var lastThemeInputs: ThemeResolverInputs?
-    /// The pending write of a font size or font changed here, which waits for a pinch or
-    /// the slider to come to rest.
-    @ObservationIgnored var pendingAppearanceSave: Task<Void, Never>?
-    /// The appearance settings as they were before the changes not written yet: only what differs from them is written.
-    @ObservationIgnored var appearanceBeforeUnsavedChanges: ObsidianAppearance?
+    /// The open vault's fonts, font size, accent and theme (`.obsidian/appearance.json`).
+    @ObservationIgnored private(set) lazy var appearance = makeAppearance()
     /// Obsidian's Templates and Daily notes settings for the open vault, as read from its files
     /// (`WorkspaceTemplates.swift`). Each is replaced whenever a vault opens.
     var templateSettingsReading = VaultSettingsReading.read(TemplateSettings())
@@ -375,15 +347,8 @@ final class WorkspaceModel {
     let editorMenus = EditorMenuRegistry()
     /// Obsidian's bookmarks, from `.obsidian/bookmarks.json`.
     var bookmarks = BookmarkList()
-    /// The whole vault's graph, built once per change of the vault's files, links, tags and aliases, and the index it
-    /// was read from: a vault being left keeps its index until the next one's is open, and a graph asked for meanwhile
-    /// is the old vault's, whatever the structure version (HUNT-384).
-    @ObservationIgnored var graphCache: (index: ObjectIdentifier, structureVersion: Int, graph: LinkGraph)?
-    /// Where the graph view left its nodes, so it opens as it was.
-    @ObservationIgnored var graphPositions: [String: SIMD2<Double>] = [:]
-    /// Whether the graph view is on screen.
-    /// The notes the map places, read once per index change.
-    @ObservationIgnored var placedNotesCache: (index: ObjectIdentifier, structureVersion: Int, propertyNames: [String], notes: [PlacedNote])?
+    /// The whole vault's graph and the notes its map places, each read once per change of the vault's structure.
+    @ObservationIgnored private(set) lazy var wholeVaultReadings = WholeVaultReadings(openVault: { [weak self] in self?.vaultToReadWhole })
     /// Whether the map view is on screen.
     var isMapPresented = false
     /// The note the map view opens centred on (Show on Map); nil frames every note.
@@ -401,11 +366,8 @@ final class WorkspaceModel {
     /// Unfinished recordings whose saving just failed: not offered again until the next launch, so the alert does not
     /// come straight back with the error. The recording stays on disk for then.
     @ObservationIgnored var recordingsNotOfferedAgain: Set<URL> = []
-    /// Files that iCloud or another file provider keeps other versions of, among those
-    /// the sidebar lists and the tabs show (see `WorkspaceConflictVersions.swift`).
-    var conflictedPaths: Set<VaultPath> = []
-    /// The Versions sheet on screen.
-    var conflictVersionsRequest: ConflictVersionsRequest?
+    /// The files the sidebar lists or a tab shows that iCloud or another file provider keeps other versions of.
+    @ObservationIgnored private(set) lazy var conflictVersions = ConflictVersionTracker(vaultRoot: { [weak self] in self?.folderAccess?.root })
     /// The note whose Share is on screen (`NoteSharePresentation`).
     var noteShareRequest: NoteShareRequest?
     /// The files the system's share sheet is shown with (`FileSharePresentation`).
@@ -414,15 +376,6 @@ final class WorkspaceModel {
     @ObservationIgnored var latestFileShare: UUID?
     /// The note on its way to the Templates folder, while its name and group are chosen (`NoteTemplatePresentation`).
     var noteTemplateSaveRequest: NoteTemplateSaveRequest?
-    /// The provider's kept versions; tests replace it with versions of their own making.
-    @ObservationIgnored var conflictVersionStore: any ConflictVersionStore = FileProviderConflictVersions()
-    @ObservationIgnored var pendingConflictChecks: [VaultPath] = []
-    /// The same paths as `pendingConflictChecks`, to tell at once whether one is waiting.
-    @ObservationIgnored var pendingConflictCheckPaths: Set<VaultPath> = []
-    /// Files asked about since the vault opened; a file listed again is not asked again, since
-    /// a version it gains or loses is reported as a change to it.
-    @ObservationIgnored var conflictCheckedPaths: Set<VaultPath> = []
-    @ObservationIgnored var conflictCheckTask: Task<Void, Never>?
     var drawingEditorRequest: DrawingEditorRequest?
     /// Whether a sheet is open over this window's Settings: a window of its own on the Mac (`FrontmostWindow`).
     #if os(macOS)
@@ -511,7 +464,7 @@ final class WorkspaceModel {
         openCanvases: { [weak self] in self?.tabDocuments.values.compactMap(\.canvasSession) ?? [] },
         openPDFs: { [weak self] in self?.openPDFSessions ?? [] },
         readPropertySettingsAgain: { [weak self] in Task { await self?.readPropertySettingsAgain() } },
-        settingsFileWasWritten: { [weak self] location in self?.scheduleExternalRefresh(location) },
+        settingsFileWasWritten: { [weak self] location in self?.externalChanges.report([location]) },
         itemWasMoved: { [weak self] oldPath, newPath in await self?.followMoveInTurn { (oldPath, newPath) } })
     /// Set by indexing when a scan of the whole vault finishes; tests that fill the index
     /// themselves set it too.
@@ -532,10 +485,10 @@ final class WorkspaceModel {
     @ObservationIgnored var cloudNoteReading: Task<Void, Never>?
     /// Notes the last scan found but could not read yet, such as cloud files not downloaded.
     private var pendingContentFileCount = 0
-    private var externalChangeTask: Task<Void, Never>?
-    private var pendingExternalChanges: Set<URL> = []
-    /// How many batches of reported changes are being looked at, which the index may not have yet.
-    @ObservationIgnored private var externalChangeBatchesUnderWay = 0
+    /// What other apps change in the vault, taken in once their reports settle (`takeInExternalChanges`).
+    @ObservationIgnored private(set) lazy var externalChanges = ExternalChangeQueue(clock: clock) { [weak self] changedLocations in
+        await self?.takeInExternalChanges(changedLocations)
+    }
     /// The last move of another app being followed, which the next one waits for, and those that led nowhere so far.
     @ObservationIgnored var externalMoveUnderWay: Task<Void, Never>?
     @ObservationIgnored var unfollowedMoves = UnfollowedMoves()
@@ -562,6 +515,7 @@ final class WorkspaceModel {
         applicationFolders = processServices.applicationFolders
         preferences = processServices.preferences
         vaultLibrary = processServices.vaultLibrary
+        sidebarSearch = SidebarSearch(preferences: processServices.preferences, clock: clock)
         embeddedPDFSessions = EmbeddedPDFSessions(inkCopyTurns: processServices.pdfInkCopyTurns)
         videoDownloads = VideoDownloads(openVideos: processServices.openVideos)
         communityPlugins = CommunityPluginHost(defaults: processServices.defaults)
@@ -714,7 +668,7 @@ final class WorkspaceModel {
             // them meanwhile is saved before they close. A failed save keeps this vault open.
             try await savingBeforeLeavingVault { try await self.saveOpenDocuments() }
             // A font size just changed belongs to the vault being left.
-            await saveVaultAppearanceNow()
+            await appearance.saveNow()
         } catch {
             vaultMonitor.stop()
             throw error
@@ -772,7 +726,7 @@ final class WorkspaceModel {
         hasCompletedIndexScan = false
         indexFinishedAnEarlierScan = false
         vaultSettings = settings
-        applyVaultAppearance(appearance)
+        self.appearance.show(appearance)
         currentVaultIdentifier = vaultIdentifier
         vaultChangesInTurn = processServices.vaultChangesInTurn(forVault: vaultIdentifier)
         // Folders renamed or deleted in the meantime simply stay closed.
@@ -829,7 +783,7 @@ final class WorkspaceModel {
         let reportedChanges = ReportedVaultChanges()
         return VaultMonitor(root: root, onChange: { [weak self] changedLocation in
             guard reportedChanges.add(changedLocation) else { return }
-            Task { @MainActor in self?.scheduleExternalRefresh(reportedChanges.takeAll()) }
+            Task { @MainActor in self?.externalChanges.report(reportedChanges.takeAll()) }
         }, onVaultMove: { [weak self] newLocation in
             Task { @MainActor in await self?.vaultFolderDidMove(to: newLocation) }
         }, onItemMove: { [weak self] oldLocation, newLocation in
@@ -930,8 +884,7 @@ final class WorkspaceModel {
     /// Stops hearing the vault being left and drops what this window showed of it: its index,
     /// tabs, caches, pending questions and search. Nothing of it is saved into the next vault.
     private func forgetStateOfVaultBeingLeft() {
-        monitor?.stop(); stopIndexing(); externalChangeTask?.cancel()
-        pendingExternalChanges.removeAll(); firstPendingExternalChangeTime = nil
+        monitor?.stop(); stopIndexing(); externalChanges.forgetWaitingChanges()
         indexingMessage = ""
         vaultReadAtStart?.reading.leave()
         vaultReadAtStart = nil
@@ -947,7 +900,7 @@ final class WorkspaceModel {
         layoutVaultIdentifier = nil
         layout = TabLayout(); tabDocuments = [:]; pdfPasswords = [:]; restorableSidebarPluginViews = ([], nil); pickedSidebarFiles = nil
         markdownEditorRetention.discardHiddenEditors()
-        graphCache = nil; graphPositions = [:]; placedNotesCache = nil
+        wholeVaultReadings.forgetVault()
         // The vault being left is not copied any longer; the next one is, once the index has read it.
         postgreSQLMirror.leaveVault()
         calendarCopy.leaveVault()
@@ -957,13 +910,13 @@ final class WorkspaceModel {
         pendingMove = nil; answeredMoveOutcomes = [:]; pendingDeletion = nil; pendingDeletionOfItems = nil; pendingPictureDeletion = nil
         fileSheet = nil; linkClipboardQuestion = nil
         fileUndo.clear(); unfollowedMoves = UnfollowedMoves()
-        resetConflictVersions()
+        conflictVersions.forgetVault()
         // Left open, File Recovery would restore the left vault's text over a note of the same path in the next vault.
         fileRecoveryRequest = nil; closeNoteShareOfVaultBeingLeft()
         withdrawUnsavedTextOffer()
         // So would Save as Template keep the left vault's note among the next vault's templates.
         noteTemplateSaveRequest = nil
-        searchQuery = ""; searchResults = []; searchContinuation = nil
+        sidebarSearch.clear()
         // The plugins of the vault being left close their views; a new window's first vault may have the one it starts with.
         if currentVaultIdentifier != nil { sidePanels.pluginView = nil }
     }
@@ -1226,7 +1179,7 @@ final class WorkspaceModel {
         endRunningScanWaits()
         indexEventsTask?.cancel(); indexEventsTask = nil
         cloudNoteReading?.cancel(); cloudNoteReading = nil
-        indexLease?.end(leavingUnreadChanges: firstPendingExternalChangeTime != nil || externalChangeBatchesUnderWay > 0)
+        indexLease?.end(leavingUnreadChanges: externalChanges.hasUnreadChanges)
         indexLease = nil
         isIndexing = false
     }
@@ -1244,7 +1197,7 @@ final class WorkspaceModel {
         postgreSQLMirror.stop()
         recordingTranscripts.stop()
         monitor?.stop(); monitor = nil
-        externalChangeTask?.cancel()
+        externalChanges.stopWaiting()
         stopIndexing()
         processServices.openWindows.remove(openWindow)
         Task { await leaveVaultsPlugins() }
@@ -1339,68 +1292,6 @@ final class WorkspaceModel {
     private func describeIndex(fileCount: Int) {
         indexingMessage = fileCount == 1 ? "1 file" : "\(fileCount.formatted()) files"
         if pendingContentFileCount > 0 { indexingMessage += " · \(pendingContentFileCount.formatted()) not yet searchable" }
-    }
-
-    /// Why the search as typed cannot run, such as a `/pattern/` that is not a valid
-    /// regular expression; nil when it can. The sidebar shows it in place of results.
-    var searchQueryProblem: String? {
-        guard let invalidPattern = SearchQueryParser.parse(searchQuery)?.invalidRegularExpressionPatterns.first else { return nil }
-        return "/\(invalidPattern)/ is not a valid regular expression."
-    }
-
-    /// Runs the search as typed. `followsChanges` is for the search that runs again unasked because files changed: it reads as many
-    /// files as the list shows, so a list scrolled past its first page does not jump, and one that fails leaves the list as it is
-    /// with no message, which would come back with every save.
-    func search(followsChanges: Bool = false) async {
-        guard let index else { return }
-        let query = searchQuery, sortOrder = preferences.searchSortOrder
-        let versionAtStart = indexVersion, startTime = clock.now
-        func recordEnd() { searchedIndexVersion = versionAtStart; lastSearchDuration = clock.now - startTime }
-        // An invalid pattern matches nothing, so excluding it would list every file.
-        guard searchQueryProblem == nil else {
-            searchResults = []; searchContinuation = nil
-            recordEnd()
-            return
-        }
-        do {
-            // Folders `folder:` found lead, as results of their own.
-            let folders = try await index.folderResults(for: query)
-            var page = try await index.search(query, sortOrder: sortOrder)
-            var files = page.results
-            // Counted anew each time: the list may have read its next page meanwhile.
-            while followsChanges, files.count < searchResults.count(where: { result in result.kind == .file }), let continuation = page.continuation {
-                page = try await index.search(query, sortOrder: sortOrder, after: continuation)
-                files += page.results
-            }
-            guard !Task.isCancelled, query == searchQuery, sortOrder == preferences.searchSortOrder else { return }
-            let found = folders + files
-            // Most saves change no result, and then no row is drawn again.
-            if searchResults != found { searchResults = found }
-            searchContinuation = page.continuation
-            recordEnd()
-        } catch is CancellationError {
-            // The query changed while this search ran; the next search shows its results.
-        } catch {
-            recordEnd()
-            if !followsChanges { errorMessage.report(error) }
-        }
-    }
-
-    /// Adds the next page of results, as the list scrolls to its end.
-    func loadMoreSearchResults() async {
-        guard let index, let continuation = searchContinuation, !isLoadingMoreSearchResults else { return }
-        let query = searchQuery, sortOrder = preferences.searchSortOrder
-        isLoadingMoreSearchResults = true
-        defer { isLoadingMoreSearchResults = false }
-        do {
-            let page = try await index.search(query, sortOrder: sortOrder, after: continuation)
-            guard query == searchQuery, sortOrder == preferences.searchSortOrder, searchContinuation == continuation else { return }
-            let shownPaths = Set(searchResults.map(\.path))
-            searchResults += page.results.filter { result in !shownPaths.contains(result.path) }
-            searchContinuation = page.continuation
-        } catch is CancellationError {
-            // Scrolling away or a new query stopped this page; nothing went wrong.
-        } catch { errorMessage.report(error) }
     }
 
     /// Opens a note at a search match: the match is shown and marked while editing, and
@@ -2020,7 +1911,7 @@ final class WorkspaceModel {
     /// Keeps tabs, their histories, and recent files pointing at a moved file or folder.
     func followMoveInNavigation(from oldPath: VaultPath, to newPath: VaultPath) {
         followMoveInOpenDocuments(from: oldPath, to: newPath)
-        followMoveInConflictVersions(from: oldPath, to: newPath)
+        conflictVersions.followMove(from: oldPath, to: newPath)
         changingTabsForFileManagement { layout.replacePrefix(oldPath, with: newPath) }
         recentFiles.replacePrefix(oldPath, with: newPath)
         followMoveInOpeningNote(from: oldPath, to: newPath)
@@ -2048,7 +1939,7 @@ final class WorkspaceModel {
 
     /// Closes the tabs of a deleted file or folder, without saving into it, and forgets it.
     func forgetInNavigation(_ removedPath: VaultPath) {
-        followMoveInConflictVersions(from: removedPath, to: nil)
+        conflictVersions.followMove(from: removedPath, to: nil)
         changingTabsForFileManagement { removeTabDocuments(layout.removeTabs(inside: removedPath)) }
         recentFiles.remove(inside: removedPath)
         forgetInUsage(removedPath)
@@ -2058,74 +1949,7 @@ final class WorkspaceModel {
         forgetFolderStyles(inside: removedPath)
     }
 
-    // MARK: External changes
-
-    /// Records a change another app made at `changedLocation` (nil: somewhere in the vault) and
-    /// refreshes the vault once reports settle (`externalRefreshDeadline`).
-    func scheduleExternalRefresh(_ changedLocation: URL?) {
-        var changedLocations: Set<URL> = []
-        if let changedLocation { changedLocations.insert(changedLocation) }
-        scheduleExternalRefresh(changedLocations)
-    }
-
-    /// The same for changes reported together; none named is a change somewhere in the vault.
-    func scheduleExternalRefresh(_ changedLocations: Set<URL>) {
-        pendingExternalChanges.formUnion(changedLocations)
-        let now = clock.now
-        let firstReport = firstPendingExternalChangeTime ?? now
-        firstPendingExternalChangeTime = firstReport
-        let deadline = Self.externalRefreshDeadline(firstReport: firstReport, latestReport: now)
-        externalChangeTask?.cancel()
-        externalChangeTask = Task { [clock] in
-            do { try await clock.sleep(for: deadline - now) } catch { return }
-            // A report that came just as the wait ended waits for these changes too.
-            guard !Task.isCancelled else { return }
-            // The changes taken here are this task's alone: a report that comes while they are looked at starts a wait
-            // of its own. Cancelling this task would end the index's answers early, and an embed would keep its old text.
-            externalChangeTask = nil
-            let changedLocations = pendingExternalChanges
-            pendingExternalChanges.removeAll(); firstPendingExternalChangeTime = nil
-            externalChangeBatchesUnderWay += 1
-            defer { externalChangeBatchesUnderWay -= 1 }
-            guard let root = folderAccess?.root, let refreshedStore = store else { return }
-            let maximumFileCount = Self.maximumIncrementalRefreshCount
-            // Resolving thousands of reported paths takes a noticeable time, and so does looking
-            // at each for a style file (about 2 s of a sync's reports in a vault of 30,000 notes),
-            // so both are kept off the main thread.
-            let (refresh, styleChanges) = await Task.detached(priority: .utility) {
-                (ExternalChangeRefresh(changedLocations: changedLocations, root: root, maximumFileCount: maximumFileCount),
-                 ExternalStyleChanges(changedLocations: changedLocations))
-            }.value
-            // Another vault may have opened meanwhile; these paths name files of the old one.
-            guard store === refreshedStore else { return }
-            // Obsidian, another device or another window changed a setting. The next one written here goes over that file.
-            // Not waited for: a settings file iCloud has still to download would hold back the notes that changed with it.
-            if styleChanges.changesSettings { _ = startReadingVaultSettings() }
-            readMathSnippetsIfChanged()
-            await communityPlugins.pluginFilesMayHaveChanged(changedLocations)
-            // A theme or snippet file was added, changed or removed; theme settings list these hidden folders.
-            if styleChanges.changesThemesOrSnippets {
-                communityPlugins.vaultStylesDidChange()
-                scheduleThemeRefresh()
-                styleFilesVersion += 1
-            }
-            await applyExternalChanges(refresh)
-            if styleChanges.changesFolderLooks { directoryVersion += 1 }
-        }
-    }
-
-    /// How long reported changes settle before the vault is refreshed.
-    private static let externalRefreshDelay = Duration.milliseconds(500)
-    /// The longest a reported change waits while more keep coming, as during a long sync.
-    private static let maximumExternalRefreshDelay = Duration.seconds(2)
-    /// When, on `clock`, the oldest change waiting for the refresh was reported.
-    @ObservationIgnored private var firstPendingExternalChangeTime: Duration?
-
-    /// When a refresh runs: once reports pause for `externalRefreshDelay`, but no later than
-    /// `maximumExternalRefreshDelay` after the first change waiting for it.
-    static func externalRefreshDeadline(firstReport: Duration, latestReport: Duration) -> Duration {
-        min(latestReport + externalRefreshDelay, firstReport + maximumExternalRefreshDelay)
-    }
+    // MARK: Files
 
     /// Recently opened files that still exist, most recent first, leaving out `excludedPaths`.
     /// Files deleted or renamed outside Graphite stay in the list until then.

@@ -5,8 +5,8 @@
  * Description: Import and drops from other apps: copies into a folder, never moves the source.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.7
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -121,9 +121,9 @@ final class WorkspaceImportFilesTests: XCTestCase {
         try await waitUntil("the folder is indexed") { !workspace.isIndexing }
         let indexedPaths = try await index.paths(inside: folder)
         XCTAssertEqual(indexedPaths.map(\.rawValue), ["Thermodynamics/Week 1/Entropy.md"])
-        workspace.searchQuery = "disorder"
+        workspace.sidebarSearch.query = "disorder"
         await workspace.search()
-        XCTAssertEqual(workspace.searchResults.map(\.path.rawValue), ["Thermodynamics/Week 1/Entropy.md"])
+        XCTAssertEqual(workspace.sidebarSearch.results.map(\.path.rawValue), ["Thermodynamics/Week 1/Entropy.md"])
     }
 
     // MARK: Drops on a note in the reading view

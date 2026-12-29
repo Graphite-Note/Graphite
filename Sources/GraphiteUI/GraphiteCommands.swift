@@ -5,8 +5,8 @@
  * Description: The menu bar's commands and their shortcuts.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.31
- * Date: 25/12/2026
+ * Version: 0.32
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -306,11 +306,11 @@ public struct GraphiteCommands: Commands {
         // nothing: a disabled item left ⌘0 pressed again with no menu item, and the Mac beeped.
         if offersTextSizes {
             Group {
-                Button("Make Text Bigger") { workspace?.adjustNoteBaseFontSize(bySteps: 1) }
+                Button("Make Text Bigger") { workspace?.appearance.adjustBaseFontSize(bySteps: 1) }
                     .keyboardShortcut(shortcut(.increaseFontSize))
-                Button("Make Text Smaller") { workspace?.adjustNoteBaseFontSize(bySteps: -1) }
+                Button("Make Text Smaller") { workspace?.appearance.adjustBaseFontSize(bySteps: -1) }
                     .keyboardShortcut(shortcut(.decreaseFontSize))
-                Button("Default Text Size") { workspace?.resetNoteBaseFontSize() }
+                Button("Default Text Size") { workspace?.appearance.resetBaseFontSize() }
                     .keyboardShortcut(shortcut(.resetFontSize))
             }
             .disabled(workspace == nil)
@@ -323,7 +323,7 @@ public struct GraphiteCommands: Commands {
         #if os(macOS)
         true
         #else
-        workspace?.offersTextSizeKeys == true
+        workspace?.appearance.offersTextSizeKeys == true
         #endif
     }
 

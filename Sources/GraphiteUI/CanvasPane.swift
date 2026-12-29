@@ -6,8 +6,8 @@
  *              More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.30
- * Date: 26/12/2026
+ * Version: 0.31
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -155,7 +155,9 @@ struct CanvasPane: View {
                              runsFromRightToLeft: workspace.vaultSettings.runsFromRightToLeft,
                              colorsEnabled: preferences.isEnabled(.colors),
                              paletteHexByName: Dictionary(preferences.colorPalette.map { color in (color.name, color.hex) }, uniquingKeysWith: { firstHex, _ in firstHex }),
-                             showsProperties: false, textSize: GraphitePreferences.noteTextSize(Double(workspace.noteBaseFontSize), for: dynamicTypeSize), drawingVersion: workspace.drawingVersion,
+                             showsProperties: false,
+                             textSize: GraphitePreferences.noteTextSize(Double(workspace.appearance.baseFontSize), for: dynamicTypeSize),
+                             drawingVersion: workspace.drawingVersion,
                              embeddedFileChangeCounts: workspace.embeddedFileChanges.counts, indexVersion: workspace.indexVersion)
     }
 

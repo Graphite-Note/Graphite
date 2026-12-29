@@ -5,8 +5,8 @@
  * Description: What a window saves and keeps before Graphite quits, and what quitting all the same would lose.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 25/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -28,7 +28,7 @@ extension WorkspaceModel {
         await waitUntilImportsHaveEnded()
         if let savingFailure { throw savingFailure }
         // A text size changed a moment ago still waits to be written.
-        await saveVaultAppearanceNow()
+        await appearance.saveNow()
         // Quitting then writes a copy of it (`keepUnsavedDocumentsBeforeQuitting`).
         if let pdf = embeddedPDFSessions.sessionsWithUnsavedChanges().first { throw PDFNotSaved(name: pdf.location.lastPathComponent) }
     }

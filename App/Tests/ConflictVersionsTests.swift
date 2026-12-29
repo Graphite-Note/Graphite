@@ -6,8 +6,8 @@
  *              `FakeConflictVersionStore`.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -47,8 +47,8 @@ final class ConflictVersionsTests: XCTestCase {
 
         let version = try store.addVersion(of: location, contents: Data("# Lecture\n\nThe paragraph as written on the Mac.\n".utf8),
                                            deviceName: "MacBook Pro", modified: .now)
-        workspace.checkConflictVersions(of: [path])
-        try await waitUntil { workspace.conflictedPaths.contains(path) }
+        workspace.conflictVersions.check([path])
+        try await waitUntil { workspace.conflictVersions.conflictedPaths.contains(path) }
         // The banner takes its place above the note, which moves down to make room.
         try await waitUntil { editor.convert(editor.bounds, to: nil).minY > editorTopWithoutBanner + 20 }
         attachScreenshot(named: "Banner over a note with another version")
@@ -58,7 +58,7 @@ final class ConflictVersionsTests: XCTestCase {
 
         XCTAssertEqual(session.text, "# Lecture\n\nThe paragraph as written on the Mac.\n")
         try await waitUntil { editor.text == "# Lecture\n\nThe paragraph as written on the Mac.\n" }
-        XCTAssertFalse(workspace.conflictedPaths.contains(path))
+        XCTAssertFalse(workspace.conflictVersions.conflictedPaths.contains(path))
         try await waitUntil { abs(editor.convert(editor.bounds, to: nil).minY - editorTopWithoutBanner) < 1 }
         attachScreenshot(named: "The note after the version replaced it")
     }
@@ -67,7 +67,7 @@ final class ConflictVersionsTests: XCTestCase {
         let (workspace, store, vault) = try await makeWorkspace(files: ["Lecture.md": "# Lecture\n", "Slides.pdf": "not a real PDF", "Summary.md": "# Summary\n"])
         try store.addVersion(of: vault.appendingPathComponent("Lecture.md"), contents: Data("# Lecture from the iPhone\n".utf8), deviceName: "iPhone", modified: .now)
         await workspace.refreshDirectory()
-        try await waitUntil { workspace.conflictedPaths == [try VaultPath("Lecture.md")] }
+        try await waitUntil { workspace.conflictVersions.conflictedPaths == [try VaultPath("Lecture.md")] }
 
         _ = try host(AnyView(SidebarAlone(workspace: workspace)))
         try await Task.sleep(for: .milliseconds(500))
@@ -114,7 +114,7 @@ final class ConflictVersionsTests: XCTestCase {
         workspace.store = VaultStore(root: vault)
         workspace.index = try VaultIndex(databaseURL: try makeFolder("ConflictVersionsIndex").appendingPathComponent("index.sqlite"))
         let store = try FakeConflictVersionStore()
-        workspace.conflictVersionStore = store
+        workspace.conflictVersions.store = store
         return (workspace, store, vault)
     }
 

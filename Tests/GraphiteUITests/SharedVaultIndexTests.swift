@@ -5,8 +5,8 @@
  * Description: Two windows of one process on the same vault share its index (decision 12 of
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -54,9 +54,9 @@ final class SharedVaultIndexTests: XCTestCase {
     }
 
     private func searchedPaths(_ query: String, in window: WorkspaceModel) async -> Set<String> {
-        window.searchQuery = query
+        window.sidebarSearch.query = query
         await window.search()
-        return Set(window.searchResults.map(\.path.rawValue))
+        return Set(window.sidebarSearch.results.map(\.path.rawValue))
     }
 
     private static func manyNotes(count: Int) -> [String: String] {
@@ -147,7 +147,7 @@ final class SharedVaultIndexTests: XCTestCase {
         try await waitUntil { closingWindow.hasCompletedIndexScan && !closingWindow.isIndexing }
         let deletedNote = vault.appendingPathComponent("Notes/Note 3.md")
         try FileManager.default.removeItem(at: deletedNote)
-        closingWindow.scheduleExternalRefresh(deletedNote)
+        closingWindow.externalChanges.report([deletedNote])
         let stayingWindow = WorkspaceModel(processServices: processServices, clock: clock)
         try await stayingWindow.openFolderAsVault(vault)
         try await waitUntil { stayingWindow.hasCompletedIndexScan && !stayingWindow.isIndexing }

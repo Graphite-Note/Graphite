@@ -5,8 +5,8 @@
  * Description: Places in the note that matched, in order. Empty when only the name matched.
  *
  * Authors: Bahey Shalash
- * Version: 0.17
- * Date: 25/12/2026
+ * Version: 0.18
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -802,12 +802,6 @@ struct FuzzyCandidatePattern {
         if members.contains("-") { set += "-" }
         return "[" + set + "]"
     }
-}
-
-/// A tag and how many files use it.
-public struct TagCount: Hashable, Sendable {
-    public let tag: String
-    public let fileCount: Int
 }
 
 extension VaultIndex {

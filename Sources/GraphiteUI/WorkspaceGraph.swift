@@ -6,8 +6,8 @@
  *              a node opens.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.9
- * Date: 27/11/2026
+ * Version: 0.10
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -30,24 +30,24 @@ extension WorkspaceModel {
         VaultStructureKey(vaultIdentifier: currentVaultIdentifier, index: index.map(ObjectIdentifier.init), structureVersion: structureVersion)
     }
 
+    /// What the graph and the map read of the open vault; nil without one.
+    var vaultToReadWhole: WholeVaultReadings.OpenVault? {
+        guard let index else { return nil }
+        return WholeVaultReadings.OpenVault(index: ObjectIdentifier(index), readLinkGraph: { try await index.linkGraph() },
+                                            readPlacedNotes: { propertyNames in try await index.placedNotes(propertyNames: propertyNames) })
+    }
+
     /// The vault's notes and links, built again only after the index takes in a change of the
     /// files, links, tags, aliases or properties, not as a note's text is typed.
     func vaultGraph() async -> LinkGraph? {
-        guard let index else { return nil }
-        let version = structureVersion
-        if let graphCache, graphCache.index == ObjectIdentifier(index), graphCache.structureVersion == version { return graphCache.graph }
         do {
-            let graph = try await index.linkGraph()
-            // A graph of a vault left during the query is neither kept nor shown.
-            guard self.index === index else { return nil }
-            graphCache = (ObjectIdentifier(index), version, graph)
-            return graph
+            return try await wholeVaultReadings.linkGraph(atStructureVersion: structureVersion)
         } catch is CancellationError {
             // The graph's view went away or asked again (a tab hidden, the index changed) while
             // the query ran: nothing went wrong, and an alert saying so is not wanted (HUNT-332).
             return nil
         } catch {
-            if self.index === index { errorMessage.report(error) }
+            errorMessage.report(error)
             return nil
         }
     }
@@ -72,7 +72,7 @@ extension WorkspaceModel {
             guard let path = node.path else { return }
             await open(path)
         case .tag:
-            searchQuery = "tag:" + node.id
+            sidebarSearch.query = "tag:" + node.id
             searchFocusRequest += 1
         case .unresolved:
             if let source { await follow(node.id, from: source) }

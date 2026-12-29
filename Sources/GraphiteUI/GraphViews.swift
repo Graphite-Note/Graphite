@@ -5,8 +5,8 @@
  * Description: The whole-vault graph, the local graph of a note, and their settings.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.21
- * Date: 18/12/2026
+ * Version: 0.22
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -174,9 +174,10 @@ struct VaultGraphView: View {
                 } else {
                     // The file opened last keeps its highlight, so the graph shows where the person is.
                     GraphCanvas(graph: shownGraph, subject: shownSubject, highlightedIdentifier: workspace.recentFiles.paths.first?.rawValue, forces: forces,
-                                showsArrows: showsArrows, alwaysShowsLabels: shownGraph.nodes.count <= 40, previousPositions: workspace.graphPositions,
+                                showsArrows: showsArrows, alwaysShowsLabels: shownGraph.nodes.count <= 40,
+                                previousPositions: workspace.wholeVaultReadings.graphPositions,
                                 open: { node in Task { await workspace.open(node, fromGraphTab: tabID) } },
-                                keepPositions: { positions in workspace.graphPositions.merge(positions) { _, newPosition in newPosition } },
+                                keepPositions: { positions in workspace.wholeVaultReadings.rememberGraphPositions(positions) },
                                 fitRequest: fitRequest, centerRequest: document.graphCenterRequest, chosenTag: $document.graphChosenTag,
                                 groupColoring: groupColoring, display: display, keptPlace: $document.graphPlace)
                     .overlay(alignment: .bottomLeading) {

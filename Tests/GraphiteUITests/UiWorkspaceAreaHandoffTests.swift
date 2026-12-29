@@ -5,8 +5,8 @@
  * Description: PDF session behavior that other groups' fixes asked the workspace area to complete.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 22/12/2026
+ * Version: 0.11
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -235,25 +235,25 @@ final class UiWorkspaceAreaHandoffTests: XCTestCase {
     /// An invalid pattern used to be reported as an alert; excluded, it would list every file.
     func testInvalidRegularExpressionIsExplainedInsteadOfSearched() async throws {
         let workspace = try await indexedWorkspace(try makeVault(files: ["Note.md": "foo", "Other.md": "bar"]))
-        workspace.searchResults = [SearchResult(path: try VaultPath("Stale.md"), title: "Stale", matches: [], matchCount: 0)]
+        workspace.sidebarSearch.results = [SearchResult(path: try VaultPath("Stale.md"), title: "Stale", matches: [], matchCount: 0)]
 
-        workspace.searchQuery = "-/(foo/"
+        workspace.sidebarSearch.query = "-/(foo/"
         await workspace.search()
 
-        XCTAssertEqual(workspace.searchQueryProblem, "/(foo/ is not a valid regular expression.")
-        XCTAssertTrue(workspace.searchResults.isEmpty)
+        XCTAssertEqual(workspace.sidebarSearch.queryProblem, "/(foo/ is not a valid regular expression.")
+        XCTAssertTrue(workspace.sidebarSearch.results.isEmpty)
         XCTAssertNil(workspace.errorMessage)
 
-        workspace.searchQuery = "foo"
-        XCTAssertNil(workspace.searchQueryProblem)
+        workspace.sidebarSearch.query = "foo"
+        XCTAssertNil(workspace.sidebarSearch.queryProblem)
         await workspace.search()
-        XCTAssertEqual(workspace.searchResults.map(\.path.rawValue), ["Note.md"])
+        XCTAssertEqual(workspace.sidebarSearch.results.map(\.path.rawValue), ["Note.md"])
     }
 
     /// The sidebar cancels a search as the query changes; that used to show an error alert.
     func testCancelledSearchReportsNoError() async throws {
         let workspace = try await indexedWorkspace(try makeVault(files: ["Note.md": "foo"]))
-        workspace.searchQuery = "foo"
+        workspace.sidebarSearch.query = "foo"
         let search = Task { @MainActor in await workspace.search() }
         search.cancel()
         await search.value

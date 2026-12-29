@@ -6,21 +6,13 @@
  *              value is typed.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import Foundation
 import GRDB
 import GraphiteCore
-
-/// A value a property takes in the vault, and how many notes give it that value.
-public struct PropertyValueCount: Hashable, Sendable {
-    public let value: String
-    public let fileCount: Int
-    /// Whether most notes write it in quotes, as text: `"1.10"`, which without them is the number 1.1.
-    public var isText = false
-}
 
 extension VaultIndex {
     /// At most this many of a property's rows are read for its values, first notes by path first, which bounds the time in

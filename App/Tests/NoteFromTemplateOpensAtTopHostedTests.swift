@@ -6,8 +6,8 @@
  *              every time: the note is made 30 times in a row, at each text size from 16 to 30 twice.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 18/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -51,7 +51,7 @@ final class NoteFromTemplateOpensAtTopHostedTests: SettingsHostedTestCase {
         var scrolledOpenings: [String] = []
         for opening in 1...Self.openingCount {
             let noteInFront = workspace.markdownSession?.path
-            workspace.setNoteBaseFontSize(Self.textSizes[(opening - 1) % Self.textSizes.count])
+            workspace.appearance.setBaseFontSize(Self.textSizes[(opening - 1) % Self.textSizes.count])
             // What choosing a template in New Note from Template's list does (`TemplatePicker`, `createsNewNote`).
             let template = try VaultPath("Templates/Recipe.md")
             Task { await workspace.createNote(fromTemplate: template) }
@@ -67,7 +67,7 @@ final class NoteFromTemplateOpensAtTopHostedTests: SettingsHostedTestCase {
             let restingOffset = try await settledOffset(of: editor)
             let topOffset = -editor.adjustedContentInset.top
             if abs(restingOffset - topOffset) > 1 {
-                scrolledOpenings.append("opening \(opening) at size \(workspace.noteBaseFontSize): offset \(restingOffset), top \(topOffset)")
+                scrolledOpenings.append("opening \(opening) at size \(workspace.appearance.baseFontSize): offset \(restingOffset), top \(topOffset)")
                 if scrolledOpenings.count == 1 { attachWhatIsOnScreen(in: controller, named: "a scrolled opening (\(opening))") }
             }
         }

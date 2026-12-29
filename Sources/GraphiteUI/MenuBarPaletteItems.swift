@@ -9,8 +9,8 @@
  *              Sidebar and Collapse All Folders. An item that cannot act is dimmed; a core plugin that is off has none.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 23/12/2026
+ * Version: 0.6
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -189,8 +189,8 @@ extension WorkspaceModel {
         if preferences.isEnabled(.fileRecovery), DocumentKind(path: path) == .markdown {
             actions.showFileRecovery = { [weak self] in self?.fileRecoveryRequest = FileRecoveryRequest(path: path) }
         }
-        if conflictedPaths.contains(path) {
-            actions.reviewVersions = { [weak self] in self?.conflictVersionsRequest = ConflictVersionsRequest(path: path) }
+        if conflictVersions.conflictedPaths.contains(path) {
+            actions.reviewVersions = { [weak self] in self?.conflictVersions.request = ConflictVersionsRequest(path: path) }
         }
         return actions
     }

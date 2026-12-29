@@ -7,8 +7,8 @@
  *              the buttons that answer those of the canvas's own commands.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -148,11 +148,11 @@ public struct FurtherShortcutCommands: Commands {
             }
         }
         // As View's own items, which the iPad has while its setting is on.
-        guard workspace.offersTextSizeKeys else { return commands }
+        guard workspace.appearance.offersTextSizeKeys else { return commands }
         return commands + [
-            PaletteCommand(id: "increase-font-size", command: .increaseFontSize, systemImage: "plus") { workspace.adjustNoteBaseFontSize(bySteps: 1) },
-            PaletteCommand(id: "decrease-font-size", command: .decreaseFontSize, systemImage: "minus") { workspace.adjustNoteBaseFontSize(bySteps: -1) },
-            PaletteCommand(id: "reset-font-size", command: .resetFontSize, systemImage: "textformat.size") { workspace.resetNoteBaseFontSize() },
+            PaletteCommand(id: "increase-font-size", command: .increaseFontSize, systemImage: "plus") { workspace.appearance.adjustBaseFontSize(bySteps: 1) },
+            PaletteCommand(id: "decrease-font-size", command: .decreaseFontSize, systemImage: "minus") { workspace.appearance.adjustBaseFontSize(bySteps: -1) },
+            PaletteCommand(id: "reset-font-size", command: .resetFontSize, systemImage: "textformat.size") { workspace.appearance.resetBaseFontSize() },
         ]
     }
 }

@@ -6,8 +6,8 @@
  *              closing one on the iPad.
  *
  * Authors: Bahey Shalash
- * Version: 0.15
- * Date: 23/12/2026
+ * Version: 0.16
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -219,7 +219,8 @@ public struct GraphiteWindowScene: View {
                 openNote: { [weak workspace] path in workspace?.openMarkdownSession(at: path) },
                 vault: ReadingVault(workspace.folderAccess?.root, workspace.index, store: workspace.store),
                 readingConfiguration: .paperAndSlides(vaultSettings: workspace.vaultSettings, preferences: workspace.preferences),
-                appearance: PresentationAppearance(noteTheme: workspace.noteTheme, typography: workspace.noteTypography, preferences: workspace.preferences,
+                appearance: PresentationAppearance(noteTheme: workspace.appearance.theme.style, typography: workspace.appearance.typography,
+                                                   preferences: workspace.preferences,
                                                    accent: workspace.accentColor, colorScheme: colorScheme),
                 deviceDefaults: workspace.deviceDefaults, clock: workspace.clock, keepInk: workspace.presentationInkKeeper))
             // A file or tab dragged to the edge of the screen opened this window.

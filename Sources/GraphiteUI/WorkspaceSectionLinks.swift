@@ -6,8 +6,8 @@
  *              from the note as it is now, and opening the section from the page.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.6
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -75,7 +75,7 @@ extension WorkspaceModel {
             throw SectionLinkError.noteNotInVault(link.note)
         }
         let configuration = ReadingConfiguration.paperAndSlides(vaultSettings: vaultSettings, preferences: preferences)
-        let appearance = NotePDFAppearance(typography: noteTypography, codeColorTheme: preferences.codeColorTheme, accent: accentColor)
+        let appearance = NotePDFAppearance(typography: self.appearance.typography, codeColorTheme: preferences.codeColorTheme, accent: accentColor)
         return try await SectionPictureRendering.picture(of: SectionPictureSource(link: link, notePath: notePath, noteText: noteText, vault: vault,
                                                                                       readingConfiguration: configuration, appearance: appearance))
     }

@@ -6,8 +6,8 @@
  *              are left alone, and another one after every change they do show.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -32,7 +32,7 @@ final class CanvasCardEnvironmentTests: XCTestCase {
 
         XCTAssertEqual(pane.cardEnvironment(keepingBuildsIn: renderCache), environment)
         workspace.sidePanels.show(.tags)
-        workspace.searchQuery = "words"
+        workspace.sidebarSearch.query = "words"
         XCTAssertEqual(pane.cardEnvironment(keepingBuildsIn: renderCache), environment)
     }
 
@@ -45,7 +45,9 @@ final class CanvasCardEnvironmentTests: XCTestCase {
             environment = changedEnvironment
         }
 
-        workspace.vaultAppearance.baseFontSize = workspace.noteBaseFontSize + 2
+        var largerText = workspace.appearance.settings
+        largerText.baseFontSize = workspace.appearance.baseFontSize + 2
+        workspace.appearance.show(largerText)
         try assertChanged("The text size.")
         workspace.drawingVersion += 1
         try assertChanged("A drawing was saved.")

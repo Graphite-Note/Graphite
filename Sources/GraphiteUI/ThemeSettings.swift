@@ -5,8 +5,8 @@
  * Description: Settings > Appearance > Obsidian Theme and CSS Snippets, and the page that chooses and installs themes.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.6
- * Date: 09/12/2026
+ * Version: 0.7
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -19,7 +19,7 @@ struct ThemeSettingsSection: View {
     @Bindable var workspace: WorkspaceModel
     @State private var snippets: [ObsidianSnippet] = []
 
-    private var appearance: ObsidianAppearance { workspace.vaultAppearance }
+    private var appearance: ObsidianAppearance { workspace.appearance.settings }
 
     var body: some View {
         Section {
@@ -63,7 +63,7 @@ struct ThemeSettingsSection: View {
 
     private func snippetToggle(_ snippet: ObsidianSnippet) -> some View {
         Toggle(isOn: Binding(get: { appearance.enabledCssSnippets.contains(snippet.name) }, set: { isOn in
-            workspace.updateVaultAppearance { appearance in
+            workspace.appearance.update { appearance in
                 appearance.enabledCssSnippets.removeAll { name in name == snippet.name }
                 if isOn { appearance.enabledCssSnippets.append(snippet.name) }
             }
@@ -97,7 +97,7 @@ struct ThemeChoicePage: View {
     @State private var installingTheme: String?
     @State private var directoryError: String?
 
-    private var chosenTheme: String { workspace.vaultAppearance.cssTheme }
+    private var chosenTheme: String { workspace.appearance.settings.cssTheme }
 
     var body: some View {
         List {
@@ -191,7 +191,7 @@ struct ThemeChoicePage: View {
     }
 
     private func choose(_ themeName: String) {
-        workspace.updateVaultAppearance { appearance in appearance.cssTheme = themeName }
+        workspace.appearance.update { appearance in appearance.cssTheme = themeName }
     }
 
     private func reloadInstalled() async {
@@ -244,9 +244,9 @@ extension WorkspaceModel {
     /// Chooses a theme just installed. Its file is new, so notes and the plugins' page read it even when the vault
     /// already named this theme, as one chosen on a device whose themes do not sync.
     func useInstalledTheme(named themeName: String) {
-        updateVaultAppearance { appearance in appearance.cssTheme = themeName }
+        appearance.update { appearance in appearance.cssTheme = themeName }
         communityPlugins.vaultStylesDidChange()
-        scheduleThemeRefresh()
+        appearance.theme.scheduleRefresh()
     }
 
     /// Removes an installed theme's folder the way the vault deletes files. A theme in use is
@@ -254,9 +254,9 @@ extension WorkspaceModel {
     func deleteInstalledTheme(named themeName: String) async throws {
         guard let store else { return }
         let folder = try VaultPath(ObsidianStyleFiles.themesFolderPath).appending(themeName)
-        if vaultAppearance.cssTheme == themeName {
-            updateVaultAppearance { appearance in appearance.cssTheme = "" }
-            await saveVaultAppearanceNow()
+        if appearance.settings.cssTheme == themeName {
+            appearance.update { appearance in appearance.cssTheme = "" }
+            await appearance.saveNow()
         }
         _ = try await store.delete(folder, method: vaultSettings.deletionMethod)
         communityPlugins.vaultStylesDidChange()

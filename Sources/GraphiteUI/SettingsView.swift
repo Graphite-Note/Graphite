@@ -5,8 +5,8 @@
  * Description: Settings laid out like Obsidian's: a list of options and one page per area or plugin.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.69
- * Date: 24/12/2026
+ * Version: 0.70
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -84,8 +84,8 @@ struct SettingsView: View {
         NavigationSplitView(preferredCompactColumn: $preferredCompactColumn) {
             List(selection: listSelection) {
                 if isPhoneList {
-                    PhoneFrequentSettingsSection(textSize: workspace.store == nil ? nil : workspace.noteBaseFontSize,
-                                                 setTextSize: { size in workspace.setNoteBaseFontSize(size) },
+                    PhoneFrequentSettingsSection(textSize: workspace.store == nil ? nil : workspace.appearance.baseFontSize,
+                                                 setTextSize: { size in workspace.appearance.setBaseFontSize(size) },
                                                  noteOpeningView: workspace.initialNoteViewBinding(changes: vaultSettingsChanges),
                                                  openingNote: workspace.openingNoteSetting)
                 }
@@ -398,7 +398,7 @@ private struct AppearanceSettingsPage: View {
                 }), supportsOpacity: false)
                 if preferences.chosenAccentHex != nil {
                     // Forgetting the choice made here returns to the vault's Obsidian accent, if it has one.
-                    Button(workspace.vaultAccentHex == nil ? "Restore Default Accent" : "Use the Vault's Obsidian Accent",
+                    Button(workspace.appearance.vaultAccentHex == nil ? "Restore Default Accent" : "Use the Vault's Obsidian Accent",
                            systemImage: "arrow.uturn.backward") { preferences.chosenAccentHex = nil }
                 }
             } header: {

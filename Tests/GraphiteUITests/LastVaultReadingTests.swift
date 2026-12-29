@@ -6,8 +6,8 @@
  *              the usual opening.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 28/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -62,7 +62,7 @@ final class LastVaultReadingTests: XCTestCase {
         XCTAssertEqual(workspace.currentVaultIdentifier, vault.id)
         XCTAssertEqual(workspace.selection?.rawValue, "Lecture.md")
         XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["Lecture.md", "Second.md"])
-        XCTAssertEqual(workspace.vaultAppearance.baseFontSize, 21)
+        XCTAssertEqual(workspace.appearance.settings.baseFontSize, 21)
         XCTAssertEqual(workspace.vaultSettings.tabSize, 7)
         XCTAssertNil(workspace.index, "The first frame does not wait for the index.")
 

@@ -6,8 +6,8 @@
  *              kind of file, coming back to the list, tabs, view modes, search and the sidebar's panels.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 26/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -328,8 +328,8 @@ final class SnappinessBenchmarkHostedTests: XCTestCase {
         _ = await goBackToTheList(in: window)
         var searched: [InteractionFrameWatch.Measurement] = [], cleared: [InteractionFrameWatch.Measurement] = []
         for query in ["inverter", "delay", "logical effort", "stage", "lecture 12"] {
-            searched.append(await watch.measure(until: [.init(name: "shown") { !workspace.searchResults.isEmpty }]) { workspace.searchQuery = query })
-            cleared.append(await watch.measure(until: []) { workspace.searchQuery = "" })
+            searched.append(await watch.measure(until: [.init(name: "shown") { !workspace.sidebarSearch.results.isEmpty }]) { workspace.sidebarSearch.query = query })
+            cleared.append(await watch.measure(until: []) { workspace.sidebarSearch.query = "" })
         }
         Self.report("search", searched)
         Self.report("search-cleared", cleared)

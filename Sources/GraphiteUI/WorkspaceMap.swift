@@ -7,8 +7,8 @@
  *              and a note made from a pin.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.11
- * Date: 27/12/2026
+ * Version: 0.12
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -22,18 +22,12 @@ extension WorkspaceModel {
         guard let index, let root = folderAccess?.root else { return nil }
         let version = structureVersion
         let propertyNames = await Task.detached(priority: .userInitiated) { PlacedNote.propertyNames(vaultRoot: root) }.value
-        if let placedNotesCache, placedNotesCache.index == ObjectIdentifier(index), placedNotesCache.structureVersion == version,
-           placedNotesCache.propertyNames == propertyNames {
-            return placedNotesCache.notes
-        }
+        // The names are of the vault asked about, which may have been left while they were read.
+        guard self.index === index else { return nil }
         do {
-            let notes = try await index.placedNotes(propertyNames: propertyNames)
-            // Notes of a vault left during the query are neither kept nor shown.
-            guard self.index === index else { return nil }
-            placedNotesCache = (ObjectIdentifier(index), version, propertyNames, notes)
-            return notes
+            return try await wholeVaultReadings.placedNotes(propertyNames: propertyNames, atStructureVersion: version)
         } catch {
-            if self.index === index { errorMessage.report(error) }
+            errorMessage.report(error)
             return nil
         }
     }

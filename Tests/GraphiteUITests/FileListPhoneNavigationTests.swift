@@ -6,8 +6,8 @@
  *              level back at a time, where a search leads back to, and the bookmarks above the files.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 25/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -110,7 +110,7 @@ final class FileListPhoneNavigationTests: XCTestCase {
         workspace.showPluginViewInSidebar("some-plugin-view")
         workspace.searchForTag("recipe")
         workspace.showFileTreeUnderSearch()
-        XCTAssertEqual(workspace.searchQuery, "tag:#recipe")
+        XCTAssertEqual(workspace.sidebarSearch.query, "tag:#recipe")
         XCTAssertEqual(workspace.sidePanels.sidebarPanel, .files)
         XCTAssertNil(workspace.sidePanels.pluginView)
     }
@@ -122,9 +122,9 @@ final class FileListPhoneNavigationTests: XCTestCase {
             PhoneSearchEnd(panelRequest: workspace.sidePanels.lastRequest, pluginView: workspace.sidePanels.pluginView?.viewType, backCount: backCount)
         }
         func search() -> PhoneSearchStart {
-            PhoneSearchStart(query: workspace.searchQuery, focusRequest: workspace.searchFocusRequest, isDocumentInFront: false)
+            PhoneSearchStart(query: workspace.sidebarSearch.query, focusRequest: workspace.searchFocusRequest, isDocumentInFront: false)
         }
-        workspace.searchQuery = "soup"
+        workspace.sidebarSearch.query = "soup"
         var (earlier, typed) = (end(), search())
         workspace.showSidebarPanel(.tags)
         XCTAssertTrue(end().endsSearch(after: earlier, search: search(), earlierSearch: typed))

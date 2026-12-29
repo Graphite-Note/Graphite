@@ -30,7 +30,7 @@ final class UiRedrawAvoidanceTests: XCTestCase {
         let workspace = WorkspaceModel()
         workspace.folderAccess = FolderAccess(root: vault)
         workspace.store = VaultStore(root: vault)
-        workspace.conflictVersionStore = store
+        workspace.conflictVersions.store = store
 
         await workspace.refreshDirectory()
         try await waitForConflictChecks(of: workspace)
@@ -49,7 +49,7 @@ final class UiRedrawAvoidanceTests: XCTestCase {
 
     private func waitForConflictChecks(of workspace: WorkspaceModel) async throws {
         let deadline = Date.now.addingTimeInterval(10)
-        while workspace.conflictCheckTask != nil || !workspace.pendingConflictChecks.isEmpty {
+        while workspace.conflictVersions.checkTask != nil || !workspace.conflictVersions.pendingChecks.isEmpty {
             guard Date.now < deadline else { return XCTFail("Conflict checks did not finish") }
             try await Task.sleep(for: .milliseconds(20))
         }

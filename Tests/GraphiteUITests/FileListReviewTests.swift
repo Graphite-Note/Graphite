@@ -7,8 +7,8 @@
  *              the lists chosen while that field comes up.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 27/12/2026
+ * Version: 0.8
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -285,9 +285,9 @@ final class FileListReviewTests: XCTestCase {
     func testAValueShowsItsNotesWithTheSearchForThatValue() {
         let workspace = WorkspaceModel()
         workspace.searchForPropertyValue("cuisine", value: "French")
-        XCTAssertEqual(workspace.searchQuery, "[cuisine:French]")
+        XCTAssertEqual(workspace.sidebarSearch.query, "[cuisine:French]")
         workspace.searchForPropertyValue("stage", value: "in the ground")
-        XCTAssertEqual(workspace.searchQuery, "[stage:\"in the ground\"]")
+        XCTAssertEqual(workspace.sidebarSearch.query, "[stage:\"in the ground\"]")
     }
 
     // MARK: Lists and Settings

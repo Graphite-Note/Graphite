@@ -7,8 +7,8 @@
  *              sizes.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -28,16 +28,16 @@ final class MacTextSizeKeysTests: XCTestCase {
         try Data("# Note\n".utf8).write(to: vault.appendingPathComponent("Note.md"))
         let device = try IsolatedWorkspaceDevice.make(for: self)
         let workspace = device.makeWorkspace()
-        XCTAssertFalse(workspace.offersTextSizeKeys, "No vault, no size to change.")
+        XCTAssertFalse(workspace.appearance.offersTextSizeKeys, "No vault, no size to change.")
         try await workspace.openFolderAsVault(vault)
-        XCTAssertFalse(workspace.vaultAppearance.adjustsFontSizeQuickly, "Obsidian's default.")
-        XCTAssertTrue(workspace.offersTextSizeKeys, "⌘+, ⌘– and ⌘0 are in the View menu.")
+        XCTAssertFalse(workspace.appearance.settings.adjustsFontSizeQuickly, "Obsidian's default.")
+        XCTAssertTrue(workspace.appearance.offersTextSizeKeys, "⌘+, ⌘– and ⌘0 are in the View menu.")
 
-        let before = workspace.noteBaseFontSize
-        workspace.adjustNoteBaseFontSize(bySteps: 1)
-        XCTAssertEqual(workspace.noteBaseFontSize, before + 1)
-        workspace.resetNoteBaseFontSize()
-        XCTAssertEqual(workspace.noteBaseFontSize, before)
+        let before = workspace.appearance.baseFontSize
+        workspace.appearance.adjustBaseFontSize(bySteps: 1)
+        XCTAssertEqual(workspace.appearance.baseFontSize, before + 1)
+        workspace.appearance.resetBaseFontSize()
+        XCTAssertEqual(workspace.appearance.baseFontSize, before)
     }
 
     func testSettingsTellTheMacsKeysAndNoPinch() {

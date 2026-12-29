@@ -6,8 +6,8 @@
  *              reads of the vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -56,7 +56,7 @@ extension WorkspaceModel {
 
     /// What a note's PDF is drawn with, the same for Export to PDF…, Print… and Share.
     var notePDFAppearance: NotePDFAppearance {
-        NotePDFAppearance(typography: noteTypography, codeColorTheme: preferences.codeColorTheme, accent: accentColor)
+        NotePDFAppearance(typography: appearance.typography, codeColorTheme: preferences.codeColorTheme, accent: accentColor)
     }
 
     /// What sharing `note` reads of the open vault; nil while none is open.

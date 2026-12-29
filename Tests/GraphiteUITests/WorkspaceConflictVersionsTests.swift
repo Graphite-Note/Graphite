@@ -36,9 +36,9 @@ final class WorkspaceConflictVersionsTests: XCTestCase {
 
         await workspace.open(lecture)
         await workspace.open(try VaultPath("Course/Other.md"), placement: .newTab)
-        try await waitUntil { store.pathsAskedAbout.count >= 2 && workspace.conflictCheckTask == nil }
+        try await waitUntil { store.pathsAskedAbout.count >= 2 && workspace.conflictVersions.checkTask == nil }
 
-        XCTAssertEqual(workspace.conflictedPaths, [lecture], "Only the file with a kept version is marked.")
+        XCTAssertEqual(workspace.conflictVersions.conflictedPaths, [lecture], "Only the file with a kept version is marked.")
         XCTAssertFalse(store.wasEverAskedOnTheMainThread, "The provider is never asked on the main thread.")
     }
 
@@ -50,11 +50,11 @@ final class WorkspaceConflictVersionsTests: XCTestCase {
 
         // What the sidebar does when the vault opens: it lists the top folder.
         await workspace.refreshDirectory()
-        try await waitUntil { workspace.conflictCheckTask == nil && !store.pathsAskedAbout.isEmpty }
+        try await waitUntil { workspace.conflictVersions.checkTask == nil && !store.pathsAskedAbout.isEmpty }
 
         XCTAssertEqual(Set(store.pathsAskedAbout.map { path in URL(fileURLWithPath: path).lastPathComponent }), ["Top.md", "Top image.png"],
                        "Folders and the files inside folders that are not open are left alone: there is no scan of the vault.")
-        XCTAssertEqual(workspace.conflictedPaths, [try VaultPath("Top image.png")])
+        XCTAssertEqual(workspace.conflictVersions.conflictedPaths, [try VaultPath("Top image.png")])
     }
 
     func testTheTopFolderIsCheckedWhenAVaultOpens() async throws {
@@ -65,53 +65,53 @@ final class WorkspaceConflictVersionsTests: XCTestCase {
         let store = try FakeConflictVersionStore()
         try store.addVersion(of: vault.appendingPathComponent("Syllabus.md"), contents: Data("from the iPhone\n".utf8), deviceName: "iPhone", modified: .now)
         let workspace = device.makeWorkspace()
-        workspace.conflictVersionStore = store
+        workspace.conflictVersions.store = store
 
         try await workspace.openFolderAsVault(vault)
 
-        try await waitUntil { workspace.conflictedPaths == [VaultPath.unchecked("Syllabus.md")] }
+        try await waitUntil { workspace.conflictVersions.conflictedPaths == [VaultPath.unchecked("Syllabus.md")] }
         XCTAssertFalse(store.pathsAskedAbout.contains { path in path.hasSuffix("Course/Lecture.md") }, "A folder that is not open is not looked into.")
     }
 
     func testTheNumberOfFilesWaitingToBeCheckedIsBounded() async throws {
         let (workspace, store, _) = try await makeWorkspace(files: ["Lecture.md": "current\n"])
         store.answerSlowly(secondsPerAnswer: 0.002)
-        let manyPaths = (0..<(WorkspaceModel.maximumPendingConflictChecks * 3)).map { number in VaultPath.unchecked("Huge folder/Note \(number).md") }
+        let manyPaths = (0..<(ConflictVersionTracker.maximumPendingChecks * 3)).map { number in VaultPath.unchecked("Huge folder/Note \(number).md") }
 
-        workspace.checkConflictVersions(of: manyPaths)
+        workspace.conflictVersions.check(manyPaths)
 
-        XCTAssertLessThanOrEqual(workspace.pendingConflictChecks.count, WorkspaceModel.maximumPendingConflictChecks)
-        XCTAssertEqual(workspace.pendingConflictChecks.last, manyPaths.last, "The newest requests are the ones kept.")
-        workspace.resetConflictVersions()
-        XCTAssertEqual(workspace.pendingConflictChecks, [])
+        XCTAssertLessThanOrEqual(workspace.conflictVersions.pendingChecks.count, ConflictVersionTracker.maximumPendingChecks)
+        XCTAssertEqual(workspace.conflictVersions.pendingChecks.last, manyPaths.last, "The newest requests are the ones kept.")
+        workspace.conflictVersions.forgetVault()
+        XCTAssertEqual(workspace.conflictVersions.pendingChecks, [])
     }
 
     func testACheckStopsWhenAnotherVaultOpens() async throws {
         let (workspace, store, _) = try await makeWorkspace(files: ["Lecture.md": "current\n"])
         store.answerSlowly(secondsPerAnswer: 0.005)
-        workspace.checkConflictVersions(of: (0..<2_000).map { number in VaultPath.unchecked("Folder/Note \(number).md") })
+        workspace.conflictVersions.check((0..<2_000).map { number in VaultPath.unchecked("Folder/Note \(number).md") })
         try await waitUntil { store.pathsAskedAbout.count >= 3 }
 
         // What opening another vault does.
-        workspace.resetConflictVersions()
+        workspace.conflictVersions.forgetVault()
         let askedWhenCancelled = store.pathsAskedAbout.count
         try await Task.sleep(for: .milliseconds(400))
 
         XCTAssertLessThanOrEqual(store.pathsAskedAbout.count, askedWhenCancelled + 1, "At most the file being asked about is finished.")
-        XCTAssertEqual(workspace.conflictedPaths, [])
+        XCTAssertEqual(workspace.conflictVersions.conflictedPaths, [])
         XCTAssertFalse(store.wasEverAskedOnTheMainThread)
     }
 
     func testAFileReportedChangedIsAskedAboutAgain() async throws {
         let (workspace, store, vault) = try await makeWorkspace(files: ["Course/Lecture.md": "current\n"])
         await workspace.open(lecture)
-        try await waitUntil { workspace.conflictCheckTask == nil && !store.pathsAskedAbout.isEmpty }
-        XCTAssertEqual(workspace.conflictedPaths, [])
+        try await waitUntil { workspace.conflictVersions.checkTask == nil && !store.pathsAskedAbout.isEmpty }
+        XCTAssertEqual(workspace.conflictVersions.conflictedPaths, [])
 
         // The provider keeps a version later, and reports the file to its presenter.
         try store.addVersion(of: vault.appendingPathComponent("Course/Lecture.md"), contents: Data("from the Mac\n".utf8), deviceName: "MacBook", modified: .now)
-        workspace.checkConflictVersions(of: [lecture])
-        try await waitUntil { workspace.conflictedPaths == [self.lecture] }
+        workspace.conflictVersions.check([lecture])
+        try await waitUntil { workspace.conflictVersions.conflictedPaths == [self.lecture] }
     }
 
     // MARK: Deciding
@@ -134,7 +134,7 @@ final class WorkspaceConflictVersionsTests: XCTestCase {
         XCTAssertFalse(session.hasUnsavedChanges)
         XCTAssertNil(session.errorMessage)
         XCTAssertEqual(try store.conflictVersions(of: location).map(\.id), [phoneVersion.id], "The other version stays until it is decided about.")
-        XCTAssertEqual(workspace.conflictedPaths, [lecture])
+        XCTAssertEqual(workspace.conflictVersions.conflictedPaths, [lecture])
 
         // Editing goes on from the new text without a conflict.
         session.text += "typed afterwards\n"
@@ -203,7 +203,7 @@ final class WorkspaceConflictVersionsTests: XCTestCase {
         let version = try store.addVersion(of: location, contents: Data("from the Mac\n".utf8), deviceName: "Anna's MacBook [work]", modified: saved)
         await workspace.open(lecture)
         let session = try XCTUnwrap(workspace.markdownSession)
-        try await waitUntil { workspace.conflictedPaths == [self.lecture] }
+        try await waitUntil { workspace.conflictVersions.conflictedPaths == [self.lecture] }
 
         let copyPath = try await workspace.keepAsSeparateFile(version, of: lecture)
 
@@ -214,7 +214,7 @@ final class WorkspaceConflictVersionsTests: XCTestCase {
         XCTAssertEqual(fileText("Course/Lecture.md", in: vault), "current\n", "The current note is untouched.")
         XCTAssertEqual(session.text, "current\n")
         XCTAssertEqual(try store.conflictVersions(of: location), [], "The version is a file of its own now, not a version.")
-        XCTAssertEqual(workspace.conflictedPaths, [], "The mark goes once nothing is left to decide.")
+        XCTAssertEqual(workspace.conflictVersions.conflictedPaths, [], "The mark goes once nothing is left to decide.")
         let indexed = try await waitForIndexedText(of: copyPath, in: workspace)
         XCTAssertEqual(indexed, true, "The copy can be searched and linked like any note.")
     }
@@ -257,7 +257,7 @@ final class WorkspaceConflictVersionsTests: XCTestCase {
         XCTAssertEqual(try store.conflictVersions(of: location), [])
         XCTAssertEqual(fileText("Course/Lecture.md", in: vault), "current\nwith an unsaved sentence\n")
         XCTAssertEqual(session.text, "current\nwith an unsaved sentence\n")
-        XCTAssertEqual(workspace.conflictedPaths, [])
+        XCTAssertEqual(workspace.conflictVersions.conflictedPaths, [])
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: vault.appendingPathComponent("Course").path), ["Lecture.md"], "No file appears or disappears.")
     }
 
@@ -350,14 +350,14 @@ final class WorkspaceConflictVersionsTests: XCTestCase {
     /// compared, and the note replaced and reloaded.
     func testARealVersionIsFoundShownAndPutInPlace() async throws {
         let (workspace, _, vault) = try await makeWorkspace(files: ["Course/Lecture.md": "# Lecture\ncurrent line\n"])
-        workspace.conflictVersionStore = FileProviderConflictVersions(listing: .everyOtherVersion)
+        workspace.conflictVersions.store = FileProviderConflictVersions(listing: .everyOtherVersion)
         let location = vault.appendingPathComponent("Course/Lecture.md")
         try addRealVersion("# Lecture\nline from another device\n", of: location)
         defer { try? NSFileVersion.removeOtherVersionsOfItem(at: location) }
 
         await workspace.open(lecture)
         let session = try XCTUnwrap(workspace.markdownSession)
-        try await waitUntil { workspace.conflictedPaths == [self.lecture] }
+        try await waitUntil { workspace.conflictVersions.conflictedPaths == [self.lecture] }
 
         let model = ConflictVersionsModel(path: lecture, workspace: workspace)
         await model.load()
@@ -374,13 +374,13 @@ final class WorkspaceConflictVersionsTests: XCTestCase {
         XCTAssertEqual(session.text, "# Lecture\nline from another device\n")
         XCTAssertFalse(session.hasExternalConflict)
         XCTAssertEqual(model.versions, [])
-        XCTAssertEqual(workspace.conflictedPaths, [])
+        XCTAssertEqual(workspace.conflictVersions.conflictedPaths, [])
         XCTAssertEqual(NSFileVersion.otherVersionsOfItem(at: location)?.count, 0, "The version is removed from the version store.")
     }
 
     func testARealVersionKeptSeparatelyBecomesAnOrdinaryNote() async throws {
         let (workspace, _, vault) = try await makeWorkspace(files: ["Course/Lecture.md": "current\n"])
-        workspace.conflictVersionStore = FileProviderConflictVersions(listing: .everyOtherVersion)
+        workspace.conflictVersions.store = FileProviderConflictVersions(listing: .everyOtherVersion)
         let location = vault.appendingPathComponent("Course/Lecture.md")
         try addRealVersion("from another device\n", of: location)
         defer { try? NSFileVersion.removeOtherVersionsOfItem(at: location) }
@@ -406,23 +406,23 @@ final class WorkspaceConflictVersionsTests: XCTestCase {
 
     func testTheMarkFollowsARenamedNoteAndGoesWithADeletedOne() async throws {
         let (workspace, _, vault) = try await makeWorkspace(files: ["Course/Lecture.md": "current\n"])
-        workspace.conflictVersionStore = FileProviderConflictVersions(listing: .everyOtherVersion)
+        workspace.conflictVersions.store = FileProviderConflictVersions(listing: .everyOtherVersion)
         let location = vault.appendingPathComponent("Course/Lecture.md")
         try addRealVersion("from another device\n", of: location)
         await workspace.open(lecture)
-        try await waitUntil { workspace.conflictedPaths == [self.lecture] }
+        try await waitUntil { workspace.conflictVersions.conflictedPaths == [self.lecture] }
 
         await workspace.rename(lecture, to: "Lecture 1")
         let renamedPath = try VaultPath("Course/Lecture 1.md")
         defer { try? NSFileVersion.removeOtherVersionsOfItem(at: vault.appendingPathComponent("Course/Lecture 1.md")) }
         XCTAssertNil(workspace.errorMessage)
-        XCTAssertEqual(workspace.conflictedPaths, [renamedPath], "The versions belong to the file, whatever it is called.")
+        XCTAssertEqual(workspace.conflictVersions.conflictedPaths, [renamedPath], "The versions belong to the file, whatever it is called.")
         let listing = try await workspace.conflictVersionListing(of: renamedPath)
         XCTAssertEqual(listing.versions.count, 1)
 
         workspace.vaultSettings.deletionMethod = .permanent
         await workspace.delete(renamedPath)
-        XCTAssertEqual(workspace.conflictedPaths, [])
+        XCTAssertEqual(workspace.conflictVersions.conflictedPaths, [])
     }
 
     private func addRealVersion(_ text: String, of location: URL) throws {
@@ -459,7 +459,7 @@ final class WorkspaceConflictVersionsTests: XCTestCase {
         workspace.index = index
         workspace.hasCompletedIndexScan = true
         let store = try FakeConflictVersionStore()
-        workspace.conflictVersionStore = store
+        workspace.conflictVersions.store = store
         return (workspace, store, vault)
     }
 

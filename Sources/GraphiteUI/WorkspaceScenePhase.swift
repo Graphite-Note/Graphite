@@ -6,8 +6,8 @@
  *              closes its window.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 23/12/2026
+ * Version: 0.12
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -61,7 +61,7 @@ extension WorkspaceModel {
                 return false
             }
         }
-        await saveVaultAppearanceNow()
+        await appearance.saveNow()
         await communityPlugins.saveOpenFileViews()
         return true
     }

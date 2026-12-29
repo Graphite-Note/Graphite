@@ -5,8 +5,8 @@
  * Description: The results of a search left open in the sidebar follow the vault: a renamed note under its new name, a deleted one gone, an edited one with its lines where they are now.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -47,12 +47,12 @@ final class SidebarSearchFollowsChangesMacTests: XCTestCase {
         self.window = window
     }
 
-    private func resultNames(of workspace: WorkspaceModel) -> [String] { workspace.searchResults.map(\.path.rawValue) }
+    private func resultNames(of workspace: WorkspaceModel) -> [String] { workspace.sidebarSearch.results.map(\.path.rawValue) }
 
     func testARenamedADeletedAndAnEditedNoteAreShownAsTheyAreNow() async throws {
         let (workspace, vault) = try await openedWorkspace(files: ["Bread.md": "flour water salt", "Cake.md": "flour sugar", "Soup.md": "leek\n"])
         showSidebar(of: workspace)
-        workspace.searchQuery = "flour"
+        workspace.sidebarSearch.query = "flour"
         try await waitUntil("the search has its results") { self.resultNames(of: workspace) == ["Bread.md", "Cake.md"] }
 
         await workspace.rename(try VaultPath("Bread.md"), to: "Sourdough")
@@ -63,7 +63,7 @@ final class SidebarSearchFollowsChangesMacTests: XCTestCase {
 
         try Data("a line above\nflour water salt".utf8).write(to: vault.appendingPathComponent("Sourdough.md"))
         workspace.refreshIndex(for: [try VaultPath("Sourdough.md")])
-        try await waitUntil("the match is where the word is now") { workspace.searchResults.first?.matches.first?.location == 13 }
+        try await waitUntil("the match is where the word is now") { workspace.sidebarSearch.results.first?.matches.first?.location == 13 }
         XCTAssertNil(workspace.errorMessage)
     }
 
@@ -72,16 +72,16 @@ final class SidebarSearchFollowsChangesMacTests: XCTestCase {
         var files: [String: String] = [:]
         for number in 100..<180 { files["Note \(number).md"] = "flour" }
         let (workspace, _) = try await openedWorkspace(files: files)
-        workspace.searchQuery = "flour"
+        workspace.sidebarSearch.query = "flour"
         await workspace.search()
-        XCTAssertEqual(workspace.searchResults.count, 50)
+        XCTAssertEqual(workspace.sidebarSearch.results.count, 50)
         await workspace.loadMoreSearchResults()
-        XCTAssertEqual(workspace.searchResults.count, 80)
+        XCTAssertEqual(workspace.sidebarSearch.results.count, 80)
 
         await workspace.search(followsChanges: true)
 
         XCTAssertEqual(Set(resultNames(of: workspace)).count, 80, "Each note once.")
-        XCTAssertEqual(workspace.searchResults.count, 80)
+        XCTAssertEqual(workspace.sidebarSearch.results.count, 80)
     }
 
     /// Folders found stand above the files and do not count as files of the page: each save read one page more.
@@ -89,36 +89,36 @@ final class SidebarSearchFollowsChangesMacTests: XCTestCase {
         var files: [String: String] = [:]
         for number in 100..<220 { files["Flour/Note \(number).md"] = "text" }
         let (workspace, _) = try await openedWorkspace(files: files)
-        workspace.searchQuery = "folder:flour"
+        workspace.sidebarSearch.query = "folder:flour"
         await workspace.search()
-        let listedCount = workspace.searchResults.count
-        XCTAssertEqual(workspace.searchResults.first?.kind, .folder)
+        let listedCount = workspace.sidebarSearch.results.count
+        XCTAssertEqual(workspace.sidebarSearch.results.first?.kind, .folder)
         XCTAssertLessThan(listedCount, 120)
 
         await workspace.search(followsChanges: true)
         await workspace.search(followsChanges: true)
 
-        XCTAssertEqual(workspace.searchResults.count, listedCount)
+        XCTAssertEqual(workspace.sidebarSearch.results.count, listedCount)
     }
 
     /// A change that comes while the search runs is not lost, and a scan's own search is not followed by a second one.
     func testASearchKnowsWhichChangeItTookIn() async throws {
         let (workspace, vault) = try await openedWorkspace(files: ["Bread.md": "flour"])
-        workspace.searchQuery = "flour"
+        workspace.sidebarSearch.query = "flour"
         await workspace.search()
-        XCTAssertEqual(workspace.searchedIndexVersion, workspace.indexVersion)
+        XCTAssertEqual(workspace.sidebarSearch.searchedIndexVersion, workspace.indexVersion)
 
         await workspace.indexScanFoundChanges(isAnotherScanQueued: false)
-        XCTAssertEqual(workspace.searchedIndexVersion, workspace.indexVersion)
+        XCTAssertEqual(workspace.sidebarSearch.searchedIndexVersion, workspace.indexVersion)
         try "flour and yeast".write(to: vault.appendingPathComponent("Bread.md"), atomically: true, encoding: .utf8)
         await workspace.refreshIndexAndRecordChange(for: [try VaultPath("Bread.md")])
-        XCTAssertNotEqual(workspace.searchedIndexVersion, workspace.indexVersion)
+        XCTAssertNotEqual(workspace.sidebarSearch.searchedIndexVersion, workspace.indexVersion)
     }
 
     /// A pattern that takes too long says so once, when it is typed, and not again with every save while the search is open.
     func testASearchThatFailsAgainSaysNothing() async throws {
         let (workspace, _) = try await openedWorkspace(files: ["Letters.md": String(repeating: "a", count: 40) + "!"])
-        workspace.searchQuery = "/(a+)+$/"
+        workspace.sidebarSearch.query = "/(a+)+$/"
         await workspace.search()
         XCTAssertNotNil(workspace.errorMessage)
         workspace.errorMessage = nil

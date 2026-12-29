@@ -5,8 +5,8 @@
  * Description: Bookmarks of the workspace: reading, changing and opening them.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 23/12/2026
+ * Version: 0.10
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -107,7 +107,7 @@ extension WorkspaceModel {
             guard isInVault(path) else { errorMessage = "The folder “\(bookmark.displayTitle)” is no longer in this vault."; return }
             reveal(folder: path)
         case "search":
-            searchQuery = bookmark.query ?? ""
+            sidebarSearch.query = bookmark.query ?? ""
         case "graph":
             showGraph()
         default:

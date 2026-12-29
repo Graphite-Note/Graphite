@@ -7,8 +7,8 @@
  *              palettes, search, the sidebar's panels and a second window.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 #if os(macOS)
 import XCTest
@@ -184,10 +184,10 @@ extension PerformanceBenchmarkTests {
         let (workspace, _, quietWatch) = try await MacSnappinessWindow.open(for: self)
         var searching: [MainThreadQuietWatch.Measurement] = [], narrowing: [MainThreadQuietWatch.Measurement] = [], clearing: [MainThreadQuietWatch.Measurement] = []
         for _ in 0..<MacSnappinessWindow.roundCount {
-            searching.append(try await quietWatch.measure({ workspace.searchQuery = "inverter" }, until: { !workspace.searchResults.isEmpty }))
-            let earlierResults = workspace.searchResults.map(\.path)
-            narrowing.append(try await quietWatch.measure({ workspace.searchQuery = "lecture" }, until: { workspace.searchResults.map(\.path) != earlierResults }))
-            clearing.append(try await quietWatch.measure({ workspace.searchQuery = "" }, until: { workspace.searchResults.isEmpty }))
+            searching.append(try await quietWatch.measure({ workspace.sidebarSearch.query = "inverter" }, until: { !workspace.sidebarSearch.results.isEmpty }))
+            let earlierResults = workspace.sidebarSearch.results.map(\.path)
+            narrowing.append(try await quietWatch.measure({ workspace.sidebarSearch.query = "lecture" }, until: { workspace.sidebarSearch.results.map(\.path) != earlierResults }))
+            clearing.append(try await quietWatch.measure({ workspace.sidebarSearch.query = "" }, until: { workspace.sidebarSearch.results.isEmpty }))
         }
         MainThreadQuietWatch.report(scenario: "search-first", shape: MacSnappinessWindow.shape, measurements: searching)
         MainThreadQuietWatch.report(scenario: "search-next", shape: MacSnappinessWindow.shape, measurements: narrowing)

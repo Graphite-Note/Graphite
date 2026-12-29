@@ -9,8 +9,8 @@
  *              whose folders stay open.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 25/12/2026
+ * Version: 0.7
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -195,24 +195,24 @@ final class FileTreeFilterMacTests: XCTestCase {
         let (window, outlineView) = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 4 }
         workspace.fileTreeContents.filter.text = "bati"
-        workspace.searchQuery = "steak"
+        workspace.sidebarSearch.query = "steak"
         await workspace.search()
-        XCTAssertEqual(Set(workspace.searchResults.map(\.path.rawValue)), Set(Self.files), "Full-text results, every note mentioning steak")
-        XCTAssertTrue(workspace.searchResults.allSatisfy { result in result.kind == .file }, "No folder without folder:")
+        XCTAssertEqual(Set(workspace.sidebarSearch.results.map(\.path.rawValue)), Set(Self.files), "Full-text results, every note mentioning steak")
+        XCTAssertTrue(workspace.sidebarSearch.results.allSatisfy { result in result.kind == .file }, "No folder without folder:")
         try await waitUntil { self.filterField(in: window) == nil }
-        workspace.searchQuery = ""
+        workspace.sidebarSearch.query = ""
         try await waitUntil { self.filterField(in: window) != nil }
     }
 
     func testAFolderSearchResultRevealsItsFolderExpandedAndSelected() async throws {
         let workspace = try await indexedWorkspace()
-        workspace.searchQuery = "folder:bati steak"
+        workspace.sidebarSearch.query = "folder:bati steak"
         await workspace.search()
-        XCTAssertEqual(workspace.searchResults.first.map { result in [result.path.rawValue, "\(result.kind)"] }, ["Batikha-hour", "folder"])
-        XCTAssertEqual(workspace.searchResults.filter { result in result.kind == .file }.map(\.path.rawValue), ["Batikha-hour/Steak.md"],
+        XCTAssertEqual(workspace.sidebarSearch.results.first.map { result in [result.path.rawValue, "\(result.kind)"] }, ["Batikha-hour", "folder"])
+        XCTAssertEqual(workspace.sidebarSearch.results.filter { result in result.kind == .file }.map(\.path.rawValue), ["Batikha-hour/Steak.md"],
                        "Notes narrowed to those inside a matching folder")
         workspace.revealFolder(try VaultPath("Batikha-hour"))
-        XCTAssertEqual(workspace.searchQuery, "", "Choosing a folder clears the search")
+        XCTAssertEqual(workspace.sidebarSearch.query, "", "Choosing a folder clears the search")
         let (_, outlineView) = try await showSidebar(of: workspace)
         XCTAssertTrue(workspace.expandedFolders.contains(try VaultPath("Batikha-hour")))
         try await waitUntil { (outlineView.item(atRow: outlineView.selectedRow) as? FileTreeNode)?.path.rawValue == "Batikha-hour" }
@@ -426,14 +426,14 @@ final class FileTreeFilterMacTests: XCTestCase {
     func testTheCommandPutsTheCursorInTheFilterField() async throws {
         let workspace = try await indexedWorkspace()
         let (shownWindow, _) = try await showSidebar(of: workspace)
-        workspace.searchQuery = "steak"
+        workspace.sidebarSearch.query = "steak"
         try await waitUntil { self.filterField(in: shownWindow) == nil }
         XCTAssertTrue(GraphiteCommand.filterFiles.isAvailable(on: .macOS) && GraphiteCommand.filterFiles.isAvailable(on: .iPadOS))
         let window = WindowActions(showQuickSwitcher: {}, showSettings: {}, showVaultManager: {}, toggleLinksInspector: {}, toggleSidebar: {},
                                    showSidebar: {}, showLinksInspector: {}, create: { _ in }, showTemplatePicker: {}, showTabOverview: {})
         let command = try XCTUnwrap(WorkspaceCommandList.commands(for: workspace, window: window).first { command in command.id == "filter-files" })
         command.run()
-        XCTAssertEqual(workspace.searchQuery, "", "The Files panel comes back in place of the search")
+        XCTAssertEqual(workspace.sidebarSearch.query, "", "The Files panel comes back in place of the search")
         try await waitUntil { (shownWindow.firstResponder as? NSTextView)?.delegate === self.filterField(in: shownWindow) }
     }
 }

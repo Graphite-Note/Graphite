@@ -16,8 +16,8 @@ final class CommunityPluginTimeoutsTests: XCTestCase {
     }
 
     func testTheAppearanceIsSavedSixHundredMillisecondsAfterTheLastChangeAndTheThemeResolvedThreeHundredAfterTheLast() {
-        XCTAssertEqual(WorkspaceModel.appearanceSaveDelay, .milliseconds(600))
-        XCTAssertEqual(WorkspaceModel.themeRefreshDelay, .milliseconds(300))
+        XCTAssertEqual(VaultAppearance.saveDelay, .milliseconds(600))
+        XCTAssertEqual(VaultTheme.refreshDelay, .milliseconds(300))
     }
 
     func testThePluginLoadTimeoutIsThirtySecondsAndTheLargestNoteSentForTypingIsHalfAMebibyte() {

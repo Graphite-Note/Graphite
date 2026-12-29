@@ -5,8 +5,8 @@
  * Description: `graphite://` links from other apps, with Obsidian's actions (see `VaultURI`), and files other apps open.
  *
  * Authors: Bahey Shalash
- * Version: 0.21
- * Date: 25/12/2026
+ * Version: 0.22
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -61,7 +61,7 @@ extension WorkspaceModel {
             // Shown on a phone even when it is the file already selected in the list, whose selection does not change.
             if let file, await openLinkedFile(file) != nil { linkedFileShowRequest += 1 }
         case .search(let query):
-            searchQuery = query
+            sidebarSearch.query = query
             searchFocusRequest += 1
         case .new(let name, let file, _, let content, let opensNote, let mode, let options):
             await createNoteFromLink(name: name, file: file, content: content, opensNote: opensNote, mode: mode, options: options)

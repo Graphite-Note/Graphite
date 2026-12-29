@@ -6,8 +6,8 @@
  *              in the editor's suggestion list, and the same suggestions for the Properties panel's fields.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 21/12/2026
+ * Version: 0.6
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -97,14 +97,6 @@ struct PropertySuggestions {
             Suggestion(text: value.value, fileCount: value.fileCount, systemImage: "text.alignleft", isText: value.isText)
         }
     }
-}
-
-/// The vault's property names as last read for suggestions, with the index version they were read at, and the version of the
-/// types given to them (`WorkspaceModel.propertyTypesVersion`), which the index does not hold.
-struct PropertySuggestionCache {
-    let key: SuggestionCacheKey
-    let typesVersion: Int
-    let summaries: [PropertySummary]
 }
 
 extension CompletionProvider {

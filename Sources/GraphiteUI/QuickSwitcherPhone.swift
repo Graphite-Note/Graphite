@@ -6,8 +6,8 @@
  *              pinned and recent notes, and a first ">" in its field turns it into the command palette.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -78,7 +78,7 @@ extension QuickSwitcher {
         let words = fieldText.trimmingCharacters(in: .whitespaces)
         return PaletteItem(id: QuickSwitcherPhone.searchInsideNotesIdentifier, title: "Search inside notes for “\(words)”",
                            systemImage: "text.magnifyingglass") { [workspace] in
-            workspace.searchQuery = words
+            workspace.sidebarSearch.query = words
             workspace.searchFocusRequest += 1
         }
     }

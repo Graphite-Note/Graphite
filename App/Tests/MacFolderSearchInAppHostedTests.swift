@@ -7,8 +7,8 @@
  *              narrowing the notes to those inside it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -48,11 +48,11 @@ final class MacFolderSearchInAppHostedTests: XCTestCase {
         let batikha = try VaultPath("Courses/Batikha-hour")
         let courses = try VaultPath("Courses")
 
-        workspace.searchQuery = "folder:bati"
+        workspace.sidebarSearch.query = "folder:bati"
         try await waitUntil("the folder listed first", timeoutSeconds: 30) {
-            workspace.searchResults.first.map { result in result.kind == .folder && result.path == batikha } == true
+            workspace.sidebarSearch.results.first.map { result in result.kind == .folder && result.path == batikha } == true
         }
-        XCTAssertEqual(workspace.searchResults.filter { result in result.kind == .file }.map(\.path.rawValue), ["Courses/Batikha-hour/Batikha hour plan.md"])
+        XCTAssertEqual(workspace.sidebarSearch.results.filter { result in result.kind == .file }.map(\.path.rawValue), ["Courses/Batikha-hour/Batikha hour plan.md"])
         try await settle(window)
         try writePicture("folder bati results", of: window)
 
@@ -60,10 +60,10 @@ final class MacFolderSearchInAppHostedTests: XCTestCase {
         try write(menu.items.map(\.title).joined(separator: "\n"), named: "folder result menu.txt")
         XCTAssertTrue(menu.items.contains { item in item.title == "Reveal in File Tree" }, menu.items.map(\.title).joined(separator: ", "))
 
-        workspace.searchQuery = "folder:bati steak"
+        workspace.sidebarSearch.query = "folder:bati steak"
         try await waitUntil("the notes narrowed to the folder", timeoutSeconds: 30) {
-            workspace.searchResults.first?.kind == .folder
-                && workspace.searchResults.filter { result in result.kind == .file }.map(\.path.rawValue) == ["Courses/Batikha-hour/Batikha hour plan.md"]
+            workspace.sidebarSearch.results.first?.kind == .folder
+                && workspace.sidebarSearch.results.filter { result in result.kind == .file }.map(\.path.rawValue) == ["Courses/Batikha-hour/Batikha hour plan.md"]
         }
         try await settle(window)
         try writePicture("folder bati steak results", of: window)
@@ -74,7 +74,7 @@ final class MacFolderSearchInAppHostedTests: XCTestCase {
         let reveal = try XCTUnwrap(secondMenu.items.first { item in item.title == "Reveal in File Tree" })
         secondMenu.performActionForItem(at: secondMenu.index(of: reveal))
         try await waitUntil("Reveal in File Tree reveals the folder", timeoutSeconds: 20) {
-            workspace.searchQuery.isEmpty && workspace.expandedFolders.contains(batikha) && workspace.expandedFolders.contains(courses)
+            workspace.sidebarSearch.query.isEmpty && workspace.expandedFolders.contains(batikha) && workspace.expandedFolders.contains(courses)
         }
         try await settle(window)
         try writePicture("revealed from the menu", of: window)

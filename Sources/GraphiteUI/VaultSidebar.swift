@@ -6,8 +6,8 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.81
- * Date: 27/12/2026
+ * Version: 0.82
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -155,10 +155,10 @@ struct VaultSidebar: View {
     private static let maximumPluginSegments = 3
 
     private var pickerChoice: Binding<SidebarChoice> {
-        Binding(get: { workspace.searchQuery.isEmpty ? shownPluginView.map { view in .pluginView(view.id) } ?? .panel(panel) : .searchResults },
+        Binding(get: { workspace.sidebarSearch.query.isEmpty ? shownPluginView.map { view in .pluginView(view.id) } ?? .panel(panel) : .searchResults },
                 set: { choice in
             // A search would keep hiding the chosen list.
-            workspace.searchQuery = ""
+            workspace.sidebarSearch.query = ""
             switch choice {
             case .panel(let newPanel):
                 workspace.showSidebarPanel(newPanel)
@@ -223,41 +223,42 @@ struct VaultSidebar: View {
         // the sidebar. Every platform's field reads Search Notes and lists the notes whose names match before those whose
         // text does (`SearchNameMatchesSection`).
         #if os(macOS)
-        .searchable(text: $workspace.searchQuery, placement: .toolbar, prompt: "Search Notes")
+        .searchable(text: Bindable(workspace.sidebarSearch).query, placement: .toolbar, prompt: "Search Notes")
         #else
-        .searchable(text: $workspace.searchQuery, placement: .sidebarKeptInView(isPhoneList: isPhoneList), prompt: "Search Notes")
+        .searchable(text: Bindable(workspace.sidebarSearch).query, placement: .sidebarKeptInView(isPhoneList: isPhoneList), prompt: "Search Notes")
         #endif
-        .modifier(SearchNamesFollowing(query: workspace.searchQuery, filter: workspace.fileTreeContents.searchNameFilter))
-        .onSubmit(of: .search) { workspace.recordSearch(workspace.searchQuery) }
-        .onChange(of: workspace.searchQuery) { _, query in
+        .modifier(SearchNamesFollowing(query: workspace.sidebarSearch.query, filter: workspace.fileTreeContents.searchNameFilter))
+        .onSubmit(of: .search) { workspace.recordSearch(workspace.sidebarSearch.query) }
+        .onChange(of: workspace.sidebarSearch.query) { _, query in
             guard query == SearchSuggestionPlan.operatorListToggleText else { return }
-            workspace.searchQuery = ""
+            workspace.sidebarSearch.query = ""
             isSearchOperatorListOpen.toggle()
         }
         .searchFocused($isSearchFocused)
-        .modifier(PhoneSearchClearing(isEnabled: isPhoneList, query: workspace.searchQuery, isSearchFocused: $isSearchFocused,
+        .modifier(PhoneSearchClearing(isEnabled: isPhoneList, query: workspace.sidebarSearch.query, isSearchFocused: $isSearchFocused,
                                       isOperatorListOpen: $isSearchOperatorListOpen, clock: workspace.clock))
         .modifier(SearchFocusOnceTheListIsInFront(searchFocusRequest: workspace.searchFocusRequest, isWindowCompact: isWindowCompact,
                                                    isDocumentColumnInFront: isDocumentColumnInFront, isSearchFocused: $isSearchFocused))
         .searchSuggestions { searchSuggestions }
-        .task(id: workspace.searchQuery) { await findVaultSearchSuggestions(for: workspace.searchQuery) }
-        .task(id: workspace.searchQuery) {
+        .task(id: workspace.sidebarSearch.query) { await findVaultSearchSuggestions(for: workspace.sidebarSearch.query) }
+        .task(id: workspace.sidebarSearch.query) {
             // An empty field shows the file tree. Results of the last query are cleared rather
             // than replaced by a search for everything, which would show under the next query.
-            guard !workspace.searchQuery.isEmpty else { workspace.searchResults = []; searchedQuery = ""; return }
-            let query = workspace.searchQuery
+            guard !workspace.sidebarSearch.query.isEmpty else { workspace.sidebarSearch.results = []; searchedQuery = ""; return }
+            let query = workspace.sidebarSearch.query
             let delay = searchPause.delayAfterChange(at: workspace.clock.now)
             do { try await workspace.clock.sleep(for: delay); await workspace.search() } catch { return }
             // A task a newer query cancelled does not say its query was answered.
             if !Task.isCancelled { searchedQuery = query }
         }
-        .task(id: SearchFollowingChanges(query: workspace.searchQuery, searchedQuery: searchedQuery, indexVersion: workspace.indexVersion)) {
+        .task(id: SearchFollowingChanges(query: workspace.sidebarSearch.query, searchedQuery: searchedQuery, indexVersion: workspace.indexVersion)) {
             // Files changed while a search is open, or while it ran: a renamed note has its new name, a deleted one is gone, and
             // a match is where its words are now.
-            guard !searchedQuery.isEmpty, searchedQuery == workspace.searchQuery, workspace.searchedIndexVersion != workspace.indexVersion else { return }
-            do { try await workspace.clock.sleep(for: SearchFollowingChanges.pause(afterSearchLasting: workspace.lastSearchDuration)) } catch { return }
+            guard !searchedQuery.isEmpty, searchedQuery == workspace.sidebarSearch.query,
+                  workspace.sidebarSearch.searchedIndexVersion != workspace.indexVersion else { return }
+            do { try await workspace.clock.sleep(for: SearchFollowingChanges.pause(afterSearchLasting: workspace.sidebarSearch.lastDuration)) } catch { return }
             // A scan's own search may have taken the change in meanwhile.
-            guard workspace.searchedIndexVersion != workspace.indexVersion else { return }
+            guard workspace.sidebarSearch.searchedIndexVersion != workspace.indexVersion else { return }
             await workspace.search(followsChanges: true)
         }
         .toolbar {
@@ -329,7 +330,7 @@ struct VaultSidebar: View {
 
     private var phonePageFollowing: FileListPhonePageFollowing {
         FileListPhonePageFollowing(page: phonePage,
-                                   search: PhoneSearchStart(query: workspace.searchQuery, focusRequest: workspace.searchFocusRequest,
+                                   search: PhoneSearchStart(query: workspace.sidebarSearch.query, focusRequest: workspace.searchFocusRequest,
                                                             isDocumentInFront: isDocumentColumnInFront),
                                    searchEnd: PhoneSearchEnd(panelRequest: workspace.sidePanels.lastRequest,
                                                              pluginView: workspace.sidePanels.pluginView?.viewType, backCount: searchBackCount),
@@ -342,7 +343,7 @@ struct VaultSidebar: View {
     private func leavePhonePage() {
         switch phonePage?.backStep {
         case .endSearch:
-            workspace.searchQuery = ""
+            workspace.sidebarSearch.query = ""
             isSearchFocused = false
             searchBackCount += 1
         case .closeProperty:
@@ -396,7 +397,7 @@ struct VaultSidebar: View {
                     // The iPad's rows keep one gap under the search field, the tabs and the filter (2026-12-15).
                     .padding(.horizontal, 16).padding(.bottom, 6)
                 }
-                SidebarSearchResultsField(query: $workspace.searchQuery, isShown: showsSearchFieldOverResults)
+                SidebarSearchResultsField(query: Bindable(workspace.sidebarSearch).query, isShown: showsSearchFieldOverResults)
                 if showsFileTreeFilter {
                     HStack(spacing: 4) {
                         FileTreeFilterField(filter: workspace.fileTreeContents.filter)
@@ -413,7 +414,7 @@ struct VaultSidebar: View {
     /// The filter field shows with the file tree: the Files panel, no search, no plugin's view, no picking of files, and
     /// not where the library takes the tree's place.
     private var showsFileTreeFilter: Bool {
-        workspace.store != nil && panel == .files && workspace.searchQuery.isEmpty && shownPluginView == nil
+        workspace.store != nil && panel == .files && workspace.sidebarSearch.query.isEmpty && shownPluginView == nil
             && workspace.pickedSidebarFiles == nil && !showsLibrary && !isPhoneList
     }
 
@@ -428,7 +429,7 @@ struct VaultSidebar: View {
 
     /// Bookmark This Search, nil while the Bookmarks core plugin is off or the search is bookmarked already.
     private var bookmarkSearchAction: (() -> Void)? {
-        let query = workspace.searchQuery
+        let query = workspace.sidebarSearch.query
         guard workspace.preferences.isEnabled(.bookmarks),
               workspace.bookmarks.searchBookmark(for: query.trimmingCharacters(in: .whitespaces)) == nil else { return nil }
         return { Task { await workspace.bookmarkSearch(query) } }
@@ -495,7 +496,7 @@ struct VaultSidebar: View {
         guard isPhoneList, workspace.store != nil else { return nil }
         let listTitle = shownPluginView?.title ?? (panel == .files ? nil : panel.title)
         let openedPropertyName = shownPluginView == nil && panel == .properties ? overview.openedProperty?.key : nil
-        return FileListPhonePage(listTitle: listTitle, openedPropertyName: openedPropertyName, isSearching: !workspace.searchQuery.isEmpty,
+        return FileListPhonePage(listTitle: listTitle, openedPropertyName: openedPropertyName, isSearching: !workspace.sidebarSearch.query.isEmpty,
                                  filesTitle: isLibraryChosen ? LibraryPresentation.library.title : SidebarPanel.files.title)
     }
     /// Whether the library takes the place of a phone's files.
@@ -564,7 +565,7 @@ struct VaultSidebar: View {
     /// The chosen list, or a community plugin's view, which fills the sidebar below the picker
     /// (a search shows its results instead).
     @ViewBuilder private var sidebarContent: some View {
-        if let pluginView = shownPluginView, workspace.searchQuery.isEmpty, workspace.store != nil {
+        if let pluginView = shownPluginView, workspace.sidebarSearch.query.isEmpty, workspace.store != nil {
             CommunityPluginViewContent(host: workspace.communityPlugins, viewIdentifier: pluginView.id)
                 .id(pluginView.id)
         } else {
@@ -616,20 +617,21 @@ struct VaultSidebar: View {
     /// a wider window shows it in an empty tab instead.
     private var showsLibrary: Bool {
         isWindowCompact && workspace.preferences.library.presentation == .library && workspace.store != nil
-            && workspace.searchQuery.isEmpty && panel == .files && workspace.pickedSidebarFiles == nil
+            && workspace.sidebarSearch.query.isEmpty && panel == .files && workspace.pickedSidebarFiles == nil
     }
 
     #if os(macOS)
     /// The file tree is AppKit's outline view on the Mac (`MacFileTree`); picking several
     /// files, search results and the other panels stay lists.
     private var showsNativeFileTree: Bool {
-        workspace.store != nil && workspace.searchQuery.isEmpty && panel == .files && workspace.pickedSidebarFiles == nil && !workspace.rootEntries.isEmpty
+        workspace.store != nil && workspace.sidebarSearch.query.isEmpty && panel == .files
+            && workspace.pickedSidebarFiles == nil && !workspace.rootEntries.isEmpty
     }
     #endif
 
     private var swiftUIList: some View {
         Group {
-            if let pickedFiles = workspace.pickedSidebarFiles, workspace.searchQuery.isEmpty, panel == .files {
+            if let pickedFiles = workspace.pickedSidebarFiles, workspace.sidebarSearch.query.isEmpty, panel == .files {
                 // Picking several files for plugins' actions, as Obsidian's file explorer does
                 // with several files selected.
                 List(selection: Binding(get: { pickedFiles }, set: { newSelection in workspace.pickedSidebarFiles = newSelection })) { listContent }
@@ -646,7 +648,7 @@ struct VaultSidebar: View {
         .task { await workspace.fileTreeContents.follow(rootEntries: { workspace.rootEntries }, expandedFolders: { workspace.expandedFolders }) }
         // The sidebar style beside a document; on a phone, where it draws a card of rows
         // with separators, a plain list in the page's color, as Obsidian mobile's explorer.
-        .modifier(VaultSidebarListStyle(isCompactWidth: isCompactWidth, joinsSections: panel == .files && workspace.searchQuery.isEmpty))
+        .modifier(VaultSidebarListStyle(isCompactWidth: isCompactWidth, joinsSections: panel == .files && workspace.sidebarSearch.query.isEmpty))
         // Denser than the system's sidebar on a touch screen, as Obsidian's file explorer, with room for a finger; the Mac takes
         // the system's sidebar row size, as its AppKit file tree does.
         .environment(\.defaultMinListRowHeight, FileTreeMetrics.rowHeight(for: horizontalSizeClass))
@@ -670,12 +672,12 @@ struct VaultSidebar: View {
                 // would later pass to the note and scroll it to its end.
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 #endif
-                workspace.recordSearch(workspace.searchQuery)
+                workspace.recordSearch(workspace.sidebarSearch.query)
                 workspace.openFromFileList(newSelection)
             }
         })) { listContent }
         .modifier(workspace.fileTreeRowNamingList(showsTree: panel == .files))
-        .modifier(FileListPullDown(isEnabled: isCompactWidth && panel == .files && workspace.searchQuery.isEmpty && workspace.store != nil,
+        .modifier(FileListPullDown(isEnabled: isCompactWidth && panel == .files && workspace.sidebarSearch.query.isEmpty && workspace.store != nil,
                                    actions: FileListPullDownActions(search: { workspace.searchFocusRequest += 1 },
                                                                     newNote: { workspace.beginNewNote(creation: $creation) })))
         .modifier(FileUndoBarLeavesOnScroll(isEnabled: showsFileStatusBars, model: workspace.fileUndo))
@@ -687,7 +689,7 @@ struct VaultSidebar: View {
                 ProgressView().frame(maxWidth: .infinity)
             } else if workspace.store == nil {
                 Text("Open a vault to see its files here.").foregroundStyle(.secondary).wrappingInList()
-            } else if !workspace.searchQuery.isEmpty {
+            } else if !workspace.sidebarSearch.query.isEmpty {
                 SearchNameMatchesSection(filter: workspace.fileTreeContents.searchNameFilter, displayName: workspace.preferences.displayName(for:),
                                          revealFolder: workspace.revealFolder)
                 searchResults
@@ -728,23 +730,24 @@ struct VaultSidebar: View {
     @ViewBuilder private var searchResults: some View {
         Section {
             // Folders that `folder:` found lead, as results of their own.
-            ForEach(workspace.searchResults.filter { result in result.kind == .folder }) { result in folderResult(result.path) }
-            ForEach(workspace.searchResults.filter { result in result.kind == .file }) { result in
+            ForEach(workspace.sidebarSearch.results.filter { result in result.kind == .folder }) { result in folderResult(result.path) }
+            ForEach(workspace.sidebarSearch.results.filter { result in result.kind == .file }) { result in
                 SearchResultRow(result: result, workspace: workspace).rowHoverHighlight()
                     .tag(result.path)
                     .contextMenu { FileOpenMenuItems(actions: workspace.listedFileMenuActions(for: result.path)) }
                     .onAppear {
                         // More results load as the list reaches its end.
-                        if result.path == workspace.searchResults.last?.path { Task { await workspace.loadMoreSearchResults() } }
+                        if result.path == workspace.sidebarSearch.results.last?.path { Task { await workspace.loadMoreSearchResults() } }
                     }
             }
-            if workspace.searchResults.isEmpty {
-                SidebarSearchEmptyContent(state: .state(queryProblem: workspace.searchQueryProblem, isSearching: searchedQuery != workspace.searchQuery,
+            if workspace.sidebarSearch.results.isEmpty {
+                SidebarSearchEmptyContent(state: .state(queryProblem: workspace.sidebarSearch.queryProblem,
+                                                        isSearching: searchedQuery != workspace.sidebarSearch.query,
                                                         isIndexUsable: workspace.isIndexUsable),
-                                          query: workspace.searchQuery, usesPhoneLayout: isCompactWidth,
-                                          nameFilter: workspace.fileTreeContents.searchNameFilter) { workspace.searchQuery = $0 }
+                                          query: workspace.sidebarSearch.query, usesPhoneLayout: isCompactWidth,
+                                          nameFilter: workspace.fileTreeContents.searchNameFilter) { workspace.sidebarSearch.query = $0 }
             }
-            if workspace.isLoadingMoreSearchResults {
+            if workspace.sidebarSearch.isLoadingMore {
                 ProgressView().frame(maxWidth: .infinity)
             }
         } header: {
@@ -781,7 +784,7 @@ struct VaultSidebar: View {
         case .propertyName(let nameQuery): await suggestions.names(matching: nameQuery, leavingOut: [])
         case .propertyValue(let name, let valueQuery): await suggestions.values(of: name, matching: valueQuery, leavingOut: [])
         }
-        guard workspace.searchQuery == query else { return }
+        guard workspace.sidebarSearch.query == query else { return }
         vaultSearchSuggestions = Array(found.prefix(PropertySuggestionState.maximumShownCount))
     }
 
@@ -791,8 +794,9 @@ struct VaultSidebar: View {
     private var searchSuggestions: SidebarSearchSuggestionList {
         let offeredPanels = isPhoneList && workspace.store != nil
             ? SidebarPanel.reachedFromSearch(among: availablePanels, listsBookmarksAboveFiles: hasBookmarksAboveFiles) : []
-        return SidebarSearchSuggestionList(query: workspace.searchQuery, recentSearches: workspace.recentSearches,
-                                           vaultSuggestions: vaultSearchSuggestions, vaultCompletion: SearchTermCompletion(query: workspace.searchQuery),
+        return SidebarSearchSuggestionList(query: workspace.sidebarSearch.query, recentSearches: workspace.recentSearches,
+                                           vaultSuggestions: vaultSearchSuggestions,
+                                           vaultCompletion: SearchTermCompletion(query: workspace.sidebarSearch.query),
                                            usesPhoneLayout: isCompactWidth, isOperatorListOpen: isSearchOperatorListOpen, offeredPanels: offeredPanels,
                                            showPanel: { panel in
                                                searchOpening.choose(clock: workspace.clock) { isSearchFocused = false; workspace.showSidebarPanel(panel) }
@@ -854,7 +858,7 @@ private struct SearchResultRow: View {
                 Text(result.path.parent.rawValue).interfaceFont(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
             ForEach(result.matches, id: \.self) { match in
-                Button { workspace.recordSearch(workspace.searchQuery); Task { await workspace.open(result.path, at: match) } } label: {
+                Button { workspace.recordSearch(workspace.sidebarSearch.query); Task { await workspace.open(result.path, at: match) } } label: {
                     // A plain color: `.secondary` would derive from the button's accent tint.
                     Text(highlightedExcerpt(match))
                         .interfaceFont(.caption).foregroundStyle(Color.secondary).lineLimit(3)
@@ -940,7 +944,7 @@ private struct FileTreeRows: View, Equatable {
             PhoneNoNameMatchesRow(filterText: contents.filter.text) { [workspace] in
                 let words = workspace.fileTreeContents.filter.text.trimmingCharacters(in: .whitespaces)
                 workspace.fileTreeContents.filter.text = ""
-                workspace.searchQuery = words
+                workspace.sidebarSearch.query = words
             }
         }
     }
@@ -1119,7 +1123,7 @@ private struct VaultEntryRow: View, Equatable {
                 let listedChildren = try await workspace.childrenForFileList(of: entry.path, in: store, sortedBy: workspace.vaultSettings.fileSortOrder)
                 // Every directory refresh lists the folder again; unchanged rows are left alone.
                 contents.setChildren(listedChildren, of: entry.path)
-                workspace.checkConflictVersions(ofListedFiles: listedChildren.lazy.filter { child in !child.isDirectory }.map(\.path))
+                workspace.conflictVersions.check(listedFiles: listedChildren.lazy.filter { child in !child.isDirectory }.map(\.path))
             } catch {
                 // A folder another app removed or renamed goes away with its parent's next
                 // listing; that is not an error to report.
@@ -1138,12 +1142,12 @@ private struct VaultEntryRow: View, Equatable {
                 }
             }
         } trailing: {
-            if workspace.conflictedPaths.contains(entry.path) { ConflictVersionsMarker() }
+            if workspace.conflictVersions.conflictedPaths.contains(entry.path) { ConflictVersionsMarker() }
         }
         .modifier(OpenNoteMark(isEnabled: isCompactList, isOpen: { [workspace, path = entry.path] in
             workspace.selection == path || workspace.fileBeingOpened == path
         }))
-        .onAppear { workspace.checkConflictVersionsOfRowShown(entry.path) }
+        .onAppear { workspace.conflictVersions.checkRowShown(entry.path) }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(workspace.preferences.displayName(for: entry.path))
         .modifier(FileRowContextMenu(entry: entry, displayName: workspace.preferences.displayName(for: entry.path),

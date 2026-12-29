@@ -5,8 +5,8 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 1.14
- * Date: 27/12/2026
+ * Version: 1.15
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -72,7 +72,7 @@ struct MarkdownPane: View {
     private static let canTakePhotos = UIImagePickerController.isSourceTypeAvailable(.camera)
     #endif
     /// The chosen note text size, grown with the system text size.
-    private var noteTextSize: Double { GraphitePreferences.noteTextSize(Double(workspace.noteBaseFontSize), for: dynamicTypeSize) }
+    private var noteTextSize: Double { GraphitePreferences.noteTextSize(Double(workspace.appearance.baseFontSize), for: dynamicTypeSize) }
     /// Headings a step smaller on a phone, and held back further at the accessibility text sizes while the text grows.
     private var headingGrowth: HeadingGrowth { HeadingGrowth.shown(isPhone: SettingsDevice.current == .phone, dynamicTypeSize: dynamicTypeSize) }
     private var isEditing: Bool { viewMode != .reading }
@@ -293,8 +293,8 @@ struct MarkdownPane: View {
                              embeddedFileChangeCounts: workspace.embeddedFileChanges.counts, indexVersion: workspace.indexVersion,
                              pluginCodeBlockLanguages: workspace.communityPlugins.codeBlockLanguages,
                              runsPluginPostProcessors: workspace.communityPlugins.runsMarkdownPostProcessors,
-                             marksUnresolvedLinks: workspace.noteTheme != nil, usesPhoneEmbeds: SettingsDevice.current == .phone,
-                             diagramFontPostScriptName: workspace.noteTypography.diagramFontPostScriptName,
+                             marksUnresolvedLinks: workspace.appearance.theme.style != nil, usesPhoneEmbeds: SettingsDevice.current == .phone,
+                             diagramFontPostScriptName: workspace.appearance.typography.diagramFontPostScriptName,
                              drawsCover: drawsCovers, drawsPageLook: preferences.isEnabled(.pageLook),
                              noteIconLinkPrefixes: noteIcons?.linkPrefixes ?? .none)
     }
@@ -313,7 +313,8 @@ struct MarkdownPane: View {
 
     private var editorConfiguration: EditorConfiguration {
         EditorConfiguration(mode: editorMode == .source ? .source : .livePreview, usesReadableLineLength: workspace.usesReadableLineLength,
-                            textSize: noteTextSize, typography: workspace.noteTypography, theme: workspace.noteTheme, usesSpellChecking: workspace.usesSpellChecking,
+                            textSize: noteTextSize, typography: workspace.appearance.typography,
+                            theme: workspace.appearance.theme.style, usesSpellChecking: workspace.usesSpellChecking,
                             formatsCodeBlocks: preferences.formatsCodeBlocks, codeColorTheme: preferences.codeColorTheme, colorsEnabled: preferences.isEnabled(.colors), paletteHexByName: paletteHexByName,
                             editingBehavior: EditingBehavior(settings: workspace.vaultSettings), accentHex: workspace.accentHex,
                             inlineTitle: inlineTitle, headingGrowth: headingGrowth, runsFromRightToLeft: workspace.vaultSettings.runsFromRightToLeft)
@@ -330,16 +331,16 @@ struct MarkdownPane: View {
     /// Pinching the note changes the vault's font size, when Settings › Appearance › Font ›
     /// Quick Font Size Adjustment is on.
     private var quickFontSizeAdjustment: QuickFontSizeAdjustment? {
-        guard workspace.adjustsNoteFontSizeQuickly else { return nil }
-        return QuickFontSizeAdjustment(currentSize: { [workspace] in workspace.noteBaseFontSize },
-                                       setSize: { [workspace] size in workspace.setNoteBaseFontSize(size) })
+        guard workspace.appearance.adjustsFontSizeQuickly else { return nil }
+        return QuickFontSizeAdjustment(currentSize: { [workspace] in workspace.appearance.baseFontSize },
+                                       setSize: { [workspace] size in workspace.appearance.setBaseFontSize(size) })
     }
 
     /// The theme's page color behind the note, which also presents the cover pickers: on a view of their own, apart from
     /// the note's photo picker and file importer.
     private var pageBackground: some View {
         // The clear view stays when the theme has no page color, so the pickers always have a view to present from.
-        ZStack { Color.clear; NoteThemeBackground(theme: workspace.noteTheme) }
+        ZStack { Color.clear; NoteThemeBackground(theme: workspace.appearance.theme.style) }
             .modifier(NoteCoverPicking(source: $noteState.coverSource, destination: workspace.coverDestination(for: session, purpose: noteState.picturePurpose)))
     }
 
@@ -604,9 +605,9 @@ struct MarkdownPane: View {
         let notePath = session.path
         return LivePreviewEnvironment(
             calloutFoldNote: (workspace.calloutFolds, notePath.rawValue), drawsCalloutLayouts: preferences.isEnabled(.pageLook),
-            root: root, textSize: noteTextSize, typography: workspace.noteTypography, theme: workspace.noteTheme, codeColorTheme: preferences.codeColorTheme,
-            colorsEnabled: preferences.isEnabled(.colors), paletteHexByName: paletteHexByName, drawingVersion: workspace.drawingVersion,
-            embeddedFileChanges: workspace.embeddedFileChanges,
+            root: root, textSize: noteTextSize, typography: workspace.appearance.typography,
+            theme: workspace.appearance.theme.style, codeColorTheme: preferences.codeColorTheme, colorsEnabled: preferences.isEnabled(.colors),
+            paletteHexByName: paletteHexByName, drawingVersion: workspace.drawingVersion, embeddedFileChanges: workspace.embeddedFileChanges,
             resolve: { [workspace] target, isWiki in await workspace.resolveLink(target, from: notePath, isWiki: isWiki) },
             open: { [workspace, tabID] path in workspace.open(path, fromTab: tabID) },
             follow: { target, isWiki in follow(target, isWiki: isWiki) },

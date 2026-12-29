@@ -6,8 +6,8 @@
  *              inputs changed, a web address in Outgoing Links never creates a note, and the quick switcher's rows.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -79,7 +79,10 @@ final class SearchPanelsRecomputeTests: XCTestCase {
 
         XCTAssertEqual(workspace.indexVersion - indexVersionBefore, 10, "Panels that show text still hear each save.")
         XCTAssertEqual(workspace.structureVersion, structureVersionBefore, "Before: 10 rebuilds of the graph and 10 reads of every tag and property. Now none.")
-        XCTAssertEqual(workspace.graphCache?.structureVersion, structureVersionBefore, "The graph built before the saves is the one kept.")
+        // An index emptied now would give an empty graph if it were asked again.
+        try await XCTUnwrap(workspace.index).removeAllEntries()
+        let graphAfterSaves = await workspace.vaultGraph()
+        XCTAssertEqual(graphAfterSaves?.nodes.count, 3, "The graph built before the saves is the one kept.")
         let backlinksVersion = workspace.indexChangeLog.newestVersionAffectingBacklinks(of: try VaultPath("Note.md"))
         XCTAssertEqual(backlinksVersion, 0, "Before: 10 reads of up to 200 notes for the open note's backlinks. Now none.")
     }
@@ -192,7 +195,7 @@ final class SearchPanelsRecomputeTests: XCTestCase {
 
         workspace.searchForTagAndShowResults("topic")
 
-        XCTAssertEqual(workspace.searchQuery, "tag:#topic")
+        XCTAssertEqual(workspace.sidebarSearch.query, "tag:#topic")
         XCTAssertEqual(workspace.searchResultsRevealRequest, requestBefore + 1)
     }
 
@@ -200,12 +203,12 @@ final class SearchPanelsRecomputeTests: XCTestCase {
     func testAddingATagToTheSearchKeepsTheSearchAndAddsTheTagOnce() async throws {
         let (workspace, _) = try await indexedWorkspace(files: ["Note.md": "#topic #other"])
         workspace.addTagToSearch("topic")
-        XCTAssertEqual(workspace.searchQuery, "tag:#topic")
-        workspace.searchQuery = "lecture "
+        XCTAssertEqual(workspace.sidebarSearch.query, "tag:#topic")
+        workspace.sidebarSearch.query = "lecture "
         workspace.addTagToSearch("topic")
         workspace.addTagToSearch("other")
         workspace.addTagToSearch("topic")
-        XCTAssertEqual(workspace.searchQuery, "lecture tag:#topic tag:#other")
+        XCTAssertEqual(workspace.sidebarSearch.query, "lecture tag:#topic tag:#other")
     }
 
     func testUnlinkedMentionsPastTheFirstTwoHundredNotesAreFoundAndASmallerListIsNotCut() async throws {

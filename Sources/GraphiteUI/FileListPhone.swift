@@ -7,8 +7,8 @@
  *              flow the list and the bottom bar share, and the list's bottom bar with its search field and New Note.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 23/12/2026
+ * Version: 0.13
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -158,7 +158,7 @@ extension WorkspaceModel {
     /// it then. Folders are not opened for it: a note opened from a link or a search showed inside its folders when the
     /// list came back (decided 2026-12-07: the list shows a note's place only when asked, with Home's Show in File List).
     func openNoteShownInFileTree() -> VaultPath? {
-        guard let path = selection, searchQuery.isEmpty, !fileTreeContents.filter.isFiltering else { return nil }
+        guard let path = selection, sidebarSearch.query.isEmpty, !fileTreeContents.filter.isFiltering else { return nil }
         return areFoldersOpen(above: path) ? path : nil
     }
 

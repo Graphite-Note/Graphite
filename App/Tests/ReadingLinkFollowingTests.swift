@@ -5,8 +5,8 @@
  * Description: A tap on a link in the hosted reading view follows it, and a tap on a tag searches for it.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.2
- * Date: 04/11/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -108,7 +108,7 @@ final class ReadingLinkFollowingTests: XCTestCase {
         let touches = SynthesizedTouches(window: window)
         touches.begin(at: [tagPoint])
         touches.end()
-        try await waitUntil("the tap searches for the tag", timeoutSeconds: 5) { workspace.searchQuery == "tag:#project/alpha" }
+        try await waitUntil("the tap searches for the tag", timeoutSeconds: 5) { workspace.sidebarSearch.query == "tag:#project/alpha" }
         XCTAssertGreaterThan(workspace.searchFocusRequest, searchFocusRequestBefore, "The sidebar's search comes forward")
         XCTAssertEqual(workspace.markdownSession?.path.rawValue, "Lecture.md", "The tap opens no note")
     }

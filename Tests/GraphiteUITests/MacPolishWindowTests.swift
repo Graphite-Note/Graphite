@@ -7,8 +7,8 @@
  *              page strip and the motion's length.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 #if os(macOS)
 import AppKit
@@ -188,9 +188,9 @@ final class MacPolishWindowTests: XCTestCase {
         try await turnRunLoop(seconds: 0.2)
         clock.advance(by: .seconds(1))
 
-        workspace.searchQuery = "stripes"
-        try await waitUntil("the note is found while the clock stands still", timeoutSeconds: 5) { !workspace.searchResults.isEmpty }
-        workspace.searchQuery = "stripes z"
+        workspace.sidebarSearch.query = "stripes"
+        try await waitUntil("the note is found while the clock stands still", timeoutSeconds: 5) { !workspace.sidebarSearch.results.isEmpty }
+        workspace.sidebarSearch.query = "stripes z"
         try await waitUntil("what is typed at once after it waits for the typing to pause", timeoutSeconds: 5) {
             clock.pendingSleepDurations.contains(.milliseconds(180))
         }

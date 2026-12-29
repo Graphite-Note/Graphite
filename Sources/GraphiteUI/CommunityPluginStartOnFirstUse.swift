@@ -6,8 +6,8 @@
  *              what each plugin was seen doing in earlier runs.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import CryptoKit
@@ -330,7 +330,7 @@ extension CommunityPluginHost {
 extension WorkspaceModel {
     /// Whether notes show the vault's theme or snippets, and with them what plugins add to the page's styles.
     var showsVaultStyles: Bool {
-        preferences.usesVaultTheme && (!vaultAppearance.cssTheme.isEmpty || !vaultAppearance.enabledCssSnippets.isEmpty)
+        preferences.usesVaultTheme && (!appearance.settings.cssTheme.isEmpty || !appearance.settings.enabledCssSnippets.isEmpty)
     }
 
     /// Whether the layout restored for this vault holds plugin views, which their plugins show when they start.

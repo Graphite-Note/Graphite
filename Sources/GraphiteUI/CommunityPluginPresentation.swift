@@ -5,8 +5,8 @@
  * Description: How a community plugin's panels, modals and notices are presented over the workspace.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 22/12/2026
+ * Version: 0.13
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -270,12 +270,12 @@ struct CommunityPluginPresentation: ViewModifier {
             .onChange(of: colorScheme, initial: true) { _, scheme in host.appearanceDidChange(isDark: scheme == .dark) }
             .onChange(of: workspace.corePluginDescriptions) { host.corePluginsDidChange(in: workspace) }
             // Themes derive their accent shades from Graphite's accent.
-            .onChange(of: workspace.accentHex) { host.vaultStylesDidChange(); workspace.scheduleThemeRefresh() }
+            .onChange(of: workspace.accentHex) { host.vaultStylesDidChange(); workspace.appearance.theme.scheduleRefresh() }
             // Style Settings and theme settings plugins change the theme notes take too.
-            .onChange(of: host.pluginStyleSheets) { workspace.scheduleThemeRefresh() }
-            .onChange(of: host.pluginBodyClasses) { workspace.scheduleThemeRefresh() }
-            .onChange(of: host.pluginBodyStyle) { workspace.scheduleThemeRefresh() }
-            .onChange(of: workspace.preferences.usesVaultTheme) { host.startPluginsThatStyleNotesIfNeeded(); workspace.scheduleThemeRefresh() }
+            .onChange(of: host.pluginStyleSheets) { workspace.appearance.theme.scheduleRefresh() }
+            .onChange(of: host.pluginBodyClasses) { workspace.appearance.theme.scheduleRefresh() }
+            .onChange(of: host.pluginBodyStyle) { workspace.appearance.theme.scheduleRefresh() }
+            .onChange(of: workspace.preferences.usesVaultTheme) { host.startPluginsThatStyleNotesIfNeeded(); workspace.appearance.theme.scheduleRefresh() }
             .onChange(of: host.requestedSettingsPlugin) { _, requestedPlugin in
                 if requestedPlugin != nil, host.showsRequestedSettings(in: ObjectIdentifier(workspace)) { showSettings() }
             }

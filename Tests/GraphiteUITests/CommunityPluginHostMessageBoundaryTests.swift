@@ -23,7 +23,7 @@ final class CommunityPluginHostMessageBoundaryTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        await workspace.saveVaultAppearanceNow()
+        await workspace.appearance.saveNow()
         await workspace.communityPlugins.vaultWillClose()
         if let openedVaultIdentifier {
             workspace.vaultLibrary.remove(openedVaultIdentifier)
@@ -42,7 +42,7 @@ final class CommunityPluginHostMessageBoundaryTests: XCTestCase {
     // MARK: Appearance settings
 
     func testAPluginChangesEachOfTheSevenWhitelistedAppearanceSettings() async throws {
-        let before = workspace.vaultAppearance
+        let before = workspace.appearance.settings
         XCTAssertEqual(before, ObsidianAppearance(), "The vault starts with Obsidian's defaults.")
 
         await setConfig("cssTheme", "Minimal")
@@ -53,7 +53,7 @@ final class CommunityPluginHostMessageBoundaryTests: XCTestCase {
         await setConfig("baseFontSize", 18)
         await setConfig("baseFontSizeAction", true)
 
-        let after = workspace.vaultAppearance
+        let after = workspace.appearance.settings
         XCTAssertEqual(after.cssTheme, "Minimal")
         XCTAssertEqual(after.enabledCssSnippets, ["tweaks", "wide"], "A snippet name that is not one file name is dropped.")
         XCTAssertEqual(after.textFontFamilies.obsidianValue, "Georgia")
@@ -65,7 +65,7 @@ final class CommunityPluginHostMessageBoundaryTests: XCTestCase {
 
     func testAPluginSettingAnyOtherKeyChangesNothing() async throws {
         await setConfig("cssTheme", "Minimal")
-        let before = workspace.vaultAppearance
+        let before = workspace.appearance.settings
 
         let otherKeys: [(key: String, value: Any?)] = [
             ("accentColor", "#ff0000"), ("theme", "obsidian"), ("showInlineTitle", false), ("promptDelete", false),
@@ -75,18 +75,18 @@ final class CommunityPluginHostMessageBoundaryTests: XCTestCase {
         ]
         for (key, value) in otherKeys {
             await setConfig(key, value)
-            XCTAssertEqual(workspace.vaultAppearance, before, "“\(key)” changes nothing.")
+            XCTAssertEqual(workspace.appearance.settings, before, "“\(key)” changes nothing.")
         }
         await setConfig("cssTheme", nil)
-        XCTAssertEqual(workspace.vaultAppearance, before, "A whitelisted key without a value changes nothing either.")
+        XCTAssertEqual(workspace.appearance.settings, before, "A whitelisted key without a value changes nothing either.")
         let message: [String: Any] = ["operation": "appearance.setConfig", "value": "x"]
         _ = await workspace.communityPlugins.answer(message)
-        XCTAssertEqual(workspace.vaultAppearance, before, "A setting without a key changes nothing.")
+        XCTAssertEqual(workspace.appearance.settings, before, "A setting without a key changes nothing.")
     }
 
     func testAWhitelistedKeyWithTheWrongKindOfValueChangesNothing() async throws {
         await setConfig("cssTheme", "Minimal")
-        let before = workspace.vaultAppearance
+        let before = workspace.appearance.settings
 
         await setConfig("cssTheme", "../Escape")
         await setConfig("cssTheme", 7)
@@ -95,7 +95,7 @@ final class CommunityPluginHostMessageBoundaryTests: XCTestCase {
         await setConfig("baseFontSize", "18")
         await setConfig("baseFontSizeAction", "yes")
 
-        XCTAssertEqual(workspace.vaultAppearance, before)
+        XCTAssertEqual(workspace.appearance.settings, before)
     }
 
     // MARK: Links that leave Graphite

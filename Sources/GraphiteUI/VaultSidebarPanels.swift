@@ -5,13 +5,12 @@
  * Description: What the left sidebar lists, as the tabs of Obsidian's left sidebar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.16
- * Date: 24/12/2026
+ * Version: 0.17
+ * Date: 29/12/2026
  */
 
 import SwiftUI
 import GraphiteCore
-import GraphiteIndex
 
 /// What the left sidebar lists, as the tabs of Obsidian's left sidebar.
 enum SidebarPanel: String, CaseIterable, Identifiable {

@@ -5,8 +5,8 @@
  * Description: Settings > Editor: how notes open and look while they are written, and how typing behaves.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 21/12/2026
+ * Version: 0.10
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -137,7 +137,7 @@ struct EditorSettingsPage: View {
             Picker("Code Theme", selection: $preferences.codeColorTheme) {
                 ForEach(CodeColorTheme.allCases) { codeTheme in Text(codeTheme.title).tag(codeTheme) }
             }
-            CodeThemePreview(codeTheme: preferences.codeColorTheme, noteTheme: workspace.noteTheme)
+            CodeThemePreview(codeTheme: preferences.codeColorTheme, noteTheme: workspace.appearance.theme.style)
             Toggle(name(phone: "Tidy Code After Editing", elsewhere: "Format Code Blocks"), isOn: $preferences.formatsCodeBlocks)
         } header: {
             Text("Code")

@@ -6,8 +6,8 @@
  *              for
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 15/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -40,7 +40,7 @@ final class WorkspaceExternalRefreshTimingTests: XCTestCase {
         let picturePath = try VaultPath("Picture.png")
         let versionBeforeTheChange = workspace.fileVersion(of: picturePath)
 
-        workspace.scheduleExternalRefresh(vault.appendingPathComponent("Picture.png"))
+        workspace.externalChanges.report([vault.appendingPathComponent("Picture.png")])
         try await clock.awaitPendingSleepers()
         clock.advance(by: .milliseconds(499))
         await ManualClock.letResumedTasksRun()
@@ -58,12 +58,12 @@ final class WorkspaceExternalRefreshTimingTests: XCTestCase {
         let picture = vault.appendingPathComponent("Picture.png")
 
         // A report every 400 ms keeps postponing the 500 ms pause until the 2 s cap.
-        workspace.scheduleExternalRefresh(picture)
+        workspace.externalChanges.report([picture])
         for _ in 1...4 {
             try await clock.awaitPendingSleepers()
             clock.advance(by: .milliseconds(400))
             await ManualClock.letResumedTasksRun()
-            workspace.scheduleExternalRefresh(picture)
+            workspace.externalChanges.report([picture])
         }
         try await clock.awaitPendingSleepers()
         XCTAssertEqual(clock.pendingSleepDurations, [.milliseconds(400)])
@@ -86,11 +86,11 @@ final class WorkspaceExternalRefreshTimingTests: XCTestCase {
         await workspace.open(try VaultPath("Top.md"))
         let versionBeforeTheChange = workspace.drawingVersion
 
-        workspace.scheduleExternalRefresh(vault.appendingPathComponent("Bottom.md"))
+        workspace.externalChanges.report([vault.appendingPathComponent("Bottom.md")])
         try await clock.awaitPendingSleepers()
         clock.advance(by: .milliseconds(500))
         await ManualClock.letResumedTasksRun()
-        workspace.scheduleExternalRefresh(vault.appendingPathComponent(".obsidian/workspace.json"))
+        workspace.externalChanges.report([vault.appendingPathComponent(".obsidian/workspace.json")])
         try await clock.awaitPendingSleepers()
         clock.advance(by: .seconds(2))
 

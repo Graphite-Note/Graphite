@@ -316,7 +316,7 @@ final class SharedNoteAcrossWindowsTests: XCTestCase {
     func testTheVersionsSheetOfAnotherWindowTakesInWhatIsBeingTyped() async throws {
         let (otherWindow, note, owner) = try await windowsWithUnsavedNote(at: "Essay.md", containing: "Now.\n", thenTyping: "Typed just now.\n")
         let versionStore = try FakeConflictVersionStore()
-        otherWindow.conflictVersionStore = versionStore
+        otherWindow.conflictVersions.store = versionStore
         let location = vault.appendingPathComponent("Essay.md")
         let version = try versionStore.addVersion(of: location, contents: Data("From the iPad.\n".utf8), deviceName: "iPad", modified: .now)
 

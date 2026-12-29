@@ -7,7 +7,7 @@
  *              moves clear of the keyboard; without the tree the sheet stands in.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 29/12/2026
  */
 
@@ -253,8 +253,8 @@ final class FileTreeRowNamingHostedTests: SettingsHostedTestCase {
     func testTheSheetStandsInWhenTheTreeIsNotShown() async throws {
         let workspace = try await openWorkspace()
         _ = try await showWindow(of: workspace)
-        workspace.searchQuery = "Root"
-        try await waitUntil("the list shows the search") { workspace.searchQuery == "Root" }
+        workspace.sidebarSearch.query = "Root"
+        try await waitUntil("the list shows the search") { workspace.sidebarSearch.query == "Root" }
         // The list's host learns the tree is gone when the sidebar is drawn again.
         try await waitUntil("the list no longer offers its rows") {
             (workspace.fileTreeNaming as? FileTreeRowNaming).map { naming in !naming.isTreeOnScreen() } ?? true

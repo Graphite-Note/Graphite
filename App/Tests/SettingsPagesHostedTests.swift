@@ -8,8 +8,8 @@
  *              phone's layout in a compact width and the name written as the author of what is added to a PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 24/12/2026
+ * Version: 0.11
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -235,7 +235,7 @@ final class SettingsPagesHostedTests: SettingsHostedTestCase {
         let slider = try await elementScrolling(in: controller, "the Font Size slider") {
             $0.accessibilityLabel == "Font Size" && $0.accessibilityTraits.contains(.adjustable)
         }
-        let sizeBefore = workspace.noteBaseFontSize
+        let sizeBefore = workspace.appearance.baseFontSize
         try SynthesizedInputCapability.requireItReachesSystemControls(
             "A real drag of the slider sets the size and keeps it (16 to 21 points, checked on an iOS 26.5 simulator by XCUITest, "
                 + "2026-11-27); VoiceOver's own step was not.")
@@ -251,10 +251,10 @@ final class SettingsPagesHostedTests: SettingsHostedTestCase {
                 control.value += 1
                 control.sendActions(for: .valueChanged)
             }
-            return workspace.noteBaseFontSize > sizeBefore
+            return workspace.appearance.baseFontSize > sizeBefore
         }
-        if workspace.noteBaseFontSize <= sizeBefore { attachWhatIsOnScreen(in: controller, named: "the size is applied") }
-        XCTAssertEqual(workspace.vaultAppearance.baseFontSize, workspace.noteBaseFontSize, "The step is saved, not only shown.")
+        if workspace.appearance.baseFontSize <= sizeBefore { attachWhatIsOnScreen(in: controller, named: "the size is applied") }
+        XCTAssertEqual(workspace.appearance.settings.baseFontSize, workspace.appearance.baseFontSize, "The step is saved, not only shown.")
 
         if isPhone {
             let pinch = try await elementScrolling(in: controller, "the quick adjustment text") { object in

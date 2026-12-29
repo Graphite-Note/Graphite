@@ -5,8 +5,8 @@
  * Description: What a vault opening shows while one of its settings files is still in iCloud.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -41,7 +41,7 @@ final class WorkspaceSettingsReadingTests: XCTestCase {
 
         XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["Lecture.md"])
         XCTAssertEqual(workspace.markdownSession?.text, "A lecture.\n")
-        XCTAssertEqual(workspace.vaultAppearance.baseFontSize, 21)
+        XCTAssertEqual(workspace.appearance.settings.baseFontSize, 21)
         XCTAssertEqual(workspace.vaultSettings.tabSize, 7)
         try await waitUntil("the other settings are read") { workspace.templateSettings.folder == "Models" }
         bookmarksFile.stopWaiting()
@@ -61,8 +61,8 @@ final class WorkspaceSettingsReadingTests: XCTestCase {
         ])
         let workspace = try workspace(on: vault)
 
-        workspace.setNoteBaseFontSize(20)
-        await workspace.saveVaultAppearanceNow()
+        workspace.appearance.setBaseFontSize(20)
+        await workspace.appearance.saveNow()
 
         XCTAssertNil(workspace.errorMessage)
         let written = try await VaultStore(root: vault).appearance()
@@ -77,14 +77,14 @@ final class WorkspaceSettingsReadingTests: XCTestCase {
         let workspace = try workspace(on: vault)
         let appearanceInTheFile = try await VaultStore(root: vault).appearance()
 
-        workspace.setNoteBaseFontSize(20)
+        workspace.appearance.setBaseFontSize(20)
         // Runs up to its wait for the store at once; what the file said before is shown meanwhile.
-        let saving = Task.immediate { @MainActor in await workspace.saveVaultAppearanceNow() }
-        workspace.applyVaultAppearance(appearanceInTheFile)
+        let saving = Task.immediate { @MainActor in await workspace.appearance.saveNow() }
+        workspace.appearance.show(appearanceInTheFile)
         await saving.value
 
-        XCTAssertEqual(workspace.noteBaseFontSize, 20)
-        XCTAssertEqual(workspace.vaultAppearance.cssTheme, "Minimal")
+        XCTAssertEqual(workspace.appearance.baseFontSize, 20)
+        XCTAssertEqual(workspace.appearance.settings.cssTheme, "Minimal")
     }
 
     /// The save delay ends while iCloud still downloads the file, whose first reading is under way.
@@ -98,17 +98,17 @@ final class WorkspaceSettingsReadingTests: XCTestCase {
             return try Data(contentsOf: location)
         }))
 
-        let firstReading = Task { @MainActor in await workspace.reloadVaultAppearance() }
+        let firstReading = Task { @MainActor in await workspace.appearance.reload() }
         try await waitUntil("the file is awaited") { readingCount.withLock { count in count } == 1 }
-        workspace.setNoteBaseFontSize(20)
-        let saving = Task.immediate { @MainActor in await workspace.saveVaultAppearanceNow() }
+        workspace.appearance.setBaseFontSize(20)
+        let saving = Task.immediate { @MainActor in await workspace.appearance.saveNow() }
         isDownloaded.signal()
         await firstReading.value
         await saving.value
 
         XCTAssertNil(workspace.errorMessage)
-        XCTAssertEqual(workspace.noteBaseFontSize, 20)
-        XCTAssertEqual(workspace.vaultAppearance.cssTheme, "Minimal")
+        XCTAssertEqual(workspace.appearance.baseFontSize, 20)
+        XCTAssertEqual(workspace.appearance.settings.cssTheme, "Minimal")
         let written = try await VaultStore(root: vault).appearance()
         XCTAssertEqual(written.baseFontSize, 20)
         XCTAssertEqual(written.cssTheme, "Minimal")
@@ -118,16 +118,16 @@ final class WorkspaceSettingsReadingTests: XCTestCase {
     func testATextSizeChangedAsTheOneBeforeIsWrittenIsNotTakenBack() async throws {
         let vault = try testBed.makeVault(files: [".obsidian/appearance.json": #"{"baseFontSize": 16, "cssTheme": "Minimal"}"#])
         let workspace = try workspace(on: vault)
-        await workspace.reloadVaultAppearance()
+        await workspace.appearance.reload()
 
-        workspace.setNoteBaseFontSize(17)
+        workspace.appearance.setBaseFontSize(17)
         // Runs up to its wait for the first change to be written.
-        let reading = Task.immediate { @MainActor in await workspace.reloadVaultAppearance() }
-        workspace.setNoteBaseFontSize(18)
+        let reading = Task.immediate { @MainActor in await workspace.appearance.reload() }
+        workspace.appearance.setBaseFontSize(18)
         await reading.value
-        await workspace.saveVaultAppearanceNow()
+        await workspace.appearance.saveNow()
 
-        XCTAssertEqual(workspace.noteBaseFontSize, 18)
+        XCTAssertEqual(workspace.appearance.baseFontSize, 18)
         let written = try await VaultStore(root: vault).appearance()
         XCTAssertEqual(written.baseFontSize, 18)
     }
@@ -140,14 +140,14 @@ final class WorkspaceSettingsReadingTests: XCTestCase {
             return try Data(contentsOf: location)
         }))
 
-        workspace.setNoteBaseFontSize(20)
-        await workspace.saveVaultAppearanceNow()
+        workspace.appearance.setBaseFontSize(20)
+        await workspace.appearance.saveNow()
         XCTAssertNotNil(workspace.errorMessage)
         isOffline.withLock { isOffline in isOffline = false }
-        await workspace.reloadVaultAppearance()
+        await workspace.appearance.reload()
 
-        XCTAssertEqual(workspace.noteBaseFontSize, 20)
-        XCTAssertEqual(workspace.vaultAppearance.cssTheme, "Minimal")
+        XCTAssertEqual(workspace.appearance.baseFontSize, 20)
+        XCTAssertEqual(workspace.appearance.settings.cssTheme, "Minimal")
         let written = try await VaultStore(root: vault).appearance()
         XCTAssertEqual(written.baseFontSize, 20)
         XCTAssertEqual(written.cssTheme, "Minimal")
@@ -240,8 +240,8 @@ final class WorkspaceSettingsReadingTests: XCTestCase {
 
         await workspace.updateTemplateSettings(TemplateSettings(folder: "Models"), in: store, changedFrom: workspace.templateSettings)
         await workspace.updateDailyNoteSettings(DailyNoteSettings(folder: "Journal"), in: store, changedFrom: workspace.dailyNoteSettings)
-        workspace.setNoteBaseFontSize(20)
-        await workspace.saveVaultAppearanceNow()
+        workspace.appearance.setBaseFontSize(20)
+        await workspace.appearance.saveNow()
 
         XCTAssertNil(workspace.errorMessage)
         let templates = try await VaultStore(root: vault).templateSettings(), dailyNotes = try await VaultStore(root: vault).dailyNoteSettings()
@@ -273,7 +273,7 @@ final class WorkspaceSettingsReadingTests: XCTestCase {
         isOffline.withLock { isOffline in isOffline = false }
         await workspace.refreshAfterComingToFront()
         XCTAssertEqual(workspace.vaultSettings.tabSize, 7)
-        XCTAssertEqual(workspace.vaultAppearance.baseFontSize, 21)
+        XCTAssertEqual(workspace.appearance.settings.baseFontSize, 21)
         XCTAssertEqual(workspace.bookmarks.items.count, 1)
         XCTAssertEqual(workspace.templateSettings.folder, "Models")
         XCTAssertNotNil(workspace.settingsFilesRevisionAtLastReading, "Read once more, not at every return.")

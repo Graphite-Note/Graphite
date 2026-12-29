@@ -5,8 +5,8 @@
  * Description: A long older version of a note shows its text from start to end before it is restored.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 #if canImport(AppKit) && !canImport(UIKit)
@@ -45,7 +45,7 @@ final class PlainTextReaderTests: XCTestCase {
     func testALongConflictingVersionShowsItsTextFromStartToEnd() async throws {
         let (workspace, noteLocation) = try await makeWorkspace()
         let store = try FakeConflictVersionStore()
-        workspace.conflictVersionStore = store
+        workspace.conflictVersions.store = store
         let version = try store.addVersion(of: noteLocation, contents: Data(Self.longText.utf8), deviceName: "MacBook", modified: .now)
 
         // Too many lines differ to compare them, so the version is shown whole.

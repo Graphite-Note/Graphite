@@ -6,8 +6,8 @@
  *              vault and the device.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 24/12/2026
+ * Version: 0.9
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -529,13 +529,13 @@ extension SettingsPagesTests {
         var settings = workspace.vaultSettings
         settings.deletionMethod = .permanent
         await workspace.updateVaultSettings(settings)
-        XCTAssertEqual(workspace.vaultAppearance.cssTheme, "Minimal")
+        XCTAssertEqual(workspace.appearance.settings.cssTheme, "Minimal")
 
         try await workspace.deleteInstalledTheme(named: "Minimal")
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent(".obsidian/themes/Minimal").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent(".obsidian/themes/Other/theme.css").path), "Other themes stay.")
-        XCTAssertEqual(workspace.vaultAppearance.cssTheme, "", "The vault no longer names a theme it lacks.")
+        XCTAssertEqual(workspace.appearance.settings.cssTheme, "", "The vault no longer names a theme it lacks.")
         let appearanceFile = try String(contentsOf: vault.appendingPathComponent(".obsidian/appearance.json"), encoding: .utf8)
         XCTAssertFalse(appearanceFile.contains("Minimal"))
     }
@@ -547,8 +547,8 @@ extension SettingsPagesTests {
         let vault = try makeVault(files: [".obsidian/appearance.json": "{\"cssTheme\": \"Minimal\"}", "Note.md": "x"])
         workspace.preferences.usesVaultTheme = true
         try await workspace.openFolderAsVault(vault)
-        await workspace.themeRefreshTask?.value
-        XCTAssertNil(workspace.lastThemeInputs)
+        await workspace.appearance.theme.refreshTask?.value
+        XCTAssertNil(workspace.appearance.theme.lastInputs)
         let store = try XCTUnwrap(workspace.store)
         let folder = try VaultPath(".obsidian/themes/Minimal")
         try await store.createDirectory(folder)
@@ -556,7 +556,7 @@ extension SettingsPagesTests {
 
         workspace.useInstalledTheme(named: "Minimal")
 
-        try await waitUntil("notes take the theme's styles") { workspace.lastThemeInputs?.themeName == "Minimal" }
+        try await waitUntil("notes take the theme's styles") { workspace.appearance.theme.lastInputs?.themeName == "Minimal" }
     }
 
     func testDeletingAnotherThemeLeavesTheChosenOneAlone() async throws {
@@ -570,7 +570,7 @@ extension SettingsPagesTests {
 
         try await workspace.deleteInstalledTheme(named: "Other")
 
-        XCTAssertEqual(workspace.vaultAppearance.cssTheme, "Minimal")
+        XCTAssertEqual(workspace.appearance.settings.cssTheme, "Minimal")
         let installedThemes = await workspace.store?.installedThemeNames()
         XCTAssertEqual(installedThemes, ["Minimal"])
     }

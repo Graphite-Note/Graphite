@@ -6,8 +6,8 @@
  *              sideways, the smallest zoom, a split PDF turned to landscape and back, and the three-dot menu's icons.
  *
  * Authors: Bahey Shalash
- * Version: 0.13
- * Date: 24/12/2026
+ * Version: 0.14
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -427,14 +427,14 @@ final class LayoutNarrowWindowsHostedTests: XCTestCase {
         let picker = try XCTUnwrap(panelPicker())
         XCTAssertNotEqual(picker.selectedSegmentIndex, UISegmentedControl.noSegment, "A panel is lit before searching")
 
-        workspace.searchQuery = "lecture"
+        workspace.sidebarSearch.query = "lecture"
         try await waitUntil("no panel is lit while the results show") { panelPicker()?.selectedSegmentIndex == UISegmentedControl.noSegment }
         attachScreenshot(of: window, named: "Sidebar searching on a phone's width")
 
         let shownPicker = try XCTUnwrap(panelPicker())
         shownPicker.selectedSegmentIndex = 1
         shownPicker.sendActions(for: .valueChanged)
-        try await waitUntil("choosing a panel ends the search") { workspace.searchQuery.isEmpty }
+        try await waitUntil("choosing a panel ends the search") { workspace.sidebarSearch.query.isEmpty }
         try await waitUntil("the chosen panel is lit") { panelPicker()?.selectedSegmentIndex == 1 }
     }
 
@@ -531,9 +531,9 @@ final class LayoutNarrowWindowsHostedTests: XCTestCase {
         let directory = try makeDirectory("DarkMenu")
         let (workspace, session) = try await pdfWorkspace(in: directory)
         // A dark blue accent, as the vault of the report had; it is the vault's, so nothing is stored on the device.
-        let previousVaultAccentHex = workspace.vaultAccentHex
-        workspace.vaultAccentHex = "#1E3A8A"
-        defer { workspace.vaultAccentHex = previousVaultAccentHex }
+        let previousVaultAccentHex = workspace.appearance.vaultAccentHex
+        workspace.appearance.vaultAccentHex = "#1E3A8A"
+        defer { workspace.appearance.vaultAccentHex = previousVaultAccentHex }
         let windowScene = try scene
         let size = CGSize(width: 834, height: 1194)
         let (window, _) = try host(workspace, size: size, horizontalSizeClass: .regular)

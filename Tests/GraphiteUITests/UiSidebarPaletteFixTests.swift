@@ -183,7 +183,7 @@ final class UiSidebarPaletteFixTests: XCTestCase {
         let workspace = try await openedWorkspace(vault)
         let notePath = try VaultPath("Folder/Inner/Note.md")
         await workspace.open(notePath)
-        workspace.searchQuery = "text"
+        workspace.sidebarSearch.query = "text"
         workspace.sidePanels.sidebarPanel = .tags
         workspace.showPluginViewInSidebar("a plugin's sidebar view")
 
@@ -191,7 +191,7 @@ final class UiSidebarPaletteFixTests: XCTestCase {
 
         let request = try XCTUnwrap(workspace.fileRevealRequest, "The sidebar is asked to show the file.")
         XCTAssertEqual(request.path, notePath)
-        XCTAssertEqual(workspace.searchQuery, "", "Search results would take the file list's place.")
+        XCTAssertEqual(workspace.sidebarSearch.query, "", "Search results would take the file list's place.")
         XCTAssertNil(workspace.sidePanels.pluginView, "The file list takes the plugin view's place.")
         XCTAssertEqual(workspace.expandedFolders, [try VaultPath("Folder"), try VaultPath("Folder/Inner")])
         XCTAssertEqual(workspace.sidePanels.sidebarPanel, .files)
@@ -206,12 +206,12 @@ final class UiSidebarPaletteFixTests: XCTestCase {
         let vault = try TemporaryVault.make(prefix: "SidebarPaletteVault", files: ["Open.md": "text", "Folder/Listed.md": "text"], for: self).root
         let workspace = try await openedWorkspace(vault)
         await workspace.open(try VaultPath("Open.md"))
-        workspace.searchQuery = "text"
+        workspace.sidebarSearch.query = "text"
 
         workspace.revealInSidebar(try VaultPath("Folder/Listed.md"))
 
         XCTAssertEqual(workspace.fileRevealRequest?.path, try VaultPath("Folder/Listed.md"))
-        XCTAssertEqual(workspace.searchQuery, "")
+        XCTAssertEqual(workspace.sidebarSearch.query, "")
         XCTAssertEqual(workspace.expandedFolders, [try VaultPath("Folder")])
         XCTAssertEqual(workspace.selection, try VaultPath("Open.md"), "The open note stays open.")
     }

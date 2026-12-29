@@ -5,8 +5,8 @@
  * Description: The Mac's file tree on AppKit's outline view, with its dragging and dropping.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.11
- * Date: 25/12/2026
+ * Version: 0.12
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -56,7 +56,7 @@ struct MacFileTree: NSViewRepresentable {
             directoryVersion: workspace.directoryVersion,
             folderListingVersions: workspace.folderListingVersions,
             sortOrder: workspace.vaultSettings.fileSortOrder,
-            conflictedPaths: workspace.conflictedPaths,
+            conflictedPaths: workspace.conflictVersions.conflictedPaths,
             showsFileExtensions: workspace.preferences.showsFileExtensions,
             typography: typography,
             noteIcons: noteIcons?.iconsByPath ?? [:]))
@@ -346,7 +346,7 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
             foldersToListAfterNaming.insert(node.path)
             return
         }
-        workspace.checkConflictVersions(ofListedFiles: listedEntries.lazy.filter { entry in !entry.isDirectory }.map(\.path))
+        workspace.conflictVersions.check(listedFiles: listedEntries.lazy.filter { entry in !entry.isDirectory }.map(\.path))
         if let children = node.children, children.map(\.entry) == listedEntries { return revealPendingFile() }
         isApplyingState = true
         defer { isApplyingState = false }
@@ -496,7 +496,7 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
             return cell
         }
         guard let node = item as? FileTreeNode else { return nil }
-        if !node.entry.isDirectory { workspace.checkConflictVersionsOfRowShown(node.path) }
+        if !node.entry.isDirectory { workspace.conflictVersions.checkRowShown(node.path) }
         let cell = outlineView.makeView(withIdentifier: Self.cellIdentifier, owner: self) as? FileTreeCellView ?? FileTreeCellView()
         cell.identifier = Self.cellIdentifier
         let drawnState = stateWhileFiltering ?? state

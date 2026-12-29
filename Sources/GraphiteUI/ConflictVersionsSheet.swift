@@ -5,8 +5,8 @@
  * Description: The sheet that lists the conflicting versions of a file that a sync service left, to keep or remove.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.9
- * Date: 23/12/2026
+ * Version: 0.10
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -474,11 +474,11 @@ struct ConflictVersionsBanner: View {
     let path: VaultPath?
 
     var body: some View {
-        if let path, workspace.conflictedPaths.contains(path) {
+        if let path, workspace.conflictVersions.conflictedPaths.contains(path) {
             HStack(spacing: 10) {
                 Label(ConflictVersionsText.bannerText, systemImage: "square.on.square").font(.callout).foregroundStyle(.secondary)
                 Spacer(minLength: 8)
-                Button("Review Versions") { workspace.conflictVersionsRequest = ConflictVersionsRequest(path: path) }
+                Button("Review Versions") { workspace.conflictVersions.request = ConflictVersionsRequest(path: path) }
                     .font(.callout).buttonStyle(.bordered)
                     .accessibilityIdentifier("reviewConflictVersions")
             }

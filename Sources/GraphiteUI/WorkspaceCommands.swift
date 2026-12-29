@@ -5,8 +5,8 @@
  * Description: The command palette's workspace commands: files, tabs, splits, notes and plugins.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.34
- * Date: 24/12/2026
+ * Version: 0.35
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -142,7 +142,7 @@ enum WorkspaceCommandList {
                 commands.append(PaletteCommand(id: "bookmarks-file", command: .bookmarkCurrentFile, title: isBookmarked ? "Bookmarks: Remove bookmark" : "Bookmarks: Bookmark current file",
                                                systemImage: isBookmarked ? "bookmark.slash" : "bookmark") { Task { await workspace.toggleBookmark(path) } })
             }
-            let query = workspace.searchQuery.trimmingCharacters(in: .whitespaces)
+            let query = workspace.sidebarSearch.query.trimmingCharacters(in: .whitespaces)
             if !query.isEmpty, workspace.bookmarks.searchBookmark(for: query) == nil {
                 commands.append(PaletteCommand(id: "bookmarks-search", command: .bookmarkCurrentSearch, systemImage: "magnifyingglass") {
                     Task { await workspace.bookmarkSearch(query) }
@@ -181,9 +181,9 @@ enum WorkspaceCommandList {
                 PaletteCommand(id: "delete", command: .deleteFile, systemImage: "trash") { Task { await workspace.requestDeletion(of: path) } },
                 PaletteCommand(id: "reveal", command: .revealFile, systemImage: "scope") { workspace.revealCurrentFile() },
             ]
-            if workspace.conflictedPaths.contains(path) {
+            if workspace.conflictVersions.conflictedPaths.contains(path) {
                 commands.append(PaletteCommand(id: "review-versions", command: .reviewOtherVersions, systemImage: "square.on.square") {
-                    workspace.conflictVersionsRequest = ConflictVersionsRequest(path: path)
+                    workspace.conflictVersions.request = ConflictVersionsRequest(path: path)
                 })
             }
         }
