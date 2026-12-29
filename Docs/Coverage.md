@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-29.
 
+## A note comes back at the text it was left at in Reading: 2026-12-29
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 74 ([#613](https://github.com/Graphite-Note/Graphite/issues/613)).
+
+- **Built:** a tab that comes back to the front in Reading shows its note in the first frame, with the block that was at the top standing as it did (`ReadingPlaceLeft`, `ReadingReturn`). It used to show an empty page, the note's top and then often other text.
+- **Automated:** `testANoteComesBackAtTheTextItWasLeftAt` on the Mac and `ReadingPlaceLeftTests`, among 693 package tests; 66 hosted tests on an iPhone and 66 on an iPad simulator (iOS 27.2), one of which reads every frame of a note coming back.
+- **Not established:** a real iPhone or iPad. The place is kept while the note is open, not across launches.
+
 ## A note scrolls to its last words: 2026-12-28
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) section 72 ([#606](https://github.com/Graphite-Note/Graphite/issues/606)).

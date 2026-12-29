@@ -6,8 +6,8 @@
  *              link to a heading of the note goes there.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 24/12/2026
+ * Version: 0.11
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -105,6 +105,71 @@ final class ReadingViewStartingPlaceTests: XCTestCase {
             // What the view says is at its top is where the editor starts when the note switches back.
             let between = source.substring(with: NSRange(location: min(place.topLocation, lineStart), length: abs(place.topLocation - lineStart)))
             XCTAssertLessThanOrEqual(between.filter { character in character == "\n" }.count, 1, "\(fraction): the view tells the editor the same line, within one")
+        }
+    }
+
+    /// Shows the note's reading view, kept build and all, as a tab that comes to the front does.
+    private func showTab(of note: String, vault: URL, index: VaultIndex, cache: ReadingBlocksCache, position: ReadingPosition) throws -> NSWindow {
+        let preview = MarkdownPreview(source: note, path: try VaultPath("Note.md"), root: vault, index: index, configuration: ReadingConfiguration(),
+                                      headingScrollRequest: .constant(nil), handledScrollToken: .constant(nil), navigate: { _, _ in },
+                                      openPDF: { _, _ in }, updateProperties: nil, blocksCache: cache, savedPosition: position)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.windowSize), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        windows.append(window)
+        window.contentView = NSHostingView(rootView: preview.frame(width: Self.windowSize.width, height: Self.windowSize.height))
+        window.showInvisibly()
+        return window
+    }
+
+    private func scrollView(in view: NSView) -> NSScrollView? {
+        (view as? NSScrollView) ?? view.subviews.lazy.compactMap { subview in self.scrollView(in: subview) }.first
+    }
+
+    /// The place left once it has not changed for half a second.
+    private func settledPlaceLeft(in window: NSWindow, position: ReadingPosition, where isThere: @escaping (ReadingPlaceLeft) -> Bool) async throws -> ReadingPlaceLeft {
+        var lastPlace: ReadingPlaceLeft?
+        var unchangedSince = ContinuousClock.now
+        try await waitUntil("the reading view settled", timeoutSeconds: 30 * SharedRunner.waitScale) {
+            window.contentView?.layoutSubtreeIfNeeded()
+            if position.placeLeft != lastPlace {
+                lastPlace = position.placeLeft
+                unchangedSince = .now
+            }
+            guard let lastPlace, position.comeback == nil, isThere(lastPlace) else { return false }
+            return unchangedSince.duration(to: .now) >= .milliseconds(500)
+        }
+        return try XCTUnwrap(lastPlace)
+    }
+
+    /// A tab left and shown again came back as far down as it was, which was other text: the stack made anew estimates the
+    /// blocks above anew (HUNT-1197).
+    func testANoteComesBackAtTheTextItWasLeftAt() async throws {
+        let vault = try TemporaryVault.make(prefix: "ReadingComesBack", for: self).root
+        let note = PerformanceBenchmarkTests.longLectureNote(sectionCount: 40)
+        try Data(note.utf8).write(to: vault.appendingPathComponent("Note.md"))
+        let index = try VaultIndex(databaseURL: vault.appendingPathComponent("index.sqlite"))
+        let cache = ReadingBlocksCache(), position = ReadingPosition()
+        for depth in [0.3, 0.6, 0.9] {
+            let window = try showTab(of: note, vault: vault, index: index, cache: cache, position: position)
+            _ = try await settledPlaceLeft(in: window, position: position) { _ in true }
+            let scrollView = try XCTUnwrap(window.contentView.flatMap { content in self.scrollView(in: content) })
+            let formerPlace = position.placeLeft
+            scrollView.contentView.scroll(to: NSPoint(x: 0, y: (scrollView.documentView?.frame.height ?? 0) * depth))
+            scrollView.reflectScrolledClipView(scrollView.contentView)
+            let left = try await settledPlaceLeft(in: window, position: position) { place in place != formerPlace }
+            window.contentView = nil
+            window.orderOut(nil)
+
+            let windowAgain = try showTab(of: note, vault: vault, index: index, cache: cache, position: position)
+            try await waitUntil("the note came back") {
+                windowAgain.contentView?.layoutSubtreeIfNeeded()
+                return position.frame(ofBlock: left.blockIdentifier) != nil && position.comeback == nil
+            }
+            let cameBack = try await settledPlaceLeft(in: windowAgain, position: position) { _ in true }
+            XCTAssertEqual(cameBack.blockIdentifier, left.blockIdentifier, "\(depth): the same block is at the top")
+            XCTAssertEqual(cameBack.distanceBelowTop, left.distanceBelowTop, accuracy: 1, "\(depth): and stands as it did")
+            windowAgain.contentView = nil
+            windowAgain.orderOut(nil)
         }
     }
 
