@@ -102,6 +102,7 @@ Issue: [#600](https://github.com/Graphite-Note/Graphite/issues/600)
   - Mac package suite: 1,035 tests about PDFs and the changed files, none failed.
   - A hosted test on 26 does some things another way: the split view shows the file list, since a hosted window has no Show Sidebar button; a field is given the keyboard, which SwiftUI does by itself only in the app; and a menu's entry is run from the menu, which takes no synthesized tap. Each of these works by touch in the app on 26.5.
   - Not run: a real iPhone or iPad with 26, iOS 26.0 to 26.4, and macOS 26.
-- [ ] TestFlight: the build's minimum OS shows 26.0.
+- [x] TestFlight: the build's minimum OS shows 26.0.
+  Done 2026-12-29: App Store Connect's `minOsVersion` is 26.0 for iOS 20261229.0924 and Mac 20261229.0928, both of main c5fdc1c4; it was 27.0 for iOS 20261229.0517. The iOS build is in external testing.
 
 Not on 26, by the system: a page inserted from another PDF is PDFKit's drawing of it (its text can lose "ffi" and Greek letters for the search), the finest fountain pen lines are drawn a little broader by PencilKit, importing a notebook with very full pages takes longer (4,000 strokes on a page: 7.6 s in the debug build), and what the list under Decisions names. A PDF whose objects cannot be read one by one, because its table of objects is damaged, is written by PDFKit whole, as before.
