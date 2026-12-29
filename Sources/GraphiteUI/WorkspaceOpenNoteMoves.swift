@@ -6,7 +6,7 @@
  *              and their live sessions go on at the new place with what they show and their undo history.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.9
  * Date: 29/12/2026
  */
 
@@ -210,7 +210,7 @@ extension WorkspaceModel {
         document.loadedPath = copyPath
         changingTabsForFileManagement { layout.show(copyPath, inTab: tabID, recordsHistory: true) }
         messages.tell("Another note was moved to “\(lostName)”, so the text not saved in the tab that showed it was kept as “\(copyPath.name)”.", ofWrittenWork: true)
-        Task { await refreshDirectory() }
+        Task { await listings.listAgain() }
     }
 
     /// The PDFs in the tabs of the other windows, whichever vault these have open: one can be a folder of this one's.

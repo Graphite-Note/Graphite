@@ -49,7 +49,7 @@ final class WorkspaceConflictVersionsTests: XCTestCase {
         try store.addVersion(of: vault.appendingPathComponent("Top image.png"), contents: Data("other".utf8), deviceName: nil, modified: nil)
 
         // What the sidebar does when the vault opens: it lists the top folder.
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         try await waitUntil { workspace.conflictVersions.checkTask == nil && !store.pathsAskedAbout.isEmpty }
 
         XCTAssertEqual(Set(store.pathsAskedAbout.map { path in URL(fileURLWithPath: path).lastPathComponent }), ["Top.md", "Top image.png"],
@@ -234,7 +234,7 @@ final class WorkspaceConflictVersionsTests: XCTestCase {
         XCTAssertEqual(fileText(firstCopy.rawValue, in: vault), "first")
         XCTAssertEqual(fileText(secondCopy.rawValue, in: vault), "second")
         XCTAssertEqual(fileText("Scan.pdf", in: vault), "current")
-        XCTAssertTrue(workspace.rootEntries.map(\.path).contains(secondCopy), "The sidebar lists the copies.")
+        XCTAssertTrue(workspace.listings.rootEntries.map(\.path).contains(secondCopy), "The sidebar lists the copies.")
     }
 
     func testKeepingTheCurrentVersionRemovesTheOthersAndNothingElse() async throws {

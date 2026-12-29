@@ -5,7 +5,7 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.186
+ * Version: 0.187
  * Date: 29/12/2026
  */
 
@@ -37,32 +37,24 @@ final class WorkspaceModel {
     let applicationFolders: ApplicationFolders
     var store: VaultStore?
     var index: VaultIndex?
-    var rootEntries: [VaultEntry] = []
-    /// False from the moment a vault opens until its root was first listed: an empty
-    /// `rootEntries` then says nothing about the vault.
-    var hasListedRoot = false
-    /// Counts the changes known to each folder, which rows and the library showing it list
-    /// again for (`WorkspaceDirectoryListing.swift`).
-    var folderListingVersions: [VaultPath: Int] = [:]
     /// The file list's rows, on the platforms that draw them with SwiftUI; replaced with the vault.
     @ObservationIgnored var fileTreeContents = FileTreeContents()
-    /// Which root listing is the latest asked for: an older one finishing later is dropped.
-    @ObservationIgnored var rootListingNumber = 0
     /// Those waiting for the scan under way to end (`isIndexCompleteAfterRunningScan`).
     @ObservationIgnored var runningScanWaits: [AsyncStream<Void>.Continuation] = []
     /// The last update of the tasks linked to reminders (`updateLinkedTasksAndReminders`): each update waits for the one
     /// before it, so none decides from a reading older than another's result.
     @ObservationIgnored var linkedTasksUpdate: Task<Void, Never>?
-    @ObservationIgnored var rootListingInFlight: Task<Void, Never>?
-    /// The root folder's own date just before its last listing, and when, on `clock`, the
-    /// window last stopped being in front; together they tell whether coming back needs a listing.
-    @ObservationIgnored var rootDateAtLastListing: Date?
-    /// The files Graphite saved, and their folders' listings, in a vault sorted by modified time (`placeSavedFiles`).
-    @ObservationIgnored var folderListingsAfterSaves = FolderListingsAfterSaves()
+    /// What the file lists show of the vault's folders.
+    @ObservationIgnored private(set) lazy var listings = VaultListings(store: { [weak self] in self?.store }, sortOrder: { [weak self] in
+        self?.vaultSettings.fileSortOrder ?? ObsidianSettings().fileSortOrder
+    }, rootDidChange: { [weak self] entries in
+        self?.conflictVersions.check(listedFiles: entries.lazy.filter { entry in !entry.isDirectory }.map(\.path))
+    }, reportProblem: { [weak self] problem in self?.errorMessage.report(problem) })
     /// The file another app opened last, being shown or imported: the next one waits for it (`importOpenedFile`).
     @ObservationIgnored var lastOpenedFile: Task<Void, Never>?
     /// What waits for a scan to say whether something another app reported without naming it did change.
     @ObservationIgnored var scanFollowUp = WorkspaceScanFollowUp()
+    /// When, on `clock`, the window last stopped being in front.
     @ObservationIgnored var timeLeftFront: Duration?
     /// The vault's settings files when they were last read.
     @ObservationIgnored var settingsFilesRevisionAtLastReading: [String: SettingsFileStamp]?
@@ -284,7 +276,6 @@ final class WorkspaceModel {
     var isIndexing = false
     /// How far the running scan of the vault has come, once it has run long enough to say; nil otherwise.
     private(set) var indexingProgress: IndexingProgress?
-    var directoryVersion = 0
     /// Rises each time New Note from Template is chosen in a New menu; the window then opens its template list.
     var newNoteFromTemplateRequestCount = 0
     /// Moves when a theme or snippet file is added, changed or removed, which no listing shows.
@@ -803,10 +794,7 @@ final class WorkspaceModel {
                                    folderIdentity: vault.access.folderIdentity)
         layOutTabs(vaultAtFirst.tabs)
         if let frontNote { showNoteReadAtStart(frontNote) }
-        if let rootListing {
-            rootDateAtLastListing = rootListing.date
-            adoptRootListing(rootListing.entries)
-        }
+        if let rootListing { listings.adoptRoot(rootListing.entries, listedAt: rootListing.date) }
         // No change of selection tells the root view, which is made with it.
         DiagnosticContext.showsFile(selection)
         vaultShownAtFirst = vault
@@ -850,7 +838,7 @@ final class WorkspaceModel {
     /// the rest of the settings. A vault left meanwhile takes none of it.
     private func fillInVaultBehindDocuments(vaultIdentifier: UUID, root: URL, vaultStore: VaultStore, settingsReading: Task<Void, Never>) async {
         // The file list shows without the index, whose opening can take longer than listing the root.
-        let rootListing = Task { await listRoot() }
+        let rootListing = Task { await listings.listRoot() }
         do {
             // The index another window has open on this vault, or this vault's own.
             let vaultIndexLease = try await processServices.vaultIndexes.lease(forVault: vaultIdentifier, root: root)
@@ -880,8 +868,8 @@ final class WorkspaceModel {
         vaultReadAtStart?.reading.leave()
         vaultReadAtStart = nil
         vaultShownAtFirst = nil
-        rootEntries = []; hasListedRoot = false; folderListingVersions = [:]; folderListingsAfterSaves.forgetAll()
-        rootListingNumber += 1; rootListingInFlight = nil; rootDateAtLastListing = nil; settingsFilesRevisionAtLastReading = nil
+        listings.forgetVault()
+        settingsFilesRevisionAtLastReading = nil
         propertyFilesRevisionAtLastReading = nil
         scanFollowUp = WorkspaceScanFollowUp()
         reportedSettingsProblems = [:]
@@ -979,7 +967,7 @@ final class WorkspaceModel {
             let newNoteLocationChanged = settings.newNoteLocation != vaultSettings.newNoteLocation
             vaultSettings = settings
             if newNoteLocationChanged { await rereadDailyNoteSettings() }
-            if sortOrderChanged { await refreshDirectory() }
+            if sortOrderChanged { await listings.listAgain() }
         } catch {
             errorMessage.report(error)
         }
@@ -1255,7 +1243,7 @@ final class WorkspaceModel {
 
     /// Updates only the given files, for Graphite's own saves.
     func refreshIndex(for paths: [VaultPath]) {
-        placeSavedFiles(paths)
+        listings.placeSavedFiles(paths)
         vaultChangesInTurn.filesWereWritten(paths)
         guard index != nil, folderAccess?.root != nil, !paths.isEmpty else { return }
         Task(priority: .utility) {

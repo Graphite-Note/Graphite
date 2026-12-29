@@ -7,8 +7,8 @@
  *              Notion Importer plugin.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -53,7 +53,7 @@ extension WorkspaceModel {
         // The one read of the wall clock for an import: its report is dated the day it began.
         let run = NoteAppImportRun(store: store, pause: NoteAppImportPause(), filesDidChange: { [weak self] paths in
             self?.refreshIndex(for: paths)
-            await self?.refreshDirectory()
+            await self?.listings.listAgain()
         }, importDate: WallClock.currentDate(), calendar: BaseDateFormatting.displayCalendar)
         noteAppImport = NoteAppImportSession(sources: sources, app: app, directory: directory, run: run)
         return true
@@ -92,7 +92,7 @@ extension WorkspaceModel {
         let run = NoteAppImportRun(store: store, pause: pause, filesDidChange: { [weak self] paths in
             // An update replaces notes that may be open.
             self?.filesSavedOutsideEditors(paths)
-            await self?.refreshDirectory()
+            await self?.listings.listAgain()
         }, importDate: WallClock.currentDate(), calendar: BaseDateFormatting.displayCalendar)
         let client = NotionAPIClient(transport: transport ?? NotionURLSessionTransport(token: token), clock: ImportContinuousClock())
         noteAppImport = NoteAppImportSession(pause: pause) { progress in
@@ -122,7 +122,7 @@ extension WorkspaceModel {
         let pause = NoteAppImportPause()
         let run = NoteAppImportRun(store: store, pause: pause, filesDidChange: { [weak self] paths in
             self?.refreshIndex(for: paths)
-            await self?.refreshDirectory()
+            await self?.listings.listAgain()
         }, importDate: WallClock.currentDate(), calendar: BaseDateFormatting.displayCalendar)
         let client = AirtableAPIClient(transport: transport ?? AirtableURLSessionTransport(token: token), clock: ImportContinuousClock())
         noteAppImport = NoteAppImportSession(pause: pause) { progress in

@@ -9,7 +9,7 @@
  *              the chosen rows while the tree has the keyboard.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 29/12/2026
  */
 
@@ -64,7 +64,7 @@ final class FileTreeKeysMacTests: XCTestCase {
         try await waitUntil("the folder lists its note") { outlineView.numberOfRows == 3 }
         // The vault changes meanwhile, and the tree lists its open folders again.
         let course = try VaultPath("Course")
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         try await waitUntil("the tree is updated with the unfolded folder") { workspace.expandedFolders.contains(course) }
         // The listing ends on the main actor, and the tree's update with it; waiting until the folder's row is listed
         // again lets both run.
@@ -134,7 +134,7 @@ final class FileTreeKeysMacTests: XCTestCase {
         outlineView.window?.makeFirstResponder(outlineView)
         outlineView.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
         try FileManager.default.removeItem(at: vault.appendingPathComponent("Course"))
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         try await waitUntil("the folder left the list") { outlineView.numberOfRows == 3 }
         await ManualClock.letResumedTasksRun()
         XCTAssertEqual(outlineView.selectedRow, -1)
@@ -160,7 +160,7 @@ final class FileTreeKeysMacTests: XCTestCase {
             outlineView.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
             if collapsesAll { workspace.collapseAllFolders() } else { outlineView.collapseItem(outlineView.item(atRow: 0)) }
             try await waitUntil("the folder is closed") { outlineView.numberOfRows == 2 && workspace.expandedFolders.isEmpty }
-            await workspace.refreshDirectory()
+            await workspace.listings.listAgain()
             await ManualClock.letResumedTasksRun()
             XCTAssertEqual(outlineView.selectedRow, -1, "Collapse All: \(collapsesAll)")
             XCTAssertEqual(workspace.fileTreeKeyboardSelection, [])
@@ -432,7 +432,7 @@ final class FileTreeKeysMacTests: XCTestCase {
         let workspace = WorkspaceModel()
         workspace.folderAccess = FolderAccess(root: vault)
         workspace.store = VaultStore(root: vault)
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         let sidebar = VaultSidebar(workspace: workspace, creation: .constant(nil), showsSettings: .constant(false), showsVaultManager: .constant(false))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

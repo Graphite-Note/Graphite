@@ -6,8 +6,8 @@
  *              items, and how each item is named and offered.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 23/12/2026
+ * Version: 0.6
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -22,7 +22,7 @@ struct LibraryVault {
     let sortOrder: FileSortOrder
     /// Changes whenever Graphite or another app may have changed the vault's files.
     let listingVersion: Int
-    /// Changes known to each folder, as `WorkspaceModel.folderListingVersions` counts them.
+    /// Changes known to each folder, as `VaultListings.folderVersions` counts them.
     let folderListingVersions: [VaultPath: Int]
     let firstCreatedKind: CreationKind
     let isPluginEnabled: (CorePlugin) -> Bool

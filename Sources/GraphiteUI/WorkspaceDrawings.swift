@@ -5,7 +5,7 @@
  * Description: Opens the drawing editor for a new or an existing drawing, and saves what is drawn.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 29/12/2026
  */
 
@@ -56,7 +56,7 @@ extension WorkspaceModel {
             try await saveDrawingOnImage(content, format: format, imagePath: imagePath, notePath: notePath, for: request, service: drawingService)
         }
         drawingVersion += 1
-        await refreshDirectory()
+        await listings.listAgain()
     }
 
     /// Saves the drawing file first, then inserts its embed. If the note cannot take the
@@ -114,7 +114,7 @@ extension WorkspaceModel {
                                   service: DrawingFileService(writer: store.writer))
         refreshIndex(for: [newPath])
         drawingVersion += 1
-        await refreshDirectory()
+        await listings.listAgain()
         notice = "Your drawing is saved as “\(newPath.name)”. The notes still embed “\(path.name)”, which has the other app's version."
     }
 

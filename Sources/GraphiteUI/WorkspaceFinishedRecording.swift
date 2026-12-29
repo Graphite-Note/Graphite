@@ -6,8 +6,8 @@
  *              its embed in the note it was started from.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -16,7 +16,7 @@ import GraphiteCore
 extension WorkspaceModel {
     /// Shows a finished recording in the lists and embeds it in the note it was started from.
     func takeIn(finishedRecordingAt location: URL, of notePath: VaultPath?) async {
-        await refreshDirectory()
+        await listings.listAgain()
         guard let path = vaultPath(for: location) else {
             // Saved again after another vault was opened: the file is in the vault it was
             // recorded for, and a note of that vault cannot take its embed now.

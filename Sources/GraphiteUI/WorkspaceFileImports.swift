@@ -5,7 +5,7 @@
  * Description: Files brought into the vault from outside it, by a drop, the file picker or another app's Open in.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
+ * Version: 0.8
  * Date: 29/12/2026
  */
 
@@ -70,7 +70,7 @@ extension WorkspaceModel {
             let importedFolders = copied.importedPaths.filter { path in isDirectory(path) }
             refreshIndex(for: copied.importedPaths.filter { path in !importedFolders.contains(path) })
             for folder in importedFolders { startIndexing(.folder(folder)) }
-            await refreshDirectory()
+            await listings.listAgain()
         }
         if !failedNames.isEmpty {
             errorMessage = "Could not import " + failedNames.map { name in "“\(name)”" }.joined(separator: ", ") + "."

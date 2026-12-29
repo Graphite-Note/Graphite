@@ -5,7 +5,7 @@
  * Description: Vault switching, link following, external changes, and attachment saving in the
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.18
+ * Version: 0.19
  * Date: 29/12/2026
  */
 
@@ -97,14 +97,14 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         let vault = try makeVault(files: ["Idea.md": "existing idea"])
         let workspace = device.makeWorkspace()
         workspace.store = VaultStore(root: vault)
-        await workspace.refreshDirectory()
-        XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["Idea.md"])
+        await workspace.listings.listAgain()
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.rawValue), ["Idea.md"])
 
         await workspace.handle(try XCTUnwrap(URL(string: "graphite://new?file=Idea&content=another%20idea&silent=true")))
 
         XCTAssertNil(workspace.errorMessage)
         XCTAssertEqual(fileText("Idea 1.md", in: vault), "another idea")
-        XCTAssertEqual(Set(workspace.rootEntries.map(\.path.rawValue)), ["Idea.md", "Idea 1.md"])
+        XCTAssertEqual(Set(workspace.listings.rootEntries.map(\.path.rawValue)), ["Idea.md", "Idea 1.md"])
     }
 
     /// A vault whose `app.json` cannot be read used to keep the previous vault's settings,
@@ -1019,11 +1019,11 @@ final class UiWorkspaceModelFixTests: XCTestCase {
         let firstVault = try makeVault(files: [".obsidian/app.json": settings, "a.md": "", "b.md": ""])
         let secondVault = try makeVault(files: [".obsidian/app.json": settings, "x.md": "", "y.md": ""])
         let workspace = try await openedWorkspace(firstVault)
-        XCTAssertEqual(workspace.rootEntries.map(\.path.name), ["b.md", "a.md"])
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.name), ["b.md", "a.md"])
 
         try await workspace.openFolderAsVault(secondVault)
 
-        XCTAssertEqual(workspace.rootEntries.map(\.path.name), ["y.md", "x.md"])
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.name), ["y.md", "x.md"])
     }
 
     /// A recording saved again after another vault opened lands in its own vault; that

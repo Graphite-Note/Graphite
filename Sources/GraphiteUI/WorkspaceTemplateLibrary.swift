@@ -5,7 +5,7 @@
  * Description: The open vault's Templates folder for the window's library model, and notebooks made of its covers and paper.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 29/12/2026
  */
 
@@ -76,7 +76,7 @@ extension WorkspaceModel {
 struct TemplateLibraryEnvironment: ViewModifier {
     let model: TemplateLibraryModel
     let source: TemplateLibraryModel.Source?
-    /// Changes when the vault's folders change (`WorkspaceModel.directoryVersion`). Read here, not by the view that applies
+    /// Changes when the vault's folders change (`VaultListings.everyFolderVersion`). Read here, not by the view that applies
     /// the modifier, so a change of a folder updates only this modifier and not the window's root.
     let directoryVersion: () -> Int
 

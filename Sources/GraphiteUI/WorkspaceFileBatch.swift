@@ -7,7 +7,7 @@
  *              them. Deleting several asks once, where deleting one would ask.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.9
  * Date: 29/12/2026
  */
 
@@ -49,7 +49,7 @@ extension WorkspaceModel {
         guard let store else { return }
         do {
             let folder = try await store.createFolder(named: name.trimmingCharacters(in: .whitespaces), in: directory)
-            await refreshDirectory()
+            await listings.listAgain()
             recordMoveDestination(folder)
             await move(paths, into: folder)
         } catch {

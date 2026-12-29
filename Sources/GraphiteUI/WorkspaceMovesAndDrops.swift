@@ -6,7 +6,7 @@
  *              and what a drop of dragged items on a folder or on a note in the reading view does.
  *
  * Authors: Bahey Shalash
- * Version: 0.13
+ * Version: 0.14
  * Date: 29/12/2026
  */
 
@@ -162,7 +162,7 @@ extension WorkspaceModel {
         let sessions = embeddedPDFSessions.sessionsWithUnsavedChanges(inside: oldRoot)
         guard !sessions.isEmpty else { return }
         let problems = await EditsMadeDuringMove(store: store).saveCopies(of: sessions, leftBehindIn: oldRoot) { oldPath in oldPath }.problems
-        await refreshDirectory()
+        await listings.listAgain()
         messages.tell(problems.joined(separator: "\n\n"), ofWrittenWork: true)
     }
 
@@ -193,7 +193,7 @@ extension WorkspaceModel {
     /// other windows and the plugins, which hear of any other move from it, are told: a tab of another window kept the
     /// earlier name. The move does not wait for them, as each may be moving something itself.
     func refreshDirectoryAndTellOthers(ofMoveFrom oldPath: VaultPath, to newPath: VaultPath) async {
-        await refreshDirectory()
+        await listings.listAgain()
         guard oldPath.rawValue.caseInsensitiveCompare(newPath.rawValue) == .orderedSame else { return }
         let otherWindows = processServices.openWindows.all.filter { window in
             window !== openWindow && window.openVaultIdentifier() == currentVaultIdentifier
@@ -248,7 +248,7 @@ extension WorkspaceModel {
         let savedEdits = await EditsMadeDuringMove(store: store).save(edits)
         let savedPDFs = await savePDFEditsMadeDuringMove(pdfsWithEdits, from: oldPath, to: newPath, in: store)
         refreshIndexFollowingMove([oldPath, newPath] + savedEdits.writtenPaths + savedPDFs.writtenPaths)
-        await refreshDirectory()
+        await listings.listAgain()
         let problems = savedEdits.problems + savedPDFs.problems
         if !problems.isEmpty { messages.tell(problems.joined(separator: "\n\n"), ofWrittenWork: true) }
     }

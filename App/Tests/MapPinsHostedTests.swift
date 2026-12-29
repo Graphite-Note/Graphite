@@ -8,8 +8,8 @@
  *              moving its note's place with the Undo bar, and Pick on Map's tap installed.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 27/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -133,7 +133,7 @@ final class MapPinsHostedTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: vault)
         workspace.store = VaultStore(root: vault)
         workspace.index = index
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         return workspace
     }
 

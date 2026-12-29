@@ -6,7 +6,7 @@
  *              was typed for, without a question or a wait, and a command goes on in the vault it was given in.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 29/12/2026
  */
 
@@ -33,7 +33,7 @@ final class LeavingVaultTests: XCTestCase {
     /// Types `name` for the note at `path` in its row, and leaves the cursor there.
     private func typeName(_ name: String, for path: String, in workspace: WorkspaceModel) throws {
         // The list on screen fills its rows from the window's listing; there is none here.
-        workspace.fileTreeContents.apply(rootEntries: workspace.rootEntries, expandedFolders: workspace.expandedFolders)
+        workspace.fileTreeContents.apply(rootEntries: workspace.listings.rootEntries, expandedFolders: workspace.expandedFolders)
         let naming = workspace.fileTreeContents.rowNaming
         naming.attach(to: workspace.fileTreeRowNamingVault)
         naming.isTreeOnScreen = { true }

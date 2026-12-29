@@ -6,7 +6,7 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.108
+ * Version: 0.109
  * Date: 29/12/2026
  */
 
@@ -451,7 +451,7 @@ struct GraphiteRootView: View {
             // The New Notebook sheet that Insert › New Notebook opens in a note, a PDF's Add Page menus and the note
             // template lists read the Templates folder from here.
             .modifier(TemplateLibraryEnvironment(model: templateLibrary, source: workspace.templateLibrarySource,
-                                                 directoryVersion: { [workspace] in workspace.directoryVersion }))
+                                                 directoryVersion: { [workspace] in workspace.listings.everyFolderVersion }))
             // Nothing a document view holds carries over to another vault.
             .id(workspace.currentVaultIdentifier)
             .overlay { RecordingPreviewOverlay(workspace: workspace) }

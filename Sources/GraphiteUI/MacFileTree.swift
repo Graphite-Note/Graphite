@@ -5,7 +5,7 @@
  * Description: The Mac's file tree on AppKit's outline view, with its dragging and dropping.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.12
+ * Version: 0.13
  * Date: 29/12/2026
  */
 
@@ -50,11 +50,11 @@ struct MacFileTree: NSViewRepresentable {
         controller.noteIconImages.catalog = noteIcons
         // Read here, so a change to any of them updates the tree, and only to them.
         controller.update(FileTreeController.State(
-            rootEntries: workspace.rootEntries,
+            rootEntries: workspace.listings.rootEntries,
             expandedFolders: workspace.expandedFolders,
             selection: workspace.selection,
-            directoryVersion: workspace.directoryVersion,
-            folderListingVersions: workspace.folderListingVersions,
+            directoryVersion: workspace.listings.everyFolderVersion,
+            folderListingVersions: workspace.listings.folderVersions,
             sortOrder: workspace.vaultSettings.fileSortOrder,
             conflictedPaths: workspace.conflictVersions.conflictedPaths,
             showsFileExtensions: workspace.preferences.showsFileExtensions,
@@ -324,7 +324,7 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
         Task { [weak self] in
             defer { self?.listingEnded(of: node) }
             do {
-                let listedEntries = try await workspace.childrenForFileList(of: node.path, in: store, sortedBy: sortOrder)
+                let listedEntries = try await workspace.listings.children(of: node.path, in: store, sortedBy: sortOrder)
                 self?.show(listedEntries, in: node)
             } catch {
                 // A folder another app removed or renamed goes away with its parent's next

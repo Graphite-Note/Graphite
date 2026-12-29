@@ -5,7 +5,7 @@
  * Description: What a change in the vault costs the workspace, counted in listings done and versions moved.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
+ * Version: 0.11
  * Date: 29/12/2026
  */
 
@@ -56,9 +56,9 @@ final class WorkspaceListingWorkTests: XCTestCase {
         // Stands by until the root's entries are about to be set for the first time with
         // anything in them; the switch to the vault sets them to nothing first.
         func watchForFirstListing() {
-            withObservationTracking { _ = workspace.hasListedRoot } onChange: {
+            withObservationTracking { _ = workspace.listings.hasListedRoot } onChange: {
                 MainActor.assumeIsolated {
-                    guard !workspace.hasListedRoot else { return }
+                    guard !workspace.listings.hasListedRoot else { return }
                     firstListing.tabPathWhenItArrived = workspace.layout.activeTab.path
                     firstListing.storeWasSet = workspace.store != nil
                 }
@@ -69,9 +69,9 @@ final class WorkspaceListingWorkTests: XCTestCase {
 
         XCTAssertTrue(firstListing.storeWasSet)
         XCTAssertEqual(firstListing.tabPathWhenItArrived, try VaultPath("Note.md"), "The note's tab is back before the root's listing arrives.")
-        XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["Note.md", "Other.md"])
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.rawValue), ["Note.md", "Other.md"])
         XCTAssertEqual(try XCTUnwrap(workspace.store).directoryListingCount, 1, "The root is listed once when a vault opens.")
-        XCTAssertTrue(workspace.hasListedRoot)
+        XCTAssertTrue(workspace.listings.hasListedRoot)
     }
 
     func testAVaultThatCannotBeReadIsRefusedAndTheOpenOneStays() async throws {
@@ -82,7 +82,7 @@ final class WorkspaceListingWorkTests: XCTestCase {
             XCTFail("A folder that is not there does not open")
         } catch {}
         XCTAssertTrue(workspace.store === store)
-        XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["Note.md"])
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.rawValue), ["Note.md"])
     }
 
     // MARK: Sorting by modified time
@@ -94,12 +94,12 @@ final class WorkspaceListingWorkTests: XCTestCase {
         for (name, age) in [("Older.md", 2_000.0), ("Newer.md", 1_000), ("Folder/Inside.md", 3_000)] {
             try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(-age)], ofItemAtPath: vault.appendingPathComponent(name).path)
         }
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         var settings = workspace.vaultSettings
         settings.fileSortOrder = .byModifiedTime
         await workspace.updateVaultSettings(settings)
-        XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["Folder", "Newer.md", "Older.md"])
-        let listingsBefore = store.directoryListingCount, versionsBefore = workspace.folderListingVersions
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.rawValue), ["Folder", "Newer.md", "Older.md"])
+        let listingsBefore = store.directoryListingCount, versionsBefore = workspace.listings.folderVersions
 
         await workspace.open(try VaultPath("Older.md"))
         let session = try XCTUnwrap(workspace.markdownSession)
@@ -107,16 +107,16 @@ final class WorkspaceListingWorkTests: XCTestCase {
         try await session.save()
 
         let newestFirst = ["Folder", "Older.md", "Newer.md"]
-        try await waitUntil { workspace.rootEntries.map(\.path.rawValue) == newestFirst }
-        try await waitUntil { workspace.folderListingVersions[.root] != versionsBefore[.root] }
+        try await waitUntil { workspace.listings.rootEntries.map(\.path.rawValue) == newestFirst }
+        try await waitUntil { workspace.listings.folderVersions[.root] != versionsBefore[.root] }
         XCTAssertEqual(store.directoryListingCount, listingsBefore, "Only the file saved is read.")
 
         // The next saves of the same note, one every few seconds of writing, move nothing.
-        let versionsOnceListed = workspace.folderListingVersions, indexVersionOnceListed = workspace.indexVersion
+        let versionsOnceListed = workspace.listings.folderVersions, indexVersionOnceListed = workspace.indexVersion
         session.text = "written in again"
         try await session.save()
         try await waitUntil { workspace.indexVersion > indexVersionOnceListed }
-        XCTAssertEqual(workspace.folderListingVersions, versionsOnceListed)
+        XCTAssertEqual(workspace.listings.folderVersions, versionsOnceListed)
 
         // A note in a folder has that folder list itself again.
         let folder = try VaultPath("Folder")
@@ -124,7 +124,7 @@ final class WorkspaceListingWorkTests: XCTestCase {
         let sessionInFolder = try XCTUnwrap(workspace.markdownSession)
         sessionInFolder.text = "written in"
         try await sessionInFolder.save()
-        try await waitUntil { workspace.folderListingVersions[folder] != versionsOnceListed[folder] }
+        try await waitUntil { workspace.listings.folderVersions[folder] != versionsOnceListed[folder] }
     }
 
     /// Two notes of a folder written in turns had the folder, with thousands of files perhaps, read at each turn.
@@ -139,16 +139,16 @@ final class WorkspaceListingWorkTests: XCTestCase {
         await workspace.updateVaultSettings(settings)
         let folder = try VaultPath("Folder")
         func listedNames() async throws -> [String] {
-            try await workspace.childrenForFileList(of: folder, in: store, sortedBy: .byModifiedTime).map(\.path.stem)
+            try await workspace.listings.children(of: folder, in: store, sortedBy: .byModifiedTime).map(\.path.stem)
         }
         /// The file list asks for a folder once its version moved.
         func write(in name: String) async throws {
-            let version = workspace.folderListingVersions[folder]
+            let version = workspace.listings.folderVersions[folder]
             await workspace.open(try VaultPath("Folder/" + name))
             let session = try XCTUnwrap(workspace.markdownSession)
             session.text += " more"
             try await session.save()
-            try await waitUntil { workspace.folderListingVersions[folder] != version }
+            try await waitUntil { workspace.listings.folderVersions[folder] != version }
         }
         let namesBefore = try await listedNames()
         XCTAssertEqual(namesBefore, ["C", "B", "A"])
@@ -191,11 +191,11 @@ final class WorkspaceListingWorkTests: XCTestCase {
         await workspace.open(try VaultPath("Folder/A.md"))
         let session = try XCTUnwrap(workspace.markdownSession)
         for expectedNames in [["A", "B"], ["A", "New", "B"]] {
-            let version = workspace.folderListingVersions[folder]
+            let version = workspace.listings.folderVersions[folder]
             session.text += " more"
             try await session.save()
-            try await waitUntil { workspace.folderListingVersions[folder] != version }
-            let names = try await workspace.childrenForFileList(of: folder, in: store, sortedBy: .byModifiedTime).map(\.path.stem)
+            try await waitUntil { workspace.listings.folderVersions[folder] != version }
+            let names = try await workspace.listings.children(of: folder, in: store, sortedBy: .byModifiedTime).map(\.path.stem)
             XCTAssertEqual(names, expectedNames)
             guard expectedNames.count == 2 else { continue }
             _ = try await store.save(Data("text".utf8), at: newNote, expecting: .absent)
@@ -213,20 +213,20 @@ final class WorkspaceListingWorkTests: XCTestCase {
             try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(-age)], ofItemAtPath: vault.appendingPathComponent("Folder/" + name).path)
         }
         for (name, age) in [("A.md", 3_000.0), ("B.md", 5_000), ("C.md", 4_000)] { try setAge(age, of: name) }
-        workspace.folderListingsAfterSaves.recordSave(of: try VaultPath("Folder/A.md"))
-        let namesBefore = try await workspace.childrenForFileList(of: folder, in: store, sortedBy: .byModifiedTime).map(\.path.stem)
+        workspace.listings.listingsAfterSaves.recordSave(of: try VaultPath("Folder/A.md"))
+        let namesBefore = try await workspace.listings.children(of: folder, in: store, sortedBy: .byModifiedTime).map(\.path.stem)
         XCTAssertEqual(namesBefore, ["A", "C", "B"])
         let listingsBefore = store.directoryListingCount
 
         try setAge(2_000, of: "B.md")
         try setAge(1_000, of: "C.md")
-        workspace.folderListingsAfterSaves.recordSave(of: noteB)
+        workspace.listings.listingsAfterSaves.recordSave(of: noteB)
         // Both begin before either goes on: the main actor runs what was asked of it in turn.
-        let firstListing = Task { try await workspace.childrenForFileList(of: folder, in: store, sortedBy: .byModifiedTime) }
+        let firstListing = Task { try await workspace.listings.children(of: folder, in: store, sortedBy: .byModifiedTime) }
         let secondListing = Task {
-            workspace.folderListingsAfterSaves.recordSave(of: noteC)
+            workspace.listings.listingsAfterSaves.recordSave(of: noteC)
             firstListing.cancel()
-            return try await workspace.childrenForFileList(of: folder, in: store, sortedBy: .byModifiedTime)
+            return try await workspace.listings.children(of: folder, in: store, sortedBy: .byModifiedTime)
         }
         let names = try await secondListing.value.map(\.path.stem)
         XCTAssertEqual(names, ["C", "B", "A"])
@@ -238,12 +238,12 @@ final class WorkspaceListingWorkTests: XCTestCase {
         let (workspace, _, store) = try await opened(files: ["A.md": "text", "B.md": "text"])
         await workspace.open(try VaultPath("B.md"))
         let session = try XCTUnwrap(workspace.markdownSession)
-        let listingsBefore = store.directoryListingCount, versionsBefore = workspace.folderListingVersions, indexVersionBefore = workspace.indexVersion
+        let listingsBefore = store.directoryListingCount, versionsBefore = workspace.listings.folderVersions, indexVersionBefore = workspace.indexVersion
         session.text = "written in"
         try await session.save()
         try await waitUntil { workspace.indexVersion > indexVersionBefore }
         XCTAssertEqual(store.directoryListingCount, listingsBefore)
-        XCTAssertEqual(workspace.folderListingVersions, versionsBefore)
+        XCTAssertEqual(workspace.listings.folderVersions, versionsBefore)
     }
 
     // MARK: HUNT-933
@@ -252,11 +252,11 @@ final class WorkspaceListingWorkTests: XCTestCase {
         let (workspace, _, firstStore) = try await opened(files: ["First.md": "text"])
         let changesOfFirstVault = await firstStore.entries(at: [try VaultPath("First.md")])
         try await workspace.openFolderAsVault(try testBed.makeVault(files: ["Second.md": "text"]))
-        try await waitUntil { workspace.rootEntries.map(\.path.rawValue) == ["Second.md"] }
+        try await waitUntil { workspace.listings.rootEntries.map(\.path.rawValue) == ["Second.md"] }
 
-        await workspace.placeInRootListing(changesOfFirstVault, of: firstStore)
+        await workspace.listings.placeInRoot(changesOfFirstVault, of: firstStore)
 
-        XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["Second.md"])
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.rawValue), ["Second.md"])
     }
 
     // MARK: HUNT-027
@@ -264,16 +264,16 @@ final class WorkspaceListingWorkTests: XCTestCase {
     func testAChangeToAHiddenFileListsNothing() async throws {
         let (workspace, vault, store) = try await opened(files: ["Note.md": "text", ".obsidian/workspace.json": "{}", "Folder/Inside.md": "text"])
         workspace.expandedFolders.insert(try VaultPath("Folder"))
-        let listingsBefore = store.directoryListingCount, directoryVersionBefore = workspace.directoryVersion, drawingVersionBefore = workspace.drawingVersion
+        let listingsBefore = store.directoryListingCount, directoryVersionBefore = workspace.listings.everyFolderVersion, drawingVersionBefore = workspace.drawingVersion
         let refresh = ExternalChangeRefresh(changedLocations: [vault.appendingPathComponent(".obsidian/workspace.json")], root: vault, maximumFileCount: 200)
         XCTAssertEqual(refresh, .nothingShown)
 
         await workspace.applyExternalChanges(refresh)
 
         XCTAssertEqual(store.directoryListingCount, listingsBefore)
-        XCTAssertEqual(workspace.directoryVersion, directoryVersionBefore)
+        XCTAssertEqual(workspace.listings.everyFolderVersion, directoryVersionBefore)
         XCTAssertEqual(workspace.drawingVersion, drawingVersionBefore)
-        XCTAssertTrue(workspace.folderListingVersions.isEmpty)
+        XCTAssertTrue(workspace.listings.folderVersions.isEmpty)
     }
 
     /// iCloud reports each file it uploads, downloads or sets an attribute of. The sidebars, open bases and search panels read
@@ -318,7 +318,7 @@ final class WorkspaceListingWorkTests: XCTestCase {
 
     func testAChangedFileInTheRootIsPlacedInItsListingWithoutListing() async throws {
         let (workspace, vault, store) = try await opened(files: ["B.md": "text", "D.md": "text", "Folder/Inside.md": "text"])
-        let listingsBefore = store.directoryListingCount, directoryVersionBefore = workspace.directoryVersion
+        let listingsBefore = store.directoryListingCount, directoryVersionBefore = workspace.listings.everyFolderVersion
         try Data("new".utf8).write(to: vault.appendingPathComponent("C.md"))
         try FileManager.default.removeItem(at: vault.appendingPathComponent("D.md"))
         try Data("longer text".utf8).write(to: vault.appendingPathComponent("B.md"))
@@ -327,10 +327,10 @@ final class WorkspaceListingWorkTests: XCTestCase {
         await workspace.applyExternalChanges(ExternalChangeRefresh(changedLocations: Set(changes), root: vault, maximumFileCount: 200))
 
         XCTAssertEqual(store.directoryListingCount, listingsBefore, "No file of the root's 24,712 is read but those that changed.")
-        XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["Folder", "B.md", "C.md"])
-        XCTAssertEqual(workspace.rootEntries.first { entry in entry.path.name == "B.md" }?.size, 11)
-        XCTAssertEqual(workspace.directoryVersion, directoryVersionBefore, "Expanded folders are not told to list themselves.")
-        XCTAssertEqual(workspace.folderListingVersions, [.root: 1])
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.rawValue), ["Folder", "B.md", "C.md"])
+        XCTAssertEqual(workspace.listings.rootEntries.first { entry in entry.path.name == "B.md" }?.size, 11)
+        XCTAssertEqual(workspace.listings.everyFolderVersion, directoryVersionBefore, "Expanded folders are not told to list themselves.")
+        XCTAssertEqual(workspace.listings.folderVersions, [.root: 1])
     }
 
     /// Both names lead to the item on this Mac's volume; the file presenter reports each as changed.
@@ -344,7 +344,7 @@ final class WorkspaceListingWorkTests: XCTestCase {
 
         await workspace.applyExternalChanges(ExternalChangeRefresh(changedLocations: Set(reported), root: vault, maximumFileCount: 200))
 
-        XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["Course", "Note.md"])
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.rawValue), ["Course", "Note.md"])
         let expectedPaths = ["Course/Inside.md", "Note.md"]
         try await waitUntil { (try? await index.paths(inside: .root).map(\.rawValue).sorted()) == expectedPaths }
     }
@@ -374,16 +374,16 @@ final class WorkspaceListingWorkTests: XCTestCase {
 
     func testAChangeInAFolderNamesThatFolderAndNoOther() async throws {
         let (workspace, vault, store) = try await opened(files: ["Top.md": "text", "Folder/Inside.md": "text", "Other/Elsewhere.md": "text"])
-        let listingsBefore = store.directoryListingCount, directoryVersionBefore = workspace.directoryVersion
-        let entriesBefore = workspace.rootEntries
+        let listingsBefore = store.directoryListingCount, directoryVersionBefore = workspace.listings.everyFolderVersion
+        let entriesBefore = workspace.listings.rootEntries
         try Data("changed".utf8).write(to: vault.appendingPathComponent("Folder/Inside.md"))
 
         await workspace.applyExternalChanges(ExternalChangeRefresh(changedLocations: [vault.appendingPathComponent("Folder/Inside.md")], root: vault, maximumFileCount: 200))
 
         XCTAssertEqual(store.directoryListingCount, listingsBefore)
-        XCTAssertEqual(workspace.folderListingVersions, [try VaultPath("Folder"): 1])
-        XCTAssertEqual(workspace.directoryVersion, directoryVersionBefore)
-        XCTAssertEqual(workspace.rootEntries.map(\.path), entriesBefore.map(\.path))
+        XCTAssertEqual(workspace.listings.folderVersions, [try VaultPath("Folder"): 1])
+        XCTAssertEqual(workspace.listings.everyFolderVersion, directoryVersionBefore)
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path), entriesBefore.map(\.path))
     }
 
     func testAFolderReportedIsListedAndScannedOnItsOwn() async throws {
@@ -401,8 +401,8 @@ final class WorkspaceListingWorkTests: XCTestCase {
             return found == ["Synced/New.md"]
         }
         XCTAssertEqual(store.directoryListingCount, listingsBefore)
-        XCTAssertEqual(workspace.folderListingVersions[try VaultPath("Synced")], 1)
-        XCTAssertEqual(workspace.folderListingVersions[.root], 1, "Its entry in the folder above may be new.")
+        XCTAssertEqual(workspace.listings.folderVersions[try VaultPath("Synced")], 1)
+        XCTAssertEqual(workspace.listings.folderVersions[.root], 1, "Its entry in the folder above may be new.")
     }
 
     /// A sync, or a copy that changes no file, reports folders again and again. Each report rebuilt every open document and
@@ -451,7 +451,7 @@ final class WorkspaceListingWorkTests: XCTestCase {
 
         await reportOnlyTheVaultFolder(workspace, vault: vault)
 
-        try await waitUntil { workspace.rootEntries.first?.size == 11 }
+        try await waitUntil { workspace.listings.rootEntries.first?.size == 11 }
         XCTAssertEqual(store.directoryListingCount, listingsBefore + 1)
         try await waitUntil { workspace.drawingVersion == drawingVersionBefore + 1 }
     }
@@ -465,7 +465,7 @@ final class WorkspaceListingWorkTests: XCTestCase {
         await reportOnlyTheVaultFolder(workspace, vault: vault)
 
         XCTAssertEqual(store.directoryListingCount, listingsBefore + 1)
-        XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["New.md", "Top.md"])
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.rawValue), ["New.md", "Top.md"])
     }
 
     // MARK: HUNT-028
@@ -478,7 +478,7 @@ final class WorkspaceListingWorkTests: XCTestCase {
 
         XCTAssertEqual(workspace.selection, try VaultPath("New.md"))
         XCTAssertEqual(store.directoryListingCount, listingsBefore, "The root is not listed to show one new file.")
-        XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["New.md", "Top.md"])
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.rawValue), ["New.md", "Top.md"])
     }
 
     func testANewNoteInANewFolderShowsTheFolderAtTheRoot() async throws {
@@ -488,9 +488,9 @@ final class WorkspaceListingWorkTests: XCTestCase {
         await workspace.createNote(named: "Inside", in: try VaultPath("Made/Deep"))
 
         XCTAssertEqual(store.directoryListingCount, listingsBefore)
-        XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["Made", "Top.md"])
-        XCTAssertEqual(workspace.folderListingVersions[try VaultPath("Made/Deep")], 1)
-        XCTAssertEqual(workspace.folderListingVersions[try VaultPath("Made")], 1)
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.rawValue), ["Made", "Top.md"])
+        XCTAssertEqual(workspace.listings.folderVersions[try VaultPath("Made/Deep")], 1)
+        XCTAssertEqual(workspace.listings.folderVersions[try VaultPath("Made")], 1)
     }
 
     // MARK: HUNT-039
@@ -665,14 +665,14 @@ final class WorkspaceListingWorkTests: XCTestCase {
     func testComingBackListsNothingWhenNothingMoved() async throws {
         let clock = ManualClock()
         let (workspace, vault, store) = try await opened(files: ["Top.md": "text", ".obsidian/app.json": "{}"], clock: clock)
-        let listingsBefore = store.directoryListingCount, directoryVersionBefore = workspace.directoryVersion
+        let listingsBefore = store.directoryListingCount, directoryVersionBefore = workspace.listings.everyFolderVersion
 
         workspace.noteLeftFront()
         clock.advance(by: .seconds(30))
         await workspace.refreshAfterComingToFront()
 
         XCTAssertEqual(store.directoryListingCount, listingsBefore)
-        XCTAssertEqual(workspace.directoryVersion, directoryVersionBefore)
+        XCTAssertEqual(workspace.listings.everyFolderVersion, directoryVersionBefore)
 
         // A name added at the root moves the folder's date.
         try Data("new".utf8).write(to: vault.appendingPathComponent("New.md"))
@@ -681,7 +681,7 @@ final class WorkspaceListingWorkTests: XCTestCase {
         clock.advance(by: .seconds(30))
         await workspace.refreshAfterComingToFront()
         XCTAssertEqual(store.directoryListingCount, listingsBefore + 1)
-        XCTAssertEqual(workspace.rootEntries.map(\.path.rawValue), ["New.md", "Top.md"])
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.rawValue), ["New.md", "Top.md"])
     }
 
     func testBeingAwayLongListsAgainWhateverTheFoldersDateSays() async throws {
@@ -877,9 +877,9 @@ final class FlattenedFileTreeTests: XCTestCase {
     func testTheContentsFollowTheWorkspace() async throws {
         let workspace = WorkspaceModel()
         let contents = FileTreeContents()
-        let following = Task { await contents.follow(rootEntries: { workspace.rootEntries }, expandedFolders: { workspace.expandedFolders }) }
+        let following = Task { await contents.follow(rootEntries: { workspace.listings.rootEntries }, expandedFolders: { workspace.expandedFolders }) }
         defer { following.cancel() }
-        workspace.rootEntries = try [entry("Folder", isDirectory: true), entry("Top.md")]
+        workspace.listings.adoptRoot(try [entry("Folder", isDirectory: true), entry("Top.md")], listedAt: nil)
         try await waitUntil { contents.rows.count == 2 }
         contents.setChildren(try [entry("Folder/A.md")], of: try VaultPath("Folder"))
         XCTAssertEqual(contents.rows.count, 2)
@@ -919,7 +919,7 @@ final class FlattenedFileTreeTests: XCTestCase {
         try await workspace.openFolderAsVault(root)
         let contents = workspace.fileTreeContents
         let note = try VaultPath("Far/Inner/Note.md")
-        contents.apply(rootEntries: workspace.rootEntries, expandedFolders: [try VaultPath("Far"), try VaultPath("Far/Inner")])
+        contents.apply(rootEntries: workspace.listings.rootEntries, expandedFolders: [try VaultPath("Far"), try VaultPath("Far/Inner")])
         XCTAssertFalse(contents.isShown(note), "Nothing listed the folders yet.")
 
         let isListed = await workspace.listFoldersInFileTree(above: note)

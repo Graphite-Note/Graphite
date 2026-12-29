@@ -6,8 +6,8 @@
  *              sheets stand in when no tree is on screen.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -34,7 +34,7 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
     /// begin; Return makes the note there and the row goes.
     func testANewNoteIsNamedInARowOfItsFolder() async throws {
         let (workspace, vault) = try makeWorkspace(files: ["Course/Week 1.md", "Root.md"])
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 2 }
         let course = try VaultPath("Course")
@@ -59,7 +59,7 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
     /// their contents are listed, and the field appears in the deepest. A folder that is not there yet keeps the sheet.
     func testANewNoteInAFolderNeverOpenedOpensTheFoldersAboveIt() async throws {
         let (workspace, _) = try makeWorkspace(files: ["Signals/Labs/Lab 1.md", "Signals/Week 1.md", "Root.md"])
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 2 }
 
@@ -75,7 +75,7 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
     /// Escape takes the row away and makes nothing.
     func testEscapeLeavesTheVaultAsItWas() async throws {
         let (workspace, vault) = try makeWorkspace(files: ["Root.md"])
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 1 }
 
@@ -93,7 +93,7 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
     /// its "Untitled" drawn through the typed name (seen in the app on 2026-11-28).
     func testASecondNewItemShowsOneField() async throws {
         let (workspace, _) = try makeWorkspace(files: ["Root.md"])
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 1 }
 
@@ -111,7 +111,7 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
     /// another row, whose item opens (seen in the app on 2026-11-28, where the new note opened over the note clicked).
     func testAClickElsewhereKeepsTheNameWithoutOpeningTheNewNote() async throws {
         let (workspace, vault) = try makeWorkspace(files: ["Root.md"])
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 1 }
         let root = try VaultPath("Root.md")
@@ -138,7 +138,7 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
         _ = try await index.reconcile(root: vault)
         workspace.index = index
         workspace.hasCompletedIndexScan = true
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 2 }
 
@@ -161,7 +161,7 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
     /// A PDF's rename types its name alone: its extension stays after the field, muted, where it is drawn (issue #270).
     func testAPDFsRenameShowsItsExtensionMutedAfterTheField() async throws {
         let (workspace, _) = try makeWorkspace(files: ["Handout.pdf", "Welcome.md"])
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 2 }
         workspace.requestRename(try VaultPath("Handout.pdf"))
@@ -194,7 +194,7 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
     /// A name another item of the folder has keeps the field open on Return, and renames nothing.
     func testReturnOnATakenNameKeepsTheField() async throws {
         let (workspace, vault) = try makeWorkspace(files: ["Lecture.md", "Other.md"])
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 2 }
 
@@ -214,14 +214,14 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
     /// field is left.
     func testAListingWhileTypingKeepsTheField() async throws {
         let (workspace, vault) = try makeWorkspace(files: ["Root.md"])
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 1 }
 
         XCTAssertTrue(workspace.beginNamingInFileTree(.base, in: .root))
         let fieldEditor = try typingEditor(in: outlineView)
         try Data("# Synced\n".utf8).write(to: vault.appendingPathComponent("Synced.md"))
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         await ManualClock.letResumedTasksRun()
         XCTAssertEqual(outlineView.numberOfRows, 2)
         XCTAssertIdentical(outlineView.window?.firstResponder, fieldEditor, "The field keeps the keyboard.")
@@ -240,7 +240,7 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
         _ = try await index.reconcile(root: vault)
         workspace.index = index
         workspace.hasCompletedIndexScan = true
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 1 }
         await workspace.open(try VaultPath("Lecture.md"))
@@ -264,7 +264,7 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
     /// New Note on a folded folder's row: the note was made in the folder left folded, and no name could be typed.
     func testNewNoteInAFoldedFolderIsNamedInItsRow() async throws {
         let (workspace, vault) = try makeWorkspace(files: ["Course/Labs/Lab 1.md", "Root.md"])
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 2 }
 
@@ -288,7 +288,7 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
             workspace.index = index
             workspace.hasCompletedIndexScan = true
             workspace.expandedFolders = [try VaultPath("Course")]
-            await workspace.refreshDirectory()
+            await workspace.listings.listAgain()
             let outlineView = try await showSidebar(of: workspace)
             // Course, Week 1, Notes.
             try await waitUntil { outlineView.numberOfRows == 3 }
@@ -320,7 +320,7 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
     /// New Folder chosen from the menu while a canvas was being named dropped the canvas and its name.
     func testNamingAnotherItemKeepsTheNameTypedFirst() async throws {
         let (workspace, vault) = try makeWorkspace(files: ["Root.md"])
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 1 }
         XCTAssertTrue(workspace.beginNamingInFileTree(.canvas, in: .root))
@@ -375,7 +375,7 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
     /// Without a tree on screen, New Note makes and opens "Untitled" and puts the cursor in its text; no sheet asks for a name.
     func testNewNoteWithoutATreeOpensUntitledWithTheCursorInItsText() async throws {
         let (workspace, _) = try makeWorkspace(files: ["Lecture.md"])
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         XCTAssertNil(workspace.creationSheet(.note))
         try await waitUntil { workspace.markdownSession?.startsEditingWhenShown == true }
         XCTAssertEqual(workspace.selection, try VaultPath("Untitled.md"))
@@ -394,7 +394,7 @@ final class UiFileTreeInlineNamingMacTests: XCTestCase {
 
     func testANotebookKeepsItsSheetBesideATree() async throws {
         let (workspace, _) = try makeWorkspace(files: ["Root.md"])
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 1 }
         XCTAssertFalse(workspace.beginNamingInFileTree(.notebook, in: nil))

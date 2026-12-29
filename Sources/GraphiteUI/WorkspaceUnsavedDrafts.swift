@@ -7,8 +7,8 @@
  *              tells what an ended app left, and what a vault taken off the list would lose.
  *
  * Authors: Bahey Shalash
- * Version: 0.13
- * Date: 28/12/2026
+ * Version: 0.14
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -149,7 +149,7 @@ extension WorkspaceModel {
                 uncopiedNames.append(draft.path.name)
             }
         }
-        if !copyPaths.isEmpty { await refreshDirectory() }
+        if !copyPaths.isEmpty { await listings.listAgain() }
         if !uncopiedNames.isEmpty {
             messages.tell("Graphite is keeping text that could not be saved in " + Self.quotedList(uncopiedNames)
                 + ". The files it belonged to are gone, and no copy could be written.", ofWrittenWork: true)

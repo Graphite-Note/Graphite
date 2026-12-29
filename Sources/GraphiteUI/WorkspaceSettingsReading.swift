@@ -6,7 +6,7 @@
  *              waits for a moment, and with them those it does not need.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 29/12/2026
  */
 
@@ -119,7 +119,7 @@ extension WorkspaceModel {
             let sortOrderChanged = settings.fileSortOrder != vaultSettings.fileSortOrder
             vaultSettings = settings
             // While a vault opens the root is listed next, in this order.
-            if sortOrderChanged, hasListedRoot { await refreshDirectory() }
+            if sortOrderChanged, listings.hasListedRoot { await listings.listAgain() }
             reportSettingsProblem(.obsidianAppSettings, message: nil)
         } catch {
             guard store === self.store else { return }

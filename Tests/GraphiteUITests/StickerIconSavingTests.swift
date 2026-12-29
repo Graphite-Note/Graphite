@@ -7,8 +7,8 @@
  *              note's session (Docs/Genmoji-icons-todo.md).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -42,7 +42,7 @@ final class StickerIconSavingTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: vault)
         workspace.store = store
         workspace.index = index
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         return workspace
     }
 

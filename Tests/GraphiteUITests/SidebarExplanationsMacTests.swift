@@ -6,8 +6,8 @@
  *              to one line with an ellipsis.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -74,8 +74,8 @@ final class SidebarExplanationsMacTests: XCTestCase {
         let emptyVault = try TemporaryVault.make(prefix: "EmptySidebarExplanations", for: self).root
         let withEmptyVault = try IsolatedWorkspaceDevice.make(for: self).makeWorkspace()
         try await withEmptyVault.openFolderAsVault(emptyVault)
-        try await waitUntil("the vault's root is listed") { withEmptyVault.hasListedRoot }
-        XCTAssertTrue(withEmptyVault.rootEntries.isEmpty)
+        try await waitUntil("the vault's root is listed") { withEmptyVault.listings.hasListedRoot }
+        XCTAssertTrue(withEmptyVault.listings.rootEntries.isEmpty)
         XCTAssertGreaterThan(try tallestFileListRow(of: withEmptyVault, width: Self.sidebarWidth), try heightOfARowOfOneLine())
     }
 

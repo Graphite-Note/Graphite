@@ -221,15 +221,15 @@ final class SharedNoteAcrossWindowsTests: XCTestCase {
         let (firstWindow, _) = try await windowShowingTheNote()
         let otherWindow = WorkspaceModel(processServices: processServices, clock: ManualClock()) // Reports of the disk wait for ever.
         try await otherWindow.openFolderAsVault(vault)
-        try await waitUntil { otherWindow.rootEntries.contains { entry in entry.path == self.notePath } }
+        try await waitUntil { otherWindow.listings.rootEntries.contains { entry in entry.path == self.notePath } }
 
         await firstWindow.createFolder(named: "Week 1", in: .root)
         let folderPath = try VaultPath("Week 1")
-        try await waitUntil("the folder in the other list") { otherWindow.rootEntries.contains { entry in entry.path == folderPath } }
-        let versionBefore = otherWindow.folderListingVersions[folderPath, default: 0]
+        try await waitUntil("the folder in the other list") { otherWindow.listings.rootEntries.contains { entry in entry.path == folderPath } }
+        let versionBefore = otherWindow.listings.folderVersions[folderPath, default: 0]
         let newPath = await firstWindow.createNote(named: "New", in: folderPath)
         XCTAssertNotNil(newPath)
-        try await waitUntil("the folder lists its files again") { otherWindow.folderListingVersions[folderPath, default: 0] > versionBefore }
+        try await waitUntil("the folder lists its files again") { otherWindow.listings.folderVersions[folderPath, default: 0] > versionBefore }
     }
 
     // MARK: Written from another window

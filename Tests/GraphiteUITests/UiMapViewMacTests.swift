@@ -142,7 +142,7 @@ final class UiMapViewMacTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: vault)
         workspace.store = VaultStore(root: vault)
         workspace.index = index
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         return workspace
     }
 

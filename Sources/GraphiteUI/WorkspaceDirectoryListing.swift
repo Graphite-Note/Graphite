@@ -2,74 +2,22 @@
  * File: WorkspaceDirectoryListing.swift
  * -------------------------------------
  * Layer: UI
- * Description: Keeping the file lists up to date: a change touches the folder it names and no other,
- *              what another app's reported changes refresh, where a save of Graphite's own goes in a list
- *              sorted by modified time, and what coming back to the front lists.
+ * Description: What another app's reported changes refresh in the window, what coming back to the front reads again, and
+ *              telling the other windows' file lists (`VaultListings`) of an item made or deleted.
  *
  * Authors: Bahey Shalash
- * Version: 0.16
+ * Version: 0.17
  * Date: 29/12/2026
  */
 
 import Foundation
 import GraphiteCore
 
-/// Keeping the file lists up to date: a change touches the folder it names and no other.
-///
-/// Listing a root of 24,712 files reads each file's metadata and sorts them, about 360,000 name
-/// comparisons; so a change to a named file reads that one file and places it in the listing
-/// already sorted. The root is listed in full only when a vault opens, when Graphite's own
-/// command may have moved anything, and when another app changed what cannot be named.
 extension WorkspaceModel {
     /// How long a window can be away before coming back lists the root whatever its date says:
     /// the date moves when a name is added or removed, not when a file is edited, and a sort by
     /// date reads those too.
     static let awayTimeBeforeListingAgain = Duration.seconds(300)
-
-    /// Lists the root, and has every expanded folder list itself: for a change of Graphite's
-    /// own that may have moved anything.
-    func refreshDirectory() async {
-        folderListingsAfterSaves.forgetAll()
-        await listRoot()
-        directoryVersion += 1
-    }
-
-    /// Lists the root off the main actor and adopts the result when it differs. A listing asked
-    /// for later wins, whichever ends first.
-    func listRoot() async {
-        guard let store else { return }
-        rootListingNumber += 1
-        let listingNumber = rootListingNumber
-        let listing = Task { await readRootListing(from: store, listingNumber: listingNumber) }
-        rootListingInFlight = listing
-        await listing.value
-        if listingNumber == rootListingNumber { rootListingInFlight = nil }
-    }
-
-    private func readRootListing(from store: VaultStore, listingNumber: Int) async {
-        let sortOrder = vaultSettings.fileSortOrder
-        do {
-            let rootDate = await store.listingDate(of: .root)
-            let entries = try await store.children(of: .root, sortedBy: sortOrder)
-            guard store === self.store, listingNumber == rootListingNumber else { return }
-            rootDateAtLastListing = rootDate
-            adoptRootListing(entries)
-        } catch {
-            guard store === self.store, listingNumber == rootListingNumber else { return }
-            hasListedRoot = true
-            errorMessage.report(error)
-        }
-        // The vault's settings arrived with another order while this one was being sorted.
-        if store === self.store, listingNumber == rootListingNumber, vaultSettings.fileSortOrder != sortOrder { await listRoot() }
-    }
-
-    func adoptRootListing(_ entries: [VaultEntry]) {
-        hasListedRoot = true
-        // An unchanged listing asks the file provider about nothing again, and no row is drawn.
-        guard entries != rootEntries else { return }
-        rootEntries = entries
-        conflictVersions.check(listedFiles: entries.lazy.filter { entry in !entry.isDirectory }.map(\.path))
-    }
 
     /// A file or folder Graphite just made or deleted at `path`: the listings of the folders above it, which may be new as
     /// well, follow, in every window. Another window otherwise hears of it only from the disk, whose reports can be missed.
@@ -77,89 +25,18 @@ extension WorkspaceModel {
         if let root = folderAccess?.root, let location = try? path.url(in: root) { // Else it was found in no folder.
             for window in processServices.openWindows.all where window !== openWindow { window.showInListings(location) }
         }
-        await refreshListingsAbove(path)
+        await listings.refreshFolders(above: path)
     }
 
     /// Another window made or deleted the item. That window does not wait for this one's lists.
     func showItemOfAnotherWindowInListings(at location: URL) {
         guard let path = vaultPath(for: location) else { return } // It is of another vault.
-        Task { await refreshListingsAbove(path) }
-    }
-
-    private func refreshListingsAbove(_ path: VaultPath) async {
-        var foldersAbove: Set<VaultPath> = []
-        var folder = path.parent
-        while !folder.rawValue.isEmpty {
-            foldersAbove.insert(folder)
-            folder = folder.parent
-        }
-        await refreshListings(changedItems: [path], foldersToListAgain: foldersAbove.union([.root]))
-    }
-
-    /// Brings the listings up to date with changes to these items and leaves everything else
-    /// alone: each top-level item they are in is read and placed in the root's sorted listing,
-    /// and only `foldersToListAgain` list themselves; for `isAfterSaves` they place the files saved instead
-    /// (`FolderListingsAfterSaves`).
-    func refreshListings(changedItems: [VaultPath], foldersToListAgain: Set<VaultPath>, isAfterSaves: Bool = false) async {
-        guard let store else { return }
-        if !isAfterSaves { folderListingsAfterSaves.forget(foldersToListAgain) }
-        // Read after a listing under way, so it cannot bring back what changed since it read.
-        await rootListingInFlight?.value
-        guard store === self.store else { return }
-        let topLevelItems = Set(changedItems.compactMap(Self.topLevelItem))
-        let changes = await store.entries(at: topLevelItems)
-        guard store === self.store else { return }
-        await placeInRootListing(changes, of: store)
-        guard store === self.store, !foldersToListAgain.isEmpty else { return }
-        var versions = folderListingVersions
-        for folder in foldersToListAgain { versions[folder, default: 0] += 1 }
-        folderListingVersions = versions
-    }
-
-    /// The item directly in the vault's root that holds `path`, or is it.
-    nonisolated static func topLevelItem(of path: VaultPath) -> VaultPath? {
-        guard let firstComponent = path.rawValue.split(separator: "/", maxSplits: 1).first else { return nil }
-        return try? VaultPath(String(firstComponent)) // A name no vault path can hold is not listed.
-    }
-
-    /// Takes the comparisons off the main actor, where a sync's many reports would add up. The
-    /// root's listing may change meanwhile, and the changes are then placed in the new one;
-    /// the changes of a vault left meanwhile are dropped, or its files would show in the listing of the next.
-    func placeInRootListing(_ changes: [VaultPath: VaultEntry?], of store: VaultStore) async {
-        let sortOrder = vaultSettings.fileSortOrder
-        while store === self.store {
-            let listedEntries = rootEntries
-            let placedEntries = await Task.detached(priority: .utility) { () -> [VaultEntry] in
-                // A folder's listed date moves with each file added to it, and no list draws it:
-                // a folder already listed stays as it is, and so do the root's rows. Folders
-                // come first in every order.
-                let listedFolders = Set(listedEntries.prefix { entry in entry.isDirectory }.map(\.path))
-                let shownChanges = changes.filter { path, entry in entry?.isDirectory != true || !listedFolders.contains(path) }
-                return sortOrder.applying(shownChanges, to: listedEntries)
-            }.value
-            guard store === self.store, listedEntries == rootEntries else { continue }
-            if placedEntries != listedEntries { rootEntries = placedEntries }
-            return
-        }
-    }
-
-    /// Graphite wrote these files: in a vault sorted by modified time they change places, as in Obsidian. The next saves of
-    /// the file saved last in its folder, one every few seconds of writing, move nothing and list nothing.
-    func placeSavedFiles(_ paths: [VaultPath]) {
-        guard vaultSettings.fileSortOrder == .byModifiedTime || vaultSettings.fileSortOrder == .byModifiedTimeReverse else {
-            folderListingsAfterSaves.forgetAll()
-            return
-        }
-        let movedPaths = paths.filter { path in !path.isHidden && folderListingsAfterSaves.lastSavedFiles[path.parent] != path }
-        guard !movedPaths.isEmpty else { return }
-        for path in movedPaths { folderListingsAfterSaves.recordSave(of: path) }
-        Task { await refreshListings(changedItems: movedPaths, foldersToListAgain: Set(movedPaths.map(\.parent)), isAfterSaves: true) }
+        Task { await listings.refreshFolders(above: path) }
     }
 
     /// Refreshes what other apps' reported changes touch.
     func applyExternalChanges(_ refresh: ExternalChangeRefresh) async {
-        // A file another app wrote may be the newest of its folder now.
-        if refresh != .nothingShown { folderListingsAfterSaves.forgetAll() }
+        if refresh != .nothingShown { listings.forgetSaves() }
         switch refresh {
         case .nothingShown:
             break
@@ -175,7 +52,7 @@ extension WorkspaceModel {
             var foldersToListAgain = Set((files + folders).map(\.parent))
             foldersToListAgain.formUnion(folders)
             foldersToListAgain.formUnion(expandedFolders.filter { expandedFolder in folders.contains { folder in expandedFolder.isInside(folder) } })
-            await refreshListings(changedItems: files + folders, foldersToListAgain: foldersToListAgain)
+            await listings.refresh(changedItems: files + folders, foldersToListAgain: foldersToListAgain)
             await redrawWhatTheChangesShow(files)
             // A folder may hold anything an open document shows, and a sync reports folders in which nothing changed.
             if !folders.isEmpty, index == nil || !scanFollowUp.waitToRedraw() { drawingVersion += 1 }
@@ -202,14 +79,13 @@ extension WorkspaceModel {
     /// finds that something did change (`indexScanFoundChanges`). Expanded folders list themselves.
     private func refreshAfterChangeNotNamed() async {
         guard let store else { return }
-        var isRootUnmoved = rootListingInFlight == nil && rootDateAtLastListing != nil
-        if isRootUnmoved { isRootUnmoved = await store.listingDate(of: .root) == rootDateAtLastListing }
+        let isRootUnmoved = await listings.isRootUnmoved()
         guard store === self.store else { return }
         if isRootUnmoved {
-            directoryVersion += 1
+            listings.haveEveryFolderListItself()
             scanFollowUp.isRefreshWaiting = true
         } else {
-            await refreshDirectory()
+            await listings.listAgain()
             drawingVersion += 1
         }
     }
@@ -219,7 +95,7 @@ extension WorkspaceModel {
         recordIndexChange(paths: nil)
         if !sidebarSearch.query.isEmpty { await search(followsChanges: true) }
         let due = scanFollowUp.scanFoundChanges(isAnotherScanQueued: isAnotherScanQueued)
-        if due.listsRoot { await listRoot() }
+        if due.listsRoot { await listings.listRoot() }
         if due.redraws { drawingVersion += 1 }
     }
 
@@ -263,12 +139,7 @@ extension WorkspaceModel {
         guard let store else { return }
         let wasAwayLong = timeLeftFront.map { timeLeft in clock.now - timeLeft >= Self.awayTimeBeforeListingAgain } ?? false
         timeLeftFront = nil
-        // A vault still opening has its first listing under way.
-        if rootListingInFlight == nil {
-            var listsAgain = wasAwayLong || rootDateAtLastListing == nil
-            if !listsAgain { listsAgain = await store.listingDate(of: .root) != rootDateAtLastListing }
-            if listsAgain { await refreshDirectory() }
-        }
+        await listings.listAgainAfterAbsence(wasLong: wasAwayLong)
         guard store === self.store else { return }
         if await store.settingsFilesRevision() != settingsFilesRevisionAtLastReading { await reloadVaultSettings() }
     }

@@ -5,7 +5,7 @@
  * Description: File explorer actions: Make a Copy of one item, which opens, and of several, which do not.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 29/12/2026
  */
 
@@ -58,7 +58,7 @@ extension WorkspaceModel {
         }
         if store === self.store {
             refreshIndexAfterFileChanges(copiedFiles)
-            await refreshDirectory()
+            await listings.listAgain()
         }
         if !failedNames.isEmpty { errorMessage = "Could not make a copy of " + failedNames.joined(separator: ", ") + "." + (failureReason.map { reason in " " + reason } ?? "") }
     }

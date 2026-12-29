@@ -5,7 +5,7 @@
  * Description: Settings > Appearance > Obsidian Theme and CSS Snippets, and the page that chooses and installs themes.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.7
+ * Version: 0.8
  * Date: 29/12/2026
  */
 
@@ -40,7 +40,7 @@ struct ThemeSettingsSection: View {
             Text("Saved in the vault, so Obsidian uses the same theme. Buttons, menus and Settings keep Graphite's look.")
                 .formFooterAlignment()
         }
-        .task(id: "\(workspace.directoryVersion)-\(workspace.styleFilesVersion)-\(appearance.cssTheme)") { await reload() }
+        .task(id: "\(workspace.listings.everyFolderVersion)-\(workspace.styleFilesVersion)-\(appearance.cssTheme)") { await reload() }
         if !snippets.isEmpty {
             Section {
                 ForEach(snippets, id: \.name) { snippet in snippetToggle(snippet) }

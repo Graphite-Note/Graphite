@@ -7,8 +7,8 @@
  *              and the vault's maps drawing a note's icon, offering Icon… and redrawing a changed icon in place.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -227,7 +227,7 @@ final class UiMapNoteIconsTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: vault)
         workspace.store = store
         workspace.index = index
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         return workspace
     }
 

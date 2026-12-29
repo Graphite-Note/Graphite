@@ -7,8 +7,8 @@
  *              Reveal in Finder included, and a cut-off name in full on hover.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.10
- * Date: 23/12/2026
+ * Version: 0.11
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -41,9 +41,9 @@ final class UiFileTreeNativeMacTests: XCTestCase {
     /// stayed busy 7 to 10 s after the vault opened.
     func testTwentyFiveThousandRootFilesShowAtOnce() async throws {
         let workspace = try makeWorkspace(files: [])
-        workspace.rootEntries = try (0..<25_000).map { fileIndex in
+        workspace.listings.adoptRoot(try (0..<25_000).map { fileIndex in
             VaultEntry(path: try VaultPath(String(format: "Note %05d.md", fileIndex)), isDirectory: false, size: 10, modified: .now)
-        }
+        }, listedAt: nil)
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 25_000 }
         outlineView.layoutSubtreeIfNeeded()
@@ -58,7 +58,7 @@ final class UiFileTreeNativeMacTests: XCTestCase {
     /// A note's name reads first; its extension follows, muted, where Settings shows extensions.
     func testAFilesExtensionIsMutedAfterItsName() async throws {
         let workspace = try makeWorkspace(files: ["Lecture.md"])
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         workspace.preferences.showsFileExtensions = true
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 1 }
@@ -79,7 +79,7 @@ final class UiFileTreeNativeMacTests: XCTestCase {
     /// sidebar's list did it.
     func testAFolderFoldedInTheTreeIsRemembered() async throws {
         let workspace = try makeWorkspace(files: ["Course/Week 1.md", "Course/Week 2.md", "Root.md"])
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 2 }
         let course = try XCTUnwrap(outlineView.item(atRow: 0))
@@ -95,7 +95,7 @@ final class UiFileTreeNativeMacTests: XCTestCase {
     /// one folder lists only that folder.
     func testARefreshOfAnUnchangedRootReloadsNoRowAndAChangeListsOnlyItsFolder() async throws {
         let workspace = try makeWorkspace(files: ["Course/Week 1.md", "Other/Old.md", "Root.md"])
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         let store = try XCTUnwrap(workspace.store)
         let course = try VaultPath("Course"), other = try VaultPath("Other")
         workspace.expandedFolders.formUnion([course, other])
@@ -104,7 +104,7 @@ final class UiFileTreeNativeMacTests: XCTestCase {
         let fileTree = try XCTUnwrap(outlineView as? FileTreeOutlineView)
         let reloadsBefore = fileTree.fullReloadCount
 
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         await ManualClock.letResumedTasksRun()
         XCTAssertEqual(fileTree.fullReloadCount, reloadsBefore, "Every refresh used to reload all rows, 24,712 at the real vault's root.")
 
@@ -112,7 +112,7 @@ final class UiFileTreeNativeMacTests: XCTestCase {
         let vault = try XCTUnwrap(workspace.folderAccess?.root)
         try Data("new".utf8).write(to: vault.appendingPathComponent("Course/Week 2.md"))
         let listingsBefore = store.directoryListingCount
-        await workspace.refreshListings(changedItems: [try VaultPath("Course/Week 2.md")], foldersToListAgain: [course])
+        await workspace.listings.refresh(changedItems: [try VaultPath("Course/Week 2.md")], foldersToListAgain: [course])
         try await waitUntil { outlineView.numberOfRows == 6 }
         XCTAssertEqual(store.directoryListingCount, listingsBefore + 1)
         XCTAssertEqual(fileTree.fullReloadCount, reloadsBefore)
@@ -121,7 +121,7 @@ final class UiFileTreeNativeMacTests: XCTestCase {
     /// A row dragged into a note becomes a link to it: the editor reads the same item.
     func testARowDraggedFromTheTreeIsAVaultItemForTheEditor() async throws {
         let workspace = try makeWorkspace(files: ["Lecture.md"])
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 1 }
         let controller = try XCTUnwrap((outlineView as? FileTreeOutlineView)?.controller)
@@ -146,7 +146,7 @@ final class UiFileTreeNativeMacTests: XCTestCase {
         _ = try await index.reconcile(root: vault)
         workspace.index = index
         workspace.hasCompletedIndexScan = true
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         workspace.expandedFolders.insert(try VaultPath("Course"))
         let outlineView = try await showSidebar(of: workspace)
         // Archive, Course, Week 1.md, Inbox.md.
@@ -177,7 +177,7 @@ final class UiFileTreeNativeMacTests: XCTestCase {
     func testAFileFromTheFinderIsCopiedIntoTheFolderItLandsIn() async throws {
         let workspace = try makeWorkspace(files: ["Course/Week 1.md", "Inbox.md"])
         let vault = try XCTUnwrap(workspace.folderAccess?.root)
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 2 }
         let controller = try XCTUnwrap((outlineView as? FileTreeOutlineView)?.controller)
@@ -201,7 +201,7 @@ final class UiFileTreeNativeMacTests: XCTestCase {
     func testANotebookFromTheFinderIsConvertedIntoTheFolderItLandsIn() async throws {
         let workspace = try makeWorkspace(files: ["Course/Week 1.md", "Inbox.md"])
         let vault = try XCTUnwrap(workspace.folderAccess?.root)
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 2 }
         let controller = try XCTUnwrap((outlineView as? FileTreeOutlineView)?.controller)
@@ -225,7 +225,7 @@ final class UiFileTreeNativeMacTests: XCTestCase {
     func testAZipFromTheFinderIsUnpackedAndItsNotebooksConvertedInTheFolderItLandsIn() async throws {
         let workspace = try makeWorkspace(files: ["Course/Week 1.md", "Inbox.md"])
         let vault = try XCTUnwrap(workspace.folderAccess?.root)
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 2 }
         let controller = try XCTUnwrap((outlineView as? FileTreeOutlineView)?.controller)
@@ -252,7 +252,7 @@ final class UiFileTreeNativeMacTests: XCTestCase {
     /// A row's menu is the sidebar's: the iPad's rows show it as their context menu.
     func testARowsMenuIsTheSidebarsMenuForThatFile() async throws {
         let workspace = try makeWorkspace(files: ["Course/Week 1.md", "Inbox.md"])
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 2 }
         let controller = try XCTUnwrap((outlineView as? FileTreeOutlineView)?.controller)
@@ -274,7 +274,7 @@ final class UiFileTreeNativeMacTests: XCTestCase {
     /// The space below the last row stands for the vault's own folder.
     func testTheSpaceBelowTheRowsHasAMenuThatMakesItemsInTheVaultsFolder() async throws {
         let workspace = try makeWorkspace(files: ["Inbox.md"])
-        await workspace.refreshDirectory()
+        await workspace.listings.listAgain()
         let outlineView = try await showSidebar(of: workspace)
         try await waitUntil { outlineView.numberOfRows == 1 }
         let window = try XCTUnwrap(outlineView.window), rowFrame = outlineView.rect(ofRow: 0)

@@ -6,7 +6,7 @@
  *              failed save is told in the form or the window, and the grid's search, highlight and unreadable folder.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 29/12/2026
  */
 
@@ -163,12 +163,12 @@ final class StickerCollectionTests: XCTestCase {
         workspace.folderAccess = FolderAccess(root: vault.root)
         workspace.store = VaultStore(root: vault.root)
         workspace.index = try VaultIndex(databaseURL: vault.cacheDirectory.appendingPathComponent("index.sqlite"))
-        await workspace.refreshDirectory()
-        XCTAssertTrue(workspace.rootEntries.isEmpty)
+        await workspace.listings.listAgain()
+        XCTAssertTrue(workspace.listings.rootEntries.isEmpty)
         let collection = try XCTUnwrap(workspace.makeStickerCollection())
         let saved = try await collection.save(named: "Star") { Data("png".utf8) }
         XCTAssertTrue(vault.fileExists(at: saved.rawValue))
-        XCTAssertEqual(workspace.rootEntries.map(\.path), [saved.parent], "The stickers folder is a folder like any other.")
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path), [saved.parent], "The stickers folder is a folder like any other.")
     }
 
     /// The stickers vanished from the list, and the next one went into a new folder of the old name.
