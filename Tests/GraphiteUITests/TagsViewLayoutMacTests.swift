@@ -6,15 +6,15 @@
  *              the Mac's main thread.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 25/11/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
 import AppKit
 import SwiftUI
 import XCTest
-@testable import GraphiteIndex
+import GraphiteCore
 @testable import GraphiteUI
 import GraphiteTestSupport
 
