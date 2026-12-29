@@ -161,8 +161,8 @@ extension PerformanceBenchmarkTests {
         for panel in SidebarPanel.allCases where panel != .files {
             var showing: [MainThreadQuietWatch.Measurement] = [], leaving: [MainThreadQuietWatch.Measurement] = []
             for _ in 0..<MacSnappinessWindow.roundCount {
-                showing.append(try await quietWatch.measure { workspace.deviceDefaults.set(panel.rawValue, forKey: SidebarPanelSettingKey.panel) })
-                leaving.append(try await quietWatch.measure { workspace.deviceDefaults.set(SidebarPanel.files.rawValue, forKey: SidebarPanelSettingKey.panel) })
+                showing.append(try await quietWatch.measure { workspace.sidePanels.show(panel) })
+                leaving.append(try await quietWatch.measure { workspace.sidePanels.show(.files) })
             }
             MainThreadQuietWatch.report(scenario: "panel:\(panel.rawValue)", shape: MacSnappinessWindow.shape, measurements: showing)
             MainThreadQuietWatch.report(scenario: "panel-back-from:\(panel.rawValue)", shape: MacSnappinessWindow.shape, measurements: leaving)

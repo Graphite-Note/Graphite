@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-29 12:48
+
+- Changed [Mac]: Graphite opens a little sooner with your last note in front.
+
 ### 2026-12-29 09:34
 
 - Fixed: In Reading, a note you come back to is at the very text you left it at, without first showing an empty page or its top.

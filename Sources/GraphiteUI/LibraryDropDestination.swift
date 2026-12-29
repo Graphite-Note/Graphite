@@ -1,3 +1,15 @@
+/**
+ * File: LibraryDropDestination.swift
+ * ----------------------------------
+ * Layer: UI
+ * Description: Drops on the library and on the file list: what takes the dropped items, the view modifier that receives them
+ *              for a folder or the vault's root, and the ring drawn while a drag is held over them.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.2
+ * Date: 29/12/2026
+ */
+
 import SwiftUI
 import GraphiteCore
 
@@ -20,6 +32,13 @@ struct LibraryDropDestination: ViewModifier {
         content.onDrop(of: LibraryDropReader.acceptedTypes, isTargeted: $isTargeted) { providers in
             actions.receive(providers, folder)
         }
+    }
+}
+
+extension WorkspaceModel {
+    /// Takes drops on the file list outside any folder or file into the vault's root.
+    func rootDropDestination(isTargeted: Binding<Bool>) -> LibraryDropDestination {
+        LibraryDropDestination(folder: .root, actions: LibraryDropActions(receive: receiveDrop), isTargeted: isTargeted)
     }
 }
 

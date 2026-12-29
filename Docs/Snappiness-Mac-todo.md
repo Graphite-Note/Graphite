@@ -2,7 +2,7 @@
 
 Created: 2026-12-22.
 
-Status: baseline measured 2026-12-22 on main 20deac15; the launch no longer waits for Photos and iCloud (section 1), a split keeps the side that was open (section 2), that side keeps its reading place (section 3), and the menus of the menu bar and of the toolbar are made later (sections 4 and 5), formulas need no graphics renderer (section 6), scrolling in Reading lays no text out again (section 7), the Files filter keeps its rows from letter to letter (section 8), a launch makes the toolbar's document buttons once (section 9), a window is resized over formulas without painting their empty places (section 10), and a long table comes back into view with the rows it shows (section 11). Each fix is a numbered section with its times before and after.
+Status: baseline measured 2026-12-22 on main 20deac15; the launch no longer waits for Photos and iCloud (section 1), a split keeps the side that was open (section 2), that side keeps its reading place (section 3), and the menus of the menu bar and of the toolbar are made later (sections 4 and 5), formulas need no graphics renderer (section 6), scrolling in Reading lays no text out again (section 7), the Files filter keeps its rows from letter to letter (section 8), a launch makes the toolbar's document buttons once (section 9), a window is resized over formulas without painting their empty places (section 10), a long table comes back into view with the rows it shows (section 11), views ask for their types directly (section 12), and a start makes less of the sidebar and of the New button (section 13). Each fix is a numbered section with its times before and after.
 
 ## Request
 
@@ -384,6 +384,51 @@ Once the app runs, nothing measured is slower on the Mac. Main dea2f614, Release
 
 Opening and leaving a note, a PDF, a canvas and a base take the same instructions (within 0.3 %) or fewer (medians of 15, load average 8 to 40), tables aside, whose runs lie too far apart, and a second window 5,127 million against 5,109. The graph's opening varied too much to compare. A frame of resizing took 14.7 and 15.6 ms with the option against 14.2 and 14.8 in one round, and 16.8 and 18.8 against 16.7 and 18.6 in the other (Live Preview and Reading); typing and scrolling moved both ways. The same was not measured on the iPhone and the iPad.
 
+## 13. A start makes less of the sidebar and of the New button
+
+Issue: [#614](https://github.com/Graphite-Note/Graphite/issues/614)
+
+- [x] The sidebar shows its waiting wheel alone until the vault's files are there. Done 2026-12-29: `SidebarWaitingForFiles`, chosen by `WorkspaceModel.isFileTreeOnItsWay(in:isReopening:)` in the Mac's part of `VaultSidebar`. `SidebarWaitingForFilesMacTests` (4): a vault being reopened shows the wheel and then its files; a second vault opened in the same window shows its rows and no wheel; a vault that cannot be opened leaves no wheel; letters typed in the search field while the vault opens stay there with the focus; the wheel is a busy indicator to VoiceOver, and files can be dropped on the sidebar while it turns. A film of a start in a copy of the app: the wheel gives way to the files without a jump, and the folder that was open comes back open and scrolled to the note, as before.
+- [x] The New button makes its menu once, when it is opened. Done 2026-12-29: `.menuStyle(.button)` on `NewDocumentMenuButton`. It looks the same as before. `MacNewMenuImportTests` and `MacWindowToolbarAndSidebarTests` read its entries and its place in the toolbar.
+- [x] The benchmark of the sidebar's panels shows the panels again. Done 2026-12-29: `testMacSplitsAndPanels` set a preference that has not chosen the panel since the panel belongs to its window, so it measured nothing and gave times near 0 ms. It now asks the window for the panel.
+- [x] The test of black and white inside a coloured formula allows for a pixel. Done 2026-12-29: `testBlackAndWhiteAreTheTextColorEvenInsideAColor` failed in two full runs, and in 3 of 130 runs alone or six at a time of one build, always with 466 pixels of about 467. Two drawings of the same formula now and then differ by a pixel at an edge; a colour that shows through changes hundreds. With the change it passes 150 times out of 150.
+
+Until the files are read, the sidebar showed a wheel, written as one of the cases of the file list. SwiftUI prepares the type of a whole list before it shows any part of it, so the wheel cost as much as the search results, the library's drop places and everything else that list can hold. The Mac draws its file tree without SwiftUI, so with the wheel on its own a start needs none of it. The list's type is now prepared when it is first shown, by a search or by a panel such as Tags.
+
+The New button is a menu with an action of its own. In the automatic style SwiftUI makes all its entries at once and a second time for the toolbar's » menu, in which this button never is.
+
+Measured on the Mac on main 317a96a5, Release, without and with both changes in turns, cold starts with a small generated vault and a note in front:
+
+Medians of 16 starts of each kind, load average 20 to 59:
+
+| Start with a small vault | Before | After | Difference in the same round | Lower in |
+| --- | --- | --- | --- | --- |
+| The note's text | 714 ms (642 to 1,234) | 661 ms (577 to 1,190) | 52 ms sooner | 11 of 16 |
+| The window | 430 ms (340 to 719) | 406 ms (338 to 602) | 24 ms sooner | 8 of 16 |
+| Main thread, processor time until settled | 746 ms | 693 ms | 7 ms less | 10 of 16 |
+| Instructions until the text, in millions | 9,356 | 8,540 | 894 fewer | 15 of 16 |
+| Instructions until settled | 10,844 | 10,334 | 520 fewer | 15 of 16 |
+| Memory once settled | 83 MB | 80 MB | 3 MB less | 16 of 16 |
+
+And of 6 starts of each kind with a large vault, load average 10 to 17:
+
+| Start with a large vault | Before | After | Difference in the same round | Lower in |
+| --- | --- | --- | --- | --- |
+| The note's text | 708 ms (659 to 774) | 640 ms (558 to 678) | 58 ms sooner | 5 of 6 |
+| The window | 460 ms (398 to 515) | 414 ms (332 to 441) | 44 ms sooner | 3 of 6 |
+| Main thread, processor time until settled | 643 ms | 589 ms | 61 ms less | 6 of 6 |
+| Instructions until the text, in millions | 11,659 | 10,720 | 926 fewer | 5 of 6 |
+| Instructions until settled | 25,976 | 25,361 | 533 fewer | 6 of 6 |
+| Memory once settled | 86 MB | 82 MB | 3 MB less | 6 of 6 |
+
+No start is left out but one of each app to warm up. That the text comes sooner agrees with a trial of the same two changes on a quieter Mac (10 starts of each kind, load average 5 to 16): 70 ms sooner, in all 10 rounds. The time of the window is not proven, and neither is a comparison with the README's 0.35 s, which was measured with other work at rest.
+
+What it costs: the first search after a start and the first panel other than Files take longer, once, because the list is prepared then. Ten starts of each kind, load average 6 to 9: the longest stop of the first search is 72 ms (42 to 88), before 62 (39 to 85), its work on the main thread 159 ms, before 155, and 1,322 million instructions, before 1,222. The longest stop of the first Tags panel is 58 ms (27 to 67), before 52 (26 to 63), its main thread 62 ms, before 56, and 459 million instructions, before 354. The second time a panel is shown, the work is the same (228 and 226 million).
+
+Checked on main 317a96a5: `SidebarWaitingForFilesMacTests`, `MacNewMenuImportTests`, `MacWindowToolbarAndSidebarTests`, `ControlExplanationTests`, `ViewSwitchingMacTests` and `AppProjectTextualPatchTests` in Release; 5,621 of 5,622 interface tests in Release (those with sound left out), the last one the formula test repaired above; the iOS app and its hosted tests build, but were not run.
+
+Not checked: a drop on the sidebar and VoiceOver by hand, and a vault in iCloud.
+
 ## Known and not repaired
 
 - **A note can come late while macOS hands out no files.** Every file is read under file coordination, which one system process grants to all programs. On 2026-12-25 at 04:10 it granted nothing to any program for 26 seconds, `xcodebuild` among those waiting. Between 01:00 and 04:16 that night 6,324 of 370,786 grants took over 100 ms; nearly all were asked for by Graphite's own test runs. With other work on the Mac a grant took 34 to 38 ms, with little about 1 ms, and the read itself 0.05 ms. Meanwhile the window shows the wheel under the note's name (seen in a copy of the app with its files held from outside: empty at 0.45 s, the wheel at 0.7 s). Reading a file without the grant would end the wait, and was not built: the files are to be read under coordination (`OBJECTIVE.md`, "Safety and interoperability"). At 07:46 the same day, with the load average at up to 75, a note of one line in a test's vault came after 17.8 seconds. To be opened again when such a wait is seen on a Mac that runs none of these tests.
@@ -403,3 +448,5 @@ Opening and leaving a note, a PDF, a canvas and a base take the same instruction
 - **The last note in the first frame of a start** (as on the iPad), 2026-12-28, main a28cee2f, Release, 12 starts of each kind in turns with a generated vault, load average 4 to 8: the text came 43 ms sooner (597 ms, 565 to 643, against 640 ms, 597 to 656), in all 12 rounds, and the window 186 ms later (564 ms against 378). In a first round at a load average of 9 to 56 (16 starts of each kind) the text came at 666 ms against 703 and the window at 632 against 390. With a large vault, 6 starts of each kind at a load average of 4 to 32: the text 12 ms sooner, the window 201 ms later.
 - **The types of the first window's views asked for on another thread**, while AppKit starts, 2026-12-28, main a28cee2f with section 12's setting, Release, 14 starts of each kind in turns with a small generated vault, load average 4 to 39: the window at 371 ms against 380 and the text at 668 against 657, with the same instructions (10,588 and 10,594 million). Asking for them is over 53 ms after the process starts; what SwiftUI looks up later is mostly something else.
 - **The Writing Tools library loaded on another thread at the start** (AppKit loads it for the Edit menu before the first window, about 7 ms), same build: none of 19 starts showed a window. The process stood still without a crash report, which points to a deadlock with AppKit's own loading; the cause was not looked for. Libraries are not to be loaded beside AppKit's start. In a `sample` that load looks like 80 ms: the profiler is told of each library and the app waits for its answer.
+- **The welcome tour's tips started only while the tour is unfinished** (TipKit is otherwise started at every launch), 2026-12-29, main c5fdc1c4 with section 13's changes, load average 24 to 60: 280 million fewer instructions of 10,256 (12 of 12 starts), 1 MB less memory, and the text 16 ms sooner in the median but in only 6 of 12. Not kept: a tour asked for again in Settings did not show, on the iPad at the first request and on the Mac in none of 8 tries, because TipKit shows no tip that is asked for right after it starts. Started at launch it showed both times.
+- **The views a start does not show wrapped so that SwiftUI does not prepare them** (PDF, canvas, base, graph and sheets, in `AnyView`), 2026-12-29, main 5bd78cdc, load average 5 to 52: 106 million fewer instructions (1 %, 8 of 10 starts), with no less time or memory. The first search and the first panel were no faster.
