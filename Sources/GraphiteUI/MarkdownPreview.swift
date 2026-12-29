@@ -5,8 +5,8 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.154
- * Date: 27/12/2026
+ * Version: 0.155
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -1177,6 +1177,7 @@ final class ReadingPosition {
         lastReportNumber += 1
         blockReportNumbers[identifier] = lastReportNumber
         letGoBlocks[identifier] = nil
+        rememberPlaceAfterThisTurn()
     }
 
     func forget(_ identifier: String) {
@@ -1250,6 +1251,65 @@ final class ReadingPosition {
     }
 
     func frame(ofBlock identifier: String) -> CGRect? { blockFrames[identifier] }
+
+    /// The text at the top of the view, as last laid out, for when the view is made again.
+    private(set) var placeLeft: ReadingPlaceLeft?
+    /// The way back to it, while the view made again is on it.
+    private(set) var comeback: ReadingReturn?
+
+    private var isRememberingPlace = false
+
+    /// Notes what is at the top once the layout has told of all the blocks and of the view: each block on screen reports at
+    /// every scroll step, and one whose picture has loaded does without a scroll.
+    private func rememberPlaceAfterThisTurn() {
+        guard !isRememberingPlace else { return }
+        isRememberingPlace = true
+        DispatchQueue.main.async { [weak self] in
+            self?.isRememberingPlace = false
+            self?.rememberPlace()
+        }
+    }
+
+    /// Not while the view goes back to the place.
+    private func rememberPlace() {
+        guard comeback == nil else { return }
+        var across: (identifier: String, frame: CGRect)?
+        var below: (identifier: String, frame: CGRect)?
+        for (identifier, frame) in blockFrames where frame.maxY > visibleTop + 1 {
+            if frame.minY <= visibleTop + 1 {
+                // As in `blockLocationAtTop`: of two across the top edge, the one that reported last is on screen.
+                if (blockReportNumbers[identifier] ?? 0) > (across.flatMap { across in blockReportNumbers[across.identifier] } ?? -1) { across = (identifier, frame) }
+            } else if frame.minY < below?.frame.minY ?? .infinity {
+                below = (identifier, frame)
+            }
+        }
+        guard let (identifier, frame) = across ?? below else { return }
+        placeLeft = ReadingPlaceLeft(blockIdentifier: identifier, distanceBelowTop: frame.minY - visibleTop, blockHeight: frame.height)
+    }
+
+    /// Starts the way back to the text that was at the top, false when `blocks`, the ones shown now, have it no more. What
+    /// the view before told of its blocks no longer holds.
+    func beginComeback(showing blocks: some Sequence<String>) -> Bool {
+        guard let placeLeft, blocks.contains(placeLeft.blockIdentifier) else { return false }
+        comeback = ReadingReturn(place: placeLeft)
+        blockFrames = [:]
+        blockReportNumbers = [:]
+        letGoBlocks = [:]
+        return true
+    }
+
+    /// The next step back, nil when the view is on no way back.
+    func nextStepBack(verticalOffset: CGFloat, maximumVerticalOffset: CGFloat, viewHeight: CGFloat) -> (block: String, step: ReadingReturn.Step)? {
+        guard var comeback else { return nil }
+        let block = comeback.place.blockIdentifier
+        let step = comeback.nextStep(blockFrame: blockFrames[block], visibleTop: visibleTop, verticalOffset: verticalOffset,
+                                     maximumVerticalOffset: maximumVerticalOffset, viewHeight: viewHeight)
+        self.comeback = step == .arrived ? nil : comeback
+        return (block, step)
+    }
+
+    /// The view goes elsewhere: a scroll by hand, or a place of its own.
+    func endComeback() { comeback = nil }
 
     /// Where a jump to a block from far off starts its scroll, nil for a block near enough to scroll to from where the
     /// view is, or while it is unknown where that is.
@@ -1461,6 +1521,9 @@ struct MarkdownPreview: View {
         theme?.readableColumnWidth(forTextSize: configuration.textSize) ?? ReadingConfiguration.readableColumnWidth(forTextSize: configuration.textSize)
     }
     @State private var hasRestoredPosition = false
+    /// Counts the layouts of a view that goes back to the place it was left at: each is followed by a step there, in the
+    /// same frame (`ReadingReturn`).
+    @State private var comebackLayoutCount = 0
     /// Keeps the view at its top while its width changes (`ReadingTopHold`).
     @State private var topHold = ReadingTopHold()
     /// Whether the view is placing the text the editor showed, hidden meanwhile, nil until the view knows, while
@@ -1486,6 +1549,8 @@ struct MarkdownPreview: View {
     @State private var scrollState = ReadingScrollState()
     /// Counts the times the view lost every block, each of which may have left it below the text (`ReadingBelowTheText`).
     @State private var belowTextReturnCount = 0
+    /// Counts the jumps to the end that stopped before the note's (`ReadingJumpToTheEnd`).
+    @State private var shortJumpCount = 0
     /// Which stack of blocks this is: another one is made to find the way back from below the text.
     @State private var blockStackCount = 0
     /// Whether that stack makes the blocks out of sight too (`ReadingBelowTheText.mostBlocksMadeAtOnce`).
@@ -1578,11 +1643,14 @@ struct MarkdownPreview: View {
             .overlay { if let imageActions { ReadingPictureHoverLayer(hover: pictureHover, actions: imageActions) } }
             .coordinateSpace(.named(ReadingCoordinateSpace.name))
             .onScrollGeometryChange(for: ReadingViewport.self) { geometry in
+                // The container's size leaves out the insets already: counted again, the bars of the iPhone put the end 208
+                // points below the last place the view can scroll to.
                 ReadingViewport(verticalOffset: max(0, geometry.contentOffset.y + geometry.contentInsets.top),
-                                maximumVerticalOffset: max(0, geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom - geometry.containerSize.height),
+                                maximumVerticalOffset: max(0, geometry.contentSize.height - geometry.containerSize.height),
                                 topInset: geometry.contentInsets.top, height: geometry.containerSize.height, width: geometry.containerSize.width)
             } action: { _, viewport in
                 follow(viewport)
+                if savedPosition?.comeback != nil { comebackLayoutCount += 1 }
                 savedPosition?.visibleHeight = viewport.height - viewport.topInset
                 savedPosition?.recordShownVerticalOffset(viewport.verticalOffset, topInset: viewport.topInset)
                 // Until a saved position is restored, the view's first offsets must not
@@ -1602,11 +1670,14 @@ struct MarkdownPreview: View {
                 savedPosition?.verticalOffset = viewport.verticalOffset
             }
             .onScrollPhaseChange { _, phase in
+                scrollState.isScrolledByHand = phase == .tracking || phase == .interacting || phase == .decelerating
                 // Direct scrolling always takes precedence over an old checkpoint,
                 // including when edits have shortened the document since it was read.
                 if phase == .interacting {
                     pendingRestorationOffset = nil
+                    savedPosition?.endComeback()
                     scrollState.handScrollCount += 1
+                    scrollState.jumpToTheEnd.end()
                     linkPreviews?.close()
                     pictureHover.hide()
                 }
@@ -1643,11 +1714,19 @@ struct MarkdownPreview: View {
                 // top. A link or a search match to show wins over it.
                 if !hasRestoredPosition, let start = takeStart?() {
                     hasRestoredPosition = true
+                    savedPosition?.endComeback()
                     await begin(at: start, scrollProxy: scrollProxy)
                 }
                 // Shown whatever happened to the placing: cancelled, or nothing to place.
                 isPlacingShownText = false
                 didShowText?()
+                if !hasRestoredPosition, savedPosition?.comeback != nil {
+                    // This task can begin before the first layout, whose steps lead back.
+                    do { try await headingScrollClock.sleep(for: Self.headingApproachDelay) } catch { return }
+                    stepBack(scrollProxy: scrollProxy)
+                    hasRestoredPosition = true
+                    savedPosition?.verticalOffset = scrollState.viewport.verticalOffset
+                }
                 if !hasRestoredPosition {
                     hasRestoredPosition = true
                     if headingScrollRequest == nil || headingScrollRequest?.token == handledScrollToken,
@@ -1668,13 +1747,20 @@ struct MarkdownPreview: View {
                 guard !request.anchor.isEmpty else { return }
                 await scroll(toTarget: request.readingScrollTarget(in: blocks), scrollProxy: scrollProxy, isAnimated: isNoteShownAlready)
             }
+            .onChange(of: comebackLayoutCount) { stepBack(scrollProxy: scrollProxy) }
             .onChange(of: savedPosition?.blocksLoss.count) { if !scrollState.isReturningFromBelowTheText { belowTextReturnCount += 1 } }
             .task(id: belowTextReturnCount) { await returnFromBelowTheText(scrollProxy: scrollProxy) }
+            .task(id: shortJumpCount) { await finishJumpToTheEnd(scrollProxy: scrollProxy) }
+        }
+        // Before the view is first drawn: the task below runs after it, and the note came back as an empty page first.
+        .onAppear {
+            savedPosition?.endComeback()
+            if blocks.isEmpty, let keptBuild { showAtPlaceLeft(keptBuild) }
         }
         .task(id: buildRequest) {
             if let shownBuildKey, shownBuildKey.describesBuild(of: source, path: path, root: root, configuration: configuration) { return }
-            if blocks.isEmpty, let cachedBuild = blocksCache?.lastBuild, cachedBuild.key.describesBuild(of: source, path: path, root: root, configuration: configuration) {
-                show(cachedBuild)
+            if blocks.isEmpty, let keptBuild {
+                showAtPlaceLeft(keptBuild)
                 return
             }
             do {
@@ -1689,7 +1775,7 @@ struct MarkdownPreview: View {
                 let cachedBuild = ReadingBlocksCache.Build(key: key, blocks: build.blocks, hasMissingEmbeds: hasMissingEmbeds,
                                                           blockLocations: build.blockLocations, foldKeys: build.foldKeys, pageLook: build.pageLook,
                                                           inlineAudioLocations: build.inlineAudioLocations)
-                show(cachedBuild)
+                if blocks.isEmpty { showAtPlaceLeft(cachedBuild) } else { show(cachedBuild) }
                 blocksCache?.lastBuild = cachedBuild
             } catch is CancellationError {
             } catch {
@@ -1714,8 +1800,15 @@ struct MarkdownPreview: View {
     /// The reading follow's viewport, and the top held while the width changes, unless the person scrolled meanwhile or
     /// the view places a saved position or the editor's text.
     private func follow(_ viewport: ReadingViewport) {
+        let formerViewport = scrollState.viewport
         scrollState.viewport = viewport
         let isHoldingTop = hasRestoredPosition && pendingRestorationOffset == nil && isPlacingShownText != true
+        if !isHoldingTop || topHold.isPaused {
+            scrollState.jumpToTheEnd.end()
+        } else if scrollState.jumpToTheEnd.isShort(from: formerViewport.verticalOffset, end: formerViewport.maximumVerticalOffset,
+                                                   to: viewport.verticalOffset, end: viewport.maximumVerticalOffset, height: viewport.height) {
+            shortJumpCount += 1
+        }
         let widthAndOffset = ReadingWidthAndOffset(width: viewport.width, verticalOffset: viewport.verticalOffset)
         if topHold.follow(widthAndOffset, isEnabled: isHoldingTop, handScrollCount: scrollState.handScrollCount) { scrollPosition.scrollTo(y: 0) }
     }
@@ -1753,21 +1846,36 @@ struct MarkdownPreview: View {
         return true
     }
 
+    /// The view after the stack had time to lay out; nil once a jump to a heading or the place the note was left at shows
+    /// its own block, or a scroll by hand since `handScrollCount` wins.
+    private func settledPosition(sinceHandScroll handScrollCount: Int) async -> ReadingPosition? {
+        do { try await headingScrollClock.sleep(for: Self.headingScrollSettlingDelay) } catch { return nil }
+        guard hasRestoredPosition, !topHold.isPaused, scrollState.handScrollCount == handScrollCount else { return nil }
+        return savedPosition
+    }
+
+    /// Waits until no finger moves the view any more, false when a newer request takes over. A finger still on the scroll
+    /// bar set the view back to where the finger was, over every scroll made here: the note went to and fro between its
+    /// end and its top, and stayed at the top (HUNT-2132).
+    private func scrollByHandEnds() async -> Bool {
+        while scrollState.isScrolledByHand {
+            do { try await headingScrollClock.sleep(for: Self.headingScrollSettlingDelay) } catch { return false }
+        }
+        return true
+    }
+
+    /// The last of the note's blocks that no fold hides.
+    private var lastShownBlock: String? { ReadingBlocksView.visible(blocks, folding: folding, foldKeys: foldKeys).last?.block.id }
+
     /// Shows the note's end when the view stays on the empty page below it (`ReadingBelowTheText`). Nothing when a block came
     /// meanwhile, as in any other scroll.
     private func returnFromBelowTheText(scrollProxy: ScrollViewProxy) async {
+        guard belowTextReturnCount > 0, await scrollByHandEnds() else { return }
         let handScrollCount = scrollState.handScrollCount
-        /// The view after the stack had time to lay out; nil once a jump to a heading or the place the note was left at shows
-        /// its own block, or a scroll by hand wins.
-        func settledPosition() async -> ReadingPosition? {
-            do { try await headingScrollClock.sleep(for: Self.headingScrollSettlingDelay) } catch { return nil }
-            guard hasRestoredPosition, !topHold.isPaused, scrollState.handScrollCount == handScrollCount else { return nil }
-            return savedPosition
-        }
-        guard belowTextReturnCount > 0, isPlacingShownText != true, let position = await settledPosition(), !position.hasLaidOutBlocks,
+        guard isPlacingShownText != true, let position = await settledPosition(sinceHandScroll: handScrollCount), !position.hasLaidOutBlocks,
               ReadingBelowTheText.isPast(verticalOffset: scrollState.viewport.verticalOffset, maximumVerticalOffset: scrollState.viewport.maximumVerticalOffset,
                                          height: scrollState.viewport.height),
-              let lastBlock = ReadingBlocksView.visible(blocks, folding: folding, foldKeys: foldKeys).last?.block.id else { return }
+              let lastBlock = lastShownBlock else { return }
         // Unseen meanwhile, as the way goes over the note's top. The stack finds no block from where it lost them all, and asked
         // for one it went to and fro without end. A stack made anew at the top finds the last block, as when a note opens, and
         // one that makes every block knows how high they are from then on.
@@ -1775,19 +1883,32 @@ struct MarkdownPreview: View {
         isPlacingShownText = true
         defer { scrollState.isReturningFromBelowTheText = false; isPlacingShownText = false }
         scrollPosition.scrollTo(y: 0)
-        guard await settledPosition() != nil else { return }
+        guard await settledPosition(sinceHandScroll: handScrollCount) != nil else { return }
         makesEveryBlock = blocks.count <= ReadingBelowTheText.mostBlocksMadeAtOnce
         blockStackCount += 1
-        guard await settledPosition() != nil else { return }
-        var frame = position.frame(ofBlock: lastBlock)
+        guard await settledPosition(sinceHandScroll: handScrollCount) != nil else { return }
+        await show(lastBlock: lastBlock, sinceHandScroll: handScrollCount, scrollProxy: scrollProxy)
+    }
+
+    /// Goes on to the note's end after a jump that stopped where the stack took the end to be (`ReadingJumpToTheEnd`).
+    /// Without any block on screen the view is below the text, which `returnFromBelowTheText` looks into.
+    private func finishJumpToTheEnd(scrollProxy: ScrollViewProxy) async {
+        guard shortJumpCount > 0, await scrollByHandEnds() else { return }
+        let handScrollCount = scrollState.handScrollCount
+        guard let position = await settledPosition(sinceHandScroll: handScrollCount), position.hasLaidOutBlocks,
+              !scrollState.isReturningFromBelowTheText, let lastBlock = lastShownBlock else { return }
+        await show(lastBlock: lastBlock, sinceHandScroll: handScrollCount, scrollProxy: scrollProxy)
+    }
+
+    /// Scrolls to the note's last block until it is made, in sight, and where it was a moment ago: the stack corrects its
+    /// count of the heights above it as it makes them.
+    private func show(lastBlock: String, sinceHandScroll handScrollCount: Int, scrollProxy: ScrollViewProxy) async {
+        var frame = savedPosition?.frame(ofBlock: lastBlock)
         for _ in 0..<Self.rowScrollAttemptLimit {
             scrollProxy.scrollTo(lastBlock, anchor: (frame?.height ?? 0) > scrollState.viewport.height ? .bottom : .top)
-            // A stack of every block goes there at once.
-            if makesEveryBlock, frame != nil { return }
-            guard await settledPosition() != nil else { return }
+            guard let position = await settledPosition(sinceHandScroll: handScrollCount) else { return }
             let settledFrame = position.frame(ofBlock: lastBlock)
-            // Made, and where it was a moment ago.
-            if let settledFrame, settledFrame == frame { return }
+            if let settledFrame, settledFrame == frame, settledFrame.minY < scrollState.viewport.height { return }
             frame = settledFrame
         }
     }
@@ -1829,6 +1950,38 @@ struct MarkdownPreview: View {
         }
     }
 
+    /// The note's last build, while it still says how the note is drawn now.
+    private var keptBuild: ReadingBlocksCache.Build? {
+        guard let lastBuild = blocksCache?.lastBuild,
+              lastBuild.key.describesBuild(of: source, path: path, root: root, configuration: configuration) else { return nil }
+        return lastBuild
+    }
+
+    /// Shows a note that comes back with its tab in the view's first frame, at the text it was left at. Shown by the view's
+    /// tasks, it was an empty page, then the note's top, and only then near its place. A link, a search match, or the text
+    /// the editor showed (`startsHidden`) has a place of its own, which the view's task goes to.
+    private func showAtPlaceLeft(_ build: ReadingBlocksCache.Build) {
+        show(build)
+        guard !hasRestoredPosition, !startsHidden, headingScrollRequest == nil || headingScrollRequest?.token == handledScrollToken,
+              let savedPosition, savedPosition.verticalOffset > 0 else { return }
+        let shownBlocks = ReadingBlocksView.visible(build.blocks, folding: folding, foldKeys: build.foldKeys)
+        guard savedPosition.beginComeback(showing: shownBlocks.lazy.map(\.block.id)) else { return }
+        // About there, for the first layout; the steps after it go to the text itself.
+        scrollPosition.scrollTo(y: savedPosition.verticalOffset)
+    }
+
+    /// Makes the next step back to the place the view was left at.
+    private func stepBack(scrollProxy: ScrollViewProxy) {
+        let viewport = scrollState.viewport
+        guard let (block, step) = savedPosition?.nextStepBack(verticalOffset: viewport.verticalOffset, maximumVerticalOffset: viewport.maximumVerticalOffset,
+                                                              viewHeight: viewport.height) else { return }
+        switch step {
+        case .showBlock(let anchor): scrollProxy.scrollTo(block, anchor: anchor)
+        case .scroll(let verticalOffset): scrollPosition.scrollTo(y: verticalOffset)
+        case .arrived: break
+        }
+    }
+
     private func show(_ build: ReadingBlocksCache.Build) {
         savedPosition?.blockLocations = build.blockLocations
         foldKeys = build.foldKeys
@@ -1865,6 +2018,9 @@ fileprivate final class ReadingScrollState {
     var viewport = ReadingViewport(verticalOffset: 0, maximumVerticalOffset: 0, topInset: 0)
     /// How many times the person began scrolling by hand, so a scroll still settling gives way.
     var handScrollCount = 0
+    /// While fingers are on the page or its scroll bar, or the scroll they began runs out.
+    var isScrolledByHand = false
+    var jumpToTheEnd = ReadingJumpToTheEnd()
     /// While the view goes from the empty page below the text to the note's end (`ReadingBelowTheText`).
     var isReturningFromBelowTheText = false
 }
@@ -3896,8 +4052,47 @@ final class ReadingImageCache: @unchecked Sendable {
     /// width, so `latestThumbnail(for:kind:)` finds it without knowing that width.
     private let latestKeys = NSCache<NSString, NSString>()
 
-    init(totalCostLimit: Int = ReadingImageCache.defaultTotalCostLimit) {
+    /// Reads a picture for `browsedThumbnail` without downloading it; nil for one only in the cloud that has no thumbnail.
+    typealias BrowsedImageReader = @Sendable (_ location: URL, _ pixelWidth: Int) async throws -> CGImage?
+    private let readBrowsedImage: BrowsedImageReader
+
+    /// - Parameter readBrowsedImage: How a picture is read without a download, which a test stands in for.
+    init(totalCostLimit: Int = ReadingImageCache.defaultTotalCostLimit, readBrowsedImage: @escaping BrowsedImageReader = { location, pixelWidth in
+        let limit = PreviewPixelLimit(maximumPixelDimension: ReadingThumbnailKind.inline.maximumDimension, displayPixelWidth: pixelWidth)
+        return try await ImageFileService().imageWithoutDownload(at: location, limit: limit, maximumCloudPixelDimension: pixelWidth)
+    }) {
+        self.readBrowsedImage = readBrowsedImage
         entries.totalCostLimit = totalCostLimit
+    }
+
+    /// The thumbnail last made by `browsedThumbnail`, or for the note's own text at the same width.
+    func lastBrowsedThumbnail(for location: URL, pixelWidth: Int) -> ReadingThumbnail? {
+        entries.object(forKey: Self.browsedKey(for: location, pixelWidth: pixelWidth))?.thumbnail
+            ?? lastThumbnail(for: location, kind: .inline, displayPixelWidth: pixelWidth)
+    }
+
+    /// The picture for a list or a grid being looked through, `pixelWidth` pixels wide. A picture only in the cloud shows
+    /// its provider's thumbnail, and none where there is none: looking through pictures downloads nothing. Kept under a key
+    /// of its own, so that a note never shows the provider's smaller picture for its embed.
+    func browsedThumbnail(for location: URL, pixelWidth: Int) async throws -> ReadingThumbnail? {
+        let key = Self.browsedKey(for: location, pixelWidth: pixelWidth)
+        let attributes = try? FileManager.default.attributesOfItem(atPath: location.path) // Unread: the picture is not kept.
+        let modificationDate = attributes?[.modificationDate] as? Date
+        let byteCount = (attributes?[.size] as? NSNumber)?.intValue
+        if let modificationDate, let byteCount, let entry = entries.object(forKey: key),
+           entry.fileModificationDate == modificationDate, entry.fileByteCount == byteCount { return entry.thumbnail }
+        guard let image = try await readBrowsedImage(location, pixelWidth) else { return nil }
+        let thumbnail = ReadingThumbnail(image: image, aspectRatio: image.height > 0 ? CGFloat(image.width) / CGFloat(image.height) : 1,
+                                         isEditableDrawing: false, statedWidth: nil)
+        if let modificationDate, let byteCount {
+            entries.setObject(Entry(fileModificationDate: modificationDate, fileByteCount: byteCount, thumbnail: thumbnail), forKey: key,
+                              cost: image.bytesPerRow * image.height)
+        }
+        return thumbnail
+    }
+
+    private static func browsedKey(for location: URL, pixelWidth: Int) -> NSString {
+        "browsed|\(pixelWidth)|\(location.standardizedFileURL.path)" as NSString
     }
 
     /// The thumbnail last made or handed out for the file, at whatever width it was decoded

@@ -6,8 +6,8 @@
  *              property's values, the vault's tags under `tags`, the note's own left out, and the text a choice writes.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 27/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -143,6 +143,20 @@ final class PropertyCompletionTests: XCTestCase {
         XCTAssertFalse(notes.map(\.text).contains("Trip"), "A note is not offered to itself.")
     }
 
+    /// Asked for 2026-12-28: "when it's empty, you need to show everything, starting with the things already in" the note.
+    func testTheNotesThisNoteLinksToComeBeforeTheRecentOnes() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: [
+            "Trip.md": "---\nplace: \"[[Vevey]]\"\n---\nSee [[Zermatt]] and [Bern](Bern.md), %% [[Hidden]] %% again [[Zermatt|there]].",
+            "Zermatt.md": "", "Bern.md": "", "Vevey.md": "", "Hidden.md": "", "Aarau.md": "", "Lugano.md": "",
+        ])
+        try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
+        await workspace.open(try VaultPath("Lugano.md"))
+        await workspace.open(try VaultPath("Trip.md"))
+        let notes = await workspace.propertySuggestions(linkingFrom: try VaultPath("Trip.md")).notes(matching: "")
+        XCTAssertEqual(notes.prefix(4).map(\.shownTitle), ["Vevey", "Zermatt", "Bern", "Lugano"], "Linked here, in reading order, then the one opened lately.")
+        XCTAssertEqual(Set(notes.dropFirst(4).map(\.shownTitle)), ["Aarau", "Hidden"], "Then the rest, each once.")
+    }
+
     /// HUNT-877: `[[C#/Topic]]` means a heading of a note `C`, and reached nothing.
     func testANoteInAFolderNoWikilinkCanNameIsLinkedSoThatTheLinkReachesIt() async throws {
         let (workspace, _) = try await testBed.openedWorkspace(files: [
@@ -151,8 +165,11 @@ final class PropertyCompletionTests: XCTestCase {
         try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
         let topic = try VaultPath("C#/Topic.md"), besideIt = try VaultPath("C#/Lab.md"), elsewhere = try VaultPath("Math/Lab.md")
         for (note, link) in [(besideIt, "[[Topic]]"), (elsewhere, "[Topic](C%23/Topic.md)")] {
-            let suggested = await workspace.propertySuggestions(linkingFrom: note).notes(matching: "Topic")
-            let chosen = suggested.map { suggestion in PropertyLinkTyping.completed(prefix: "", with: suggestion) }
+            let suggestions = workspace.propertySuggestions(linkingFrom: note)
+            var chosen: [String] = []
+            for suggestion in await suggestions.notes(matching: "Topic") {
+                chosen.append(PropertyLinkTyping.completed(prefix: "", with: await suggestions.linked(suggestion)))
+            }
             XCTAssertTrue(chosen.contains(link), "\(chosen)")
             let relationTarget = await workspace.baseNoteServices?.linkTarget(topic, note)
             XCTAssertEqual(relationTarget.map { target in BaseRelation.writtenItem(target: target, of: topic) }, link)
@@ -176,8 +193,17 @@ final class PropertyCompletionTests: XCTestCase {
         try await waitUntil("the vault is indexed", timeoutSeconds: 20) { workspace.hasCompletedIndexScan }
         let suggestions = workspace.propertySuggestions(linkingFrom: try VaultPath("Editing.md"))
         let sharedName = await suggestions.notes(matching: "Annette")
-        XCTAssertEqual(sharedName.map(\.text), ["Clients/Ann"], "The name alone would reach the other note.")
+        let annette = try XCTUnwrap(sharedName.first)
+        XCTAssertEqual(sharedName.count, 1)
+        XCTAssertEqual([annette.shownTitle, annette.folderText], ["Annette Jones", "Clients"])
+        let linkToAnn = await suggestions.linked(annette).link
+        XCTAssertEqual(linkToAnn, "[[Clients/Ann]]", "The name alone would reach the other note.")
         let foundTwice = await suggestions.notes(matching: "Rob")
-        XCTAssertEqual(Set(foundTwice.map(\.text)), ["Rob"], "A note found by its name and its alias is still one note.")
+        XCTAssertEqual(Set(foundTwice.map(\.path)), [try VaultPath("Clients/Rob.md")], "A note found by its name and its alias is still one note.")
+        XCTAssertEqual(Set(foundTwice.map(\.id)).count, foundTwice.count, "Each is a row of its own.")
+        for found in foundTwice {
+            let link = await suggestions.linked(found).link
+            XCTAssertEqual(link, "[[Rob]]")
+        }
     }
 }

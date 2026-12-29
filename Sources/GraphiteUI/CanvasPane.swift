@@ -6,8 +6,8 @@
  *              More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.30
- * Date: 26/12/2026
+ * Version: 0.31
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -138,10 +138,9 @@ struct CanvasPane: View {
                 Task { await workspace.open(path, pdfPageIndex: pageIndex) }
             },
             baseContext: workspace.baseEmbedContext(for: canvasPath, inTab: tabID),
-            imageActions: ReadingImageActions(providerIdentity: ObjectIdentifier(workspace), viewImage: { [workspace] path in
-                workspace.viewedImageNote = nil
-                workspace.viewedImage = path
-            }, editDrawing: nil, tabOpening: workspace.pictureTabOpening(fromTab: tabID), saveToPhotos: workspace.savePictureToPhotos),
+            imageActions: ReadingImageActions(providerIdentity: ObjectIdentifier(workspace), viewImage: { path in zoom(path) }, editDrawing: nil,
+                                              tabOpening: workspace.pictureTabOpening(fromTab: tabID), saveToPhotos: workspace.savePictureToPhotos,
+                                              naming: workspace.pictureNameActions { path in zoom(path) }),
             pluginHost: workspace.communityPlugins.hostWhilePluginsAreOn,
             pluginsTurnOnOffer: workspace.communityPlugins.turnOnOfferWhilePluginsAreOff, fileMenuActions: { [workspace, tabID] path in
                 workspace.listedFileMenuActions(for: path, fromTab: tabID)
@@ -232,7 +231,7 @@ struct CanvasPane: View {
         // bar has no room for, so there is one such menu, also on iPhone Duo's side bar.
         // Its icons take the tint of the items themselves: the column's accent, faint on the menu's
         // material in the dark, reached them past the bar's own (HUNT-280).
-        ToolbarOverflowMenu { moreMenuItems.tint(.primary) }
+        MoreToolbarMenu { moreMenuItems.tint(.primary) }
         #endif
     }
 

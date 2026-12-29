@@ -7,8 +7,8 @@
  *              stopping a scan being prepared, the locked PDF's prompt and the author written into a PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -78,9 +78,8 @@ final class BugHuntLooksHostedTests: SettingsHostedTestCase {
         touches.end()
     }
 
-    /// Opens the menu of the button `label` shows, without a touch: the button of a sheet that is still settling is not
-    /// where its accessibility frame says, and a tap beside it closes the sheet.
-    private func openMenu(_ label: String, in view: UIView) async throws {
+    /// The one menu button of `view`, once `label` shows.
+    private func menuButton(_ label: String, in view: UIView) async throws -> UIButton {
         var menuButtons: [UIButton] = []
         try await waitUntil("the menu button \(label)", timeoutSeconds: 15) {
             guard self.accessibilityElements(in: view).contains(where: { object in object.accessibilityLabel == label }) else { return false }
@@ -88,7 +87,13 @@ final class BugHuntLooksHostedTests: SettingsHostedTestCase {
             return !menuButtons.isEmpty
         }
         XCTAssertEqual(menuButtons.count, 1, "One menu button shows: \(menuButtons.map { button in button.accessibilityLabel ?? "no label" })")
-        menuButtons.last?.performPrimaryAction()
+        return try XCTUnwrap(menuButtons.last)
+    }
+
+    /// Opens the menu of the button `label` shows, without a touch: the button of a sheet that is still settling is not
+    /// where its accessibility frame says, and a tap beside it closes the sheet.
+    private func openMenu(_ label: String, in view: UIView) async throws {
+        try await menuButton(label, in: view).performPrimaryAction()
     }
 
     private static func menuButtons(in view: UIView) -> [UIButton] {
@@ -118,6 +123,13 @@ final class BugHuntLooksHostedTests: SettingsHostedTestCase {
         touches.end()
     }
 
+    /// Whether a menu is drawn in any window of the scene, also one that is closing.
+    private var isAMenuDrawn: Bool {
+        (window?.windowScene?.windows ?? []).contains { shown in
+            descendants(of: shown, matching: UIView.self).contains { view in String(describing: type(of: view)).contains("ContextMenu") }
+        }
+    }
+
     private static func isInMenu(_ view: UIView?) -> Bool {
         sequence(first: view, next: { shown in shown?.superview }).contains { shown in
             shown.map { shown in String(describing: type(of: shown)).contains("ContextMenu") } ?? false
@@ -137,6 +149,21 @@ final class BugHuntLooksHostedTests: SettingsHostedTestCase {
         })
         let frame = more.accessibilityFrame
         await tapAsAFinger(at: CGPoint(x: frame.midX, y: frame.midY))
+    }
+
+    /// Show Pages of the open More menu. iOS 26's menu runs no entry for a synthesized tap, so the entry is run from the
+    /// menu there, as the tap runs it.
+    private func showPagesFromTheMoreMenu(in controller: UIViewController) async throws {
+        if #available(iOS 27, *) {
+            let showPages = try await elementInAnyWindow("Show Pages in the More menu") { object in object.accessibilityLabel == "Show Pages" }
+            await tapAsAFinger(on: showPages.element, in: showPages.window)
+        } else {
+            let entry = try XCTUnwrap(MoreMenuReader().entries(in: controller).first { entry in entry.action.title == "Show Pages" })
+            controller.presentedViewController?.dismiss(animated: false)
+            // Until it is gone the menu is the presented controller, and would be taken for the sheet.
+            try await waitUntil("the More menu is gone", timeoutSeconds: 10) { controller.presentedViewController == nil }
+            entry.action.performWithSender(nil, target: nil)
+        }
     }
 
     private func tapAsAFinger(at point: CGPoint) async {
@@ -175,13 +202,17 @@ final class BugHuntLooksHostedTests: SettingsHostedTestCase {
         // A phone's bottom bar has no palette button: Find's field turns into the palette on a first ">".
         let button = try await element(in: controller, "the Find button") { object in object.accessibilityLabel == "Find Note" }
         if !button.accessibilityActivate() { await tap(button) }
-        var paletteField: UITextField?
+        var paletteField: (UIView & UITextInput)?
         try await waitUntil("Find's field takes the typing", timeoutSeconds: 10) {
-            paletteField = self.textFields(in: controller.view).first { field in field.isFirstResponder }
+            // On a phone Find's field is a text view of one line (`PaletteQueryField`).
+            let textViews = self.descendants(of: controller.view, matching: UITextView.self).filter { textView in textView.isEditable && !(textView is MarkdownTextView) }
+            let fields: [UIView & UITextInput] = self.textFields(in: controller.view) + textViews
+            // Before iOS 27 SwiftUI gives no field of a hosted window the keyboard by itself; in the app it does (iOS 26.5).
+            if #unavailable(iOS 27) { fields.first { field in field.window != nil }?.becomeFirstResponder() }
+            paletteField = fields.first { field in field.isFirstResponder }
             return paletteField != nil
         }
-        paletteField?.text = ">"
-        paletteField?.sendActions(for: .editingChanged)
+        paletteField?.insertText(">")
         // The software keyboard comes up unless the simulator has a hardware keyboard connected.
         let keyboardDeadline = ContinuousClock.now + .seconds(5)
         try await waitUntil("the keyboard is up or five seconds have passed") {
@@ -212,6 +243,11 @@ final class BugHuntLooksHostedTests: SettingsHostedTestCase {
         let settledUntil = ContinuousClock.now + .seconds(1)
         try await waitUntil("the menu has opened") { ContinuousClock.now >= settledUntil }
         try await requestLook(named: "Phone note's More menu")
+        guard #available(iOS 27, *) else {
+            let entry = MoreMenuReader().entries(in: controller).first { entry in entry.action.title == "Save Now" }
+            XCTAssertEqual(entry?.path.last, "File", "Save Now is in the File menu.")
+            return
+        }
         if !file.element.accessibilityActivate() { await tapAsAFinger(on: file.element, in: file.window) }
         _ = try await elementInAnyWindow("Save Now in the File menu") { object in object.accessibilityLabel == "Save Now" }
         try await requestLook(named: "Phone note's File menu")
@@ -228,9 +264,9 @@ final class BugHuntLooksHostedTests: SettingsHostedTestCase {
         let session = try XCTUnwrap(workspace.pdfSession)
         let controller = try hostAsOnAPhone(GraphiteRootView(workspace: workspace))
         try await openMoreMenu(in: controller)
-        let showPages = try await elementInAnyWindow("Show Pages in the More menu") { object in object.accessibilityLabel == "Show Pages" }
+        _ = try await elementInAnyWindow("Show Pages in the More menu") { object in object.accessibilityLabel == "Show Pages" }
         try await requestLook(named: "Phone PDF More menu")
-        await tapAsAFinger(on: showPages.element, in: showPages.window)
+        try await showPagesFromTheMoreMenu(in: controller)
         try await waitUntil("the pages show in a sheet", timeoutSeconds: 10) { controller.presentedViewController != nil }
         _ = try await element(in: controller, "page 3 in the sheet") { object in object.accessibilityLabel == "Page 3" }
         try await requestLook(named: "Phone Show Pages sheet")
@@ -268,16 +304,32 @@ final class BugHuntLooksHostedTests: SettingsHostedTestCase {
         let session = try XCTUnwrap(workspace.pdfSession)
         let controller = try hostAsOnAPhone(GraphiteRootView(workspace: workspace))
         try await openMoreMenu(in: controller)
-        let showPages = try await elementInAnyWindow("Show Pages in the More menu") { object in object.accessibilityLabel == "Show Pages" }
-        await tapAsAFinger(on: showPages.element, in: showPages.window)
+        try await showPagesFromTheMoreMenu(in: controller)
         try await waitUntil("the pages show in a sheet", timeoutSeconds: 10) { controller.presentedViewController != nil }
         let sheet = try XCTUnwrap(controller.presentedViewController)
         let select = try await elementInAnyWindow("Select in the sheet") { object in object.accessibilityLabel == "Select" }
         if !select.element.accessibilityActivate() { await tapAsAFinger(on: select.element, in: select.window) }
-        try await openMenu("1 Selected", in: sheet.view)
-        try await tapMenuItem("Delete Page…")
+        if #available(iOS 27, *) {
+            try await openMenu("1 Selected", in: sheet.view)
+            try await tapMenuItem("Delete Page…")
+        } else {
+            // iOS 26's menu runs no entry for a synthesized tap, so the entry is run from the menu once that is closed.
+            let button = try await menuButton("1 Selected", in: sheet.view)
+            // The menu is filled as it opens.
+            button.performPrimaryAction()
+            let menu = try XCTUnwrap(button.menu)
+            let entry = try XCTUnwrap(MoreMenuReader().entries(of: menu).first { entry in entry.action.title == "Delete Page…" })
+            button.contextMenuInteraction?.dismissMenu()
+            // The sheet presents nothing while the closing menu is still drawn, more than a second after it let go of it.
+            try await waitUntil("the sheet's menu is gone", timeoutSeconds: 15) { !self.isAMenuDrawn }
+            entry.action.performWithSender(nil, target: nil)
+        }
 
         let confirm = try await elementInAnyWindow("the question over the sheet") { object in object.accessibilityLabel == "Delete Page" }
+        // An answer given while the question still comes in is not taken.
+        try await waitUntil("the question has settled", timeoutSeconds: 10) {
+            sheet.presentedViewController.map { question in !question.isBeingPresented && question.transitionCoordinator == nil } == true
+        }
         XCTAssertNotNil(sheet.presentingViewController, "The sheet stays open while it asks.")
         XCTAssertEqual(session.pageCount, 3, "Nothing is deleted before the answer.")
         if !confirm.element.accessibilityActivate() { await tapAsAFinger(on: confirm.element, in: confirm.window) }
@@ -352,6 +404,7 @@ final class BugHuntLooksHostedTests: SettingsHostedTestCase {
         }
         XCTAssertTrue(secondSpinner.accessibilityActivate())
         let stop = try await element(in: controller, "Stop and Discard the Scan") { object in object.accessibilityLabel == "Stop and Discard the Scan" }
+        try SynthesizedInputCapability.requireItReachesSystemControls("Stopping a scan from the question was not checked by hand on iOS 26.")
         if !stop.accessibilityActivate() { await tap(stop) }
         try await waitUntil("stopping ends the preparing", timeoutSeconds: 10) { !processing.isProcessing }
         _ = try await element(in: controller, "the New button again") { object in object.accessibilityLabel == "New" }

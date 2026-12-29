@@ -6,8 +6,8 @@
  *              they change is written, and the moves that wait behind another's question.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 25/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -66,6 +66,41 @@ extension WorkspaceModel {
         await vaultChangesAskedFor.including {
             await planMove(vaultChangesInTurn.request(path, to: destination, givingBack: textsBeforeMove), asking: ask)
         }
+    }
+
+    /// Moves an item and waits for the whole move, also where the person is asked whether to update links or the move waits
+    /// behind another.
+    /// - Parameter answerDeadline: How long the item may be neither asked about nor moving before the question counts as dismissed.
+    /// - Returns: `.moved` or `.refused`; `.refused(.cancelled)` when the question was dismissed.
+    func moveAndAwaitAnswer(_ path: VaultPath, to destination: VaultPath, answerDeadline: Duration) async -> FileMoveOutcome {
+        answeredMoveOutcomes[path] = nil
+        let outcome = await move(path, to: destination)
+        switch outcome {
+        case .moved, .refused: return outcome
+        case .awaitingAnswer, .queued: return await outcomeOfMoveWaitingForAnswer(of: path, answerDeadline: answerDeadline)
+        }
+    }
+
+    /// The person may be asked whether to update links, or the move may wait behind another;
+    /// whoever asked for the move waits for the answer and for the whole move it starts, however long it runs.
+    /// Only time in which the file is neither asked about nor moving counts toward the deadline.
+    private func outcomeOfMoveWaitingForAnswer(of source: VaultPath, answerDeadline: Duration) async -> FileMoveOutcome {
+        // Set when the file is first seen neither asked about nor moving; nil while it is.
+        var deadline: ContinuousClock.Instant?
+        while answeredMoveOutcomes[source] == nil {
+            let isAskedAbout = pendingMove?.path == source
+                || pendingMove?.queuedMoves.requests.contains(where: { request in request.askedPath == source }) == true
+            let now = ContinuousClock.now
+            if isAskedAbout || pathsMovingAfterAnswer.contains(source) {
+                deadline = nil
+            } else if let deadline {
+                if now >= deadline { break }
+            } else {
+                deadline = now + answerDeadline
+            }
+            try? await Task.sleep(for: .milliseconds(100)) // Cancellation only shortens the pause; the outcome and the deadline end the wait.
+        }
+        return answeredMoveOutcomes.removeValue(forKey: source) ?? .refused(.cancelled(movedName: source.name))
     }
 
     /// The person's answer to "Update links?". The move is passed in: the dialog clears

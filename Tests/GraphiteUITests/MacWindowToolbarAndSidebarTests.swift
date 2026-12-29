@@ -7,8 +7,8 @@
  *              width that sets the window's.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 25/12/2026
+ * Version: 0.10
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -240,6 +240,8 @@ final class MacWindowToolbarAndSidebarTests: XCTestCase {
         }
         window.layoutIfNeeded()
         XCTAssertNotNil(Self.minX(of: "More", in: window), "More stays in view: \(Self.labels(in: window))")
+        // New Note has no entry in » (`NewDocumentMenuButton`), so it has to stay in view at the window's smallest size.
+        XCTAssertNotNil(Self.minX(of: "New Note", in: window), "New Note stays in view: \(Self.labels(in: window))")
     }
 
     /// The names of the toolbar items that come and go while a test runs.

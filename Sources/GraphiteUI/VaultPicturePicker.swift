@@ -5,8 +5,8 @@
  * Description: The sheet that picks a picture from the vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 14/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -20,7 +20,7 @@ final class PickedFolderPicture: Identifiable {
     init(image: CGImage) { self.image = image }
 }
 
-/// Chooses a picture of the vault by name; recent pictures are listed until something is typed.
+/// Chooses a picture of the vault by name; the newest pictures are listed until something is typed.
 struct VaultPicturePicker: View {
     let findPictures: (String) async -> [VaultPath]
     let choose: (VaultPath) -> Void
@@ -33,7 +33,7 @@ struct VaultPicturePicker: View {
 
     /// What the list says while it is empty.
     enum EmptyState: Equatable {
-        /// Nothing typed and no recent picture.
+        /// Nothing typed and no picture in the vault.
         case promptToType
         /// Something typed, and nothing of that name found.
         case noMatch(String)

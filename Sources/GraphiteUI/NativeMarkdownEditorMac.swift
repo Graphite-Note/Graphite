@@ -5,8 +5,8 @@
  * Description: The Mac's note editor: the NSViewRepresentable and its coordinator.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.23
- * Date: 26/12/2026
+ * Version: 0.24
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -912,16 +912,21 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                 if !textView.hasMarkedText(), !textState.cachesDescribeOldText { showPropertiesSource(in: textView) }
                 return
             }
-            placeCaret(forBlockWithKey: key, in: textView) { _, blockRange in blockRange.location }
+            write(besideBlockWithKey: key, in: textView) { _, blockRange in .caret(blockRange.location) }
         }
 
         /// Gives the note's text the keyboard, the caret where a click on a rendered block's view puts it.
-        private func placeCaret(forBlockWithKey key: LivePreviewBlockKey, in textView: NSTextView,
-                                at caretLocation: (_ source: NSString, _ blockRange: NSRange) -> Int) {
+        private func write(besideBlockWithKey key: LivePreviewBlockKey, in textView: NSTextView,
+                           at place: (_ source: NSString, _ blockRange: NSRange) -> NoteWritingPlace?) {
             guard !textView.hasMarkedText(), !textState.cachesDescribeOldText,
-                  let entry = textState.blockEntries.first(where: { candidate in candidate.key == key }) else { return }
+                  let entry = textState.blockEntries.first(where: { candidate in candidate.key == key }),
+                  let writingPlace = place(currentSource(of: textView), entry.range) else { return }
             textView.window?.makeFirstResponder(textView)
-            textView.setSelectedRange(NSRange(location: caretLocation(currentSource(of: textView), entry.range), length: 0))
+            switch writingPlace {
+            // The Mac draws no grid of photos, whose gaps the iPhone's cursor stands in.
+            case .caret(let location), .gap(_, let location): textView.setSelectedRange(NSRange(location: location, length: 0))
+            case .newLine(let edit): perform(edit, in: textView)
+            }
         }
 
         /// Gives the blocks' views the current environment and appearance in place, keeping
@@ -1050,11 +1055,11 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             }, placeCaretBesideBlock: { [weak self, weak textView] editor, side in
                 guard let self, let textView else { return }
                 self.placeCaret(besideBlockWithKey: key, editedBy: editor, side: side, in: textView)
-            }, placeCaretInNote: { [weak self, weak textView] caretLocation in
+            }, writeInNote: { [weak self, weak textView] place in
                 // Not from inside the view's own action, as for showing its source.
                 DispatchQueue.main.async { [weak self, weak textView] in
                     guard let self, let textView else { return }
-                    self.placeCaret(forBlockWithKey: key, in: textView, at: caretLocation)
+                    self.write(besideBlockWithKey: key, in: textView, at: place)
                 }
             }, undoInNote: { [weak self] isRedo in
                 if isRedo { self?.noteUndoManager.redo() } else { self?.noteUndoManager.undo() }

@@ -2,6 +2,33 @@
 
 ## 1.0.3
 
+### 2026-12-29 12:48
+
+- Changed [Mac]: Graphite opens a little sooner with your last note in front.
+
+### 2026-12-29 09:34
+
+- Fixed: In Reading, a note you come back to is at the very text you left it at, without first showing an empty page or its top.
+
+### 2026-12-29 06:56
+
+- Changed [iPad, iPhone]: Graphite runs on iOS 26 and iPadOS 26 again, with everything new since November.
+- Fixed [iPad, iPhone]: On iOS 26 and iPadOS 26, saving a PDF keeps its page labels, attached files, form fields and searchable text.
+- Fixed [iPad]: The calendar shows the whole name of the month.
+- Fixed [iPad, iPhone]: Pictures in the tab overview no longer cut off a note's first letters or show the command palette.
+- Fixed [iPad, iPhone]: The file list always opens when it is asked for right after Graphite starts.
+- Fixed [iPad, iPhone]: On a PDF, a double tap goes to your saved zoom again after you copied something in Graphite.
+- Fixed: Saving a PDF keeps all its fonts and pictures when their names are in Chinese or another old encoding.
+
+### 2026-12-29 03:49
+
+- Changed: Graphite starts with less work, most noticeably on the iPhone.
+
+### 2026-12-29 01:46
+
+- Fixed [iPad, iPhone]: A note scrolls to its last words again, also by its scroll bar, and no longer jumps back to the cursor while you scroll with the keyboard up.
+- Fixed [iPhone]: A value added to a property is kept even if you leave the field right away.
+
 ### 2026-12-28 21:46
 
 - Added: A tap or click beside, between, above or below pictures in a note puts the cursor there.

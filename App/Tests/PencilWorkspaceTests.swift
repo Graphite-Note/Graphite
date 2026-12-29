@@ -6,8 +6,8 @@
  *              picker.
  *
  * Authors: Bahey Shalash
- * Version: 0.16
- * Date: 24/12/2026
+ * Version: 0.17
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -115,8 +115,12 @@ final class PencilWorkspaceTests: XCTestCase {
         XCTAssertGreaterThan(rememberedOffset, 1000, "The scroll is recorded.")
         controller.rootView = AnyView(Text("Another tab"))
         try await waitUntil { readingScrollView() == nil }
+        // The first frame with the note's text has it where it was left: neither an empty page nor the note's top comes before it.
+        let frames = FrameWatch { readingScrollView().map { scrollView in scrollView.contentOffset.y + scrollView.adjustedContentInset.top } }
         controller.rootView = preview()
         try await waitUntil { (readingScrollView()?.contentOffset.y ?? 0) > 1000 }
+        frames.stop()
+        XCTAssertEqual(frames.values.filter { offset in abs(offset - rememberedOffset) > 3 }, [], "No frame shows the note at another place.")
         let restoredScrollView = try XCTUnwrap(readingScrollView())
         XCTAssertEqual(restoredScrollView.contentOffset.y + restoredScrollView.adjustedContentInset.top, rememberedOffset, accuracy: 3)
 
@@ -772,5 +776,29 @@ final class PencilWorkspaceTests: XCTestCase {
         }
     }
 
+}
+
+/// Reads a value in every frame, for what is only on screen for a moment.
+@MainActor
+private final class FrameWatch: NSObject {
+    private let read: () -> CGFloat?
+    private var displayLink: CADisplayLink?
+    /// What was read, without the frames that had no value.
+    private(set) var values: [CGFloat] = []
+
+    init(read: @escaping () -> CGFloat?) {
+        self.read = read
+        super.init()
+        let displayLink = CADisplayLink(target: self, selector: #selector(frame(_:)))
+        displayLink.add(to: .main, forMode: .common)
+        self.displayLink = displayLink
+    }
+
+    @objc private func frame(_ link: CADisplayLink) {
+        if let value = read() { values.append(value) }
+    }
+
+    /// Ends the watch: the display link holds it until then.
+    func stop() { displayLink?.invalidate() }
 }
 #endif

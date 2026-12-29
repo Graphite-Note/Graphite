@@ -5,8 +5,8 @@
  * Description: A file or folder being dragged, with the vault it comes from.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -89,4 +89,8 @@ struct BaseNoteDragItem: Transferable {
 extension UTType {
     /// Declared in the app's Info.plist; used only for drags inside Graphite.
     static let graphiteVaultItem = UTType(exportedAs: "com.graphite.study.vault-item")
+
+    /// The types of drags that mean something only where Graphite takes them itself. They count as data, as the system asks
+    /// of a declared type, but are no files: a tab or a property let go on a folder or a note was saved there as one.
+    static let ofGraphitesOwnDrags: Set<UTType> = [.graphiteTab, .graphitePDFPage, .graphiteSectionLink, .graphitePropertyRow, .graphiteNotePicture]
 }

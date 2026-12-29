@@ -44,6 +44,30 @@ final class TabOverviewTests: XCTestCase {
         XCTAssertEqual(bed.workspace.layout.activeTab.id, bed.tabs[0])
     }
 
+    /// "Show All Tabs" chosen in the command palette: the palette has just closed and is still in the frame last drawn.
+    func testAnOverviewOpenedFromThePaletteTakesNoPictureOfIt() async throws {
+        let bed = try await TabTestBed.make(notes: ["First"], for: self)
+        let model = TabOverviewModel(clock: ManualClock())
+        let window = TabTestBed.window(width: 1_300, height: 850, showing: OverviewHost(workspace: bed.workspace, model: model))
+        windows.append(window)
+        try await waitUntil("the note is shown") { TabTestBed.shownNoteTitles(in: window) == ["First"] }
+
+        model.isPaletteOnScreen = true
+        model.present(layout: bed.workspace.layout, vaultIdentifier: bed.workspace.currentVaultIdentifier, previewLoader: nil)
+        XCTAssertTrue(model.isPresented)
+        XCTAssertNil(model.thumbnails.thumbnail(of: bed.tabs[0]), "The note's file is previewed instead.")
+        model.dismiss()
+
+        model.isPaletteOnScreen = false
+        model.present(layout: bed.workspace.layout, vaultIdentifier: bed.workspace.currentVaultIdentifier, previewLoader: nil)
+        let pictureWithoutPalette = try XCTUnwrap(model.thumbnails.thumbnail(of: bed.tabs[0]))
+        model.dismiss()
+
+        model.isPaletteOnScreen = true
+        model.present(layout: bed.workspace.layout, vaultIdentifier: bed.workspace.currentVaultIdentifier, previewLoader: nil)
+        XCTAssertTrue(model.thumbnails.thumbnail(of: bed.tabs[0]) === pictureWithoutPalette, "The tab keeps the picture it had.")
+    }
+
     func testATabOnScreenForAMomentIsCapturedAndATabPassedThroughIsNot() async throws {
         let bed = try await TabTestBed.make(notes: ["First", "Second", "Third"], for: self)
         let clock = ManualClock()

@@ -5,8 +5,8 @@
  * Description: File explorer actions: new folders, moves with link updates, moves made elsewhere, and deletion.
  *
  * Authors: Bahey Shalash
- * Version: 0.44
- * Date: 25/12/2026
+ * Version: 0.45
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -287,7 +287,7 @@ extension WorkspaceModel {
             await refreshDirectoryAndTellOthers(ofMoveFrom: path, to: destination)
             redrawEmbedsOfMovedFiles(Array(movedFiles.keys) + Array(movedFiles.values), in: fileOperations.store)
             tellAbout(report, problems: editProblems + pdfProblems + relinked.problems, movedItemName: destination.name, updatesLinks: updatesLinks)
-            fileUndo.present(.move(from: path, to: destination, textsBefore: report.textsBeforeMove))
+            offerUndoOfMove(.move(from: path, to: destination, textsBefore: report.textsBeforeMove), to: destination)
             await readAgainRelinkedPDFs(relinked.written)
             return .moved
         } catch {

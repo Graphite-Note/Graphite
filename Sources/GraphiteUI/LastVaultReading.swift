@@ -6,7 +6,7 @@
  *              show its note instead of an empty column that is then drawn again and again.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 28/12/2026
  */
 
@@ -118,6 +118,7 @@ public final class LastVaultReading: Sendable {
               let path = TabLayout(saved: saved, fileExists: { _ in true }).activeTab.path, DocumentKind(path: path) == .markdown,
               !drafts.hasDraft(of: path, inVault: vault.id),
               let (access, _) = try? VaultLocator.access(vault.location) else { return } // See above.
+        defer { withExtendedLifetime(access) {} } // A folder outside Graphite's own can be read only as long as this is held.
         let store = VaultStore(root: access.root)
         guard !store.isOnlyInTheCloud(path), let snapshot = try? await store.read(path, maximumBytes: Self.largestNoteAtStart) else { return } // See above.
         progress.withLock { progress in

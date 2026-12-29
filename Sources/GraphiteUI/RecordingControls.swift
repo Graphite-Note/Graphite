@@ -6,8 +6,8 @@
  *              time with every action in one menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 21/12/2026
+ * Version: 0.3
+ * Date: 28/12/2026
  */
 
 import SwiftUI
@@ -63,6 +63,21 @@ struct RecordingControl: View {
     @Bindable var workspace: WorkspaceModel
     @State private var showsDiscardConfirmation = false
     @Environment(\.openURL) private var openURL
+
+    /// Whether the control goes into the bar before More, which ends an iPhone's or iPad's bar: the system puts More last by
+    /// itself only since iOS 27 (`MoreToolbarMenu`). The Mac's bar ends with the control.
+    static var standsBeforeMore: Bool {
+        #if os(iOS)
+        true
+        #else
+        false
+        #endif
+    }
+
+    /// The control as an item of the window's toolbar.
+    var toolbarItem: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) { tint(.primary) }
+    }
 
     private var controller: RecordingController { workspace.recording }
 

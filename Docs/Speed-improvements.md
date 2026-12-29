@@ -4,7 +4,7 @@ What got faster or lighter since 2026-12-21, with the figures from before and af
 
 A change that makes Graphite faster or lighter adds its row here in the commit that ticks its item, once it is on `main`. The README is changed with it when the change moves a figure the README shows.
 
-Last updated: 2026-12-25, for main ba116e68, the sizes for a84c1d10. The README's figures for the Mac, with their conditions, are in [Implementation coverage](Coverage.md).
+Last updated: 2026-12-29, for main 317a96a5, the sizes for a84c1d10. The README's figures for the Mac, with their conditions, are in [Implementation coverage](Coverage.md).
 
 How to read the figures:
 
@@ -77,6 +77,8 @@ How to read the figures:
 | The same, until the note is there | 797 ms | 633 ms |
 | Turning a list of 7,000 open rows scrolled far down, iPad, measured with the list alone ([section 68](Bug-hunt-todo.md)) | 66 to 107 ms | 22 to 24 ms |
 | Opening a folder in that list | 222 ms | 46 ms |
+| Starting Graphite with a note in front, first frame, iPhone: types asked for directly ([section 12](Snappiness-Mac-todo.md)) | 444 ms | 377 ms |
+| The same, until the note is there | 690 ms | 640 ms |
 
 The start is counted from the app's own first step. The loading of the system's libraries comes before it, and in a simulator that says nothing about a device.
 
@@ -107,6 +109,10 @@ The start is counted from the app's own first step. The loading of the system's 
 | A further letter in the Files filter that leaves the same rows, 30,000 files ([section 8](Snappiness-Mac-todo.md)) | 63 ms | 5 ms |
 | A letter there that leaves fewer rows | 36 ms | 29 ms |
 | From the start of the app to a note a key can be typed in ([section 9](Snappiness-Mac-todo.md)) | 779 ms | 683 ms |
+| Starting with a note in front, processor instructions up to the first window ([section 12](Snappiness-Mac-todo.md)) | 5.19 billion | 4.83 billion |
+| Starting with a note in front until its text is there, a small and a large vault ([section 13](Snappiness-Mac-todo.md)) | 714 and 708 ms | 661 and 640 ms |
+| The same, memory once the start has settled | 83 and 86 MB | 80 and 82 MB |
+| The same start until everything rests, the main thread's processor time | 803 ms | 757 ms |
 
 ## Every device: the index, search and typing
 
@@ -164,6 +170,7 @@ Notes, bases and diagrams leave memory when their tab is closed. Before, each no
 
 - Numbering a list anew when its numbers get a digit longer also moves the lines under each item: 739 ms for 16,000 lines under one item in a debug build, before 155.
 - The first frame of a start comes 0.1 to 0.3 seconds later on the iPhone and the iPad in five of six cases. It now holds the vault, where it was an empty window before.
+- On an iPad held upright the first frame of a start comes after 652 ms, before 478 ([section 25](Snappiness-iPhone-and-iPad-todo.md)). It now holds the note, where it was an empty page before, and the note is there 242 ms sooner.
 - Emptying the Files filter after a name that kept few files or none takes 0.08 to 0.17 seconds, before 0.05 to 0.10. How much of that is the Mac's load is not known.
 - On a canvas of text cards more frames come one or two sixtieths of a second late, in place of one long stop.
 - An `OR` search with one word that every note has takes 10.9 ms, before 7.9.
@@ -173,6 +180,9 @@ Notes, bases and diagrams leave memory when their tab is closed. Before, each no
 - The highest memory while the Mac app starts is 1 MB higher.
 - Saving a PDF of up to 32 MB takes more memory for that moment, 31 MB for one of 17 MB.
 - Scrolling up from a long table in Reading takes 3 % more instructions on the Mac, in no more time.
+- The program of the iPhone and iPad app is 0.1 MB larger with types asked for directly, and the Mac app takes about 1 MB more memory at rest with a large vault.
+- A gallery that runs again at once, with nothing changed, takes 12 to 13 ms, before 9 to 11.
+- The first search after the Mac app starts stops the main thread for 72 ms in its longest stretch, before 62, and the first Tags panel for 58 ms, before 52. Later ones take the same work as before.
 
 ## Not established
 
@@ -198,4 +208,3 @@ Timed on a quiet Mac the same day (load 7 to 14, nine passages of each in turns)
 | Typing in a list item | 5.2 ms (4.3 to 5.9) | 5.0 ms (4.5 to 5.4) |
 | Typing in a callout | 4.9 ms (4.4 to 5.7) | 5.1 ms (4.2 to 5.7) |
 | Scrolling a long note | 12.1 ms (11.2 to 13.7) | 12.3 ms (11.3 to 13.7) |
-- A gallery that runs again at once, with nothing changed, takes 12 to 13 ms, before 9 to 11.

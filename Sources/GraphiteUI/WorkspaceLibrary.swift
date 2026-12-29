@@ -5,8 +5,8 @@
  * Description: What the library view reads from and asks of a window.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.23
- * Date: 23/12/2026
+ * Version: 0.24
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -107,12 +107,11 @@ extension WorkspaceModel {
                                         saveEdits: { [weak self] path in await self?.saveEditsBeforeLeaving(of: [path]) })
     }
 
-    /// Pictures of the vault whose name matches `query`, from the index; the recent ones for an
+    /// Pictures of the vault whose name matches `query`, from the index; the newest ones for an
     /// empty query. A failed search finds none.
     func vaultPictures(matching query: String) async -> [VaultPath] {
-        guard !query.isEmpty else {
-            return existingRecentFiles(limit: Self.recentPictureCount).filter(Self.isPicture)
-        }
+        // The files opened lately hold hardly ever a picture, so the page was nearly always empty.
+        guard !query.isEmpty else { return await newestPictures(limit: Self.pictureMatchLimit).files }
         guard let index else { return [] }
         // Only pictures are ranked, so notes that match the query better cannot push them out of the limit.
         let search = { try await index.quickSwitcherMatches(for: query, limit: Self.pictureMatchLimit, onlyFileExtensions: DocumentKind.imageFileExtensions) }
@@ -121,11 +120,6 @@ extension WorkspaceModel {
         return matches.map(\.path).filter { path in seenPaths.insert(path).inserted }
     }
 
-    private static func isPicture(_ path: VaultPath) -> Bool {
-        if case .image = DocumentKind(path: path) { true } else { false }
-    }
-
-    private static let recentPictureCount = 30
     private static let pictureMatchLimit = 200
 
     /// Takes a drop on the library, a folder tile or the back button: vault items move into the

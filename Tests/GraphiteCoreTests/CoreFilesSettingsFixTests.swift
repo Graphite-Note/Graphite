@@ -118,6 +118,15 @@ final class CoreFilesSettingsFixTests: XCTestCase {
         XCTAssertNil(FileNameRules.problem(with: "Family 👨‍👩‍👧 trip", isNote: true), "The zero-width joiner in emoji stays allowed.")
     }
 
+    func testCharactersThatEndAWikilinksTargetAreToldForAnyFile() {
+        for name in ["Boat #2", "Boat^", "[Boat", "Boat]", "Boat|b"] {
+            XCTAssertTrue(FileNameRules.breaksLinks(name), name)
+            XCTAssertNotNil(FileNameRules.problem(with: name, isNote: true), name)
+        }
+        XCTAssertNil(FileNameRules.problem(with: "Boat #2", isNote: false), "A file of another kind may have it: Obsidian makes such names.")
+        XCTAssertFalse(FileNameRules.breaksLinks("Boat (2), é"))
+    }
+
     func testLengthLimitLeavesRoomForTheExtensionAndANumber() async throws {
         XCTAssertNotNil(FileNameRules.problem(with: String(repeating: "a", count: 254), isNote: true))
         let longestName = String(repeating: "a", count: FileNameRules.maximumFileNameBytes - FileNameRules.reservedSuffixBytes)

@@ -54,7 +54,7 @@ Decisions (2026-12-27):
 
 - A tap on a picture still opens it. A tap beside, between, above or below the pictures of a line puts the cursor there: right before or after the nearest picture, on the side tapped; above and below, on the empty line there when the note has one, so that what is typed stands on its own.
 - On the iPhone and the iPad the outer 12 points of a picture (at most 12 % of a small one) count as the room beside it, which makes about 28 points between two pictures. On the Mac a click on a picture's edge is still the picture's: a pointer hits the room beside it.
-- The tap never changes the note. Return starts a new line from there.
+- The tap never changes the note. Return starts a new line from there (between two pictures of one line, with an empty line on both sides since section 4).
 - The corner handle, the Edit button of a drawing and the long press (the menu, moving the picture) keep their places on top of the band.
 
 - [x] A tap beside, between, above or below pictures puts the cursor there, on the iPhone, the iPad and the Mac.
@@ -103,10 +103,18 @@ Decisions (2026-12-29):
 - A photo left alone on its line is as wide as the column, as a single photo is today.
 - Nothing is added to the page: no permanent + or handle, no wider gaps, no captions, no sizes written into the embeds.
 
-- [ ] The edit that splits a line of pictures at a gap (Core), used by every way of writing between them.
-- [ ] Write Before and Write After in a held picture's menu, on the iPhone, the iPad and the Mac.
-- [ ] The cursor between the tiles of a grid on the iPhone, with typing, Return, Backspace, composed text (Japanese, dictation) and Undo.
-- [ ] Looked at with real touches on the iPhone, with photos that have no size, and in the reading view.
+- [x] The edit that splits a line of pictures at a gap (Core), used by every way of writing between them.
+  Done 2026-12-29: `PictureLineSplitting` (Core), with `PictureGap` for the gaps of a line, their places in the text and the cursor's frame. `PictureLineSplittingTests` (17, Mac): no space left at the start of the second row, the ends of a row, empty lines already there, right-to-left, CRLF, a last line without a line break.
+- [x] Write Before and Write After in a held picture's menu, on the iPhone, the iPad and the Mac.
+  Done 2026-12-29: the first group of the menu, for the pictures of an ordinary line; a picture in a list item, a quote, a table or a callout does not offer them. Return between two pictures whose Markdown shows makes the same split in Live Preview, on every device. Tests: `UiEditorMacRenderedBlocksTests` (3 new, Mac), `PictureGridCaretHostedTests` (iPhone simulator, iOS 27.2). Not tried by hand on the Mac or the iPad.
+- [x] The cursor between the tiles of a grid on the iPhone, with typing, Return, Backspace, composed text (Japanese) and Undo.
+  Done 2026-12-29: `PictureGridCaret`: the note's selection is at the gap's place in the text, and only the row's Markdown stays concealed. The arrow keys go from gap to gap and out of the grid; pasted text and the keyboard bar's writing commands get the new line too; a tile offers VoiceOver Write Before and Write After. `PictureGridCaretHostedTests` (15) and `CaretBesidePicturesHostedTests` (6) on the iPhone simulator. The keyboard reads a line's end before the gap (`MarkdownTextView.text(in:)`): with the photo's `…jpg]]` there it took all that was typed for one long word and corrected every word after the second away, at any speed. An Undo drew the row as its Markdown and photos as wide as the column for about 45 ms, and a tap in that moment put the cursor into the Markdown: the gap is held again before the note is styled (`holdGapOfRowPutBack`). The tiles of a grid made anew were gray for a frame; they start with the photos found before (`PictureGridFindings`; `UiInlineImageDecodeSizeTests.testTheTilesOfAGridMadeAnewStartWithThePhotosFoundBefore`). A Redo leaves the cursor behind the text. Filmed on the iPhone simulator: every frame after an Undo shows the photos, and for about 60 ms the system's two selection dots stand at the row's start. After an Undo and a tap in another gap, a sentence typed a third of a second later is kept whole; keys sent 30 ms after such a tap, faster than a hand, still reach the keyboard before it knows the new place, and autocorrect takes words away. VoiceOver itself was not tried, and in a right-to-left note only the cursor's frame is tested (Core).
+- [x] Photos of a grid that are not in the vault's index yet as their note opens.
+  Found 2026-12-29 while trying the cursor: a note opened right with its vault kept empty tiles until it was opened again. A missing tile now looks again after each change of the index, as a single picture does (`PictureGridTileSource.lookupIdentity`; `UiInlineImageDecodeSizeTests.testAPhotoOfTheGridNotFoundYetIsLookedUpAgainAsTheIndexChanges`, Mac). Seen on the iPhone simulator: the vault opened fresh twice with its note, the photos there both times.
+- [ ] Dictation in a gap, spoken.
+  Only text that arrives without the keyboard's typing methods is tested (`PictureGridCaretHostedTests.testTextThatArrivesInTheGapUnaskedMovesToItsOwnLine`); real dictation needs a device.
+- [x] Looked at with real touches on the iPhone, with photos that have no size, and in the reading view.
+  Done 2026-12-29: iPhone simulator (iOS 27.2), made-up note with five photos on one line: a tap in a gap, 3 points inside a tile, before the first and after the last photo; letters and Return, Backspace twice, Undo by key and by the bar's button, the Japanese keyboard from the first letter to the chosen word, Hide Keyboard; Write After in the menu; a tap in the middle of a tile opens the photo. The reading view draws the split rows, and a tap in a gap there still opens a photo. Found and fixed while looking: Return after the last photo scrolled the photos off the screen, and Japanese was composed inside the hidden row.
 
 ## 5. A picture's name: rename, copy, cover
 
@@ -123,6 +131,10 @@ Decisions (2026-12-29):
 - Use as Cover is not offered where the cover cannot be edited (the reading view), nor any of these for a picture from the web.
 
 - [ ] The name's menu in the viewer with Copy Name, Copy Link and Use as Cover, on the iPhone, the iPad and the Mac.
-- [ ] Rename in place in the viewer, which stays on the picture with its place in the note, and Undo.
-- [ ] The same commands in the menu of a held picture and in VoiceOver's actions.
-- [ ] Looked at with real touches on the iPhone.
+  Built 2026-12-29 (`PictureNameTitle`, `WorkspacePictureNaming.swift`): the menu's header is the whole name; a video offers the two copies only. `PictureNamingTests` (what is offered, the cover's property), `PictureNamingHostedTests.testTheNamesCommandsCopyTheNameAndALinkAProperyTakes`; opened and used on an iPhone and an iPad simulator. Open: the menu clicked in the Mac app.
+- [x] Rename in place in the viewer, which stays on the picture with its place in the note, and Undo.
+  Done 2026-12-29: `PictureNaming` holds what is typed; the viewer follows the moved file (`PictureFileMove`) without reading it again. A name with `#`, `^`, `|` or brackets is refused, as links to it would break; the typed name stays when the vault's question about links is cancelled. `PictureNamingTests`, `PictureNameTitleMacTests` (the Mac's zoom kept, Escape and the arrow keys, a taken name), `PictureNamingHostedTests` (five photos without a size: zoom, page and place kept, one line high, Undo from the note). Return or a tap beside the field renames, Close and Escape cancel.
+- [x] The same commands in the menu of a held picture and in VoiceOver's actions.
+  Done 2026-12-29: `PictureCommand` and `PictureMenuOrder`; Rename… opens the viewer with the field active. The photos of a grid had none of the picture's commands for VoiceOver, and now have all. Photos side by side on the iPad and the Mac, all called "Image" until now, are called by their names, as in the grid. `PictureNamingTests`, `PictureNamingHostedTests.testTheHeldPhotosMenuNamesTheSameCommands` (menu and actions of a grid's photo). VoiceOver itself was not run.
+- [x] Looked at with real touches on the iPhone.
+  Done 2026-12-29 in an iPhone simulator, with a made-up note of five photos without a size: the menu with a short and a long name, a taken name, a rename finished by Return and by a tap beside the field, Undo over the picture and over the note, Use as Cover, and a held photo's Copy and Rename…. It showed the field as tall as the screen, which is fixed and tested.

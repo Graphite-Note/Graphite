@@ -47,6 +47,24 @@ final class LibraryDropReaderTests: XCTestCase {
         XCTAssertEqual(sources, [.vaultItem("Course/A.md")])
     }
 
+    /// A property, a tab or a page let go on a folder or on the reading view was saved in the vault as a file of its own
+    /// (Docs/Property-editing-todo.md section 5): the types of Graphite's own drags are data to the system.
+    func testADragThatMeansSomethingOnlyInGraphiteIsNoFile() async {
+        for type in [UTType.graphitePropertyRow, .graphiteTab, .graphitePDFPage, .graphiteSectionLink] {
+            for suggestedName in [nil, "cover"] {
+                let provider = NSItemProvider()
+                provider.registerDataRepresentation(forTypeIdentifier: type.identifier, visibility: .all) { completion in
+                    completion(Data("{}".utf8), nil)
+                    return nil
+                }
+                provider.suggestedName = suggestedName
+                XCTAssertFalse(LibraryDropReader.canRead([provider]), type.identifier)
+                let sources = await LibraryDropReader.read([provider])
+                XCTAssertEqual(sources, [], type.identifier)
+            }
+        }
+    }
+
     func testTheFileLocationIsNotPartOfWhatAnotherGraphiteWindowReceives() throws {
         let encoded = try JSONEncoder().encode(VaultItemTransfer(path: "A.md", fileLocation: URL(fileURLWithPath: "/tmp/A.md")))
         XCTAssertEqual(try JSONSerialization.jsonObject(with: encoded) as? [String: String], ["path": "A.md"])

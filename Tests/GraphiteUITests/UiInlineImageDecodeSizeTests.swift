@@ -8,8 +8,8 @@
  *              picture inside text drawn and decoded zoomed with the note (HUNT-388); an icon that is an SVG file, as wide as the file says.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.6
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -258,6 +258,56 @@ final class UiInlineImageDecodeSizeTests: XCTestCase {
             hostingView.cacheDisplay(in: hostingView.bounds, to: representation)
             return Self.widestPhotoColoredRow(in: representation) >= 290
         }
+    }
+
+    /// Typing between two photos of a grid makes two grids of it: their tiles were gray until the index had answered again.
+    func testTheTilesOfAGridMadeAnewStartWithThePhotosFoundBefore() async throws {
+        let photo = try XCTUnwrap(writePhotos(prefix: "Again", count: 1).first)
+        let picture = PictureGridPicture(path: try VaultPath(photo.lastPathComponent), location: photo, version: 0)
+        let embed = EmbedReference(target: photo.lastPathComponent, isWiki: true, displaySize: nil, range: NSRange(location: 0, length: 0))
+        let key = "\(vault.path)-Again"
+        _ = show(PictureGridView(pictures: [.embed(embed, key: key, indexVersion: 1) { picture }]).frame(width: 300))
+        try await waitUntil("the photo is read") { ReadingImageCache.shared.latestThumbnail(for: photo, kind: .tile) != nil }
+        // The grid made anew is drawn at once, while its own lookup has no answer yet.
+        let (answers, answer) = AsyncStream<Void>.makeStream()
+        defer { answer.finish() }
+        let anew = NSHostingView(rootView: PictureGridView(pictures: [.embed(embed, key: key, indexVersion: 1) {
+            for await _ in answers {}
+            return picture
+        }]).frame(width: 300))
+        anew.frame = NSRect(x: 0, y: 0, width: 300, height: 310)
+        anew.layoutSubtreeIfNeeded()
+        let representation = try XCTUnwrap(anew.bitmapImageRepForCachingDisplay(in: anew.bounds))
+        anew.cacheDisplay(in: anew.bounds, to: representation)
+        XCTAssertGreaterThanOrEqual(Self.widestPhotoColoredRow(in: representation), 290)
+    }
+
+    /// A note opened right with its vault asks for its photos before they are in the index; their tiles stayed empty until it was
+    /// opened again. A photo already found is not looked up again for each change of the index.
+    func testAPhotoOfTheGridNotFoundYetIsLookedUpAgainAsTheIndexChanges() async throws {
+        let photo = try XCTUnwrap(writePhotos(prefix: "Late", count: 1).first)
+        let picture = PictureGridPicture(path: try VaultPath(photo.lastPathComponent), location: photo, version: 0)
+        let embed = EmbedReference(target: photo.lastPathComponent, isWiki: true, displaySize: nil, range: NSRange(location: 0, length: 0))
+        var isInIndex = false, lookupCount = 0
+        func source(indexVersion: Int) -> PictureGridTileSource {
+            .embed(embed, key: "Late", indexVersion: indexVersion) {
+                lookupCount += 1
+                return isInIndex ? picture : nil
+            }
+        }
+        let hostingView = NSHostingView(rootView: PictureGridView(pictures: [source(indexVersion: 1)]))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 300), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = hostingView
+        window.showInvisibly()
+        self.window = window
+        // Once as it appears, and once more as missing.
+        try await waitUntil("the photo is missed") { lookupCount == 2 }
+        isInIndex = true
+        hostingView.rootView = PictureGridView(pictures: [source(indexVersion: 2)])
+        try await waitUntil("the photo is read") { ReadingImageCache.shared.latestThumbnail(for: photo, kind: .tile) != nil }
+        XCTAssertNotEqual(source(indexVersion: 1).lookupIdentity(isMissing: true), source(indexVersion: 2).lookupIdentity(isMissing: true))
+        XCTAssertEqual(source(indexVersion: 1).lookupIdentity(isMissing: false), source(indexVersion: 2).lookupIdentity(isMissing: false),
+                       "A photo that is there is not looked up again for each change of the index.")
     }
 
     /// `Press the ![[gear.svg]] button`: an icon of 24 points was drawn at the inline limit's 1,800 pixels and so filled the

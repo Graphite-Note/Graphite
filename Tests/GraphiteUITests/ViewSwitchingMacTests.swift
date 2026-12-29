@@ -7,8 +7,8 @@
  *              come and go without the toolbar's items being made again.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 07/12/2026
+ * Version: 0.5
+ * Date: 28/12/2026
  */
 
 #if os(macOS)
@@ -42,7 +42,8 @@ final class ViewSwitchingMacTests: XCTestCase {
         // Measured 2026-11-12 on a Debug build: 100 to 230 ms each way at this size; the 3 s budget leaves room for a loaded
         // machine and still catches a freeze such as the Tags view's 4.5 s.
         for measurement in [firstList, toLibrary, backToList] {
-            SharedRunner.assertWithinTimingBudget(measurement.busy, isLessThan: .milliseconds(3_000), "A switch kept the main thread busy \(measurement.busy).")
+            SharedRunner.assertWithinTimingBudget(measurement.heldMainThread, isLessThan: .milliseconds(3_000),
+                                                  "A switch held the main thread for \(measurement.heldMainThread).")
         }
     }
 

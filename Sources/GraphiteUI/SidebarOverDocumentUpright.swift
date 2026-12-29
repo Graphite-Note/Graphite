@@ -7,8 +7,8 @@
  *              file list is brought back to the front when asked for.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 26/12/2026
+ * Version: 0.8
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -59,6 +59,8 @@ struct SidebarOverDocumentUpright: UIViewControllerRepresentable {
 
         /// Watches the split view's preferred behavior, which SwiftUI sets on its own updates.
         private var splitBehaviorObservation: NSKeyValueObservation?
+        /// Watches the visibility of the split view's sidebar button, which SwiftUI sets back at every turn.
+        private var sidebarButtonObservation: NSKeyValueObservation?
         private weak var observedSplitViewController: UISplitViewController?
 
         private func watchSplitBehavior(of splitViewController: UISplitViewController) {
@@ -68,11 +70,24 @@ struct SidebarOverDocumentUpright: UIViewControllerRepresentable {
             splitBehaviorObservation = splitViewController.observe(\.preferredSplitBehavior) { [weak self] _, _ in
                 Task { @MainActor in self?.applySplitBehavior() }
             }
+            if #unavailable(iOS 27) {
+                sidebarButtonObservation = splitViewController.observe(\.displayModeButtonVisibility) { [weak self] _, _ in
+                    Task { @MainActor in self?.applySplitBehavior() }
+                }
+            }
         }
 
         override func viewWillLayoutSubviews() {
             super.viewWillLayoutSubviews()
             applySplitBehavior()
+        }
+
+        /// Before iOS 27 a split view left to decide by itself took the Show Sidebar button away when an iPad with the file
+        /// list beside the documents was turned upright, and nothing brought the files back (iPadOS 26.5). Where the button
+        /// was removed, in Library mode, its visibility is `never` and stays so.
+        private func keepSidebarButton(of splitViewController: UISplitViewController) {
+            guard #unavailable(iOS 27), splitViewController.displayModeButtonVisibility == .automatic else { return }
+            splitViewController.displayModeButtonVisibility = .always
         }
 
         /// The behavior the split view had before it was set to show the sidebar over the documents: SwiftUI's own,
@@ -84,6 +99,7 @@ struct SidebarOverDocumentUpright: UIViewControllerRepresentable {
         private func applySplitBehavior() {
             guard let splitViewController, !splitViewController.isCollapsed else { return }
             watchSplitBehavior(of: splitViewController)
+            keepSidebarButton(of: splitViewController)
             let current = splitViewController.preferredSplitBehavior
             if showsSidebarOverDocuments {
                 guard current != .overlay else { return }

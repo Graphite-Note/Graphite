@@ -5,8 +5,8 @@
  * Description: The properties of a note, shown above its text.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.21
- * Date: 24/12/2026
+ * Version: 0.22
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -134,10 +134,9 @@ struct PropertiesPanel: View {
                 commit(editing.replacing(property.key, with: newValue, parsedProperties: properties))
             } remove: {
                 commit(editing.removing(property.key, parsedProperties: properties))
-            }
-            .modifier(PropertyRowReordering(key: property.key, isEnabled: update != nil) { movedKey in
+            } moveHere: { movedKey in
                 move(movedKey, toPositionOf: property.key)
-            })
+            }
         }
     }
 

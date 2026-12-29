@@ -7,15 +7,16 @@
  *              symbol.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import SwiftUI
 import GraphiteCore
 
 /// The picture at `location`, filling `size` with rounded corners or shown whole inside it, decoded through the reading
-/// view's image cache at the pixels it is shown at. The symbol shows while it is read, and stays for a file that is not a picture or cannot be read.
+/// view's image cache at the pixels it is shown at. The symbol shows while it is read, and stays for a file that is not a
+/// picture, cannot be read, or is only in the cloud without a thumbnail there.
 /// Asked for 2026-12-11: "rather than showing a blank preview of what this image is … show like a small preview rather
 /// than just a small random image icon".
 struct VaultPictureThumbnail: View {
@@ -25,13 +26,19 @@ struct VaultPictureThumbnail: View {
     var cornerRadius: CGFloat = 5
     /// `.fit` shows the whole picture, without corners or an edge, as a see-through sticker needs.
     var contentMode = ContentMode.fill
+    /// A picture only in the cloud is downloaded, for a sticker about to be placed; elsewhere looking downloads nothing.
+    var downloadsFromTheCloud = false
     @Environment(\.displayScale) private var displayScale
     @State private var shown: (location: URL, thumbnail: ReadingThumbnail)?
 
+    private static let largestRowPictureSide: CGFloat = 80
+
     /// The pixels the picture is decoded at: its width when it fills `size` at `scale`, at least 64 for a wide picture,
-    /// whose height is then the side that fills. A picture shown whole is never wider than `size`.
+    /// whose height is then the side that fills; in a grid's larger cells half as much again, which a photo's 4:3 needs, so
+    /// that the cache holds more of them. A picture shown whole is never wider than `size`.
     static func decodedPixelWidth(for size: CGSize, scale: CGFloat, contentMode: ContentMode = .fill) -> Int {
-        let widestSide = max(size.width, size.height) * (contentMode == .fill ? 2 : 1)
+        let longerSide = max(size.width, size.height)
+        let widestSide = longerSide * (contentMode == .fill ? (longerSide > largestRowPictureSide ? 1.5 : 2) : 1)
         return max(64, Int((widestSide * scale).rounded(.up)))
     }
 
@@ -57,17 +64,20 @@ struct VaultPictureThumbnail: View {
         .task(id: location) {
             guard let location else { shown = nil; return }
             showCachedPicture()
-            let pictureCache = ReadingImageCache.shared
-            guard let thumbnail = try? await pictureCache.thumbnail(for: location, kind: .inline, displayPixelWidth: pixelWidth), // Unreadable: the symbol.
-                  !Task.isCancelled else { return }
+            guard let thumbnail = try? await readThumbnail(at: location), !Task.isCancelled else { return } // Unreadable: the symbol.
             shown = (location, thumbnail)
         }
+    }
+
+    private func readThumbnail(at location: URL) async throws -> ReadingThumbnail? {
+        guard downloadsFromTheCloud else { return try await ReadingImageCache.shared.browsedThumbnail(for: location, pixelWidth: pixelWidth) }
+        return try await ReadingImageCache.shared.thumbnail(for: location, kind: .inline, displayPixelWidth: pixelWidth)
     }
 
     private var pixelWidth: Int { Self.decodedPixelWidth(for: size, scale: displayScale, contentMode: contentMode) }
 
     private func showCachedPicture() {
-        guard let location, let cached = ReadingImageCache.shared.lastThumbnail(for: location, kind: .inline, displayPixelWidth: pixelWidth) else { return }
+        guard let location, let cached = ReadingImageCache.shared.lastBrowsedThumbnail(for: location, pixelWidth: pixelWidth) else { return }
         shown = (location, cached)
     }
 }

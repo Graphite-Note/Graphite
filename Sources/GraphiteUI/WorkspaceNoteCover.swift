@@ -7,8 +7,8 @@
  *              or its `icon`. A Genmoji, sticker or Memoji is saved there as a PNG and becomes the icon.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -29,30 +29,17 @@ extension WorkspaceModel {
 
     /// Saves a picked picture's bytes in the note's attachment folder, named after the note, and makes it the cover.
     func saveCover(_ data: Data, fileExtension: String, for session: MarkdownSession, purpose: NotePicturePurpose = .cover) async {
-        guard let store else { return }
         do {
-            let directory = try await attachmentDirectory(for: session.path, store: store)
             let stem = purpose == .cover ? Self.coverStem(for: session.path) : Self.iconStem(for: session.path)
-            let path = try await saveUnderFreeName(data, in: directory, stem: stem, fileExtension: fileExtension, store: store)
-            refreshIndex(for: [path])
-            usePicture(path, for: session, purpose: purpose)
+            usePicture(try await savedAttachment(data, stem: stem, fileExtension: fileExtension, of: session), for: session, purpose: purpose)
         } catch { errorMessage.report(error) }
     }
 
-    /// Copies a picture chosen in Files into the note's attachment folder and makes it the cover.
+    /// Copies a picture chosen in Files into the note's attachment folder and makes it the cover; one of the vault is used
+    /// where it is.
     func importCover(from source: URL, for session: MarkdownSession, purpose: NotePicturePurpose = .cover) async {
-        guard let store, let root = folderAccess?.root else { return }
-        let hasAccess = source.startAccessingSecurityScopedResource()
-        defer { if hasAccess { source.stopAccessingSecurityScopedResource() } }
         do {
-            let directory = try await attachmentDirectory(for: session.path, store: store)
-            let path = try await freeAttachmentPath(in: directory, stem: source.deletingPathExtension().lastPathComponent,
-                                                    fileExtension: source.pathExtension, store: store)
-            let destination = try path.url(in: root)
-            let writer = store.writer
-            _ = try await Task.detached { try writer.copy(from: source, to: destination, expecting: .absent) }.value
-            refreshIndex(for: [path])
-            usePicture(path, for: session, purpose: purpose)
+            usePicture(try await copiedAttachment(from: source, of: session), for: session, purpose: purpose)
         } catch { errorMessage.report(error) }
     }
 
@@ -95,19 +82,12 @@ extension WorkspaceModel {
         case .webAddress(let address): return .webAddress(address)
         case .vaultFile(let linkTarget):
             let link = NoteBanner.pictureLink(toTarget: linkTarget)
-            var foundPath = await resolveLink(link.target, from: notePath, isWiki: link.isWiki)
-            while foundPath == nil, !hasCompletedIndexScan, !Task.isCancelled {
-                await indexScanAdvance(atMost: Self.longestWaitBetweenPictureLookups)
-                foundPath = await resolveLink(link.target, from: notePath, isWiki: link.isWiki)
-            }
+            let foundPath = await resolveLinkDuringScan(link.target, from: notePath, isWiki: link.isWiki)
             guard let path = foundPath, DocumentKind(path: path) == .image,
                   let root = folderAccess?.root, let location = try? path.url(in: root) else { return nil } // Outside the vault: none.
             return .vaultFile(path: path, location: location)
         }
     }
-
-    /// A scan that was stopped reports nothing more, so the picture is also looked for after this long.
-    private static let longestWaitBetweenPictureLookups = Duration.seconds(10)
 
     /// The file name a picked cover is saved under: "Trip to Lisbon cover".
     static func coverStem(for note: VaultPath) -> String {
@@ -119,7 +99,7 @@ extension WorkspaceModel {
         "\(note.stem) icon"
     }
 
-    private func attachmentDirectory(for note: VaultPath, store: VaultStore) async throws -> VaultPath {
+    func attachmentDirectory(for note: VaultPath, store: VaultStore) async throws -> VaultPath {
         let settings = try await store.settings()
         let directory = try resolver.directory(for: settings.attachmentLocation, note: note)
         try await store.createDirectory(directory)

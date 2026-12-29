@@ -8,8 +8,8 @@
  *              `searchable`.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 14/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -18,6 +18,8 @@ import SwiftUI
 struct SheetSearchField: View {
     let prompt: String
     @Binding var text: String
+    /// Whether the keyboard comes up with the sheet, as `searchable` did.
+    var takesKeyboardAtOnce = true
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -38,8 +40,7 @@ struct SheetSearchField: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
-        // A sheet's search takes the keyboard when it opens, as `searchable` did.
-        .onAppear { isFocused = true }
+        .onAppear { if takesKeyboardAtOnce { isFocused = true } }
     }
 }
 

@@ -7,8 +7,8 @@
  *              in one turn, or the same file is asked for twice; and a folder opened as its row comes lists its contents.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 27/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -56,6 +56,11 @@ final class FileListRevealHostedTests: SettingsHostedTestCase {
     }
 
     private func showSidebarIfHidden(in controller: UIViewController) async throws {
+        guard #available(iOS 27, *) else {
+            // Before iOS 27 a hosted window draws no sidebar button; the phone's list needs none.
+            if !isPhone { try await showSidebar(in: controller) }
+            return
+        }
         let sidebarButton = try await element(in: controller, "the sidebar's button") { object in
             ["Show Sidebar", "Hide Sidebar"].contains(object.accessibilityLabel ?? "")
         }

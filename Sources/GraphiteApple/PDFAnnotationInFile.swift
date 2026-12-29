@@ -89,7 +89,7 @@ final class PDFAnnotationInFile {
         }
     }
 
-    private static func isAnnotation(_ annotation: PDFAnnotation, readFrom dictionary: CGPDFDictionaryRef) -> Bool {
+    static func isAnnotation(_ annotation: PDFAnnotation, readFrom dictionary: CGPDFDictionaryRef) -> Bool {
         guard PDFAnnotationFileEntries.name("Subtype", in: dictionary) == annotation.type,
               let rectangle = PDFAnnotationFileEntries.rectangle(in: dictionary) else { return false }
         let bounds = annotation.bounds

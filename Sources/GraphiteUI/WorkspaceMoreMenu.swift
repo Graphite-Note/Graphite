@@ -75,7 +75,7 @@ struct WorkspaceMoreMenuItems: View {
 struct WindowMoreMenu: ToolbarContent {
     var body: some ToolbarContent {
         #if os(iOS)
-        ToolbarOverflowMenu { WorkspaceMoreMenuItems().tint(.primary) }
+        MoreToolbarMenu { WorkspaceMoreMenuItems().tint(.primary) }
         #else
         ToolbarItem(placement: .primaryAction) {
             ToolbarMenuMadeOnClick(title: "More", systemImage: "ellipsis") { WorkspaceMoreMenuItems() }

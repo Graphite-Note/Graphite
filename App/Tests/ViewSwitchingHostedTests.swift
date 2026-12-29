@@ -5,8 +5,8 @@
  * Description: Switching the iPad's whole window between Library and List leaves the main thread free.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 12/11/2026
+ * Version: 0.2
+ * Date: 28/12/2026
  */
 
 #if os(iOS)
@@ -32,7 +32,7 @@ final class ViewSwitchingHostedTests: XCTestCase {
         MainThreadQuietWatch.report(scenario: "list-and-library", shape: .small, measurements: measurements)
         // Measured 2026-11-12 on the simulator (Debug, the hosted tests' build); the budget leaves room for a loaded Mac.
         for measurement in measurements {
-            XCTAssertLessThan(measurement.busy, .milliseconds(3_000), "A switch kept the main thread busy \(measurement.busy).")
+            XCTAssertLessThan(measurement.heldMainThread, .milliseconds(3_000), "A switch held the main thread for \(measurement.heldMainThread).")
         }
     }
 }

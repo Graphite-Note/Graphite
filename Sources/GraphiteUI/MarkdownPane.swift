@@ -5,8 +5,8 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 1.14
- * Date: 27/12/2026
+ * Version: 1.15
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -37,6 +37,7 @@ struct MarkdownPane: View {
     @Environment(\.showCommandPalette) private var showCommandPalette
     @Environment(\.renameDocument) private var renameDocument
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.usesDocumentControlRow) private var usesDocumentControlRowSetting
     @Environment(\.sideBarsEdge) private var sideBarsEdge
@@ -149,7 +150,7 @@ struct MarkdownPane: View {
             .environment(\.communityPluginCodeBlocks, workspace.communityPlugins.hostWhilePluginsAreOn)
             .environment(\.communityPluginsTurnOnOffer, workspace.communityPlugins.turnOnOfferWhilePluginsAreOff)
             .environment(\.readingTagSearch, tagSearch)
-            .environment(\.propertySuggestionLookup, preferences.isEnabled(.properties) ? workspace.propertySuggestionLookup(linkingFrom: session.path) : nil)
+            .environment(\.propertySuggestionLookup, propertySuggestions)
             .modifier(QuickFontSizePinchModifier(adjustment: quickFontSizeAdjustment))
             .modifier(StepsInWindowHistoryWhileShown(steps: session.readingViewSteps.inWindow))
             .environment(\.lassoNoteDestination, LassoNoteDestination.note(session, in: workspace))
@@ -338,7 +339,10 @@ struct MarkdownPane: View {
     /// the note's photo picker and file importer.
     private var pageBackground: some View {
         // The clear view stays when the theme has no page color, so the pickers always have a view to present from.
-        ZStack { Color.clear; NoteThemeBackground(theme: workspace.noteTheme) }
+        ZStack {
+            Color.clear.modifier(PropertyPicturePicking(pictures: workspace.propertyPictureAccess(for: session)))
+            NoteThemeBackground(theme: workspace.noteTheme)
+        }
             .modifier(NoteCoverPicking(source: $noteState.coverSource, destination: workspace.coverDestination(for: session, purpose: noteState.picturePurpose)))
     }
 
@@ -597,6 +601,11 @@ struct MarkdownPane: View {
         #endif
     }
 
+    /// What the Properties panel suggests and picks from the vault; nil while the core plugin is off.
+    private var propertySuggestions: PropertySuggestionLookup? {
+        preferences.isEnabled(.properties) ? workspace.propertySuggestionLookup(linkingFrom: session.path, picturesInto: session) : nil
+    }
+
     /// What Live Preview's rendered blocks need; nil in Source mode.
     private var livePreviewEnvironment: LivePreviewEnvironment? {
         guard editorMode == .livePreview, let root = workspace.folderAccess?.root else { return nil }
@@ -613,13 +622,13 @@ struct MarkdownPane: View {
             transcribeRecording: workspace.transcribeRecordingAction,
             updateProperties: preferences.isEnabled(.properties) ? { [session] properties in session.replaceProperties(properties) } : nil,
             declaredPropertyTypes: session.declaredPropertyTypes,
-            propertySuggestions: preferences.isEnabled(.properties) ? workspace.propertySuggestionLookup(linkingFrom: session.path) : nil,
+            propertySuggestions: propertySuggestions,
             renameProperty: { [session] key, newName in session.renameProperty(key, to: newName) },
-            propertyEntry: session.propertyEntry, blockViews: session.blockViews,
-            noteAdditions: noteAdditions,
+            propertyEntry: session.propertyEntry, blockViews: session.blockViews, noteAdditions: noteAdditions,
             baseContext: workspace.baseEmbedContext(for: notePath, inTab: tabID),
             viewImage: pictureActions.viewImage, viewVideo: pictureActions.viewVideo, saveImageToPhotos: workspace.savePictureToPhotos,
-            pictureRemoval: workspace.pictureRemovalActions(for: session), editDrawing: pictureActions.editDrawing, drawOnImage: pictureActions.drawOnImage,
+            pictureRemoval: workspace.pictureRemovalActions(for: session), pictureNaming: workspace.pictureNameActions(for: session),
+            editDrawing: pictureActions.editDrawing, drawOnImage: pictureActions.drawOnImage,
             pictureTabOpening: workspace.pictureTabOpening(fromTab: tabID), noteLinkOpening: noteLinkOpening(from: notePath),
             indexVersion: workspace.indexVersion, isReadingVault: { [workspace] in !workspace.isIndexUsable },
             // Reading view's column, a little wider than Live Preview's, bounds the decode.
@@ -663,7 +672,7 @@ struct MarkdownPane: View {
     private var readingImageActions: ReadingImageActions {
         ReadingImageActions(providerIdentity: ObjectIdentifier(workspace), viewImage: pictureActions.viewImage, editDrawing: pictureActions.editDrawing,
                             drawOnImage: pictureActions.drawOnImage, tabOpening: workspace.pictureTabOpening(fromTab: tabID), viewVideo: pictureActions.viewVideo,
-                            saveToPhotos: workspace.savePictureToPhotos)
+                            saveToPhotos: workspace.savePictureToPhotos, naming: workspace.pictureNameActions(for: session))
     }
 
     /// What a picture or a video of the note does when it is chosen.
@@ -735,7 +744,7 @@ struct MarkdownPane: View {
         // Back and Home, Add goes into ••• and the view control stays (2026-12-04). The iPad keeps it in the window's
         // bar also where Undo and Redo move to the tab bar: the title shortens first, and the bar's other buttons go
         // to ••• before it.
-        if usesPhoneNoteBar {
+        if usesPhoneNoteBar && !addsFromMoreMenu {
             ToolbarItem(placement: .primaryAction) { NoteBarAddMenu(runner: addEntryRunner(actions: editorActions)).tint(.primary) }
         }
         ToolbarItem(placement: .primaryAction) { viewModeItem.tint(.primary) }
@@ -750,8 +759,20 @@ struct MarkdownPane: View {
         // bar has no room for, so there is one such menu, also on iPhone Duo's side bar.
         // Its icons take the tint of the items themselves: the column's accent, faint on the menu's
         // material in the dark, reached them past the bar's own (HUNT-280).
-        ToolbarOverflowMenu { noteMenuItems.tint(.primary) }
+        MoreToolbarMenu {
+            Group {
+                if addsFromMoreMenu { NoteBarAddMenu(runner: addEntryRunner(actions: editorActions)) }
+                noteMenuItems
+            }.tint(.primary)
+        }
         #endif
+    }
+
+    /// Whether Add opens from the phone's note menu, where iOS 27 moves it by itself beside Back and Home: before iOS 27 the
+    /// system gave up the view control and kept Add. An upright phone has room for one of the two.
+    private var addsFromMoreMenu: Bool {
+        if #available(iOS 27, *) { return false }
+        return usesPhoneNoteBar && verticalSizeClass == .regular && workspace.history.entry(steps: -1) != nil
     }
 
     /// The three views side by side, or one button where the bars stand on the side.

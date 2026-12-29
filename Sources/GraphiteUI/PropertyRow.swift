@@ -6,8 +6,8 @@
  *              on Map after a place's value. A property with one value takes another (`PropertyAnotherValue`).
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.14
- * Date: 28/12/2026
+ * Version: 0.16
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -29,7 +29,11 @@ struct PropertyRow: View {
     var usesPhoneEditing = false
     let commit: (PropertyValue) -> Void
     let remove: () -> Void
+    /// Another property, by its name, was dropped on this one to take its place.
+    var moveHere: (String) -> Void = { _ in }
     @State private var valueSuggestions = PropertySuggestionState()
+    /// The link of a file chosen under the field is being written: leaving the field meanwhile writes nothing half typed.
+    @State private var isWritingChosenLink = false
     @State private var draftText = ""
     @State private var draftListItem = ""
     @State private var isEditingLinkText = false
@@ -45,13 +49,18 @@ struct PropertyRow: View {
     @State private var isPickingChoice = false
     /// The place Pick on Map is open for; a place property just added opens it at once.
     @State private var placePick: PropertyPlacePick?
+    /// Whether the vault's notes link to pictures under this name, looked at for a property without a value; nil until read,
+    /// and where none of them has a value.
+    @State private var holdsPicturesInTheVault: Bool?
+    /// Type Instead was chosen in the picture picker: the text field shows until it is left.
+    @State private var isTypingPicture = false
     /// Whether the vault places notes by this property; nil until its settings are read.
     @State private var isPlacePropertyOfTheVault: Bool?
     @State private var draftName = ""
     @FocusState private var isTextFocused: Bool
     @FocusState private var isListItemFocused: Bool
-    /// The phone's own field for a list's next item has the keyboard, which it takes as it appears.
-    @State private var hasPhoneListItemField = false
+    /// The keyboard in the phone's own field for a list's next item, which takes it as it appears.
+    @State private var phoneListItemFocus = PropertyListItemFocus()
     /// The items as just written, until the row is given them: a Return pressed before that adds to these.
     @State private var itemsJustWritten: [String]?
     @FocusState private var isNameFocused: Bool
@@ -95,13 +104,25 @@ struct PropertyRow: View {
     static func stacksNameAboveValue(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            nameAndValue
+            // Under the whole row, as wide as the panel: in the value's column a file's name was cut to its first letters.
+            if isTextFocused || isAddingFieldFocused {
+                PropertySuggestionList(state: valueSuggestions, query: isTextFocused ? draftText : draftListItem,
+                                       choose: isTextFocused ? chooseSuggestedText : addSuggestedListItem)
+            }
+        }
+        .modifier(PropertyRowReordering(key: property.key, isEnabled: isEditable, files: fileDrop, moveHere: moveHere))
+    }
+
+    private var nameAndValue: some View {
         let rowLayout = stacksNameAboveValue
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(alignment: rowAlignment, spacing: 10))
         // Given again with each change of the row, so it writes over the note's properties as they are now.
         let _ = noteBlockViews?.setOpenFieldCommit(isTextFocused || isAddingFieldFocused || isRenaming ? commitOpenField : nil,
                                                      ofProperty: property.key)
-        rowLayout {
+        return rowLayout {
             nameColumn.frame(width: stacksNameAboveValue ? nil : keyColumnWidth, alignment: .leading)
             valueColumn
         }
@@ -124,16 +145,10 @@ struct PropertyRow: View {
         .onChange(of: property.value) { _, newValue in draftText = newValue.displayText; itemsJustWritten = nil }
         // Leaving a field keeps what was typed, as in Obsidian.
         .onChange(of: isTextFocused) { _, isFocused in
-            guard !isFocused else { phoneControls?.activate(); return }
-            commitDraftText(); isEditingLinkText = false
-            removeIfLeftEmptyAfterAdding(isEmpty: PropertyLinkTyping.writtenText(ofDraft: draftText).trimmingCharacters(in: .whitespaces).isEmpty)
+            if isFocused { phoneControls?.activate() } else { leaveTextField() }
         }
-        .onChange(of: isAddingFieldFocused) { _, isFocused in
-            guard !isFocused else { phoneControls?.activate(); return }
-            let hadTypedItem = !PropertyLinkTyping.writtenListItem(ofDraft: draftListItem).isEmpty
-            commitDraftListItem()
-            isAddingListItem = false; itemsJustWritten = nil
-            if case .list(let items) = property.value { removeIfLeftEmptyAfterAdding(isEmpty: items.isEmpty && !hadTypedItem) }
+        .onChange(of: listItemFocus) { _, focus in
+            if focus.hasKeyboard { phoneControls?.activate() } else { leaveListItemField() }
         }
         // A row that goes with its note, or with the view of it, is not told that its field was left.
         .onDisappear {
@@ -142,6 +157,23 @@ struct PropertyRow: View {
         }
         .onChange(of: isNameFocused) { _, isFocused in if !isFocused { finishRenaming() } }
         .onChange(of: phoneControls?.entry?.valueKey, initial: true) { takeKeyboardIfAsked() }
+        .onChange(of: suggestions?.pictures?.request.typedPick, initial: true) { typePictureIfAsked() }
+    }
+
+    private func leaveTextField() {
+        commitDraftText()
+        isEditingLinkText = false
+        isTypingPicture = false
+        removeIfLeftEmptyAfterAdding(isEmpty: PropertyLinkTyping.writtenText(ofDraft: draftText).trimmingCharacters(in: .whitespaces).isEmpty)
+    }
+
+    private func leaveListItemField() {
+        let hadTypedItem = !PropertyLinkTyping.writtenListItem(ofDraft: draftListItem).isEmpty
+        commitDraftListItem()
+        isAddingListItem = false
+        itemsJustWritten = nil
+        isTypingPicture = false
+        if case .list(let items) = property.value { removeIfLeftEmptyAfterAdding(isEmpty: items.isEmpty && !hadTypedItem) }
     }
 
     /// The type icon, whose tap opens the property's menu, and the name: a tap renames it, and held and moved (dragged
@@ -228,13 +260,57 @@ struct PropertyRow: View {
         guard let entry = phoneControls?.entry, entry.takeValueRequest(for: property.key) else { return }
         phoneControls?.activate()
         if choiceSet != nil { isPickingChoice = true; return }
-        // A place property opens Pick on Map instead of the keyboard, as a Select opens its choices.
-        guard property.value.displayText.isEmpty, let placePropertyNames = suggestions?.placePropertyNames else { return takeKeyboard(for: entry) }
+        // A place property opens Pick on Map instead of the keyboard, as a Select opens its choices, and one for pictures
+        // opens the picture picker.
+        guard property.value.displayText.isEmpty, let suggestions, suggestions.placePropertyNames != nil || suggestions.pictures != nil else {
+            return takeKeyboard(for: entry)
+        }
         let key = property.key
         Task { @MainActor in
-            let isPlace = await placePropertyNames().contains { name in name.caseInsensitiveCompare(key) == .orderedSame }
-            if isPlace { placePick = .place(at: 0) } else { takeKeyboard(for: entry) }
+            let placeNames = await suggestions.placePropertyNames?() ?? []
+            if placeNames.contains(where: { name in name.caseInsensitiveCompare(key) == .orderedSame }) { placePick = .place(at: 0); return }
+            await readWhetherTheVaultHoldsPictures()
+            if pictures != nil { choosePictures(isAdding: false) } else { takeKeyboard(for: entry) }
         }
+    }
+
+    // MARK: Pictures
+
+    /// The picture picker, for a property that holds pictures (`PropertyPictures`) and can be changed; nil for any other.
+    private var pictures: PropertyPictureAccess? {
+        guard isEditable, choiceSet == nil, [nil, .text, .multitext].contains(declaredType) else { return nil }
+        let holdsPictures = PropertyPictures.holdsPictures(property.value) ?? holdsPicturesInTheVault ?? PropertyPictures.isUsualName(property.key)
+        return holdsPictures ? suggestions?.pictures : nil
+    }
+
+    private func readWhetherTheVaultHoldsPictures() async {
+        guard isEditable, PropertyPictures.holdsPictures(property.value) == nil, let access = suggestions?.pictures else { return }
+        holdsPicturesInTheVault = await access.holdsPicturesInTheVault(property.key)
+    }
+
+    /// Pictures and files let go on the row, where its value can link to them: a list takes them beside its items.
+    private var fileDrop: PropertyRowFileDrop? {
+        guard isEditable, choiceSet == nil, !isPlaceProperty, !showsPlaces, PropertyPictures.takesFiles(property.value, declaredType: declaredType),
+              let access = suggestions?.pictures else { return nil }
+        return PropertyRowFileDrop(pick: PropertyPicturePick(key: property.key, takesSeveral: isList), pictures: access)
+    }
+
+    private var isList: Bool { PropertyValueKind(property.value) == .list || (property.value == .empty && declaredType == .multitext) }
+
+    /// Opens the picture picker: for a list, and for a picture beside the only one, it takes several.
+    private func choosePictures(isAdding: Bool) {
+        phoneControls?.activate()
+        pictures?.request.open(PropertyPicturePick(key: property.key, takesSeveral: isAdding || isList))
+    }
+
+    /// Type Instead: the property's own field, with the keyboard on it.
+    private func typePictureIfAsked() {
+        guard let typedPick = suggestions?.pictures?.request.takeTypedPick(for: property.key) else { return }
+        phoneControls?.activate()
+        isTypingPicture = true
+        guard !typedPick.takesSeveral else { return showListItemField() }
+        isEditingLinkText = !property.value.displayText.isEmpty
+        isTextFocused = true
     }
 
     private func takeKeyboard(for entry: PropertyEntryRequest) {
@@ -260,6 +336,8 @@ struct PropertyRow: View {
                                         commit: commitPerhapsAsList)
             }
         }
+        .modifier(PropertyPicturePopover(key: property.key, pictures: suggestions?.pictures))
+        .task(id: PropertyPictureQuestion(key: property.key, isEmpty: property.value.displayText.isEmpty)) { await readWhetherTheVaultHoldsPictures() }
         .task(id: property.key) {
             guard isEditable || NotePlaceEditing.isPlace(property.value), let placePropertyNames = suggestions?.placePropertyNames else { return }
             isPlacePropertyOfTheVault = PropertyAnotherValue.isPlace(property.key, among: await placePropertyNames())
@@ -290,6 +368,7 @@ struct PropertyRow: View {
         guard isEditable, choiceSet == nil, PropertyAnotherValue.canBeAdded(to: presentValue, ofPropertyNamed: property.key, declaredType: declaredType)
         else { return nil }
         if showsPlaces { return PropertyAnotherValue.Action(title: PropertyAnotherValue.placeTitle) { openPlacePick(.another) } }
+        if pictures != nil { return PropertyAnotherValue.Action(title: PropertyAnotherValue.pictureTitle) { choosePictures(isAdding: true) } }
         let items = [presentValue.displayText]
         return PropertyAnotherValue.Action(title: PropertyAnotherValue.title(for: items)) {
             if isTextFocused { commitDraftText() }
@@ -310,7 +389,12 @@ struct PropertyRow: View {
         if phoneControls == nil { isListItemFocused = true }
     }
 
-    private var isAddingFieldFocused: Bool { isListItemFocused || hasPhoneListItemField }
+    private var isAddingFieldFocused: Bool { listItemFocus.hasKeyboard }
+
+    /// The keyboard in the field for a list's next item, the phone's or the one the iPad and the Mac show.
+    private var listItemFocus: PropertyListItemFocus {
+        phoneControls == nil ? PropertyListItemFocus(hasKeyboard: isListItemFocused) : phoneListItemFocus
+    }
 
     /// The items the list's field adds to: a list's, or a property's only value while another is added beside it.
     private var listedItems: [String]? {
@@ -393,7 +477,11 @@ struct PropertyRow: View {
             // Addresses, Markdown links and links inside other text open too (asked for 2026-12-14).
             PropertyLinkedText(text: text, follow: follow, editText: linkEditing?.editText).padding(.vertical, wrappingValuePadding)
         case .text, .empty:
-            textField.padding(.vertical, wrappingValuePadding)
+            if property.value.displayText.isEmpty, pictures != nil, !isTypingPicture, !isTextFocused {
+                PropertyChoosePictureButton { choosePictures(isAdding: false) }
+            } else {
+                textField.padding(.vertical, wrappingValuePadding)
+            }
         }
     }
 
@@ -416,10 +504,16 @@ struct PropertyRow: View {
             // On the phone the × of each item shows once the row is opened (`PropertyRowsMode`).
             PropertyItems(items: items, style: declaredType == .tags ? .tags : .plain,
                           isEditable: isEditable && showsEditingControls && PropertyValueKind(property.value) == .list,
-                          follow: follow, hasLargeRemoveTargets: phoneControls != nil) { remainingItems in
+                          follow: follow, findPicture: suggestions?.pictureLocation, hasLargeRemoveTargets: phoneControls != nil) { remainingItems in
                 commit(.list(remainingItems))
             }
-            if isEditable, phoneControls != nil, !isAddingListItem {
+            if pictures != nil, !isTypingPicture {
+                if items.isEmpty {
+                    PropertyChoosePictureButton(takesSeveral: true) { choosePictures(isAdding: true) }
+                } else if showsEditingControls {
+                    PropertyAddValueButton(title: "Add Pictures") { choosePictures(isAdding: true) }
+                }
+            } else if isEditable, phoneControls != nil, !isAddingListItem {
                 // On the phone a + adds an item, and the field shows only while one is typed.
                 if showsEditingControls {
                     PropertyAddValueButton(title: declaredType == .tags ? "Add Tag" : "Add Item") { beginAddingListItem(to: items) }
@@ -428,8 +522,7 @@ struct PropertyRow: View {
                 listItemField(placeholder: items.isEmpty ? "Empty" : "")
             }
         }
-        .suggestingValues(state: valueSuggestions, query: draftListItem, choose: addSuggestedListItem)
-        .task(id: PropertyFieldQuery(text: draftListItem, isFocused: isAddingFieldFocused)) {
+        .task(id: PropertyFieldQuery(text: draftListItem, isFocused: isAddingFieldFocused, writtenItems: items)) {
             await valueSuggestions.update(query: draftListItem, isFocused: isAddingFieldFocused && suggestions != nil) {
                 if let link = PropertyLinkTyping.openLink(in: draftListItem) { return await suggestions?.notes(link.query) ?? [] }
                 return await suggestions?.values(property.key, draftListItem, items) ?? []
@@ -440,7 +533,7 @@ struct PropertyRow: View {
     @ViewBuilder private func listItemField(placeholder: String) -> some View {
         #if canImport(UIKit)
         if phoneControls != nil {
-            PropertyListItemField(text: $draftListItem, hasKeyboard: $hasPhoneListItemField, placeholder: placeholder,
+            PropertyListItemField(text: $draftListItem, hasKeyboard: $phoneListItemFocus.hasKeyboard, placeholder: placeholder,
                                   suggestions: valueSuggestions, submit: submitListItem, choose: addSuggestedListItem)
         } else {
             sharedListItemField(placeholder: placeholder).textInputAutocapitalization(.never)
@@ -469,11 +562,10 @@ struct PropertyRow: View {
             .onSubmit {
                 if let highlighted = valueSuggestions.highlighted { chooseSuggestedText(highlighted) } else { commitDraftText() }
             }
-            .suggestingValues(state: valueSuggestions, query: draftText, choose: chooseSuggestedText)
             .task(id: isTextFocused) { if isTextFocused, declaredType == nil { typeInTheVault = await suggestions?.type(property.key) } }
             .task(id: PropertyFieldQuery(text: draftText, isFocused: isTextFocused)) {
-                // Nothing is suggested for the value as it stands, only once it is being changed.
-                let isChanging = isTextFocused && draftText != property.value.displayText
+                // Nothing is suggested for the value as it stands, only once it is being changed; an empty field lists at once.
+                let isChanging = isTextFocused && (draftText.isEmpty || draftText != property.value.displayText)
                 await valueSuggestions.update(query: draftText, isFocused: isChanging && suggestions != nil) {
                     if let link = PropertyLinkTyping.openLink(in: draftText) { return await suggestions?.notes(link.query) ?? [] }
                     return await suggestions?.values(property.key, draftText, [property.value.displayText]) ?? []
@@ -484,7 +576,8 @@ struct PropertyRow: View {
     /// The row menu's Change Link and Edit Link, for a link value (the iPad's long press, the Mac's right click).
     @ViewBuilder private var linkMenuButtons: some View {
         if case .text(let text) = property.value, PropertyItems.linkTarget(in: text) != nil {
-            Button("Change Link", systemImage: "link", action: beginChangingLink)
+            Button(PropertyLinkEditing.changeTitle(isPicture: pictures != nil), systemImage: PropertyLinkEditing.changeSymbol(isPicture: pictures != nil),
+                   action: beginChangingLink)
             Button("Edit Link", systemImage: "pencil") { isEditingLinkText = true; isTextFocused = true }
         } else if case .text(let text) = property.value, PropertyTextLinks.containsLink(text) {
             Button("Edit Text", systemImage: "pencil") { isEditingLinkText = true; isTextFocused = true }
@@ -495,16 +588,17 @@ struct PropertyRow: View {
     private var linkEditing: PropertyLinkEditing? {
         #if canImport(UIKit)
         guard isEditable else { return nil }
-        return PropertyLinkEditing(change: beginChangingLink, editText: { isEditingLinkText = true; isTextFocused = true },
-                                   addAnother: anotherValue?.begin)
+        return PropertyLinkEditing(isPicture: pictures != nil, change: beginChangingLink,
+                                   editText: { isEditingLinkText = true; isTextFocused = true }, addAnother: anotherValue)
         #else
         return nil
         #endif
     }
 
     /// Opens the field on `[[` and the link's target, so the notes and pictures to link to are listed at once with the
-    /// present one among them. Left without choosing, the link stays as it was.
+    /// present one among them; for a picture, the picture picker. Left without choosing, the link stays as it was.
     private func beginChangingLink() {
+        if pictures != nil { return choosePictures(isAdding: false) }
         guard case .text(let text) = property.value, let target = PropertyItems.linkTarget(in: text) else { return }
         linkTextBeforeChanging = text
         draftText = PropertyLinkTyping.startingText + target
@@ -513,23 +607,38 @@ struct PropertyRow: View {
     }
 
     private func chooseSuggestedText(_ suggestion: PropertySuggestions.Suggestion) {
-        valueSuggestions.clear()
-        linkTextBeforeChanging = nil
-        let chosen = PropertyLinkTyping.openLink(in: draftText).map { link in PropertyLinkTyping.completed(prefix: link.prefix, with: suggestion) }
-            ?? suggestion.text
-        draftText = chosen
-        let chosenValue = PropertyDraftCommit.value(ofTypedText: chosen, propertyType: declaredType ?? typeInTheVault)
-        if chosenValue != property.value { commit(chosenValue) }
+        let openLink = PropertyLinkTyping.openLink(in: draftText)
+        withLink(of: suggestion) { linked in
+            valueSuggestions.clear()
+            linkTextBeforeChanging = nil
+            let chosen = openLink.map { link in PropertyLinkTyping.completed(prefix: link.prefix, with: linked) } ?? linked.text
+            draftText = chosen
+            let chosenValue = PropertyDraftCommit.value(ofTypedText: chosen, propertyType: declaredType ?? typeInTheVault)
+            if chosenValue != property.value { commit(chosenValue) }
+        }
+    }
+
+    /// Hands over `suggestion` with the link its file is written with, which the index is asked for only now.
+    private func withLink(of suggestion: PropertySuggestions.Suggestion, _ write: @escaping (PropertySuggestions.Suggestion) -> Void) {
+        guard suggestion.path != nil, let suggestions else { return write(suggestion) }
+        guard !isWritingChosenLink else { return } // The second tap of a double tap.
+        isWritingChosenLink = true
+        Task {
+            let linked = await suggestions.linked(suggestion)
+            isWritingChosenLink = false
+            write(linked)
+        }
     }
 
     /// A suggested item is added to the list, and the field is left empty for the next one.
     private func addSuggestedListItem(_ suggestion: PropertySuggestions.Suggestion) {
         guard let items = listedItems else { return }
-        valueSuggestions.clear()
-        let chosen = PropertyLinkTyping.openLink(in: draftListItem).map { link in PropertyLinkTyping.completed(prefix: link.prefix, with: suggestion) }
-            ?? suggestion.text
-        draftListItem = ""
-        addListItem(chosen, to: items)
+        let openLink = PropertyLinkTyping.openLink(in: draftListItem)
+        withLink(of: suggestion) { linked in
+            // The list stays open for the next item, which the emptied field asks for.
+            draftListItem = ""
+            addListItem(openLink.map { link in PropertyLinkTyping.completed(prefix: link.prefix, with: linked) } ?? linked.text, to: items)
+        }
     }
 
     /// Writes what is typed in the field that has the keyboard, a value's or the name's, if one has.
@@ -540,6 +649,7 @@ struct PropertyRow: View {
     }
 
     private func commitDraftText() {
+        guard !isWritingChosenLink else { return }
         let outcome = PropertyDraftCommit.outcome(of: draftText, for: property.value, linkBeforeChanging: linkTextBeforeChanging,
                                                   propertyType: declaredType ?? typeInTheVault)
         linkTextBeforeChanging = nil
@@ -553,7 +663,7 @@ struct PropertyRow: View {
 
     /// Leaving the field keeps a typed item, as leaving a text field does.
     private func commitDraftListItem() {
-        guard let items = listedItems else { return }
+        guard !isWritingChosenLink, let items = listedItems else { return }
         let item = PropertyLinkTyping.writtenListItem(ofDraft: draftListItem)
         draftListItem = ""
         if !item.isEmpty { addListItem(item, to: items) }

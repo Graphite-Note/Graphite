@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.105
- * Date: 27/12/2026
+ * Version: 0.106
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -264,6 +264,7 @@ struct GraphiteRootView: View {
         .modifier(WindowNotePDFExport(source: { workspace.notePDFExportSource }, cover: windowCover))
         // A phone's palette rises with the keyboard as one surface (`PaletteOverlay`), so it takes the surface spring.
         .animation(GraphiteMotion.commandAnimation(for: isCompactWidth ? .surface : .control), value: activePalette)
+        .onChange(of: activePalette) { tabOverview.isPaletteOnScreen = activePalette != nil }
         #if canImport(UIKit)
         .sheet(isPresented: $showsSettings, onDismiss: {
             if opensVaultManagerAfterSettings { opensVaultManagerAfterSettings = false; workspace.isVaultManagerPresented = true }
@@ -569,6 +570,7 @@ struct GraphiteRootView: View {
     }
 
     @ToolbarContentBuilder private var detailToolbar: some ToolbarContent {
+        if RecordingControl.standsBeforeMore && workspace.store != nil && showsRecordingControl { RecordingControl(workspace: workspace).toolbarItem }
         // A compact width moves these to the bottom bar (`compactBottomBar`), as Obsidian
         // mobile does, where they do not crowd the back button and the title. A regular
         // width keeps Back and Forward here and puts the Quick Switcher, the command palette
@@ -598,12 +600,7 @@ struct GraphiteRootView: View {
             // documents and an empty tab have no menu of their own, so the window shows one.
             if showsWindowMoreMenu { WindowMoreMenu() }
         }
-        if workspace.store != nil && showsRecordingControl {
-            ToolbarItem(placement: .primaryAction) {
-                RecordingControl(workspace: workspace)
-                    .tint(.primary)
-            }
-        }
+        if !RecordingControl.standsBeforeMore && workspace.store != nil && showsRecordingControl { RecordingControl(workspace: workspace).toolbarItem }
     }
 
     /// A Mac window's toolbar is laid out anew with each control that comes or goes, so at a launch its controls come once.
@@ -782,6 +779,8 @@ struct GraphiteRootView: View {
                     }
                 }
             }
+            // Over the whole window, outside the columns that have the vault's accent.
+            .tint(workspace.accentColor).environment(\.accent, workspace.accentColor)
         }
     }
 
@@ -1254,7 +1253,7 @@ struct GraphiteRootView: View {
         if let path = workspace.viewedImage, let root = workspace.folderAccess?.root,
            let location = try? path.url(in: root) { // An invalid path zooms into nothing.
             ImageZoomOverlay(location: location, title: path.name, drawOnImage: drawOnViewedImage(path), gallery: workspace.viewedImageGallery,
-                             removal: workspace.removalOfViewedPicture(), close: closeImageZoom)
+                             removal: workspace.removalOfViewedPicture(), naming: workspace.namingOfViewedPicture(), close: closeImageZoom)
             .keepsScrollsFromViewsBehind()
             .transition(ImageZoomOverlay.transition)
         }

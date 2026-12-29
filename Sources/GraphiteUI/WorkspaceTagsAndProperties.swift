@@ -5,8 +5,8 @@
  * Description: The vault's tags and properties for the sidebar lists, and searching for one.
  *
  * Authors: Bahey Shalash
- * Version: 0.17
- * Date: 27/12/2026
+ * Version: 0.18
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -73,34 +73,47 @@ extension WorkspaceModel {
         })
         suggestions.vaultNotes = { [weak self] query, limit in
             guard let self else { return [] }
-            let matches = await self.filesToSuggest(for: query, linkingFrom: notePath, limit: limit)
-            let settings = self.vaultSettings
             let root = self.folderAccess?.root
-            var suggestedNotes: [PropertySuggestions.VaultNoteSuggestion] = []
-            for match in matches {
-                let name = VaultIndex.switcherName(match.path)
-                // Asked of the whole vault: a note of the same name need not match the query, and one note can match twice.
-                let isNameUnique = await self.isNameUnique(match.path, from: notePath ?? match.path)
-                var target = notePath.map { from in LinkCompletion.linkTarget(for: match.path, from: from, settings: settings, isNameUnique: isNameUnique) }
-                    ?? (isNameUnique ? name : (DocumentKind(path: match.path) == .markdown ? String(match.path.rawValue.dropLast(3)) : match.path.rawValue))
-                if let notePath { target = await self.targetAWikilinkCanHold(target, for: match.path, from: notePath) }
-                suggestedNotes.append((target, LinkRewriter.propertyLink(to: match.path, target: target), match.alias ?? name,
-                                       DocumentKind(path: match.path).systemImage, match.path.pictureLocation(in: root)))
+            return await self.filesToSuggest(for: query, linkingFrom: notePath, limit: limit).map { match in
+                let name = VaultIndex.switcherName(match.path), kind = DocumentKind(path: match.path)
+                // The index's own path, which leaves no vault: no folder is looked up for each of the rows.
+                let pictureLocation = kind == .image ? root?.appendingPathComponent(match.path.rawValue, isDirectory: false) : nil
+                return PropertySuggestions.Suggestion(text: name, fileCount: 0, systemImage: kind.systemImage, title: match.alias ?? name,
+                                                      pictureLocation: pictureLocation, path: match.path)
             }
-            return suggestedNotes
+        }
+        suggestions.linkToFile = { [weak self] path in
+            await self?.propertyLink(to: path, from: notePath) ?? LinkRewriter.propertyLink(to: path, target: path.rawValue)
         }
         return suggestions
+    }
+
+    /// The link a property of `notePath` names `path` with, in the vault's link format; without a note, by the name alone
+    /// where that is enough. Asked of the whole vault: a file of the same name need not match what was typed.
+    func propertyLink(to path: VaultPath, from notePath: VaultPath?) async -> String {
+        let target: String
+        if let notePath {
+            target = await linkTarget(for: path, from: notePath, isForWikilink: true)
+        } else if await isNameUnique(path, from: path) {
+            target = VaultIndex.switcherName(path)
+        } else {
+            target = DocumentKind(path: path) == .markdown ? String(path.rawValue.dropLast(3)) : path.rawValue
+        }
+        return LinkRewriter.propertyLink(to: path, target: target)
     }
 
     /// `propertySuggestions` for the Properties panel and the Bases sheet.
     var propertySuggestionLookup: PropertySuggestionLookup { PropertySuggestionLookup(suggestions: propertySuggestions) }
 
     /// The files a `[[` link can name, with the alias that matched: those `query` finds, and before anything is typed the
-    /// notes opened lately and then the vault's, without the note itself.
+    /// notes linked in the note, those opened lately and then the vault's, without the note itself.
     private func filesToSuggest(for query: String, linkingFrom notePath: VaultPath?, limit: Int) async -> [(path: VaultPath, alias: String?)] {
         if query.trimmingCharacters(in: .whitespaces).isEmpty {
-            let notes = (try? await notesToLink(matching: "", from: notePath)) ?? [] // No answer, no notes.
-            return notes.filter { path in path != notePath }.prefix(limit).map { path in (path, nil) }
+            let linked = if let notePath { await filesLinked(inNoteAt: notePath) } else { [VaultPath]() }
+            let notes = (try? await notesToLink(matching: "", from: notePath, listedNoteCount: limit)) ?? [] // No answer, no notes.
+            var seenPaths: Set<VaultPath> = []
+            return (linked.filter { path in DocumentKind(path: path) == .markdown } + notes)
+                .filter { path in path != notePath && seenPaths.insert(path).inserted }.prefix(limit).map { path in (path, nil) }
         }
         let matches = (try? await index?.quickSwitcherMatches(for: query, limit: limit)) ?? [] // No answer, no notes.
         return matches.map { match in (match.path, match.alias) }
@@ -108,8 +121,10 @@ extension WorkspaceModel {
 
     /// `propertySuggestionLookup` for a note's Properties panel, whose `[[` links name notes from `notePath`, with the
     /// vault's Select and Status choices and the type menu's writing of `.obsidian/types.json`.
-    func propertySuggestionLookup(linkingFrom notePath: VaultPath) -> PropertySuggestionLookup {
+    /// - Parameter session: The open note, whose properties take pictures from a picker.
+    func propertySuggestionLookup(linkingFrom notePath: VaultPath, picturesInto session: MarkdownSession? = nil) -> PropertySuggestionLookup {
         var lookup = PropertySuggestionLookup(suggestions: propertySuggestions(linkingFrom: notePath))
+        lookup.pictures = session.map(propertyPictureAccess)
         lookup.choices = propertyChoiceAccess
         lookup.propertySets = propertySetAccess
         lookup.placePropertyNames = { [weak self] in await self?.placePropertyNames() ?? PlacedNote.defaultPropertyNames }
@@ -117,7 +132,7 @@ extension WorkspaceModel {
         if preferences.isEnabled(.map) { lookup.showOnMap = { [weak self] in self?.showOnMap(notePath) } }
         lookup.setVaultType = { [weak self] key, type in Task { await self?.setPropertyType(type, forKey: key) } }
         lookup.pictureLocation = { [weak self] linkTarget in
-            guard let self, let path = await self.resolveLink(linkTarget, from: notePath) else { return nil }
+            guard let self, let path = await self.resolveLinkDuringScan(linkTarget, from: notePath) else { return nil }
             return path.pictureLocation(in: self.folderAccess?.root)
         }
         return lookup

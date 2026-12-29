@@ -7,8 +7,8 @@
  *              On the Mac they are shorter and never bounce, and commands don't animate.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -92,4 +92,16 @@ enum GraphiteMotion {
         case .thrown: .spring(duration: thrownSettleSeconds, bounce: thrownBounce)
         }
     }
+
+    #if canImport(UIKit)
+    /// Changes UIKit views as `animation`, or at once when it is nil, as `animation(for:)` and `thrown` are under Reduce Motion.
+    @MainActor static func animate(_ animation: Animation?, changes: @escaping () -> Void, completion: (() -> Void)? = nil) {
+        guard let animation else {
+            changes()
+            completion?()
+            return
+        }
+        UIView.animate(animation, changes: changes, completion: completion)
+    }
+    #endif
 }

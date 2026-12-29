@@ -6,8 +6,8 @@
  *              draws larger to stay sharp, and in a drawing, whose canvas the person zooms.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 24/12/2026
+ * Version: 0.11
+ * Date: 28/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -448,8 +448,11 @@ final class InkWidthAtZoomTests: XCTestCase {
         // A broad pencil in hand used to draw the whole page at its own size.
         let atThePagesSize = try await softness(atZoom: 3.3, drawnAt: 1)
         print("INK-SHARP rows: 1.36 at the zoom \(atTheZoom), at 1.5 \(atTheOldStep), 2 at the zoom \(atAWholeOne), 3.3 at the zoom \(pastTheOldCap), at 3 \(magnifiedPastTheOldCap), at 1 \(atThePagesSize)")
-        XCTAssertLessThanOrEqual(atTheZoom, atTheOldStep + 0.1)
-        XCTAssertLessThanOrEqual(pastTheOldCap, magnifiedPastTheOldCap + 0.1)
+        // Before iOS 27 the canvas's rows fall between the screen's by a part that differs by zoom, worth up to 0.6 rows also at a
+        // whole zoom; ink magnified from the page's size is 6.6 rows soft.
+        let tolerance = if #available(iOS 27, *) { 0.1 } else { 0.7 }
+        XCTAssertLessThanOrEqual(atTheZoom, atTheOldStep + tolerance)
+        XCTAssertLessThanOrEqual(pastTheOldCap, magnifiedPastTheOldCap + tolerance)
         XCTAssertLessThan(pastTheOldCap, atThePagesSize, "Magnified ink is softer than ink drawn at the zoom")
     }
 

@@ -6,8 +6,8 @@
  *              MarkdownTextViewDrops.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.14
- * Date: 24/12/2026
+ * Version: 0.15
+ * Date: 29/12/2026
  */
 
 #if canImport(UIKit)
@@ -96,6 +96,10 @@ final class MarkdownTextView: UITextView {
     }
     /// The scroll offset kept for a moment after a dropped embed (`MarkdownTextViewHeldOffset.swift`).
     var heldContentOffset: (offset: CGPoint, until: CFTimeInterval)?
+    /// Whether the person scrolled since the cursor was placed, a letter typed or a field entered: the page then stays
+    /// where they scrolled it (`scrollRectToVisible`).
+    var isScrolledFromCursor = false
+    var scrollBarDrag = ScrollBarDragToTheEnd()
     var didMoveIntoWindow: ((MarkdownTextView) -> Void)?
     /// When a touch last reached the view. SwiftUI's focus system also hands focus to text
     /// views on its own (for example when a search field ends editing), which would raise
@@ -217,6 +221,8 @@ final class MarkdownTextView: UITextView {
         // Setting equal insets would still invalidate the layout.
         if textContainerInset != insets { textContainerInset = insets }
         didLayout?(self)
+        reachEndOfText()
+        followEndAfterScrollBar()
     }
 
     // MARK: Find
@@ -372,7 +378,7 @@ final class MarkdownTextView: UITextView {
     var offerDropToPlugins: ((_ files: [(name: String, type: String)], _ text: String?) async -> Bool)?
     /// The pictures and files of a drop UIKit hands over one by one (`transformPastedItem`), gathered until it has handed
     /// them all, so they are saved and embedded in the order they were dragged.
-    var droppedAttachmentsAwaiting: (providers: [NSItemProvider], request: InsertionRequest)?
+    var droppedFilesAwaiting: (providers: [NSItemProvider], request: InsertionRequest)?
     /// Where a drop from outside the note is let go (UTF-16), from the drop delegate's `willPerformDrop` until the drop
     /// ends: its pictures and files land there, not at the cursor.
     var incomingDropLocation: Int?
@@ -382,7 +388,7 @@ final class MarkdownTextView: UITextView {
     /// Set as `incomingDropLocation` is while that place is beside a table, a diagram or another block Live Preview draws:
     /// puts the drop's text there on lines of its own, as its first or last line would otherwise join the block.
     var insertTextBesideDrawnBlock: ((String, InsertionRequest) -> Void)?
-    /// The texts of such a drop, gathered as `droppedAttachmentsAwaiting` is.
+    /// The texts of such a drop, gathered as `droppedFilesAwaiting` is.
     var droppedTextsAwaiting: (providers: [NSItemProvider], request: InsertionRequest)?
 
     /// The time since the device started, in seconds: the clock of the view's touches and haptics.
@@ -406,6 +412,7 @@ final class MarkdownTextView: UITextView {
     }
 
     override func paste(_ sender: Any?) {
+        makeRoomBetweenPictures()
         let pasteboard = UIPasteboard.general
         // An image copied on its own (a screenshot, an image from Safari or Photos). Safari
         // copies an image with its address, so a URL alongside does not make it text. The

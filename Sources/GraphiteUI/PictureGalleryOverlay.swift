@@ -6,8 +6,8 @@
  *              "3 of 7", Draw on Image and More above them, and the decoding of the pictures around the one shown.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 #if canImport(UIKit)
@@ -25,6 +25,8 @@ struct PictureGalleryOverlay: View {
     var drawOnImage: (() -> Void)?
     /// Takes the picture shown out of its note, or deletes its file; nil where neither can be done.
     var removal: PictureViewerRemoval?
+    /// What the picture's name offers; nil shows the name alone.
+    var naming: PictureViewerNaming?
     /// Whether the note behind the viewer is dark, which itself always is.
     let isNoteDark: Bool
     let close: () -> Void
@@ -34,66 +36,74 @@ struct PictureGalleryOverlay: View {
     /// The side of each button, the smallest target a finger hits surely.
     static let buttonSide: CGFloat = 44
 
+    /// Whether the picture's name is a field, which the keys belong to.
+    private var isNaming: Bool { naming?.model.isUnderWay == true }
+
     var body: some View {
         PictureGalleryRepresentable(gallery: gallery, viewer: viewer, isNoteDark: isNoteDark, close: close)
             .ignoresSafeArea()
+            .overlay { PictureNamingCatcher(naming: naming) }
             .overlay(alignment: .top) { topBar }
+            .overlay(alignment: .bottom) { PictureRenameUndoBar(naming: naming).opacity(gallery.chromeOpacity) }
             .environment(\.colorScheme, .dark)
             .accessibilityAddTraits(.isModal)
             .focusable()
             .focusEffectDisabled()
             .focused($hasKeyboardFocus)
             .onKeyPress(.escape) {
-                viewer.view?.closeToNote()
+                closeOrCancelNaming()
                 return .handled
             }
             .onKeyPress(.leftArrow) {
+                guard !isNaming else { return .ignored }
                 viewer.view?.turnPage(by: -1)
                 return .handled
             }
             .onKeyPress(.rightArrow) {
+                guard !isNaming else { return .ignored }
                 viewer.view?.turnPage(by: 1)
                 return .handled
             }
-            .onAppear { hasKeyboardFocus = true }
+            .onAppear { if !isNaming { hasKeyboardFocus = true } }
+            .onChange(of: isNaming) { _, isNaming in if !isNaming { hasKeyboardFocus = true } }
+    }
+
+    /// Escape and the Close button: back to the name while it is typed, else back to the note.
+    private func closeOrCancelNaming() {
+        if let naming, naming.model.isUnderWay { naming.model.cancel() } else { viewer.view?.closeToNote() }
     }
 
     /// Close at the left, the picture's name and its place among the note's in the middle, Draw on Image and More at the right.
+    /// The name's field has the room of the two.
     private var topBar: some View {
-        HStack(spacing: 12) {
-            Button("Close", systemImage: "xmark") { viewer.view?.closeToNote() }
-                .keyboardShortcut(.cancelAction)
-            VStack(spacing: 2) {
-                Text(gallery.current.fileLocation.lastPathComponent)
-                    .font(.headline)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if let positionText = gallery.positionText {
-                    Text(positionText)
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.75))
-                        .monospacedDigit()
-                }
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 12) {
+                Button(isNaming ? "Cancel Rename" : "Close", systemImage: "xmark", action: closeOrCancelNaming)
+                    .keyboardShortcut(.cancelAction)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(PictureViewerButtonStyle())
+                PictureNameTitle(name: gallery.current.fileLocation.lastPathComponent, positionText: gallery.positionText, naming: naming)
+                    .frame(maxWidth: .infinity)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                if !isNaming { actionButtons.labelStyle(.iconOnly).buttonStyle(PictureViewerButtonStyle()) }
             }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity)
-            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-            .accessibilityElement(children: .combine)
-            if let drawOnImage {
-                Button("Draw on Image", systemImage: "pencil.tip.crop.circle.badge.plus", action: drawOnImage)
-            }
-            if let removal { PictureViewerMoreMenu(removal: removal) }
-            if drawOnImage == nil, removal == nil {
-                // Keeps the name in the middle.
-                Color.clear.frame(width: Self.buttonSide, height: Self.buttonSide).accessibilityHidden(true)
-            }
+            .padding(.horizontal, 12)
+            .padding(.top, 4)
+            if let naming { NoticeBanner(notice: naming.notice) }
         }
-        .labelStyle(.iconOnly)
-        .buttonStyle(PictureViewerButtonStyle())
-        .padding(.horizontal, 12)
-        .padding(.top, 4)
         .opacity(gallery.chromeOpacity)
         .allowsHitTesting(gallery.chromeOpacity > 0.5)
+    }
+
+    @ViewBuilder private var actionButtons: some View {
+        if let drawOnImage {
+            Button("Draw on Image", systemImage: "pencil.tip.crop.circle.badge.plus", action: drawOnImage)
+        }
+        if let removal { PictureViewerMoreMenu(removal: removal) }
+        if drawOnImage == nil, removal == nil {
+            // Keeps the name in the middle.
+            Color.clear.frame(width: Self.buttonSide, height: Self.buttonSide).accessibilityHidden(true)
+        }
     }
 }
 
@@ -143,7 +153,12 @@ private struct PictureGalleryRepresentable: UIViewRepresentable {
 @MainActor
 final class PictureGalleryImages {
     private var picturesByFile: [URL: ZoomedPictureContent] = [:]
-    private var loadsByFile: [URL: Task<Void, Never>] = [:]
+    private var loadsByFile: [URL: Load] = [:]
+    /// A decoding under way, and who waits for it.
+    private struct Load {
+        let task: Task<Void, Never>
+        let completion: (ZoomedPictureContent?) -> Void
+    }
     /// Files whose decoding failed, which are not tried again while the viewer is open.
     private var failedFiles: Set<URL> = []
 
@@ -154,14 +169,31 @@ final class PictureGalleryImages {
     func load(_ fileLocation: URL, completion: @escaping (ZoomedPictureContent?) -> Void) {
         if let picture = picturesByFile[fileLocation] { return completion(picture) }
         if failedFiles.contains(fileLocation) { return completion(nil) }
-        loadsByFile[fileLocation]?.cancel()
-        loadsByFile[fileLocation] = Task { [weak self] in
+        loadsByFile[fileLocation]?.task.cancel()
+        let task = Task { [weak self] in
             let largestSide = ImageZoomOverlay.maximumPixelDimension
             let picture = try? await ZoomedPictureContent.load(from: fileLocation, maximumPixelDimension: largestSide) // nil: "Can't Show This Image".
             guard !Task.isCancelled, let self else { return }
             self.loadsByFile[fileLocation] = nil
             if let picture { self.picturesByFile[fileLocation] = picture } else { self.failedFiles.insert(fileLocation) }
             completion(picture)
+        }
+        loadsByFile[fileLocation] = Load(task: task, completion: completion)
+    }
+
+    /// Keeps what is known of the files under their new places, and decodes again from there what the move cut off.
+    func follow(_ moves: [PictureFileMove]) {
+        func moved<Kept>(_ kept: [URL: Kept]) -> [URL: Kept] {
+            Dictionary(kept.map { file, value in (PictureFileMove.location(file, after: moves), value) }, uniquingKeysWith: { first, _ in first })
+        }
+        picturesByFile = moved(picturesByFile)
+        failedFiles = Set(failedFiles.map { file in PictureFileMove.location(file, after: moves) })
+        for (file, load) in loadsByFile {
+            let movedFile = PictureFileMove.location(file, after: moves)
+            guard movedFile != file else { continue }
+            load.task.cancel()
+            loadsByFile[file] = nil
+            self.load(movedFile, completion: load.completion)
         }
     }
 
@@ -170,7 +202,7 @@ final class PictureGalleryImages {
         let kept = Set(fileLocations)
         picturesByFile = picturesByFile.filter { file, _ in kept.contains(file) }
         for (file, load) in loadsByFile where !kept.contains(file) {
-            load.cancel()
+            load.task.cancel()
             loadsByFile[file] = nil
         }
     }

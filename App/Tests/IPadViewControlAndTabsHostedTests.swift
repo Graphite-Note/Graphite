@@ -10,8 +10,8 @@
  *              Synthesized touches do not reach SwiftUI buttons, so the lift itself is not driven here.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 25/12/2026
+ * Version: 0.5
+ * Date: 28/12/2026
  */
 
 #if os(iOS)
@@ -177,8 +177,10 @@ final class IPadViewControlAndTabsHostedTests: SettingsHostedTestCase {
                     return brightness[0].max()! - brightness[0].min()! > 0.04
                 }
                 attachScreenshot(named: "Toolbar's edge \(situation), \(style == .dark ? "dark" : "light")")
+                // Before iOS 27 the shadow of the toolbar's glass falls on the edge too, up to 0.024 dark; the line is 0.1.
+                let accuracy: CGFloat = if #available(iOS 27, *) { 0.012 } else { 0.03 }
                 for (besideTheRow, atTheEdge) in zip(brightness[0], brightness[1]) {
-                    XCTAssertEqual(besideTheRow, atTheEdge, accuracy: 0.012, "The toolbar's edge differs at the window's right edge \(situation).")
+                    XCTAssertEqual(besideTheRow, atTheEdge, accuracy: accuracy, "The toolbar's edge differs at the window's right edge \(situation).")
                 }
             }
         }

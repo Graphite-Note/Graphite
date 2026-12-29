@@ -62,7 +62,14 @@ struct SettingsRowLabelStyle: LabelStyle {
     let showsIcon: Bool
 
     @ViewBuilder func makeBody(configuration: Configuration) -> some View {
-        if showsIcon { Label(configuration) } else { configuration.title }
+        if !showsIcon {
+            configuration.title
+        } else if #available(iOS 27, *) {
+            Label(configuration)
+        } else {
+            // In the accent, as iOS 27 draws it: iOS 26 drew every symbol of the list in black.
+            Label { configuration.title } icon: { configuration.icon.foregroundStyle(.tint) }
+        }
     }
 }
 

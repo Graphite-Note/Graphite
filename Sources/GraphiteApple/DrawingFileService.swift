@@ -6,8 +6,8 @@
  *              and decodes images, drawings and SVG files for display (ImageFileService).
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 25/12/2026
+ * Version: 0.10
+ * Date: 29/12/2026
  */
 import Foundation
 import ImageIO
@@ -386,6 +386,13 @@ public actor ImageFileService {
     public func thumbnailImage(at location: URL, maximumPixelDimension: Int) async throws -> CGImage {
         if let thumbnail = await cloudPictureThumbnail.image(at: location, maximumPixelDimension: maximumPixelDimension) { return thumbnail }
         return try await displayImage(at: location, maximumPixelDimension: maximumPixelDimension)
+    }
+
+    /// `displayImage` for a picture among many being looked through: a photo only in the cloud is shown from its provider's
+    /// thumbnail, however small. Nil where there is none: nothing is downloaded for a picture that is only passed by.
+    public func imageWithoutDownload(at location: URL, limit: PreviewPixelLimit, maximumCloudPixelDimension: Int) async throws -> CGImage? {
+        guard cloudFileArrival.isOnlyInTheCloud(location) else { return try await displayImage(at: location, limit: limit) }
+        return await cloudPictureThumbnail.anyImage(at: location, maximumPixelDimension: maximumCloudPixelDimension)
     }
 
     /// Decoded pixels no larger than the place the image is shown needs: an embed shown at

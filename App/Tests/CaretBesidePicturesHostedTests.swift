@@ -6,8 +6,8 @@
  *              iPhone and the iPad, and what is typed next goes there; the note itself is not changed by the tap.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -67,7 +67,9 @@ final class CaretBesidePicturesHostedTests: XCTestCase {
         let written = try await noteAfterTyping(in: text, onLineOf: row, pictures: 5) { frames, bounds in
             CGPoint(x: bounds.maxX - 2, y: frames[4].midY)
         }
-        XCTAssertEqual(written, "Text before.\n\n\(row)typed\n\nText after.\n")
+        // The phone's row is a grid, whose gaps get a line of their own (`PictureGridCaretHostedTests`).
+        let isGrid = SettingsDevice.current == .phone
+        XCTAssertEqual(written, "Text before.\n\n\(row)\(isGrid ? "\n\n" : "")typed\n\nText after.\n")
     }
 
     func testTheBandAtAPicturesEdgesLeavesMostOfItToOpenThePicture() {

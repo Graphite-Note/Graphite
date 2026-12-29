@@ -8,8 +8,8 @@
  *              made a frontmatter for closes in a window that cannot take the keyboard, as a test's cannot. Pictures are written when `GRAPHITE_PAGE_LOOK_PICTURES` names a folder.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -155,8 +155,9 @@ final class MacPropertyAddPageLookTests: XCTestCase {
         view.subviews.flatMap { child in [child] + descendants(of: child) }
     }
 
-    /// The texts the view draws, read from its pixels, with their frames in the view's points from its top left.
-    private func drawnTexts(in view: NSView) throws -> [(text: String, frame: CGRect)] {
+    /// The words the view draws, read from its pixels, with their frames in the view's points from its top left. Word by word, as text
+    /// recognition reads the two chips now as two texts and now as one, "• Icon • Cover".
+    private func drawnWords(in view: NSView) throws -> [(text: String, frame: CGRect)] {
         let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: bitmap)
         let request = VNRecognizeTextRequest()
@@ -164,10 +165,12 @@ final class MacPropertyAddPageLookTests: XCTestCase {
         request.usesLanguageCorrection = false
         try VNImageRequestHandler(cgImage: try XCTUnwrap(bitmap.cgImage)).perform([request])
         let size = view.bounds.size
-        return (request.results ?? []).compactMap { observation in
-            guard let text = observation.topCandidates(1).first?.string else { return nil }
-            let box = observation.boundingBox
-            return (text, CGRect(x: box.minX * size.width, y: (1 - box.maxY) * size.height, width: box.width * size.width, height: box.height * size.height))
+        return try (request.results ?? []).compactMap { observation in observation.topCandidates(1).first }.flatMap { line in
+            try line.string.split(separator: " ").compactMap { word in
+                guard let box = try line.boundingBox(for: word.startIndex..<word.endIndex)?.boundingBox else { return nil }
+                return (String(word), CGRect(x: box.minX * size.width, y: (1 - box.maxY) * size.height,
+                                             width: box.width * size.width, height: box.height * size.height))
+            }
         }
     }
 
@@ -191,16 +194,11 @@ final class MacPropertyAddPageLookTests: XCTestCase {
         }
     }
 
-    /// Whether a drawn text is `word`, after the symbol before it, which text recognition reads as a letter or a sign.
-    private func isDrawnWord(_ text: String, _ word: String) -> Bool {
-        text.split(separator: " ").last.map(String.init) == word
-    }
-
-    /// The frame of the first drawn text that is `word`, once it is drawn.
+    /// The frame of the first drawn `word`, once it is drawn.
     private func frameOfDrawnWord(_ word: String, in view: NSView) async throws -> CGRect {
         var frame: CGRect?
         try await waitUntil("“\(word)” is drawn") {
-            frame = try self.drawnTexts(in: view).first { drawn in self.isDrawnWord(drawn.text, word) }?.frame
+            frame = try self.drawnWords(in: view).first { drawn in drawn.text == word }?.frame
             return frame != nil
         }
         return try XCTUnwrap(frame)
@@ -211,6 +209,8 @@ final class MacPropertyAddPageLookTests: XCTestCase {
         let recorder = Recorder()
         let hosting = showAddingPanel(properties: [NoteProperty(key: "status", value: .text("done"))],
                                       pageLookActions: actions(recording: recorder), recorder: recorder)
+        // The field's prompt, "Property name", can be read once the field no longer fades in over Add Property.
+        _ = try await frameOfDrawnWord("name", in: hosting)
         let iconFrame = try await frameOfDrawnWord("Icon", in: hosting)
         let coverFrame = try await frameOfDrawnWord("Cover", in: hosting)
         try savePicture(of: hosting, named: "add-property-icon-and-cover")
@@ -219,7 +219,7 @@ final class MacPropertyAddPageLookTests: XCTestCase {
 
         try click(at: CGPoint(x: iconFrame.midX, y: iconFrame.midY), in: hosting)
         try await waitUntil("the icon picker is asked for") { recorder.emojiPickerOpenings == 1 }
-        try await waitUntil("the name field closes") { try !self.drawnTexts(in: hosting).contains { drawn in self.isDrawnWord(drawn.text, "Cover") } }
+        try await waitUntil("the name field closes") { try !self.drawnWords(in: hosting).contains { drawn in drawn.text == "Cover" } }
         XCTAssertEqual(recorder.coverSources, [])
     }
 
@@ -229,12 +229,12 @@ final class MacPropertyAddPageLookTests: XCTestCase {
         let withCover = showAddingPanel(properties: [NoteProperty(key: "banner", value: .text("[[Sunset.png]]"))],
                                         pageLookActions: actions(recording: recorder), recorder: recorder)
         _ = try await frameOfDrawnWord("Icon", in: withCover)
-        XCTAssertFalse(try drawnTexts(in: withCover).contains { drawn in isDrawnWord(drawn.text, "Cover") }, "The note has its cover.")
+        XCTAssertFalse(try drawnWords(in: withCover).contains { drawn in drawn.text == "Cover" }, "The note has its cover.")
 
         let withoutPageLook = showAddingPanel(properties: [NoteProperty(key: "status", value: .text("done"))], pageLookActions: nil, recorder: recorder)
         _ = try await frameOfDrawnWord("Cancel", in: withoutPageLook)
-        let drawn = try drawnTexts(in: withoutPageLook).map(\.text)
-        XCTAssertFalse(drawn.contains { text in isDrawnWord(text, "Icon") || isDrawnWord(text, "Cover") },
+        let drawn = try drawnWords(in: withoutPageLook).map(\.text)
+        XCTAssertFalse(drawn.contains { text in text == "Icon" || text == "Cover" },
                        "Where the note draws neither, neither is offered: \(drawn)")
     }
 
@@ -245,7 +245,7 @@ final class MacPropertyAddPageLookTests: XCTestCase {
         let pageLook = [NoteProperty(key: "icon", value: .text("👋")), NoteProperty(key: "banner", value: .text("[[Sunset.png]]"))]
         let onlyPageLook = showPanel(properties: pageLook, hiddenKeys: ["icon", "banner"])
         _ = try await frameOfDrawnWord("Property", in: onlyPageLook)
-        XCTAssertFalse(try drawnTexts(in: onlyPageLook).contains { drawn in drawn.text.hasPrefix("Properties") }, "Nothing is listed, so nothing is headed.")
+        XCTAssertFalse(try drawnWords(in: onlyPageLook).contains { drawn in drawn.text.hasPrefix("Properties") }, "Nothing is listed, so nothing is headed.")
 
         let withStatus = showPanel(properties: pageLook + [NoteProperty(key: "status", value: .text("done"))], hiddenKeys: ["icon", "banner"])
         _ = try await frameOfDrawnWord("Properties", in: withStatus)

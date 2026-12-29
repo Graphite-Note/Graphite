@@ -6,8 +6,8 @@
  *              opening it in a tab of its own, and on the iPhone and the iPad saving it to Photos.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 23/12/2026
+ * Version: 0.6
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -25,6 +25,17 @@ enum PictureCommand: CaseIterable, Hashable {
     case openOnOtherSide
     /// The picture's file added to the photo library of the iPhone or the iPad.
     case saveToPhotos
+    /// A link to the picture on the pasteboard, as the file menus' Copy Link writes it.
+    case copyLink
+    /// The picture's file name on the pasteboard.
+    case copyName
+    /// The picture's name in a field, in the viewer.
+    case rename
+    /// The picture as the note's cover.
+    case useAsCover
+
+    /// The commands of the picture's name, whose titles need no wording of the window's.
+    var title: String { title(otherSideTitle: "") }
 
     /// `otherSideTitle` is the window's own wording for the other side of its split.
     func title(otherSideTitle: String) -> String {
@@ -33,6 +44,19 @@ enum PictureCommand: CaseIterable, Hashable {
         case .openInNewTab: VaultEntryAction.openInNewTab.title(otherSideTitle: otherSideTitle)
         case .openOnOtherSide: VaultEntryAction.openOnOtherSide.title(otherSideTitle: otherSideTitle)
         case .saveToPhotos: "Save Image to Photos"
+        case .copyLink: "Copy Link"
+        case .copyName: "Copy Name"
+        case .rename: VaultEntryAction.rename.title(otherSideTitle: otherSideTitle)
+        case .useAsCover: "Use as Cover"
+        }
+    }
+
+    /// The command in the Copy menu of a held picture, which says the verb; nil for a command that copies nothing.
+    var titleInCopyMenu: String? {
+        switch self {
+        case .copyLink: "Link"
+        case .copyName: "Name"
+        case .zoomIn, .openInNewTab, .openOnOtherSide, .saveToPhotos, .rename, .useAsCover: nil
         }
     }
 
@@ -42,12 +66,30 @@ enum PictureCommand: CaseIterable, Hashable {
         case .openInNewTab: VaultEntryAction.openInNewTab.systemImage
         case .openOnOtherSide: VaultEntryAction.openOnOtherSide.systemImage
         case .saveToPhotos: SaveNoteImagesCommand.systemImage
+        case .copyLink: "link"
+        case .copyName: "textformat"
+        case .rename: VaultEntryAction.rename.systemImage
+        case .useAsCover: "photo.on.rectangle"
         }
     }
 
     /// The two a picture shows as buttons while the pointer rests on it, as Obsidian shows
     /// its magnifier; the menu has them all.
     static let hoverButtons: [PictureCommand] = [.zoomIn, .openInNewTab]
+}
+
+/// A held picture's commands around its Copy menu, which also holds Copy Image: before it, in it and after it.
+struct PictureMenuOrder {
+    static let copyTitle = "Copy", copySymbol = "doc.on.doc", copyImageInCopyMenuTitle = "Image", copyImageTitle = "Copy Image"
+    let beforeCopies: [PictureCommand]
+    let copies: [PictureCommand]
+    let afterCopies: [PictureCommand]
+
+    init(_ commands: [PictureCommand]) {
+        copies = commands.filter { command in command.titleInCopyMenu != nil }
+        beforeCopies = Array(commands.prefix { command in command.titleInCopyMenu == nil })
+        afterCopies = Array(commands.dropFirst(beforeCopies.count + copies.count))
+    }
 }
 
 /// Opening a picture of the vault as a tab of its own, which a window with tabs provides.
@@ -87,6 +129,8 @@ struct ReadingImageActions: Equatable {
     var saveToPhotos: ((VaultPath) -> Void)? = nil
     /// Takes a picture out of the note, or deletes its file; nil where the note is read, not written.
     var removal: PictureRemovalActions? = nil
+    /// Copies a picture's name or a link to it, renames it and makes it the cover; nil where none of it is offered.
+    var naming: PictureNameActions? = nil
 
     static func == (leftActions: ReadingImageActions, rightActions: ReadingImageActions) -> Bool {
         leftActions.providerIdentity == rightActions.providerIdentity && (leftActions.editDrawing == nil) == (rightActions.editDrawing == nil)
@@ -95,10 +139,12 @@ struct ReadingImageActions: Equatable {
             && (leftActions.viewVideo == nil) == (rightActions.viewVideo == nil)
             && (leftActions.saveToPhotos == nil) == (rightActions.saveToPhotos == nil)
             && (leftActions.removal == nil) == (rightActions.removal == nil)
+            && (leftActions.naming == nil) == (rightActions.naming == nil)
+            && (leftActions.naming?.useAsCover == nil) == (rightActions.naming?.useAsCover == nil)
     }
 
     /// The commands the picture at `path` offers, in menu order: zooming always, tabs where the window has them, saving
-    /// to Photos where the device does and Photos takes the picture's format.
+    /// to Photos where the device does and Photos takes the picture's format, then those of its name.
     func offeredCommands(for path: VaultPath) -> [PictureCommand] {
         PictureCommand.allCases.filter { command in
             switch command {
@@ -106,6 +152,8 @@ struct ReadingImageActions: Equatable {
             case .openInNewTab: tabOpening != nil
             case .openOnOtherSide: tabOpening?.otherSideTitle != nil
             case .saveToPhotos: saveToPhotos != nil && PhotoLibraryPictures.isTaken(path)
+            case .copyLink, .copyName, .rename: naming != nil
+            case .useAsCover: naming?.useAsCover != nil
             }
         }
     }
@@ -120,6 +168,10 @@ struct ReadingImageActions: Equatable {
         case .openInNewTab: tabOpening?.open(path, .newTab)
         case .openOnOtherSide: tabOpening?.open(path, .otherGroup)
         case .saveToPhotos: saveToPhotos?(path)
+        case .copyLink: naming?.copyLink(path)
+        case .copyName: naming?.copyName(path)
+        case .rename: naming?.rename(path)
+        case .useAsCover: naming?.useAsCover?(path)
         }
     }
 
@@ -133,7 +185,7 @@ struct ReadingImageActions: Equatable {
 
     /// The picture's commands as items of a rendered block's menu in Live Preview, as the
     /// picture's own menu in the reading view lists them (`EmbeddedImageView`): editing a drawing
-    /// or drawing on an image, zooming, the tabs and saving to Photos, then copying where the picture says what it shows.
+    /// or drawing on an image, zooming, the tabs and saving to Photos, then copying (the image where the picture says what it shows), renaming and the cover.
     func blockMenuItems(for picture: ZoomablePictureFrame) -> [RenderedBlockMenuItem] {
         let path = picture.path
         var items: [RenderedBlockMenuItem] = []
@@ -142,13 +194,23 @@ struct ReadingImageActions: Equatable {
         } else if !picture.isEditableDrawing, let drawOnImage, DrawableImages.canDrawOn(path) {
             items.append(RenderedBlockMenuItem(title: "Draw on Image", symbolName: "pencil.tip.crop.circle.badge.plus", action: { drawOnImage(path) }))
         }
-        items += offeredCommands(for: path).map { command in
-            RenderedBlockMenuItem(title: title(of: command), symbolName: command.systemImage, action: { perform(command, on: path) })
+        func item(for command: PictureCommand) -> RenderedBlockMenuItem {
+            RenderedBlockMenuItem(title: command.titleInCopyMenu ?? title(of: command), symbolName: command.systemImage,
+                                  action: { perform(command, on: path) })
         }
-        if let shownImage = picture.shownImage {
-            items.append(RenderedBlockMenuItem(title: "Copy Image", symbolName: "doc.on.doc", action: { Pasteboard.copy(shownImage) }))
+        let order = PictureMenuOrder(offeredCommands(for: path))
+        items += order.beforeCopies.map(item(for:))
+        let copyImage = picture.shownImage.map { shownImage in
+            RenderedBlockMenuItem(title: order.copies.isEmpty ? PictureMenuOrder.copyImageTitle : PictureMenuOrder.copyImageInCopyMenuTitle,
+                                  symbolName: PictureMenuOrder.copySymbol, action: { Pasteboard.copy(shownImage) })
         }
-        return items
+        if order.copies.isEmpty {
+            if let copyImage { items.append(copyImage) }
+        } else {
+            items.append(RenderedBlockMenuItem(title: PictureMenuOrder.copyTitle, symbolName: PictureMenuOrder.copySymbol,
+                                               children: (copyImage.map { [$0] } ?? []) + order.copies.map(item(for:))))
+        }
+        return items + order.afterCopies.map(item(for:))
     }
 }
 

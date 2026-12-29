@@ -6,8 +6,8 @@
  *              lines of images.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.71
- * Date: 27/12/2026
+ * Version: 0.72
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -76,6 +76,8 @@ struct LivePreviewEnvironment {
     var saveImageToPhotos: ((VaultPath) -> Void)? = nil
     /// Takes an embedded image out of the note, or deletes its file (`ReadingImageActions.removal`).
     var pictureRemoval: PictureRemovalActions? = nil
+    /// Copies an embedded image's name or a link to it, renames it and makes it the cover (`ReadingImageActions.naming`).
+    var pictureNaming: PictureNameActions? = nil
     /// Opens a Graphite drawing in the drawing editor; nil when drawings are turned off.
     var editDrawing: ((VaultPath) -> Void)? = nil
     /// Opens the drawing editor over an image; nil when drawings are turned off.

@@ -6,8 +6,8 @@
  *              the picture back into its place: unfolds what hides it and scrolls the note only as far as needed.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 28/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 #if canImport(UIKit)
@@ -64,6 +64,13 @@ final class PictureNoteReturn {
         guard preparation?.index != index else { return }
         preparation?.task.cancel()
         preparation = (index, Task { [weak self] in await self?.bringIntoView(index) })
+    }
+
+    /// The files of pictures moved. The note was made ready for the names they had, so it is made ready again when it is asked for.
+    func follow(_ moves: [PictureFileMove]) {
+        lastShownPath = lastShownPath.map { path in PictureFileMove.path(path, after: moves) }
+        preparation?.task.cancel()
+        preparation = nil
     }
 
     /// Gets the note ready to show the picture at `index`, and returns once it is.

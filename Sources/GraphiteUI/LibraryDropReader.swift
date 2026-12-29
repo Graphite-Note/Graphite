@@ -5,8 +5,8 @@
  * Description: Reads what a drop on the library carries from its item providers.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 22/12/2026
+ * Version: 0.12
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -136,7 +136,9 @@ enum LibraryDropReader {
            let pictureType = widelyShownPictureTypes.first(where: { type in provider.registeredContentTypes.contains(type) }) {
             return pictureType
         }
-        let types = provider.registeredContentTypes.filter { type in !type.conforms(to: .url) && type != .graphiteVaultItem }
+        let types = provider.registeredContentTypes.filter { type in
+            !type.conforms(to: .url) && type != .graphiteVaultItem && !UTType.ofGraphitesOwnDrags.contains(type)
+        }
         if let type = types.first(where: { type in
             if selectionTextTypes.contains(type) { return provider.suggestedName != nil }
             if type.conforms(to: .text) { return true }
