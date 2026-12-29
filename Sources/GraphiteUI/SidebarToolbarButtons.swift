@@ -6,8 +6,8 @@
  *              Graph View while the Mac's sidebar is hidden.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 24/12/2026
+ * Version: 0.9
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -72,6 +72,10 @@ struct NewDocumentMenuButton: View {
         } primaryAction: {
             actions.create(.note)
         }
+        // The same control and menu as the automatic style's, which besides makes every entry a second time, at once, for the
+        // bar's overflow menu (»). The window is never too narrow for this button, so it is not in that menu
+        // (Docs/Snappiness-Mac-todo.md section 13).
+        .menuStyle(.button)
         .tint(.primary)
         .help("New Note", command: .newNote)
         .modifier(NewItemPicturePresentation(showsPhotoPicker: $showsPhotoPicker, showsCamera: $showsCamera, directory: nil,
