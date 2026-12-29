@@ -6,8 +6,8 @@
  *              the pasteboard or a drag.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import UIKit
@@ -26,7 +26,32 @@ extension PDFAnnotationCoordinator {
         return shownCanvas(at: viewPoint, in: pdfView) != nil
     }
 
-    func offerPaste(at viewPoint: CGPoint) {
+    /// Offers to paste once the tap turns out not to be the first of two, which zoom (`PDFDoubleTapZoom`). Only the menu
+    /// waits: the page's drawing waits for the tap's recognizer, so a stroke right after a tap would be lost if that waited.
+    func offerPasteUnlessTappedAgain(at viewPoint: CGPoint) {
+        guard !followsWaitingPasteOffer else { return }
+        let timer = Timer(timeInterval: PasteOffers.secondTapWait, target: self, selector: #selector(noSecondTapCame(_:)),
+                          userInfo: NSValue(cgPoint: viewPoint), repeats: false)
+        waitingPasteOffer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    @objc private func noSecondTapCame(_ timer: Timer) {
+        waitingPasteOffer = nil
+        guard let viewPoint = (timer.userInfo as? NSValue)?.cgPointValue, offersPaste(at: viewPoint) else { return }
+        offerPaste(at: viewPoint)
+    }
+
+    /// Takes back an offer whose menu has not opened yet, and tells whether there was one.
+    @discardableResult
+    func withdrawWaitingPasteOffer() -> Bool {
+        guard let waitingPasteOffer else { return false }
+        waitingPasteOffer.invalidate()
+        self.waitingPasteOffer = nil
+        return true
+    }
+
+    private func offerPaste(at viewPoint: CGPoint) {
         pasteOffers.wasOffered(changeCount: LassoPasteboard.pasteboard.changeCount)
         editMenuInteraction?.presentEditMenu(with: UIEditMenuConfiguration(identifier: Self.pasteMenuIdentifier, sourcePoint: viewPoint))
     }
