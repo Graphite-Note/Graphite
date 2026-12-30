@@ -6,8 +6,8 @@
  *              ahead of a scroll; and one decode for all who ask for a picture at once.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 29/12/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 
 import XCTest
@@ -113,6 +113,35 @@ final class LivePreviewPictureShapesTests: XCTestCase {
         await fulfillment(of: [allRead], timeout: 10)
     }
 
+    func testAPictureWithoutAFileIsLookedForAgainOnlyOnceTheIndexChanges() async throws {
+        let vault = try TemporaryVault.make(prefix: "LivePreviewPictureShapes", for: self)
+        try writePicture(width: 30, height: 40, to: vault.root.appendingPathComponent("Later.png"))
+        let shapes = LivePreviewPictureShapes()
+        var lookups = 0
+        /// Reads the note as it is after an edit, and waits until its new picture has been looked for.
+        func read(_ source: String, textRevision: Int, indexVersion: Int, isFound: Bool) async throws {
+            let noteEntries = entries(of: source)
+            var environment = LivePreviewEnvironment(root: vault.root, textSize: 17, colorsEnabled: true, paletteHexByName: [:], drawingVersion: 0,
+                                                     resolve: { target, _ in
+                if target == "Later.png" { lookups += 1 }
+                return target == "Later.png" && isFound ? try? VaultPath(target) : nil
+            }, open: { _ in }, follow: { _, _ in }, updateProperties: nil)
+            environment.indexVersion = indexVersion
+            var isRead = false
+            shapes.read(in: noteEntries, from: 0, textRevision: textRevision, environment: environment) { keys in
+                if keys.contains(noteEntries[noteEntries.count - 1].key) { isRead = true }
+            }
+            try await waitUntil("the last picture was looked for") { isRead }
+        }
+        try await read("![[Later.png]]\n", textRevision: 1, indexVersion: 1, isFound: false)
+        try await read("![[Later.png]]\n\n![[Other.png]]\n", textRevision: 2, indexVersion: 1, isFound: false)
+        XCTAssertEqual(lookups, 1, "An edit alone brings no file.")
+        try await read("![[Later.png]]\n\n![[Other.png]]\n", textRevision: 2, indexVersion: 2, isFound: true)
+        XCTAssertEqual(lookups, 2)
+        let embed = LivePreviewPictureShapes.pictureEmbeds(of: entries(of: "![[Later.png]]\n")[0].block)[0]
+        XCTAssertEqual(try XCTUnwrap(shapes.aspectRatio(of: embed)), 0.75, accuracy: 0.01, "The file came, and the index with it.")
+    }
+
     // MARK: Ahead of the scroll
 
     func testThePicturesDecodedAheadAreTheNextOnesInTheDirectionOfTheScroll() {
@@ -128,6 +157,42 @@ final class LivePreviewPictureShapesTests: XCTestCase {
         XCTAssertEqual(targets(fourthAndFifth, movingUp: true), ["3.png", "2.png", "1.png"])
         XCTAssertEqual(targets(NSRange(location: 0, length: 4), movingUp: true), [])
         XCTAssertEqual(targets(NSRange(location: text.length - 1, length: 1), movingUp: false), [])
+    }
+
+    /// Its view was made in the frame the photo came in, which then took too long.
+    func testTheViewOfTheNextPictureIsAskedForOnceItIsDecodedAndOnlyWhileScrolling() async throws {
+        let vault = try TemporaryVault.make(prefix: "LivePreviewPictureShapes", for: self)
+        for number in 1...4 { try writePicture(width: 30, height: 40, to: vault.root.appendingPathComponent("\(number).png")) }
+        let source = (1...4).map { number in "![[\(number).png]]\n\nText\n" }.joined(separator: "\n")
+        let noteEntries = entries(of: source), text = source as NSString
+        let shapes = LivePreviewPictureShapes(), environment = environment(root: vault.root)
+        var toldKeys: Set<LivePreviewBlockKey> = []
+        shapes.read(in: noteEntries, from: 0, textRevision: 1, environment: environment) { keys in toldKeys.formUnion(keys) }
+        try await waitUntil("the shapes are read") { toldKeys.count == noteEntries.count }
+
+        let lookahead = LivePreviewPictureLookahead()
+        var asked: [LivePreviewBlockKey] = []
+        func show(_ name: String) {
+            lookahead.viewportMoved(to: text.range(of: "![[\(name).png]]"), in: noteEntries, shapes: shapes, environment: environment, displayScale: 1) { key in
+                let embed = LivePreviewPictureShapes.pictureEmbeds(of: noteEntries[noteEntries.firstIndex { entry in entry.key == key } ?? 0].block)[0]
+                XCTAssertNotNil(LivePreviewInlinePictures.lastDecodedThumbnail(of: embed, in: vault.root, from: nil), "Its picture is decoded.")
+                asked.append(key)
+            }
+        }
+        show("1")
+        try await waitUntil("the pictures after the first are decoded") {
+            (1...3).allSatisfy { index in
+                let embed = LivePreviewPictureShapes.pictureEmbeds(of: noteEntries[index].block)[0]
+                return LivePreviewInlinePictures.lastDecodedThumbnail(of: embed, in: vault.root, from: nil) != nil
+            }
+        }
+        XCTAssertEqual(asked, [], "A note just opened has not scrolled.")
+        show("2")
+        try await waitUntil("the view after the second is asked for") { asked == [noteEntries[2].key] }
+        show("1")
+        show("3")
+        try await waitUntil("the view after the third is asked for") { asked.last == noteEntries[3].key }
+        XCTAssertEqual(asked, [noteEntries[2].key, noteEntries[3].key], "What the scroll turned away from is not.")
     }
 
     // MARK: One decode

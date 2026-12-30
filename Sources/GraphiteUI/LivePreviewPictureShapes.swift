@@ -3,11 +3,11 @@
  * ------------------------------------
  * Layer: UI
  * Description: Where the pictures of a note in Live Preview are and which shape they have, read from the files' headers
- *              as the note opens, and the pictures the note scrolls to decoded before they come on screen.
+ *              as the note opens, and the pictures the note scrolls to decoded, and the next one's view made, before they come on screen.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 29/12/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -51,6 +51,8 @@ final class LivePreviewPictureShapes {
     private var foundPictures: [Target: (path: VaultPath, location: URL)] = [:]
     /// Found, and their blocks not told of yet: typing in the middle of a reading starts it again.
     private var untoldTargets: Set<Target> = []
+    /// The embeds without a file, as of the last index: looked for again at every key pressed otherwise.
+    private var missingTargets: Set<Target> = []
 
     isolated deinit { reading?.cancel() }
 
@@ -71,6 +73,7 @@ final class LivePreviewPictureShapes {
               didRead: @escaping @MainActor (Set<LivePreviewBlockKey>) -> Void) {
         let newReading = Reading(textRevision: textRevision, indexVersion: environment.indexVersion, note: environment.notePath)
         guard newReading != lastReading else { return }
+        if newReading.indexVersion != lastReading?.indexVersion || newReading.note != lastReading?.note { missingTargets.removeAll() }
         lastReading = newReading
         if note != environment.notePath {
             // `![](images/plan.png)` names another picture in a note of another folder.
@@ -79,8 +82,10 @@ final class LivePreviewPictureShapes {
             note = environment.notePath
         }
         let unknown = entries.flatMap { entry in
-            Self.pictureEmbeds(of: entry.block).filter { embed in foundPictures[Target(embed)] == nil || untoldTargets.contains(Target(embed)) }
-                .map { embed in (entry: entry, embed: embed) }
+            Self.pictureEmbeds(of: entry.block).filter { embed in
+                let target = Target(embed)
+                return foundPictures[target] == nil ? !missingTargets.contains(target) : untoldTargets.contains(target)
+            }.map { embed in (entry: entry, embed: embed) }
         }
         guard !unknown.isEmpty else { return }
         let ordered = unknown.filter { picture in picture.entry.range.location >= firstLocation }
@@ -89,14 +94,7 @@ final class LivePreviewPictureShapes {
         reading = Task { [weak self] in
             var readKeys: Set<LivePreviewBlockKey> = []
             for (index, picture) in ordered.enumerated() {
-                if self?.foundPictures[Target(picture.embed)] == nil,
-                   let path = await environment.resolve(picture.embed.target, picture.embed.isWiki),
-                   let location = try? path.url(in: environment.root) { // A path outside the vault has no picture: the guessed room stays.
-                    await Self.readShape(of: location)
-                    guard !Task.isCancelled else { return }
-                    self?.foundPictures[Target(picture.embed)] = (path, location)
-                    self?.untoldTargets.insert(Target(picture.embed))
-                }
+                await self?.find(picture.embed, environment: environment)
                 guard !Task.isCancelled else { return }
                 readKeys.insert(picture.entry.key)
                 if readKeys.count >= Self.picturesPerUpdate || index == ordered.count - 1 {
@@ -106,6 +104,22 @@ final class LivePreviewPictureShapes {
             }
             self?.untoldTargets.removeAll()
         }
+    }
+
+    /// Looks for the embed's picture and reads its shape, unless that is done.
+    private func find(_ embed: EmbedReference, environment: LivePreviewEnvironment) async {
+        let target = Target(embed)
+        guard foundPictures[target] == nil, !missingTargets.contains(target) else { return }
+        let path = await environment.resolve(embed.target, embed.isWiki)
+        guard !Task.isCancelled else { return }
+        guard let path, let location = try? path.url(in: environment.root) else { // A path outside the vault has no picture: the guessed room stays.
+            missingTargets.insert(target)
+            return
+        }
+        await Self.readShape(of: location)
+        guard !Task.isCancelled else { return }
+        foundPictures[target] = (path, location)
+        untoldTargets.insert(target)
     }
 
     @concurrent private static func readShape(of location: URL) async {
@@ -139,8 +153,18 @@ final class LivePreviewPictureLookahead {
         let pixelWidth: Int?
     }
 
+    /// What the pictures next to come were last looked for by: a scroll within one paragraph or photo changes none of it.
+    private struct Search: Equatable {
+        let blocks: [LivePreviewBlockKey]
+        let columnWidth: CGFloat?
+        let displayScale: CGFloat
+    }
+
     private var decodes: [Request: Task<Void, Never>] = [:]
     private var viewportStart: Int?
+    private var lastSearch: Search?
+    /// The block next to come, whose view is made once its pictures are decoded, and how; nil once asked for.
+    private var nextView: (block: LivePreviewBlockKey, pictures: Set<Request>, make: @MainActor (LivePreviewBlockKey) -> Void)?
 
     isolated deinit { for decode in decodes.values { decode.cancel() } }
 
@@ -156,33 +180,62 @@ final class LivePreviewPictureLookahead {
         return Array(entries[..<firstOnScreen].reversed().lazy.filter(holdsPictures).prefix(blockCount))
     }
 
-    /// The viewport is at `viewport` now: decodes the pictures next to come, and gives up those it turned away from.
+    /// The viewport is at `viewport` now: decodes the pictures next to come, and gives up those it turned away from. Once
+    /// those of the very next block are decoded, `makeView` is called with it, outside this pass: made as it came on screen,
+    /// the view took 10 ms of the frame that lays out and draws the text coming in too.
     func viewportMoved(to viewport: NSRange, in entries: [LivePreviewBlockEntry], shapes: LivePreviewPictureShapes,
-                       environment: LivePreviewEnvironment, displayScale: CGFloat) {
+                       environment: LivePreviewEnvironment, displayScale: CGFloat, makeView: (@MainActor (LivePreviewBlockKey) -> Void)? = nil) {
         guard viewport.location != viewportStart else { return }
+        let hasScrolled = viewportStart != nil
         let movesUp = viewportStart.map { previousStart in viewport.location < previousStart } ?? false
         viewportStart = viewport.location
-        var wanted: Set<Request> = []
-        for entry in Self.blocksAhead(of: viewport, movingUp: movesUp, in: entries) {
-            for picture in LivePreviewPictureShapes.pictureEmbeds(of: entry.block).compactMap(shapes.picture(of:)) {
-                let pixelWidth = EmbeddedImageDisplayWidth.pixelWidth(columnWidth: environment.embeddedImageColumnWidth,
-                                                                      displaySize: environment.shownDisplaySize(of: picture.embed), displayScale: displayScale)
-                let request = Request(location: picture.location, pixelWidth: pixelWidth)
-                wanted.insert(request)
-                guard decodes[request] == nil,
-                      ReadingImageCache.shared.lastThumbnail(for: picture.location, kind: .block, displayPixelWidth: pixelWidth) == nil else { continue }
-                decodes[request] = Task { [weak self, root = environment.root, note = environment.notePath] in
-                    _ = await LivePreviewEmbedImageLocations.lookUpPicture(for: picture.embed, path: picture.path, location: picture.location, in: root,
-                                                                           from: note, displayPixelWidth: pixelWidth)
-                    if !Task.isCancelled { self?.decodes[request] = nil }
-                }
+        let blocks = Self.blocksAhead(of: viewport, movingUp: movesUp, in: entries)
+        let search = Search(blocks: blocks.map(\.key), columnWidth: environment.embeddedImageColumnWidth, displayScale: displayScale)
+        guard search != lastSearch else { return }
+        let picturesByBlock = blocks.map { entry in
+            LivePreviewPictureShapes.pictureEmbeds(of: entry.block).map { embed in
+                shapes.picture(of: embed).map { picture in (picture, request(for: picture, environment: environment, displayScale: displayScale)) }
             }
         }
+        let known = picturesByBlock.joined().compactMap { picture in picture }
+        for (picture, request) in known { decode(picture, for: request, environment: environment) }
+        let wanted = Set(known.map(\.1))
         for (request, decode) in decodes where !wanted.contains(request) {
             // Its view, once on screen, waits for the same decode, which goes on for it (`PictureDecodesUnderWay`).
             decode.cancel()
             decodes[request] = nil
         }
+        // Shapes are read as the note opens: until then the same blocks are looked at again.
+        lastSearch = known.count == picturesByBlock.joined().count ? search : nil
+        nextView = nil
+        guard hasScrolled, let makeView, let next = blocks.first, let pictures = picturesByBlock.first,
+              pictures.allSatisfy({ picture in picture != nil }) else { return }
+        nextView = (next.key, Set(pictures.compactMap { picture in picture?.1 }), makeView)
+        Task { [weak self] in self?.makeNextViewOnceDecoded() }
+    }
+
+    private func request(for picture: LivePreviewPictureShapes.Picture, environment: LivePreviewEnvironment, displayScale: CGFloat) -> Request {
+        Request(location: picture.location, pixelWidth: EmbeddedImageDisplayWidth.pixelWidth(
+            columnWidth: environment.embeddedImageColumnWidth, displaySize: environment.shownDisplaySize(of: picture.embed), displayScale: displayScale))
+    }
+
+    /// Decodes the picture unless it is decoded, or being decoded, for that width.
+    private func decode(_ picture: LivePreviewPictureShapes.Picture, for request: Request, environment: LivePreviewEnvironment) {
+        guard decodes[request] == nil,
+              ReadingImageCache.shared.lastThumbnail(for: picture.location, kind: .block, displayPixelWidth: request.pixelWidth) == nil else { return }
+        decodes[request] = Task { [weak self, root = environment.root, note = environment.notePath] in
+            _ = await LivePreviewEmbedImageLocations.lookUpPicture(for: picture.embed, path: picture.path, location: picture.location, in: root,
+                                                                   from: note, displayPixelWidth: request.pixelWidth)
+            guard !Task.isCancelled else { return }
+            self?.decodes[request] = nil
+            self?.makeNextViewOnceDecoded()
+        }
+    }
+
+    private func makeNextViewOnceDecoded() {
+        guard let nextView, nextView.pictures.allSatisfy({ picture in decodes[picture] == nil }) else { return }
+        self.nextView = nil
+        nextView.make(nextView.block)
     }
 }
 

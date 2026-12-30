@@ -7,8 +7,8 @@
  *              item's bullet or number before them.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 30/12/2026
+ * Version: 0.9
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -39,11 +39,12 @@ struct LivePreviewImageLineView: View {
             // Several photos on one line are a grid on the phone; a tap on a tile zooms into it.
             PictureGridView(pictures: pictures.map { embed in gridSource(for: embed) })
         } else if case .listMarker(let marker)? = pieces.first {
+            let startsWithText = self.startsWithText(pieces.dropFirst())
             HStack(alignment: .imageLineFirstRowBottom, spacing: 0) {
                 ImageLineListMarkerView(marker: marker, environment: environment)
                     // Beside text, as a wrapped sentence with an audio player, the marker stands on its first line.
                     .alignmentGuide(.imageLineFirstRowBottom) { dimensions in
-                        startsWithText(pieces.dropFirst()) ? dimensions[.firstTextBaseline] : dimensions[.bottom]
+                        startsWithText ? dimensions[.firstTextBaseline] : dimensions[.bottom]
                     }
                     .contentShape(Rectangle())
                     .onTapGesture(perform: revealSource)
