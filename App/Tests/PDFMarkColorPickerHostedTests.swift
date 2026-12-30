@@ -8,8 +8,8 @@
  *              text highlighter each colour picked is saved at once; one picker is made ahead and kept.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 17/11/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -25,20 +25,21 @@ import GraphiteCore
 final class PDFMarkColorPickerHostedTests: XCTestCase {
     private var windows: [UIWindow] = []
     private var preferences: UserDefaults!
-    private var suiteName = ""
+    private var deviceState: IsolatedDeviceState!
 
     override func setUp() async throws {
         // A tap outside the popover is what these tests are about: without touches they fail rather than pass unseen.
         guard SynthesizedTouches.unavailableReason == nil else { throw TouchesUnavailable() }
-        suiteName = "PDFMarkColorPicker-\(UUID().uuidString)"
-        preferences = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        deviceState = try IsolatedDeviceState(prefix: "PDFMarkColorPicker")
+        preferences = deviceState.preferences
     }
 
     override func tearDown() async throws {
         for window in windows { window.isHidden = true; window.rootViewController = nil }
         windows = []
-        preferences?.removePersistentDomain(forName: suiteName)
         preferences = nil
+        deviceState?.remove()
+        deviceState = nil
     }
 
     func testAColourPickedThenThePopoverClosedByATapOutsideIsSavedAndHandedBackOnce() async throws {

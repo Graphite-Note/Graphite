@@ -129,7 +129,7 @@ Names follow `RULES.md` (full words, no abbreviations). A fake appears only wher
 | Support type | Fakes or builds | Replaces today |
 | --- | --- | --- |
 | `TemporaryVault` | A folder with files, created per test, symlinks resolved, removed in teardown | 206 `temporaryDirectory` lines, `makeVault` copies in 45 UI files |
-| `IsolatedDeviceState` | A `UserDefaults(suiteName:)` with a unique name behind the `DeviceStateStore` | The snapshot/restore in 4 classes; 101 `UserDefaults.standard` occurrences |
+| `IsolatedDeviceState` | A `UserDefaults(suiteName:)` named by a path in a temporary folder, so that no file stays in the Preferences folder, behind the `DeviceStateStore` | The snapshot/restore in 4 classes; 101 `UserDefaults.standard` occurrences |
 | `ManualClock` | The injected clock (`Clock` conformer); `advance(by:)` resumes sleepers in order | 261 sleeps and 25 elapsed-time assertions |
 | `awaitCondition(timeout:_:)` | The one polling helper for platform events the test does not own (a WebKit load, an AVFoundation callback); fails with a message, never sleeps a fixed time | 41 `waitUntil` declarations |
 | `FakeConflictVersionStore` | `ConflictVersionStore` (moved from `TestConflictVersionStore`; requires a coordination outcome, coordinates removals) | `LSP-VAULT-02` |

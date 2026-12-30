@@ -7,8 +7,8 @@
  *              step of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 28/12/2026
+ * Version: 0.6
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -74,9 +74,7 @@ final class MacPDFPageToolsTests: XCTestCase {
         session.pdfView = view
         let toolbar = PDFMarkupToolbar()
         let interaction = MacPDFMarkupInteraction(session: session, view: view)
-        let suiteName = "MacPDFPageToolsTests-\(UUID().uuidString)"
-        interaction.pageToolPreferences = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suiteName) }
+        interaction.pageToolPreferences = try IsolatedDeviceState.make(prefix: "MacPDFPageToolsTests", for: self).preferences
         interaction.toolbar = toolbar
         view.markupInteraction = interaction
         interaction.input = PDFAnnotationInput(isEnabled: true, drawsWithFinger: false, showsToolPicker: false)

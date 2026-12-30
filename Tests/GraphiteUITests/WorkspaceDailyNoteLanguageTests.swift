@@ -6,8 +6,8 @@
  *              second note.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -185,9 +185,7 @@ final class WorkspaceDailyNoteLanguageTests: XCTestCase {
     }
 
     func testTheLanguageIsKeptOnTheDeviceWithTheOnesBeforeIt() throws {
-        let suiteName = "WorkspaceDailyNoteLanguageTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = try IsolatedDeviceState.make(prefix: "WorkspaceDailyNoteLanguageTests", for: self).preferences
         let preferences = GraphitePreferences(defaults: defaults)
         XCTAssertEqual(preferences.dateNames.language, .english)
         XCTAssertEqual(preferences.dateNames.readingLanguages, [.english])

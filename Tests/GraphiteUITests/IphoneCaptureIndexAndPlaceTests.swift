@@ -6,8 +6,8 @@
  *              the address that opens the vault in Files, and what Community Plugins says of each plugin's fit for the device.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -19,9 +19,7 @@ import GraphiteTestSupport
 @MainActor
 final class TodaysNoteShortcutTests: XCTestCase {
     private func defaultsHolding(vaultAt folder: URL, named name: String = "Study") throws -> UserDefaults {
-        let suiteName = "TodaysNoteShortcutTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        addTeardownBlock { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        let defaults = try IsolatedDeviceState.make(prefix: "TodaysNoteShortcutTests", for: self).preferences
         var list = VaultList()
         list.recordOpening(name: name, location: try VaultLocator.location(forPickedFolder: folder), path: folder.path, at: .now)
         defaults.set(try JSONEncoder().encode(list), forKey: "GraphiteKnownVaults")
@@ -55,7 +53,7 @@ final class TodaysNoteShortcutTests: XCTestCase {
     }
 
     func testWithoutAVaultInTheListItSaysSo() async throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "TodaysNoteShortcutTests-empty-\(UUID().uuidString)"))
+        let defaults = try IsolatedDeviceState.make(prefix: "TodaysNoteShortcutTestsEmpty", for: self).preferences
         do {
             try await TodaysNoteShortcut.add("x", defaults: defaults, openNotes: OpenNoteFiles(), date: Date(timeIntervalSince1970: 1_796_000_000))
             XCTFail("There is no vault")
@@ -80,9 +78,7 @@ final class TodaysNoteShortcutTests: XCTestCase {
     }
 
     func testTheVaultOpenedLastIsTheOneUsed() throws {
-        let suiteName = "TodaysNoteShortcutTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        addTeardownBlock { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        let defaults = try IsolatedDeviceState.make(prefix: "TodaysNoteShortcutTests", for: self).preferences
         var list = VaultList()
         list.recordOpening(name: "Old", location: VaultLocation(anchor: .bookmark(Data("a".utf8))), path: "/a", at: Date(timeIntervalSince1970: 10))
         list.recordOpening(name: "New", location: VaultLocation(anchor: .bookmark(Data("b".utf8))), path: "/b", at: Date(timeIntervalSince1970: 20))
@@ -93,9 +89,7 @@ final class TodaysNoteShortcutTests: XCTestCase {
     /// Seen on 2026-12-04 in the simulator: a vault in Graphite's iCloud Drive folder, run without iCloud, was answered with
     /// "Open the vault in Graphite once, then try again". It now says what to check.
     func testAnICloudDriveVaultThatCannotBeReachedSaysToCheckICloud() async throws {
-        let suiteName = "TodaysNoteShortcutTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        addTeardownBlock { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        let defaults = try IsolatedDeviceState.make(prefix: "TodaysNoteShortcutTests", for: self).preferences
         var list = VaultList()
         // The package tests carry no iCloud entitlement, so Graphite's iCloud Drive folder is out of reach here.
         list.recordOpening(name: "Cloud Notes", location: VaultLocation(anchor: .applicationICloudDocuments, relativePath: "Cloud Notes"),

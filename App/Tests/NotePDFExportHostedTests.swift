@@ -7,8 +7,8 @@
  *              while the app is dark, and the sheet's preview, options and export.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 04/11/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -141,9 +141,7 @@ final class NotePDFExportHostedTests: XCTestCase {
 
     func testTheSheetPreviewsTheFirstPagesFollowsItsOptionsAndMakesThePDF() async throws {
         let (root, index) = try makeVault()
-        let suiteName = "NotePDFExportHostedTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = try IsolatedDeviceState.make(prefix: "NotePDFExportHostedTests", for: self).preferences
         let note = (1...60).map { number in "Paragraph \(number) of the lecture, long enough to fill most of a printed line." }.joined(separator: "\n\n")
         let source = NotePDFSource(text: "# Lecture\n\n" + note, path: try VaultPath("Lecture.md"), vault: try XCTUnwrap(ReadingVault(root, index)),
                                    readingConfiguration: ReadingConfiguration(), title: "Lecture",

@@ -7,7 +7,7 @@
  *              swatch of the Pencil bar in dark appearance with the size of its buttons.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
+ * Version: 0.9
  * Date: 29/12/2026
  */
 
@@ -324,7 +324,7 @@ final class PhoneAndLibraryLayoutHostedTests: SettingsHostedTestCase {
     /// color 32 (HUNT-284, HUNT-282). The physical iPad (2026-11-05) measured 2.65 to 1 with the ring at 40 %, sampled
     /// inside a 22-point dot by radii set for 20, and a color 32 points wide where the test still asked for 36.
     func testTheBlackSwatchShowsOnTheDarkBar() async throws {
-        let toolbox = PencilToolbox(defaults: try XCTUnwrap(UserDefaults(suiteName: "DarkSwatch-\(UUID().uuidString)")))
+        let toolbox = PencilToolbox(defaults: try IsolatedDeviceState.make(prefix: "DarkSwatch", for: self).preferences)
         let contents = PencilToolRowLayout.contents(of: toolbox, favorites: PaletteColor.defaultPalette, highlighterColors: PaletteColor.defaultHighlighterPalette,
                                                     offersTextMarking: true, offersTextBoxes: true, offersImages: true)
         let closerWidths = [PencilToolRowLayout.Density.tight, .tightest].compactMap { density in

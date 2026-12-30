@@ -6,13 +6,14 @@
  *              appearance, border, fill and arrow head, read back after a save, found under a point and reshaped.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 13/11/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import XCTest
 import PDFKit
 import CoreGraphics
+import GraphiteTestSupport
 import GraphiteCore
 @testable import GraphiteApple
 
@@ -26,9 +27,7 @@ final class PDFShapeTests: XCTestCase {
 
     /// The author a test writes as, whatever the name chosen on the device.
     private func author(named name: String) throws -> PDFAnnotationAuthor {
-        let suiteName = "PDFShapeTests-\(UUID().uuidString)"
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suiteName) }
-        return PDFAnnotationAuthor(defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)), ownerName: { name })
+        PDFAnnotationAuthor(defaults: try IsolatedDeviceState.make(prefix: "PDFShapeTests", for: self).preferences, ownerName: { name })
     }
 
     private func reread(_ document: PDFDocument) throws -> PDFDocument {

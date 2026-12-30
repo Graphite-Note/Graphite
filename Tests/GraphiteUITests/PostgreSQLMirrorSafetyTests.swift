@@ -5,8 +5,8 @@
  * Description: Checks that a failed PostgreSQL copy is tried again by itself, that two vaults with one folder name are not copied over each other, and which old rows a renamed vault may take away.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -117,9 +117,7 @@ final class PostgreSQLMirrorSafetyTests: XCTestCase {
     /// A renamed vault's next copy deletes its rows under the old name, which it knows by the last copy kept for it; never those
     /// of another vault of this device that has the name now, as when a folder is renamed and its duplicate takes its place.
     func testTheLastCopyIsGivenBackToItsVaultOnlyAndNotWhenAnotherVaultHasItsName() async throws {
-        let suiteName = "PostgreSQLMirrorSafetyTests." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = try IsolatedDeviceState.make(prefix: "PostgreSQLMirrorSafetyTests", for: self).preferences
         let copyStore = MirroredVaultCopyStore(defaults: defaults)
         let vaultIdentifier = UUID()
         let lastCopy = try JSONDecoder().decode(MirroredVaultCopy.self, from: Data("""

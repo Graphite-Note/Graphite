@@ -6,8 +6,8 @@
  *              it is, and the reader's copy is made once and again only when asked.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -210,9 +210,7 @@ final class GuideVaultCopyTests: XCTestCase {
         try Data("# Welcome".utf8).write(to: packFolder.appendingPathComponent("Start here.md"))
         try Data("A folder.".utf8).write(to: packFolder.appendingPathComponent("1 New to files/What a vault is.md"))
         try Data("abc123".utf8).write(to: packFolder.appendingPathComponent(GuideVaultCopy.packMarkerFileName))
-        let suiteName = "GuideVaultCopyTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        addTeardownBlock { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        let defaults = try IsolatedDeviceState.make(prefix: "GuideVaultCopyTests", for: self).preferences
         copy = GuideVaultCopy(of: .iPhone, on: .iPhone, documentsFolder: root.appendingPathComponent("Documents", isDirectory: true), defaults: defaults)
         pack = try GuideVaultCopyUpdateTests.pack(of: packFolder, revision: "abc123")
     }

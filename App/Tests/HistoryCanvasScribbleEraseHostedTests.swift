@@ -5,8 +5,8 @@
  * Description: A canvas that reports a scribble over ink gives its owner one change that erases the ink, and shows it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 18/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -36,12 +36,10 @@ final class HistoryCanvasScribbleEraseHostedTests: XCTestCase {
     }
 
     func testScribbleToEraseIsOnUntilTurnedOff() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "HistoryCanvasScribbleEraseHostedTests"))
-        defaults.removePersistentDomain(forName: "HistoryCanvasScribbleEraseHostedTests")
+        let defaults = try IsolatedDeviceState.make(prefix: "HistoryCanvasScribbleEraseHostedTests", for: self).preferences
         XCTAssertTrue(ScribbleErasePreference.isOn(in: defaults))
         GraphitePreferences(defaults: defaults).erasesByScribbling = false
         XCTAssertFalse(ScribbleErasePreference.isOn(in: defaults))
-        defaults.removePersistentDomain(forName: "HistoryCanvasScribbleEraseHostedTests")
     }
 
     // MARK: Strokes drawn for the tests

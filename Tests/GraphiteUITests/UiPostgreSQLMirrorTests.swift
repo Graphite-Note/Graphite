@@ -28,9 +28,7 @@ final class UiPostgreSQLMirrorTests: XCTestCase {
     }
 
     func testTheMirrorStaysOffOnADeviceThatAlreadyStoredItsPluginList() throws {
-        let suiteName = "GraphitePostgreSQLMirrorPreferences-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = try IsolatedDeviceState.make(prefix: "GraphitePostgreSQLMirrorPreferences", for: self).preferences
         // A device that turned the graph off before the mirror existed.
         defaults.set(["graph"], forKey: "GraphiteDisabledCorePlugins")
         let preferences = GraphitePreferences(defaults: defaults)

@@ -538,6 +538,8 @@ def build_gates():
              lambda tree: pattern_hits(tests(tree), r"output:\s*\.speakers\b|\bAVSpeechSynthesizer\(|\bAVAudioPlayer\(|\bAVAudioEngine\(|\bAVPlayer\(|\bNSSound\b|\bAudioServicesPlay\w*")),
         Gate("visible-window-in-tests", "TR 14, FR-93", "tests that show a window on the developer's screen (`window.orderFront(`, `makeKeyAndOrderFront(`, `orderFrontRegardless(`; use `showInvisibly()`)",
              lambda tree: pattern_hits(tests(tree), r"\b\w+\.(?:orderFront|makeKeyAndOrderFront|orderFrontRegardless)\(")),
+        Gate("own-preference-suites-in-tests", "TR 9, FR-90", "`UserDefaults(suiteName:` in tests (use `IsolatedDeviceState`: a suite with a plain name leaves its file in the Preferences folder)",
+             lambda tree: pattern_hits(tests(tree), r"\bUserDefaults\(suiteName:")),
         Gate("test-round-names", "TR 2, FR-83", "test files named `Fix`, `Regression` or `Handoff` (name the file after the type it pins)",
              lambda tree: round_named_test_file_hits(tests(tree))),
         # Warnings (RULES.md, "No warnings": warnings are errors in every build of Graphite's own code)

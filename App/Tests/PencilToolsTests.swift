@@ -5,7 +5,7 @@
  * Description: The shape tool, pen presets, Pencil double-tap in notes, and drawing on images.
  *
  * Authors: Bahey Shalash
- * Version: 0.29
+ * Version: 0.30
  * Date: 29/12/2026
  */
 #if os(iOS)
@@ -477,9 +477,7 @@ final class PencilToolsTests: XCTestCase {
             if let savedPalette { UserDefaults.standard.set(savedPalette, forKey: paletteKey) } else { UserDefaults.standard.removeObject(forKey: paletteKey) }
         }
         UserDefaults.standard.removeObject(forKey: paletteKey)
-        let suiteName = "HighlighterColors-\(UUID().uuidString)"
-        let toolboxDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { toolboxDefaults.removePersistentDomain(forName: suiteName) }
+        let toolboxDefaults = try IsolatedDeviceState.make(prefix: "HighlighterColors", for: self).preferences
         let toolbox = PencilToolbox(defaults: toolboxDefaults)
         let highlighterIndex = try XCTUnwrap(toolbox.presets.firstIndex { preset in preset.ink == .highlighter })
         toolbox.usePreset(at: highlighterIndex)
@@ -499,9 +497,7 @@ final class PencilToolsTests: XCTestCase {
 
     /// The selected size's dot on the bar grows and shrinks as its width is changed.
     func testTheBarsSizeDotFollowsItsWidth() async throws {
-        let suiteName = "SizeDots-\(UUID().uuidString)"
-        let toolboxDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { toolboxDefaults.removePersistentDomain(forName: suiteName) }
+        let toolboxDefaults = try IsolatedDeviceState.make(prefix: "SizeDots", for: self).preferences
         let toolbox = PencilToolbox(defaults: toolboxDefaults)
         let penIndex = try XCTUnwrap(toolbox.presets.firstIndex { preset in preset.ink == .pen })
         toolbox.usePreset(at: penIndex)
@@ -883,7 +879,7 @@ final class PencilToolsTests: XCTestCase {
         XCTAssertEqual(fixedBarAction.title, "Use Fixed Bar")
         XCTAssertFalse(phoneElements.compactMap { element in element as? UIMenu }.flatMap(\.children).contains { element in element.title == "Use Fixed Bar" })
 
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "PencilToolsTests-\(UUID().uuidString)"))
+        let defaults = try IsolatedDeviceState.make(prefix: "PencilToolsTests", for: self).preferences
         PencilToolPalette.fixedBarAction(defaults: defaults).performWithSender(nil, target: nil)
         XCTAssertEqual(defaults.string(forKey: PencilToolbarStyle.preferenceKey), PencilToolbarStyle.fixed.rawValue)
     }

@@ -5,8 +5,8 @@
  * Description: What every window of the app shares, built once per process.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.23
- * Date: 24/12/2026
+ * Version: 0.24
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -194,12 +194,15 @@ public final class ProcessServices {
             return live()
         case .hostedTests:
             let uniqueName = "GraphiteHostedTests-" + UUID().uuidString
+            let folderRoot = FileManager.default.temporaryDirectory.appendingPathComponent(uniqueName, isDirectory: true)
+            // Named by a path, the suite has its file there too: one with a plain name left a file in the Preferences
+            // folder at every launch.
+            try? FileManager.default.createDirectory(at: folderRoot, withIntermediateDirectories: true) // Without it the preferences stay in memory.
             // A name that cannot make a suite is not a reason to fall back to the device's
             // own preferences: a hosted run must never write them.
-            guard let suite = UserDefaults(suiteName: uniqueName) else {
+            guard let suite = UserDefaults(suiteName: folderRoot.appendingPathComponent("Preferences").path) else {
                 preconditionFailure("The preferences suite \(uniqueName) cannot be made, and a hosted-tests launch must not use the device's preferences.")
             }
-            let folderRoot = FileManager.default.temporaryDirectory.appendingPathComponent(uniqueName, isDirectory: true)
             // The live store and library, which ask nothing until a calendar feature or a save to Photos is used; the
             // hosted tests of those features give a workspace a store and a library that answer for them.
             return ProcessServices(defaults: suite, applicationFolders: .temporary(below: folderRoot), calendarStore: LiveCalendarStore(),

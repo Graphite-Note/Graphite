@@ -8,8 +8,8 @@
  *              slide shown alone, and the Mac's screens.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 18/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -268,9 +268,7 @@ final class NotePresentationTests: XCTestCase {
     }
 
     func testThePencilsChoicesAreReadFromTheDevicesPreferences() throws {
-        let suiteName = "NotePresentationTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = try IsolatedDeviceState.make(prefix: "NotePresentationTests", for: self).preferences
         XCTAssertEqual(PresentationPencilChoices.stored(in: defaults), PresentationPencilChoices(tool: .laser, inkColor: .red, laserStyle: .dot))
         defaults.set("fadingInk", forKey: "GraphitePresentationPencilTool")
         defaults.set("blue", forKey: "GraphitePresentationInkColor")

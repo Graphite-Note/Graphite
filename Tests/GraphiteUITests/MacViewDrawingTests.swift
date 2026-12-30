@@ -1,14 +1,13 @@
 #if os(macOS)
 import XCTest
+import GraphiteTestSupport
 @testable import GraphiteUI
 
 /// AppKit takes the Metal renderer setting only as a Boolean: the text "NO" left the
 /// renderer on and opening a note kept its 170 MB peak.
 final class MacViewDrawingTests: XCTestCase {
     func testTheMetalRendererIsTurnedOffWithABooleanThatSetValuesStillOverride() throws {
-        let suiteName = "MacViewDrawingTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = try IsolatedDeviceState.make(prefix: "MacViewDrawingTests", for: self).preferences
 
         MacViewDrawing.drawLargeViewsWithoutTheMetalRenderer(in: defaults)
 
