@@ -6,8 +6,8 @@
  *              settings.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 // What plugins cost at start-up: no note is read until something asks for one, and a plugin
@@ -16,7 +16,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { startRuntime, installAndLoadPlugin, plain, settle } = require('../support/runtime-harness');
+const { startRuntime, installAndLoadPlugin, plain, settle, waitUntil } = require('../support/runtime-harness');
 
 const manifest = { id: 'example', name: 'Example', version: '1.0.0', minAppVersion: '1.0.0', description: 'Test', author: 'Graphite' };
 
@@ -178,6 +178,59 @@ test('asking for the tags, the backlinks or the links of the vault starts the pa
         } finally {
             harness.close();
         }
+    }
+});
+
+/// The pauses the pass takes from now on, counted by the timers it sets.
+function countPauses(harness) {
+    const pauses = { count: 0 };
+    const setTimer = harness.window.setTimeout;
+    harness.window.setTimeout = (callback, delay, ...rest) => {
+        if (delay === 10) pauses.count += 1;
+        return setTimer.call(harness.window, callback, delay, ...rest);
+    };
+    return pauses;
+}
+
+test('the pass pauses after every eight notes, not after each, and reads two at once', async () => {
+    const harness = await startRuntime({ files: manyNotes(40) });
+    try {
+        const cache = harness.app.metadataCache;
+        const pauses = countPauses(harness);
+        const answerMessage = harness.host.handle.bind(harness.host);
+        let mostAtOnce = 0;
+        harness.host.handle = (message) => {
+            if (message.operation === 'vault.read') mostAtOnce = Math.max(mostAtOnce, cache.activeBackgroundReadCount);
+            return answerMessage(message);
+        };
+        await harness.waitForMetadata();
+        assert.equal(cache.getCachedFiles().length, 40);
+        assert.equal(pauses.count, 5, 'before this took 40 pauses, one before each note');
+        assert.equal(mostAtOnce, 2);
+    } finally {
+        harness.close();
+    }
+});
+
+test('a person at work stops the pass between two notes, not only at its next pause', async () => {
+    const harness = await startRuntime({ files: manyNotes(40) });
+    try {
+        const cache = harness.app.metadataCache;
+        const answerMessage = harness.host.handle.bind(harness.host);
+        let readCount = 0;
+        harness.host.handle = (message) => {
+            if (message.operation === 'vault.read') readCount += 1;
+            if (readCount === 3) cache.holdBackgroundReads();
+            return answerMessage(message);
+        };
+        harness.waitForMetadata();
+        await waitUntil(() => cache.backgroundReadsWaitUntil > 0 && cache.activeBackgroundReadCount === 0);
+        const readBefore = readsOf(harness).length;
+        assert.ok(readBefore <= 4, 'only a read already under way may follow, not the rest of the eight: ' + readBefore);
+        await settle();
+        assert.equal(readsOf(harness).length, readBefore);
+    } finally {
+        harness.close();
     }
 });
 

@@ -6,8 +6,8 @@
  *              plugin that needs it.
  *
  * Authors: Bahey Shalash
- * Version: 0.15
- * Date: 29/12/2026
+ * Version: 0.16
+ * Date: 30/12/2026
  */
 
 // Obsidian's `MetadataCache` for plugins: the headings, links, embeds, tags, sections,
@@ -30,10 +30,12 @@
     const maximumIndexedNoteBytes = 4 * 1024 * 1024;
     /// How many notes something is waiting for are read at once.
     const concurrentNoteReads = 4;
-    /// The pass over the whole vault goes behind those: fewer at once, with a pause between
-    /// reads, so a person opening and typing in notes never waits on it.
+    /// The pass over the whole vault goes behind those: fewer at once, with a pause after every
+    /// few reads, so a person opening and typing in notes never waits on it. A pause after each
+    /// read was most of the time the pass took.
     const concurrentBackgroundReads = 2;
     const backgroundReadPauseMilliseconds = 10;
+    const backgroundReadsBetweenPauses = 8;
     /// How long the pass waits after it is asked for, and after a person's last action: a
     /// launch or an open note goes first.
     const backgroundReadDelayMilliseconds = 4000;
@@ -661,6 +663,9 @@
             this.wholeVaultReadTimer = null;
             this.backgroundReadTimer = null;
             this.backgroundReadsWaitUntil = 0;
+            this.backgroundReadsBetweenPauses = backgroundReadsBetweenPauses;
+            /// How many reads of the pass may still start before its next pause.
+            this.backgroundReadsUntilPause = 0;
         }
 
         // Obsidian's public API.
@@ -972,7 +977,7 @@
             // Whoever waits for a note held back goes on without it, and hears `changed` once it is read.
             if (!mayRead) for (const queued of this.readQueue) { queued.isChange = true; this.complete(queued); }
             if (this.overdueReadCount >= overdueReadsThatEndThePass) this.endPassWithoutTheNotesLeft();
-            if (this.readQueue.length === 0 && this.backgroundReadQueue.length > 0) this.scheduleBackgroundRead();
+            this.continueThePass();
         }
 
         /// The notes left count as done, so `resolved` comes, but not as read: a plugin that asks for one has it read.
@@ -990,18 +995,22 @@
             if (completion) completion();
         }
 
-        /// The next read of the pass, after its pause, when the person has been still for long
-        /// enough and nothing else waits.
-        scheduleBackgroundRead() {
-            if (this.backgroundReadTimer !== null || this.activeBackgroundReadCount >= concurrentBackgroundReads) return;
+        /// The next reads of the pass: a few in a row, then a pause, while nothing else waits and
+        /// the person has been still for long enough.
+        continueThePass() {
+            if (this.backgroundReadTimer !== null) return;
+            const mayStartAnother = () => this.readQueue.length === 0 && this.backgroundReadQueue.length > 0
+                && this.activeBackgroundReadCount < concurrentBackgroundReads;
+            while (mayStartAnother() && this.backgroundReadsUntilPause > 0 && this.backgroundReadsWaitUntil <= Date.now()) {
+                this.backgroundReadsUntilPause -= 1;
+                this.startRead(this.backgroundReadQueue.shift());
+            }
+            if (!mayStartAnother()) return;
             const pause = Math.max(backgroundReadPauseMilliseconds, this.backgroundReadsWaitUntil - Date.now());
             this.backgroundReadTimer = globalScope.setTimeout(() => {
                 this.backgroundReadTimer = null;
-                if (this.backgroundReadsWaitUntil > Date.now()) { this.scheduleBackgroundRead(); return; }
-                if (this.readQueue.length === 0 && this.backgroundReadQueue.length > 0) {
-                    this.startRead(this.backgroundReadQueue.shift());
-                    this.scheduleBackgroundRead();
-                }
+                this.backgroundReadsUntilPause = this.backgroundReadsBetweenPauses;
+                this.continueThePass();
             }, pause);
         }
 

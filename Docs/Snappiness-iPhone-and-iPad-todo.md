@@ -772,7 +772,7 @@ From the start of the plugins until `resolved`, with a made-up vault of 1,000 no
 | iPhone, iOS 27.2 | 17.7, 19.3 and 20.4 s | 17.5, 18.3 and 19.1 s | 2.7 to 3.7 ms | 0.02 to 0.03 ms |
 | iPad, iOS 27.2 | 17.9, 19.4 and 21.4 s | 17.4, 18.5 and 18.6 s | 2.8 to 4.0 ms | 0.02 to 0.03 ms |
 
-The slowest of the times before is the first round on its device each time with iOS 26.5. Most of what is left is meant: the pass starts 4 seconds late and pauses 10 ms between two notes, so that it stays out of the way. On iOS 27.2 the total did not change by more than the rounds differ, so the gain there is less work for the system, not an earlier `resolved`. The size and dates of a note, asked for in the same read, take 0.1 ms on both. On the Mac the question took 0.2 to 0.3 ms in the temporary folder and the look at the disk 0.02; the total was not measured there, as the test's page is in no window and WebKit slows the timers of such a page to about one a second.
+The slowest of the times before is the first round on its device each time with iOS 26.5. Most of what is left is meant: the pass starts 4 seconds late and paused 10 ms between two notes, so that it stays out of the way (section 35 pauses less often). On iOS 27.2 the total did not change by more than the rounds differ, so the gain there is less work for the system, not an earlier `resolved`. The size and dates of a note, asked for in the same read, take 0.1 ms on both. On the Mac the question took 0.2 to 0.3 ms in the temporary folder and the look at the disk 0.02; the total was not measured there, as the test's page is in no window and WebKit slows the timers of such a page to about one a second.
 
 Checked 2026-12-30, together with HUNT-1198 ([Bug-hunt-todo.md](Bug-hunt-todo.md) section 75): 20 hosted plugin tests passed on each of four simulators (iPhone and iPad, iOS 26.5 and 27.2), 360 package tests on the Mac without a failure, the runtime's 244 Node tests, every check script, and the iOS and Mac builds. Not run: 15 hosted tests that need real plugins. Not checked: a note iCloud has really taken off a device or has a newer version of, as that needs an account, and a physical device.
 
@@ -885,6 +885,28 @@ Within the second run, with the same load for both: six names looked for one aft
 Writing the notebook gained nothing sure from the new reading: 2.6 to 3.3 s before and 3.2 to 3.3 now on iOS 26.5, 4.0 to 4.2 and 3.7 to 4.0 on 27.2.
 
 Checked 2026-12-30, together with sections 30 to 33: 1,630 package tests on the Mac without a failure, 28 hosted tests on each of four simulators (iPhone and iPad, iOS 26.5 and 27.2), every check script, and the iOS and Mac builds. Not run: 15 hosted tests that need real plugins. Not checked: a vault iCloud has really taken off a device, as that needs an account, and a physical device.
+
+## 35. Plugins that read the whole vault: a pause after every eight notes
+
+Issue: [#642](https://github.com/Graphite-Note/Graphite/issues/642)
+
+After section 29 the background reading of 1,000 notes still took 16 to 18 s, and most of that was its own pauses: 10 ms before every note, so that it stays out of the way of the person at work.
+
+- [x] Read eight notes between two pauses.
+  Done 2026-12-30: `continueThePass` in `community-plugin-runtime-metadata.js`. Still two notes at once, behind any note that something waits for, and stopped for 4 seconds after the person opens a note or types: that is now looked at before each note and not only at a pause. Tests: `lazy-note-reads.test.js` (5 pauses for 40 notes and two at once; a person at work stops the pass between two notes).
+
+The pass alone, from its first to its last note, over a made-up vault of 1,000 notes, while a long note was scrolled beside it. Three rounds each in turns (2026-12-30, release build, simulators):
+
+| Device | A pause before every note, before | After every 8, now | After every 32, not kept |
+| --- | --- | --- | --- |
+| iPhone, iOS 26.5, load 92 | 16.3 to 16.4 s | 8.8 to 13.5 s | 6.5 to 9.6 s |
+| iPad, iOS 26.5, load 92 | 16.4 s | 7.6 to 9.8 s | 6.4 to 9.6 s |
+| iPhone, iOS 27.2, load 346 | 16.3 to 17.7 s | 8.6 to 8.9 s | 7.6 to 8.1 s |
+| iPad, iOS 27.2, load 367 | 16.2 to 16.9 s | 8.4 to 9.0 s | 6.9 to 8.3 s |
+
+No frame of the scrolling came late with a pause after every note or after every 8. With 32 one round on the iPhone had two late frames and one on the iPad had one, of up to 47 ms, on iOS 27.2, so 8 was kept.
+
+Checked 2026-12-30: the runtime's Node tests (246 passed, 47 that need real plugins not run), and, in one tree with sections 30 to 34, the tests and builds listed in section 34. Not checked: a physical device.
 
 ## Measured without a gain, not kept
 

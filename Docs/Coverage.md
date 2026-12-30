@@ -5051,6 +5051,8 @@ Copies of a PDF's pages for Undo (`Docs/Snappiness-iPhone-and-iPad-todo.md` sect
 
 Opening a PDF (`Docs/Snappiness-iPhone-and-iPad-todo.md` section 34, 2026-12-30): `PDFFormFieldPagesTests` (UI: each name is found anywhere in the bytes, and only when it is whole) and `PDFSyntaxScannerTests` (6, Apple: numbers, references, names, arrays and dictionaries, also damaged ones, and where the reading stands after each). The comparison of the old and new reading and the times were made by hand, as the section says. Not checked: a physical iPhone or iPad.
 
+Fewer pauses while plugins read the whole vault (`Docs/Snappiness-iPhone-and-iPad-todo.md` section 35, 2026-12-30): `lazy-note-reads.test.js` (Node: a pause after every eight notes and two read at once; a person at work stops the pass between two notes). The time and the late frames were measured by hand, as the section says. Not checked: a physical device.
+
 A closed right sidebar (`Docs/Snappiness-iPhone-and-iPad-todo.md` section 6, 2026-12-23): `InspectorRestsWhileClosedTests` (1, UI: closed, it reads neither the outline nor the links of a note that changes; opened again, it shows the note as it is then).
 
 Launch without waiting for Photos and iCloud on the Mac (`Docs/Snappiness-Mac-todo.md` section 1, 2026-12-22): `PhotoPickerWhenAskedTests` (1, UI, Mac: opening a page makes no picker, and it opens each time it is asked for) and `PhotoPickerWhenAskedHostedTests` (1, hosted: the system's own photo picker opens, closes and opens again). `VideoDownloadsTests` cover the vault's videos after the change; a vault in iCloud is not covered by a test. The times come from `PerformanceBenchmarkTests/testMacLaunchingWithTheLastVault`, which runs only when asked for.
