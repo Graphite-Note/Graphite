@@ -313,12 +313,13 @@ extension View {
     }
 
     /// A section footer in `GraphiteChrome.explanatoryText` on the iPhone and the iPad, where the system drew footers in a
-    /// grey of 3.3:1 on the grouped background (measured 2026-12-04), placed as the system places it. The Mac keeps its own.
+    /// grey of 3.3:1 on the grouped background (measured 2026-12-04), placed as the system places it. The Mac keeps its own,
+    /// but for the Tags and Properties panels, whose rows are in no list (`MacSidebarRows`).
     @ViewBuilder func explanatoryFooterText() -> some View {
         #if canImport(UIKit)
         foregroundStyle(GraphiteChrome.explanatoryText)
         #else
-        self
+        macSidebarRowsFooter()
         #endif
     }
 }

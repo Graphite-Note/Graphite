@@ -631,12 +631,18 @@ struct CanvasFilePicker: View {
     let choose: (VaultPath) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
-    @State private var paths: [VaultPath] = []
+    @State private var search = CanvasFileSearch()
     private static let recentFileCount = 30
+
+    /// What the list answers. The index is part of it, so words typed while the vault still opens are looked for when it is there.
+    private struct SearchRequest: Equatable {
+        let words: String
+        let hasIndex: Bool
+    }
 
     var body: some View {
         NavigationStack {
-            List(paths) { path in
+            List(search.paths) { path in
                 Button {
                     choose(path)
                     dismiss()
@@ -650,12 +656,10 @@ struct CanvasFilePicker: View {
                 }
             }
             .overlay {
-                if paths.isEmpty {
-                    if query.trimmingCharacters(in: .whitespaces).isEmpty {
-                        ContentUnavailableView(kind == .note ? "Find a Note" : "Find a File", systemImage: "magnifyingglass", description: Text("Type part of its name."))
-                    } else {
-                        ContentUnavailableView.search(text: query)
-                    }
+                if let missingWords = search.wordsWithoutAnyFile {
+                    ContentUnavailableView.search(text: missingWords)
+                } else if search.paths.isEmpty {
+                    ContentUnavailableView(kind == .note ? "Find a Note" : "Find a File", systemImage: "magnifyingglass", description: Text("Type part of its name."))
                 }
             }
             .searchable(text: $query, prompt: kind == .note ? "Find a note" : "Find a picture, PDF, recording, or video")
@@ -664,15 +668,15 @@ struct CanvasFilePicker: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
-            .task(id: query) {
-                let trimmedQuery = query.trimmingCharacters(in: .whitespaces)
-                guard !trimmedQuery.isEmpty else {
-                    paths = workspace.existingRecentFiles(limit: Self.recentFileCount).filter(kind.includes)
+            .task(id: SearchRequest(words: query.trimmingCharacters(in: .whitespaces), hasIndex: workspace.index != nil)) {
+                let words = query.trimmingCharacters(in: .whitespaces)
+                guard !words.isEmpty else {
+                    search.showRecentFiles(workspace.existingRecentFiles(limit: Self.recentFileCount).filter(kind.includes))
                     return
                 }
+                guard let index = workspace.index else { return } // Looked for once the vault's index is open.
                 do {
-                    try await Task.sleep(for: .milliseconds(150))
-                    paths = if let index = workspace.index { try await kind.files(matching: trimmedQuery, in: index) } else { [] }
+                    try await search.look(for: words) { words in try await kind.files(matching: words, in: index) }
                 } catch is CancellationError {
                 } catch { workspace.errorMessage.report(error) }
             }
