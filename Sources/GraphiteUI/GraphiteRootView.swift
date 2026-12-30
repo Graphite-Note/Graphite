@@ -461,6 +461,7 @@ struct GraphiteRootView: View {
                                                  directoryVersion: { [workspace] in workspace.listings.everyFolderVersion }))
             // Nothing a document view holds carries over to another vault.
             .id(workspace.currentVaultIdentifier)
+            .modifier(FadesInWhenReplaced(identity: workspace.currentVaultIdentifier))
             .overlay { RecordingPreviewOverlay(workspace: workspace) }
             .overlay { workspace.windowActivityCards }
             .environment(\.transcribeRecording, workspace.transcribeRecordingAction)

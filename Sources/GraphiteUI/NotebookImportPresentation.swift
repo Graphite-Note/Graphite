@@ -38,6 +38,7 @@ struct NotebookImportPresentation: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .sensoryFeedback(HapticMoment.commit.sensoryFeedback, trigger: finishedSummary != nil) { _, isFinished in isFinished }
             .sheet(isPresented: Binding(get: { finishedSummary != nil }, set: { isPresented in if !isPresented { close() } })) {
                 if let finishedSummary {
                     NotebookImportReportSheet(summary: finishedSummary, openNotebook: { path in

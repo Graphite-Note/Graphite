@@ -262,7 +262,7 @@ struct VaultPropertiesList: View {
                     .contextMenu { menu(for: property) }
             }
             if !overview.hasLoadedProperties {
-                ProgressView().frame(maxWidth: .infinity)
+                ProgressView().frame(maxWidth: .infinity).appearsAfterDelay()
             } else if overview.properties.isEmpty && workspace.indexScan.isIndexUsable {
                 Text("No properties in this vault yet. Add them to a note from its Properties.")
                     .foregroundStyle(GraphiteChrome.explanatoryText).wrappingInList()

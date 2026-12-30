@@ -206,11 +206,11 @@ private struct WelcomeTourPicture: View {
     }
 
     var body: some View {
-        AsyncImage(url: location) { phase in
+        AsyncImage(url: location, transaction: Transaction(animation: GraphiteMotion.animation(for: .surface))) { phase in
             if let image = phase.image {
-                image.resizable().scaledToFit()
+                image.resizable().scaledToFit().transition(.opacity)
             } else {
-                placeholder
+                placeholder.transition(.opacity)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))

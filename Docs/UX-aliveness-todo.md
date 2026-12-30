@@ -149,3 +149,23 @@ Issue: [#634](https://github.com/Graphite-Note/Graphite/issues/634)
 - [ ] The selection bar leaves as it came (E6)
 - [ ] The iPhone's Aa and block panels slide over the keys (E7)
 - [ ] Presentation controls brighten when touched or hovered (E9)
+
+## 12. Vaults, chips, versions and waits
+
+Issue: [#644](https://github.com/Graphite-Note/Graphite/issues/644)
+
+A third look, 2026-12-31, at what the first two rounds had not: vault switching, properties, the welcome tour, conflicts, imports, waits and Settings.
+
+- [ ] Another vault fades in instead of cutting (V1)
+- [ ] A property's chips shrink away and the others move up (V2)
+- [ ] Welcome tour pictures fade in (V3)
+- [ ] Deciding about conflicting versions moves and is felt (V4)
+- [ ] The split divider and tour columns glide when iPhone Duo's pose changes (V5)
+  To check first on a Duo simulator: the system's own movement as the hinge turns may already carry it.
+- [ ] A long import ends with a haptic (V6)
+- [ ] Sidebar panels and plugin views wait before showing a spinner (V7)
+- [ ] The empty tab's rows answer the pointer (V8)
+- [ ] Plugin rows open and close in Settings (V9)
+  To check first: the list may already animate them.
+- [ ] Recording a keyboard shortcut answers (V10)
+

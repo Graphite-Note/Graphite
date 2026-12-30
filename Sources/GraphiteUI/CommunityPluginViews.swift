@@ -542,7 +542,7 @@ struct CommunityPluginViewContent: View {
             case .failed(let message):
                 ContentUnavailableView(message, systemImage: "puzzlepiece.extension")
             case .drawing, .unchanged:
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).appearsAfterDelay()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -723,7 +723,7 @@ struct CommunityPluginBasesViewContent: View {
                     openingAttempt += 1
                 }
             } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).appearsAfterDelay()
             }
         }
         .task(id: OpeningKey(viewType: viewType, viewIndex: view.id, hasResult: result != nil, attempt: openingAttempt)) {

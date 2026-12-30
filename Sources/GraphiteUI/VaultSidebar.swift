@@ -698,7 +698,7 @@ struct VaultSidebar: View {
     @ViewBuilder private var listContent: some View {
             if workspace.store == nil && vaultNameBeingRestored != nil {
                 // The window's vault is reopening at launch: its root is listed next.
-                ProgressView().frame(maxWidth: .infinity)
+                ProgressView().frame(maxWidth: .infinity).appearsAfterDelay()
             } else if workspace.store == nil {
                 Text("Open a vault to see its files here.").foregroundStyle(.secondary).wrappingInList()
             } else if !workspace.sidebarSearch.query.isEmpty {
@@ -722,7 +722,7 @@ struct VaultSidebar: View {
                               filesVersion: "\(workspace.currentVaultIdentifier?.uuidString ?? "")|\(workspace.structureVersion)")
             } else if !workspace.listings.hasListedRoot {
                 // The vault is open and its documents show; its root is being listed.
-                ProgressView().frame(maxWidth: .infinity)
+                ProgressView().frame(maxWidth: .infinity).appearsAfterDelay()
             } else if workspace.listings.rootEntries.isEmpty {
                 if isCompactWidth {
                     PhoneEmptyVaultRow { workspace.beginNewNote(creation: $creation) }
@@ -760,7 +760,7 @@ struct VaultSidebar: View {
                                           nameFilter: workspace.fileTreeContents.searchNameFilter) { workspace.sidebarSearch.query = $0 }
             }
             if workspace.sidebarSearch.isLoadingMore {
-                ProgressView().frame(maxWidth: .infinity)
+                ProgressView().frame(maxWidth: .infinity).appearsAfterDelay()
             }
         } header: {
             HStack {

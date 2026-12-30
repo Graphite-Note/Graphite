@@ -118,6 +118,10 @@ struct EmptyTabView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .rowHoverHighlight()
+        #if os(iOS)
+        .hoverEffect(.highlight)
+        #endif
     }
 
     /// Focuses this tab first, so what is created or chosen opens here.
