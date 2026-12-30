@@ -136,3 +136,11 @@ Issue: [#636](https://github.com/Graphite-Note/Graphite/issues/636)
 Found 2026-12-30 while the swipe of section 6 was tried on the iPhone. With the cursor in the note's text, Undo of a property change put the cursor in the frontmatter, so the properties turned into YAML under the reader. And a change made without the keyboard and taken back with it could not be redone.
 
 - [x] On the iPhone and the iPad, Undo and Redo of a property change leave the cursor in the note's text instead of putting it in the properties, which then show as YAML; Redo works whether or not the keyboard was up for the change. Done 2026-12-30: `TouchEditorUndoSelection` notes the cursor as a step begins and puts it back once UIKit has selected the restored text. `PropertyFrontmatterEditHostedTests` undo and redo a change twice, made with and without the keyboard; looked at in the simulators on both, not on a device.
+
+## 8. The heading of the properties for VoiceOver (2026-12-31)
+
+Issue: [#646](https://github.com/Graphite-Note/Graphite/issues/646)
+
+Found 2026-12-31 in the element lists of the swipe's tests. Once accessibility had read the folded panel, unfolding it left the heading as a button as large as the whole panel, listed after Add Property. A build from before the swipe did the same.
+
+- [x] After the folded panel is unfolded, VoiceOver finds the heading before the rows and in its own size. Done 2026-12-31: the panel is a group for accessibility from the start (`PropertiesPanel`). In a row the name now comes before its menu. `PropertyRowSwipeHostedTests.testVoiceOverFindsTheHeadingBeforeTheRowsAndInItsOwnSize` checks the editor and the reading view on the iPhone, the iPad and the closed iPhone Duo (27.2) and fails without the change; the element list was read in the running app on the Duo. VoiceOver itself was not switched on, and the Mac was not checked.

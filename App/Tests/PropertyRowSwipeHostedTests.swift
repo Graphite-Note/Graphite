@@ -6,7 +6,7 @@
  *              long one removes the property, one Undo brings it back, and scrolling over the rows removes nothing.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 31/12/2026
  */
 
@@ -119,7 +119,33 @@ final class PropertyRowSwipeHostedTests: SettingsHostedTestCase {
         XCTAssertEqual(session.text, Self.text)
     }
 
+    /// Read while folded and then unfolded, the panel once had its heading last and as large as all its rows.
+    func testVoiceOverFindsTheHeadingBeforeTheRowsAndInItsOwnSize() async throws {
+        let (_, session) = try await openNote()
+        for isUnfolded in [false, true] {
+            let heading = try XCTUnwrap(find(in: controller, matching: Self.isHeading))
+            XCTAssertTrue(heading.accessibilityActivate())
+            try await waitUntil(isUnfolded ? "unfolded" : "folded", timeoutSeconds: 5) { (self.name("status") != nil) == isUnfolded }
+        }
+        try await expectHeadingBeforeTheRows("in the editor")
+        session.viewMode = .reading
+        try await waitUntil("the reading view", timeoutSeconds: 10) { self.editor(in: self.controller.view) == nil && self.name("source") != nil }
+        try await expectHeadingBeforeTheRows("in the reading view")
+    }
+
     // MARK: Helpers
+
+    private static func isHeading(_ object: NSObject) -> Bool { object.accessibilityLabel?.hasPrefix("Properties") == true }
+
+    private func expectHeadingBeforeTheRows(_ place: String) async throws {
+        attachWhatIsOnScreen(in: controller, named: "The heading and the rows \(place)")
+        try await waitUntil("the heading above the first row \(place)", timeoutSeconds: 5) {
+            let elements = self.accessibilityElements(in: self.controller.view)
+            guard let heading = elements.firstIndex(where: Self.isHeading),
+                  let row = elements.firstIndex(where: { element in element.accessibilityLabel == "status" }) else { return false }
+            return heading < row && elements[heading].accessibilityFrame.maxY <= elements[row].accessibilityFrame.midY
+        }
+    }
 
     private static func isRemoveButton(_ object: NSObject) -> Bool { object.accessibilityLabel == "Remove" }
 
