@@ -2,6 +2,18 @@
 
 ## 1.0.3
 
+### 2026-12-30 23:16
+
+- Changed: Large PDFs open sooner.
+- Changed: While many notes arrive from iCloud, saving no longer waits for them.
+- Changed: Community plugins that need every note in the vault are ready sooner.
+- Changed: In the reading view, photos side by side keep their place while they load.
+- Fixed [iPad, iPhone]: A note full of photos no longer jumps while you scroll in Live Preview, and its photos are there sooner.
+- Fixed [iPad, iPhone]: A tap above, below or beside photos puts the cursor there. The photos stay as they are, and the note no longer jumps.
+- Fixed [iPad, iPhone]: The cursor below or between tall photos no longer ends up behind the keyboard.
+- Fixed: A photo next to the cursor no longer turns into its text.
+- Fixed: A note that ends with photos or a long table scrolls all the way to its end.
+
 ### 2026-12-30 20:29
 
 - Added [iPad, iPhone]: Swipe a property to the left to remove it. A short swipe shows Remove, a long one removes it at once, and Undo brings it back.
