@@ -69,6 +69,9 @@ How to read the figures:
 | The same, frames with a photo's room still empty | 116 to 145 of 734 | 4 to 6 of 752 |
 | Scrolling down through them, frames with a photo's room still empty | 106 to 141 of 511 | 2 to 5 of 512 |
 | Scrolling down through them in the reading view, photos that appear late | 33 to 35 | 4 to 6 |
+| Scrolling up through them in Live Preview, frames shown over 25 ms after the one before, load 64 to 221 ([Later](Editor-scrolling-todo.md#later)) | 25 and 28 of 752 | 0 and 0 of 752 |
+| The same, longest main-thread work in one frame | 20 and 25 ms | 12 and 11 ms |
+| The same late frames on an iPhone simulator, one run each | 25 of 528 | 3 of 528 |
 | A letter typed in a long note with the same note in Reading beside it, main thread, iPad ([section 22](Snappiness-iPhone-and-iPad-todo.md)) | 22.9 ms | 12.8 ms |
 | Late frames of 480 there | 64 to 70 | 1 to 8 |
 | A letter typed in a long note beside the Links panel, main thread, iPad | 16.2 ms | 14.2 ms |

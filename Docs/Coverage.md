@@ -2,7 +2,7 @@
 
 What Graphite does today, how each part is verified, and what is still missing. `OBJECTIVE.md` describes the complete product; this file tracks progress toward it. Update it with every change that adds, removes, or re-verifies behavior.
 
-Last updated: 2026-12-30.
+Last updated: 2026-12-31.
 
 ## Bug fixes of the Mac hunt, and a guide that opens: 2026-12-30
 
@@ -18,10 +18,10 @@ Last updated: 2026-12-30.
 
 [Editor-scrolling-todo.md](Editor-scrolling-todo.md) ([#57](https://github.com/Graphite-Note/Graphite/issues/57), what is left: [#269](https://github.com/Graphite-Note/Graphite/issues/269)).
 
-- **Built:** in Live Preview a picture has its own height before it is loaded, the next pictures are decoded during a scroll, and pictures stay on their lines when the text above turns out taller. In the reading view pictures side by side with widths keep their room, and the next pictures are decoded ahead.
+- **Built:** in Live Preview a picture has its own height before it is loaded, the next pictures are decoded and the next one's view is made during a scroll, and pictures stay on their lines when the text above turns out taller. In the reading view pictures side by side with widths keep their room, and the next pictures are decoded ahead.
 - **Automated:** `PictureNoteScrollingHostedTests` on an iPad simulator follows every paragraph and picture on screen: no jump in Live Preview, at most 14 points in the reading view. `LivePreviewPictureShapesTests` and `ReadingPictureShapesTests` on the Mac. `UiLivePreviewImageLineTests` on the Mac for a photo that stayed as its text: its two new tests fail without the change. The hosted scrolling and picture classes passed on an iPad and an iPhone simulator with 27.2.
 - **Known limit:** iOS 26 has no call after the text's layout, so there a photo can stand off its line for one frame while scrolling up.
-- **Not established:** a real iPad or iPhone, iOS 26, and how smooth a flick through photos is at 120 Hz: a photo that comes in at the top takes 14 to 24 ms of one frame on a busy Mac.
+- **Not established:** a real iPad or iPhone, iOS 26, and how smooth a flick through photos is at 120 Hz: a frame that makes or places a photo takes up to 12 ms on a busy Mac when scrolling up (25 ms before 2026-12-31).
 
 ## Motion that answers the hand: 2026-12-30
 

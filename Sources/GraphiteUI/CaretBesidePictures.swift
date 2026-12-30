@@ -6,8 +6,8 @@
  *              iPhone and the iPad the pictures' own edges count too, as a finger cannot hit the few points between two.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 30/12/2026
+ * Version: 0.5
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -147,14 +147,14 @@ extension LivePreviewBlock.Kind {
 /// 28 points of it. The rest of the picture opens it as before, and its long press is the block's on the band too.
 struct PictureEdgeTapBand: ViewModifier {
     /// The band's width on a picture large enough for it.
-    static let widestBand: CGFloat = 12
+    nonisolated static let widestBand: CGFloat = 12
     /// The most of a small picture's side a band takes, so that most of it still opens the picture.
-    static let largestShare: CGFloat = 0.12
+    nonisolated static let largestShare: CGFloat = 0.12
 
     @Environment(\.picturesGiveTheirEdgesToTheText) private var givesEdgesToTheText
     @Environment(\.renderedBlockMenuContext) private var menuContext
 
-    static func bandWidth(for size: CGSize) -> CGFloat {
+    nonisolated static func bandWidth(for size: CGSize) -> CGFloat {
         min(widestBand, min(size.width, size.height) * largestShare)
     }
 

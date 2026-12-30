@@ -5,8 +5,8 @@
  * Description: Live Preview's rendered blocks: their hosted views, heights and the environment they are given.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.49
- * Date: 30/12/2026
+ * Version: 0.50
+ * Date: 31/12/2026
  */
 
 #if canImport(UIKit)
@@ -742,30 +742,45 @@ final class LivePreviewRenderedBlocks {
         return CGRect(x: column.minX - roomBeside, y: top, width: column.width + 2 * roomBeside, height: height)
     }
 
-    /// Makes the view of the next block below the screen that has none (`RenderedBlockLookahead`
-    /// says which and when), before it scrolls in, so the scroll that shows it does not build it
-    /// within a frame. The view goes into the text view left of the column, where nothing shows,
-    /// and lays out there; it reports its height as any new view does, so the block reserves it
-    /// before it is seen. False when no block near enough needs one.
     /// The note has become still: the views made ahead from now on are counted afresh.
     func startMakingViewsAhead() {
         keysMadeAheadSinceStill.removeAll()
         megabytesMadeAheadSinceStill = 0
     }
 
+    /// Makes the view of the next block below the screen that has none (`RenderedBlockLookahead`
+    /// says which and when), before it scrolls in, so the scroll that shows it does not build it
+    /// within a frame. The view goes into the text view left of the column, where nothing shows,
+    /// and lays out there; it reports its height as any new view does, so the block reserves it
+    /// before it is seen. False when no block near enough needs one.
     func makeNextViewAhead(below viewport: NSRange, in concealedEntries: [LivePreviewBlockEntry], textView: RenderedBlockTextView,
                            column: RenderedBlockColumn, configuration: EditorConfiguration,
                            makeRootView: (LivePreviewBlockEntry) -> RenderedBlockRoot) -> Bool {
         let candidates = RenderedBlockLookahead.blocksWorthMakingAhead(below: viewport, in: concealedEntries)
         guard let (entry, estimatedMegabytes) = candidates.lazy.compactMap({ entry -> (LivePreviewBlockEntry, Double)? in
-            guard entry.block.kind != .frontmatter, self.hosts[entry.key] == nil, self.detachedHosts.host(for: entry.key) == nil,
-                  !self.keysMadeAheadSinceStill.contains(entry.key),
-                  let megabytes = self.estimatedMegabytes(of: entry.block) else { return nil }
-            return (entry, megabytes)
-        }).first else { return false }
-        guard megabytesMadeAheadSinceStill + estimatedMegabytes <= Double(detachedHosts.budgetMegabytes) else { return false }
+            self.keysMadeAheadSinceStill.contains(entry.key) ? nil : self.megabytesOfViewToMake(of: entry).map { megabytes in (entry, megabytes) }
+        }).first, megabytesMadeAheadSinceStill + estimatedMegabytes <= Double(detachedHosts.budgetMegabytes) else { return false }
         keysMadeAheadSinceStill.insert(entry.key)
         megabytesMadeAheadSinceStill += estimatedMegabytes
+        makeViewAhead(of: entry, in: textView, column: column, configuration: configuration, makeRootView: makeRootView)
+        return true
+    }
+
+    /// Makes the view of a block the note scrolls to, unless it has one or is never kept off screen.
+    func makeViewAheadOfScroll(of entry: LivePreviewBlockEntry, in textView: RenderedBlockTextView, column: RenderedBlockColumn,
+                               configuration: EditorConfiguration, makeRootView: (LivePreviewBlockEntry) -> RenderedBlockRoot) {
+        guard let megabytes = megabytesOfViewToMake(of: entry), megabytes <= Double(detachedHosts.budgetMegabytes) else { return }
+        makeViewAhead(of: entry, in: textView, column: column, configuration: configuration, makeRootView: makeRootView)
+    }
+
+    /// Nil for a block that has a view, or whose view is never kept off screen.
+    private func megabytesOfViewToMake(of entry: LivePreviewBlockEntry) -> Double? {
+        let hasView = entry.block.kind == .frontmatter || hosts[entry.key] != nil || detachedHosts.host(for: entry.key) != nil
+        return hasView ? nil : estimatedMegabytes(of: entry.block)
+    }
+
+    private func makeViewAhead(of entry: LivePreviewBlockEntry, in textView: RenderedBlockTextView, column: RenderedBlockColumn,
+                               configuration: EditorConfiguration, makeRootView: (LivePreviewBlockEntry) -> RenderedBlockRoot) {
         let host = RenderedBlockHost.makeRenderedBlockHost(root: makeRootView(entry))
         prepareNewView?(host, entry)
         keysOfNewViews.insert(entry.key)
@@ -780,7 +795,6 @@ final class LivePreviewRenderedBlocks {
         #else
         host.placedView.layoutSubtreeIfNeeded()
         #endif
-        return true
     }
 
     /// The views made ahead, which have laid out, leave the text view for the views kept off

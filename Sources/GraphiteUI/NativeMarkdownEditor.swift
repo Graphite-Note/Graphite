@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.114
- * Date: 30/12/2026
+ * Version: 0.115
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -1763,8 +1763,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             }
             // Mid-edit, the blocks describe the text before it; the views stay until it settles.
             guard !textState.cachesDescribeOldText else { return }
-            let column = RenderedBlockColumn(minX: textView.textContainerInset.left + textView.textContainer.lineFragmentPadding,
-                                             textContainerTop: textView.textContainerInset.top, width: textView.contentColumnWidth)
+            let column = blockColumn(of: textView)
             // TextKit can have no viewport range until it lays out the viewport again, as after
             // a restyle; that layout places the views. Removing them meanwhile rebuilt them all,
             // each reported its height again and restyled, and the rebuilding could go on
@@ -1783,7 +1782,9 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 return
             }
             renderedBlocks.detachViews(except: placement.keysInUse, entries: blockEntries)
-            styling.preparePictures(in: textView, displayScale: textView.traitCollection.displayScale)
+            styling.preparePictures(in: textView, displayScale: textView.traitCollection.displayScale) { [weak self, weak textView] key in
+                self?.makeViewAheadOfScroll(ofBlockWithKey: key, in: textView)
+            }
             // A height measured at a new width, or by another editor, is reserved in the text first.
             styling.restyleLater(placement.entriesToRestyle, in: textView)
             // After a jump (the keyboard closing, a scroll to a heading) or a restyle, TextKit
@@ -1811,12 +1812,25 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             guard let textView, isLivePreview, let environment, textView.window != nil, !textView.isTracking, !textView.isDecelerating,
                   textView.markedTextRange == nil, !textState.cachesDescribeOldText, !textState.hasUnstyledEdit,
                   let viewport = textView.textLayoutManager.flatMap(RenderedBlockLookahead.viewportCharacters(of:)) else { return false }
-            let column = RenderedBlockColumn(minX: textView.textContainerInset.left + textView.textContainer.lineFragmentPadding,
-                                             textContainerTop: textView.textContainerInset.top, width: textView.contentColumnWidth)
-            return renderedBlocks.makeNextViewAhead(below: viewport, in: concealedEntries(in: textView), textView: textView, column: column,
+            return renderedBlocks.makeNextViewAhead(below: viewport, in: concealedEntries(in: textView), textView: textView, column: blockColumn(of: textView),
                                                     configuration: configuration) { entry in
                 widgetRootView(for: entry, environment: environment, textView: textView)
             }
+        }
+
+        /// Makes the view of the photo a scroll is about to bring in (`LivePreviewPictureLookahead`).
+        private func makeViewAheadOfScroll(ofBlockWithKey key: LivePreviewBlockKey, in textView: MarkdownTextView?) {
+            guard let textView, isLivePreview, let environment, textView.window != nil, textView.markedTextRange == nil,
+                  !textState.cachesDescribeOldText, !textState.hasUnstyledEdit,
+                  let entry = concealedEntries(in: textView).first(where: { entry in entry.key == key }) else { return }
+            renderedBlocks.makeViewAheadOfScroll(of: entry, in: textView, column: blockColumn(of: textView), configuration: configuration) { entry in
+                widgetRootView(for: entry, environment: environment, textView: textView)
+            }
+        }
+
+        private func blockColumn(of textView: MarkdownTextView) -> RenderedBlockColumn {
+            RenderedBlockColumn(minX: textView.textContainerInset.left + textView.textContainer.lineFragmentPadding,
+                                textContainerTop: textView.textContainerInset.top, width: textView.contentColumnWidth)
         }
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {

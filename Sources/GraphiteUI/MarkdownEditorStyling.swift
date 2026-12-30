@@ -5,8 +5,8 @@
  * Description: The styling of a note as it is edited, shared by the iPad's and the Mac's editors.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.26
- * Date: 30/12/2026
+ * Version: 0.27
+ * Date: 31/12/2026
  */
 
 #if canImport(UIKit)
@@ -650,8 +650,10 @@ final class MarkdownEditorStyling {
     }
 
     /// Prepares the pictures of the note for the scroll: their shapes, so that each block reserves its picture's room, and
-    /// the pixels of those next to come. Asked at every placement of the blocks, once a frame of a scroll.
-    func preparePictures(in textView: any MarkdownStyledTextView, displayScale: CGFloat) {
+    /// the pixels of those next to come. Asked at every placement of the blocks, once a frame of a scroll. `makeView` makes the
+    /// view of the block of pictures next to come.
+    func preparePictures(in textView: any MarkdownStyledTextView, displayScale: CGFloat,
+                         makeView: (@MainActor (LivePreviewBlockKey) -> Void)? = nil) {
         guard let environment, rendersBlocks, !textState.cachesDescribeOldText,
               let viewport = textView.textLayoutManager.flatMap(RenderedBlockLookahead.viewportCharacters(of:)) else { return }
         pictureShapes.read(in: textState.blockEntries, from: viewport.location, textRevision: textState.revision,
@@ -660,7 +662,7 @@ final class MarkdownEditorStyling {
             self.reserveRoomOfPictures(inBlocksWithKeys: keys, in: textView)
         }
         pictureLookahead.viewportMoved(to: viewport, in: concealedEntries(in: textView), shapes: pictureShapes, environment: environment,
-                                       displayScale: displayScale)
+                                       displayScale: displayScale, makeView: makeView)
     }
 
     /// Reserves the room of pictures whose shapes were just read. The text on the screen stays where it is.

@@ -6,8 +6,8 @@
  *              Photos app shows them, each opening the picture when tapped, in the reading view and in Live Preview.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 30/12/2026
+ * Version: 0.11
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -106,7 +106,7 @@ struct PictureGridView: View {
 private struct PictureGapTapArea: ViewModifier {
     let pictureCount: Int
     /// How far around the grid a tile's button would still take a touch.
-    static let reachAroundGrid: CGFloat = 10
+    nonisolated static let reachAroundGrid: CGFloat = 10
     @Environment(\.picturesGiveTheirEdgesToTheText) private var givesEdgesToTheText
     @Environment(\.renderedBlockMenuContext) private var menuContext
 
