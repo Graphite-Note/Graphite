@@ -7,8 +7,8 @@
  *              and the Mac alike.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 #if canImport(UIKit)
@@ -90,5 +90,27 @@ struct RenderedBlockPlacementRetries {
     mutating func reset() {
         quickPasses = 0
         delayedTries = 0
+    }
+}
+
+/// The lines laid out for the screen and where they are: while these stay the same, so do the places of the blocks on them.
+struct RenderedBlockLaidOutText: Equatable {
+    private let characters: NSRange
+    private let top: CGFloat
+    private let bottom: CGFloat
+
+    /// Nil while nothing is laid out for the screen.
+    @MainActor init?(onScreenOf textLayoutManager: NSTextLayoutManager) {
+        guard let range = textLayoutManager.textViewportLayoutController.viewportRange,
+              let firstLine = textLayoutManager.textLayoutFragment(for: range.location) else { return nil }
+        let start = textLayoutManager.offset(from: textLayoutManager.documentRange.location, to: range.location)
+        characters = NSRange(location: start, length: textLayoutManager.offset(from: range.location, to: range.endLocation))
+        top = firstLine.layoutFragmentFrame.minY
+        var lastLineBottom = firstLine.layoutFragmentFrame.maxY
+        textLayoutManager.enumerateTextLayoutFragments(from: range.endLocation, options: .reverse) { lastLine in
+            lastLineBottom = lastLine.layoutFragmentFrame.maxY
+            return false
+        }
+        bottom = lastLineBottom
     }
 }

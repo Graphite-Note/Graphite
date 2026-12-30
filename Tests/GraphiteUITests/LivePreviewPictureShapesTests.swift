@@ -1,0 +1,202 @@
+/**
+ * File: LivePreviewPictureShapesTests.swift
+ * -----------------------------------------
+ * Layer: Tests
+ * Description: The room Live Preview keeps for a picture before its view shows, by its file's header; the pictures decoded
+ *              ahead of a scroll; and one decode for all who ask for a picture at once.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 29/12/2026
+ */
+
+import XCTest
+import ImageIO
+import Synchronization
+import UniformTypeIdentifiers
+import GraphiteCore
+import GraphiteTestSupport
+@testable import GraphiteUI
+
+@MainActor
+final class LivePreviewPictureShapesTests: XCTestCase {
+    private func image(width: Int, height: Int) throws -> CGImage {
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.setFillColor(CGColor(red: 0.2, green: 0.6, blue: 0.4, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        return try XCTUnwrap(context.makeImage())
+    }
+
+    private func writePicture(width: Int, height: Int, to location: URL) throws {
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(location as CFURL, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, try image(width: width, height: height), nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+    }
+
+    private func entries(of source: String) -> [LivePreviewBlockEntry] {
+        let blocks = LivePreviewBlockScanner.blocks(in: source as NSString)
+        return zip(blocks, LivePreviewBlockKey.keys(for: blocks)).map { block, key in LivePreviewBlockEntry(block: block, range: block.range, key: key) }
+    }
+
+    private func environment(root: URL) -> LivePreviewEnvironment {
+        LivePreviewEnvironment(root: root, textSize: 17, colorsEnabled: true, paletteHexByName: [:], drawingVersion: 0,
+                               resolve: { target, _ in try? VaultPath(target) }, open: { _ in }, follow: { _, _ in }, updateProperties: nil)
+    }
+
+    // MARK: The room kept
+
+    func testAPictureKeepsTheRoomOfItsShape() throws {
+        func height(_ source: String, aspectRatio: CGFloat?) throws -> CGFloat {
+            LivePreviewBlockHeightEstimate.height(of: try XCTUnwrap(entries(of: source).first).block, columnWidth: 720, pictureAspectRatio: { _ in aspectRatio })
+        }
+        XCTAssertEqual(try height("![[Upright.jpg]]\n", aspectRatio: 0.75), 720 / 0.75 + 8, "As wide as the column, and as high as that makes it.")
+        XCTAssertEqual(try height("![[Upright.jpg|300]]\n", aspectRatio: 0.75), 300 / 0.75 + 8, "As wide as the note says.")
+        XCTAssertEqual(try height("![[Upright.jpg|2000]]\n", aspectRatio: 0.75), 720 / 0.75 + 8, "Never wider than the column.")
+        XCTAssertEqual(try height("![[Upright.jpg]]\n", aspectRatio: nil), 280, "A shape not read yet is guessed.")
+    }
+
+    func testALineOfPicturesKeepsTheRoomOfTheirShapes() throws {
+        let block = try XCTUnwrap(entries(of: "![[a.jpg|300]] ![[b.jpg|300]]\n").first).block
+        let guessed = LivePreviewBlockHeightEstimate.height(of: block, columnWidth: 720)
+        let known = LivePreviewBlockHeightEstimate.height(of: block, columnWidth: 720, pictureAspectRatio: { _ in 0.75 })
+        XCTAssertEqual(guessed, 225 + 8, "Four by three.")
+        XCTAssertEqual(known, 400 + 8)
+    }
+
+    func testThePicturesOfANoteAreReadFromTheScreenOnAndTheirBlocksToldOf() async throws {
+        let vault = try TemporaryVault.make(prefix: "LivePreviewPictureShapes", for: self)
+        try writePicture(width: 30, height: 40, to: vault.root.appendingPathComponent("Upright.png"))
+        try writePicture(width: 40, height: 10, to: vault.root.appendingPathComponent("Wide.png"))
+        let source = "![[Upright.png]]\n\nText\n\n![[Wide.png]]\n\n![[Missing.png]]\n"
+        let noteEntries = entries(of: source)
+        let shapes = LivePreviewPictureShapes()
+        let allRead = expectation(description: "Every picture was looked for")
+        var toldKeys: Set<LivePreviewBlockKey> = []
+        shapes.read(in: noteEntries, from: 0, textRevision: 1, environment: environment(root: vault.root)) { keys in
+            toldKeys.formUnion(keys)
+            if toldKeys.count == noteEntries.count { allRead.fulfill() }
+        }
+        await fulfillment(of: [allRead], timeout: 10)
+        let embeds = noteEntries.flatMap { entry in LivePreviewPictureShapes.pictureEmbeds(of: entry.block) }
+        XCTAssertEqual(try XCTUnwrap(shapes.aspectRatio(of: embeds[0])), 0.75, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(shapes.aspectRatio(of: embeds[1])), 4, accuracy: 0.01)
+        XCTAssertNil(shapes.aspectRatio(of: embeds[2]))
+        XCTAssertNil(shapes.picture(of: embeds[2]))
+    }
+
+    /// An edit starts the reading again, and the blocks of the pictures already found must still be told of: their lines
+    /// would keep the guessed room.
+    func testAReadingStartedAgainStillTellsOfThePicturesFoundBefore() async throws {
+        let vault = try TemporaryVault.make(prefix: "LivePreviewPictureShapes", for: self)
+        try writePicture(width: 30, height: 40, to: vault.root.appendingPathComponent("First.png"))
+        try writePicture(width: 30, height: 40, to: vault.root.appendingPathComponent("Second.png"))
+        let noteEntries = entries(of: "![[First.png]]\n\n![[Second.png]]\n")
+        let shapes = LivePreviewPictureShapes()
+        let secondIsAskedFor = expectation(description: "The first picture was found")
+        let heldEnvironment = LivePreviewEnvironment(root: vault.root, textSize: 17, colorsEnabled: true, paletteHexByName: [:], drawingVersion: 0,
+                                                 resolve: { target, _ in
+            if target == "Second.png" {
+                secondIsAskedFor.fulfill()
+                for await _ in AsyncStream<Void>.makeStream().stream {} // Until this reading is given up.
+            }
+            return try? VaultPath(target)
+        }, open: { _ in }, follow: { _, _ in }, updateProperties: nil)
+        shapes.read(in: noteEntries, from: 0, textRevision: 1, environment: heldEnvironment) { _ in XCTFail("This reading was given up.") }
+        await fulfillment(of: [secondIsAskedFor], timeout: 10)
+
+        let allRead = expectation(description: "Both blocks were told of")
+        shapes.read(in: noteEntries, from: 0, textRevision: 2, environment: environment(root: vault.root)) { keys in
+            XCTAssertEqual(keys, Set(noteEntries.map(\.key)))
+            allRead.fulfill()
+        }
+        await fulfillment(of: [allRead], timeout: 10)
+    }
+
+    // MARK: Ahead of the scroll
+
+    func testThePicturesDecodedAheadAreTheNextOnesInTheDirectionOfTheScroll() {
+        let source = (1...8).map { number in "![[\(number).png]]\n\nText\n\n---\n" }.joined(separator: "\n")
+        let noteEntries = entries(of: source)
+        func targets(_ viewport: NSRange, movingUp: Bool) -> [String] {
+            LivePreviewPictureLookahead.blocksAhead(of: viewport, movingUp: movingUp, in: noteEntries)
+                .flatMap { entry in LivePreviewPictureShapes.pictureEmbeds(of: entry.block) }.map(\.target)
+        }
+        let text = source as NSString
+        let fourthAndFifth = NSUnionRange(text.range(of: "![[4.png]]"), text.range(of: "![[5.png]]"))
+        XCTAssertEqual(targets(fourthAndFifth, movingUp: false), ["6.png", "7.png", "8.png"])
+        XCTAssertEqual(targets(fourthAndFifth, movingUp: true), ["3.png", "2.png", "1.png"])
+        XCTAssertEqual(targets(NSRange(location: 0, length: 4), movingUp: true), [])
+        XCTAssertEqual(targets(NSRange(location: text.length - 1, length: 1), movingUp: false), [])
+    }
+
+    // MARK: One decode
+
+    /// Holds a decode until it is opened, or given up.
+    private struct Gate: Sendable {
+        private let passage = AsyncStream<Void>.makeStream()
+        func open() { passage.continuation.finish() }
+        func pass() async throws {
+            for await _ in passage.stream {}
+            try Task.checkCancellation()
+        }
+    }
+
+    private func waitForWaiters(_ count: Int, of key: String, in decodes: PictureDecodesUnderWay) async throws {
+        try await waitUntil("\(count) wait for the picture") { decodes.waiterCount(for: key) == count }
+    }
+
+    func testAPictureAskedForTwiceAtOnceIsDecodedOnce() async throws {
+        let decodes = PictureDecodesUnderWay()
+        let decodeCount = Mutex(0)
+        let gate = Gate()
+        let thumbnail = ReadingThumbnail(image: try image(width: 4, height: 4), aspectRatio: 1, isEditableDrawing: false)
+        let decode: @Sendable () async throws -> ReadingThumbnail = {
+            decodeCount.withLock { count in count += 1 }
+            try await gate.pass()
+            return thumbnail
+        }
+        async let first = decodes.thumbnail(for: "photo", decode: decode)
+        async let second = decodes.thumbnail(for: "photo", decode: decode)
+        try await waitForWaiters(2, of: "photo", in: decodes)
+        gate.open()
+        let images = try await [first.image, second.image]
+        XCTAssertTrue(images[0] === images[1])
+        XCTAssertEqual(decodeCount.withLock { count in count }, 1)
+        _ = try await decodes.thumbnail(for: "photo", decode: decode)
+        XCTAssertEqual(decodeCount.withLock { count in count }, 2, "A decode that ended is not kept here.")
+    }
+
+    /// The decode ahead is given up as the picture's own view starts to wait for it: the view must get its picture.
+    func testADecodeGoesOnForTheOneStillWaiting() async throws {
+        let decodes = PictureDecodesUnderWay()
+        let gate = Gate()
+        let thumbnail = ReadingThumbnail(image: try image(width: 4, height: 4), aspectRatio: 1, isEditableDrawing: false)
+        let ahead = Task { try await decodes.thumbnail(for: "photo") { try await gate.pass(); return thumbnail } }
+        try await waitForWaiters(1, of: "photo", in: decodes)
+        let view = Task { try await decodes.thumbnail(for: "photo") { throw CocoaError(.fileReadUnknown) } }
+        try await waitForWaiters(2, of: "photo", in: decodes)
+        ahead.cancel()
+        try await waitForWaiters(1, of: "photo", in: decodes)
+        gate.open()
+        let shown = try await view.value
+        XCTAssertTrue(shown.image === thumbnail.image)
+    }
+
+    func testADecodeNobodyWaitsForIsGivenUp() async throws {
+        let decodes = PictureDecodesUnderWay()
+        let gate = Gate()
+        let wasGivenUp = expectation(description: "The abandoned decode was given up")
+        let thumbnail = ReadingThumbnail(image: try image(width: 4, height: 4), aspectRatio: 1, isEditableDrawing: false)
+        let abandoned = Task {
+            try await decodes.thumbnail(for: "photo") {
+                do { try await gate.pass() } catch { wasGivenUp.fulfill(); throw error }
+                return thumbnail
+            }
+        }
+        try await waitForWaiters(1, of: "photo", in: decodes)
+        abandoned.cancel()
+        await fulfillment(of: [wasGivenUp], timeout: 10)
+        XCTAssertEqual(decodes.waiterCount(for: "photo"), 0)
+    }
+}

@@ -718,6 +718,7 @@ struct LivePreviewEmbedView: View {
     /// Writes the view chosen from an embedded base's menu into the embed's link; nil where the link cannot be rewritten.
     var chooseBaseView: ((String) -> Void)? = nil
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.livePreviewPictureShapes) private var pictureShapes
     @State private var resolution: EmbedResolution = .loading
     /// The `resolutionKey` of the last completed lookup. A lookup's own result changes the
     /// key (a missing embed starts following the index), which must not look it up again.
@@ -760,7 +761,8 @@ struct LivePreviewEmbedView: View {
             switch shownResolution {
             case .loading:
                 // Quiet at first, as the reading view's stand-in: most embeds are there before a wheel would help.
-                ProgressView().appearsAfterDelay().frame(maxWidth: .infinity, minHeight: 60)
+                // A picture's has the picture's room, which the text already keeps for it.
+                ReadingPicturePlaceholder(aspectRatio: pictureShapes?.aspectRatio(of: embed), displaySize: environment.shownDisplaySize(of: embed))
             case .missing:
                 MissingEmbedLabel(target: embed.target).onTapGesture(perform: revealSource).environment(\.isReadingVault, environment.isReadingVault())
             case .unreadable(let path):

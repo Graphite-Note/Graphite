@@ -6,7 +6,7 @@
  *
  * Authors: felixchvl, Bahey Shalash
  * Version: 0.26
- * Date: 29/12/2026
+ * Date: 30/12/2026
  */
 
 #if canImport(UIKit)
@@ -134,6 +134,9 @@ final class MarkdownEditorStyling {
     /// nearest line before it instead of the note's start.
     let blockContextCheckpoints = MarkdownBlockContextCheckpoints()
     let renderedBlocks: LivePreviewRenderedBlocks
+    /// The shapes of the note's pictures, which their blocks reserve room by before their views show.
+    let pictureShapes = LivePreviewPictureShapes()
+    private let pictureLookahead = LivePreviewPictureLookahead()
     /// Counts the paragraphs TextKit holds, and has it forget those far below the screen, which each edit would move.
     let paragraphsBelowTheScreen = ParagraphsBelowTheScreen()
     /// Sets the lines a list item or a quote wraps onto under its text, as TextKit lays them out.
@@ -148,6 +151,7 @@ final class MarkdownEditorStyling {
         wrappedLineIndentation.follow(configuration)
         renderedBlocks = LivePreviewRenderedBlocks(detachedViewsBudgetMegabytes: detachedViewsBudgetMegabytes)
         renderedBlocks.decodedPictureMegabytes = { [weak self] in self?.environment?.decodedMegabytes(ofPictureIn: $0) }
+        renderedBlocks.pictureAspectRatio = { [pictureShapes] embed in pictureShapes.aspectRatio(of: embed) }
     }
 
     /// The notification center keeps a block's observer until it is removed, and it went on matching the freed text
@@ -306,8 +310,8 @@ final class MarkdownEditorStyling {
 
     /// Restyles the lines of `range`, with the line on each side and the blocks and folded
     /// sections they touch. The selection stays where it was. With `writesOnlyDifferences`, as after typing, text that
-    /// keeps its styles is not touched (`StyledTextDraft`).
-    func restyle(_ range: NSRange, in textView: any MarkdownStyledTextView, writesOnlyDifferences: Bool = false) {
+    /// keeps its styles is not touched (`StyledTextDraft`). Without `laysOutLines`, TextKit lays the lines out when it comes to them.
+    func restyle(_ range: NSRange, in textView: any MarkdownStyledTextView, writesOnlyDifferences: Bool = false, laysOutLines: Bool = true) {
         let textStorage = textView.styledTextStorage
         guard textStorage.length > 0 else { return }
         let selection = textView.styledSelection
@@ -315,7 +319,7 @@ final class MarkdownEditorStyling {
                                                concealedBlocks: concealedBlocks(in: textView, restyledRange: MarkdownTextStyler.linesRestyled(for: range, in: textStorage.mutableString)),
                                                foldedRegions: foldedRegions(), inlinePictures: inlinePictures(revealedBy: revealedMarkup, in: textView),
                                                blockContextCheckpoints: blockContextCheckpoints, writesOnlyDifferences: writesOnlyDifferences)
-        textView.layOutRestyledText(in: restyledRange)
+        if laysOutLines { textView.layOutRestyledText(in: restyledRange) }
         // Set only when styling moved it: setting the selection costs UIKit tens of
         // milliseconds far down a long note.
         if textView.styledSelection != selection { textView.styledSelection = selection }
@@ -556,6 +560,7 @@ final class MarkdownEditorStyling {
             LivePreviewInlinePictures.pictures(in: textState.blockEntries, revealedMarkup: markup, source: source, columnWidth: columnWidth,
                                                zoomScale: zoomScale, indentation: indentation) { embed in
                 LivePreviewInlinePictures.lastDecodedThumbnail(of: embed, in: root, from: environment.notePath)
+                    ?? picturesKeptAsText.foundPicture(of: embed, onImageLineAt: markup.lineRange.location)
             } missing: { embed in
                 // Asked too for the selection just left, whose line its view draws again.
                 guard markup == revealedMarkup else { return }
@@ -565,6 +570,7 @@ final class MarkdownEditorStyling {
         pictures += LivePreviewInlinePictures.pictures(keptAsTextFor: embedsKeptAsText(in: source), revealedMarkup: markup, source: source,
                                                       columnWidth: columnWidth, zoomScale: zoomScale, indentation: indentation) { embed in
             LivePreviewInlinePictures.lastDecodedThumbnail(of: embed, in: root, from: environment.notePath)
+                ?? picturesKeptAsText.foundPicture(of: embed, in: environment.notePath)
         } missing: { embed in
             findPictureKeptAsText(embed, environment: environment, columnWidth: columnWidth, in: textView)
         }
@@ -641,6 +647,44 @@ final class MarkdownEditorStyling {
             self.renderedBlocks.markViewSettled(forBlockWithKey: key)
             self.reserveSettledHeight(height, forBlockWithKey: key, isFrontmatter: isFrontmatter, in: textView)
         }
+    }
+
+    /// Prepares the pictures of the note for the scroll: their shapes, so that each block reserves its picture's room, and
+    /// the pixels of those next to come. Asked at every placement of the blocks, once a frame of a scroll.
+    func preparePictures(in textView: any MarkdownStyledTextView, displayScale: CGFloat) {
+        guard let environment, rendersBlocks, !textState.cachesDescribeOldText,
+              let viewport = textView.textLayoutManager.flatMap(RenderedBlockLookahead.viewportCharacters(of:)) else { return }
+        pictureShapes.read(in: textState.blockEntries, from: viewport.location, textRevision: textState.revision,
+                           environment: environment) { [weak self, weak textView] keys in
+            guard let self, let textView else { return }
+            self.reserveRoomOfPictures(inBlocksWithKeys: keys, in: textView)
+        }
+        pictureLookahead.viewportMoved(to: viewport, in: concealedEntries(in: textView), shapes: pictureShapes, environment: environment,
+                                       displayScale: displayScale)
+    }
+
+    /// Reserves the room of pictures whose shapes were just read. The text on the screen stays where it is.
+    private func reserveRoomOfPictures(inBlocksWithKeys keys: Set<LivePreviewBlockKey>, in textView: any MarkdownStyledTextView) {
+        let entries = textState.blockEntries.filter { entry in
+            keys.contains(entry.key) && renderedBlocks.reservesAnotherHeight(nowThatShapesAreKnownOf: entry, columnWidth: textView.renderedBlockColumnWidth,
+                                                                              configuration: configuration)
+        }
+        guard !entries.isEmpty else { return }
+        guard canStyle(textView), !textState.hasUnstyledEdit else {
+            for entry in entries { renderedBlocks.awaitRestyle(ofBlockWithKey: entry.key) }
+            return
+        }
+        let viewportEnd = textView.textLayoutManager.flatMap(RenderedBlockLookahead.viewportCharacters(of:)).map(NSMaxRange) ?? 0
+        for entry in entries {
+            if entry.range.location >= viewportEnd {
+                // A line laid out alone, with the text above it only estimated, keeps its estimated place once that text is laid
+                // out too: on the Mac a scroll to a picture far below stopped 1,100 points short of it.
+                restyle(entry.range, in: textView, laysOutLines: false)
+            } else {
+                restyleForNewHeight(of: entry, in: textView)
+            }
+        }
+        didReserveMeasuredHeights(textView)
     }
 
     /// Reserves a settled height, restyling the block only when it differs from what its

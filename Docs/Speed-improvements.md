@@ -65,6 +65,10 @@ How to read the figures:
 | Taking a tab's picture for the tab overview, main thread, iPad ([section 21](Snappiness-iPhone-and-iPad-todo.md)) | 39 ms | 19 ms |
 | The same, iPhone | 24 ms | 13 ms |
 | Memory of the 24 pictures kept, iPad | 62 MB | 31 MB |
+| Scrolling up through 36 photos in Live Preview, frames in which the text or a photo jumps, iPad simulator, load 19 to 531 ([Scope](Editor-scrolling-todo.md#scope)) | 135 to 148 of 734 | 0 of 752 |
+| The same, frames with a photo's room still empty | 116 to 145 of 734 | 4 to 6 of 752 |
+| Scrolling down through them, frames with a photo's room still empty | 106 to 141 of 511 | 2 to 5 of 512 |
+| Scrolling down through them in the reading view, photos that appear late | 33 to 35 | 4 to 6 |
 | A letter typed in a long note with the same note in Reading beside it, main thread, iPad ([section 22](Snappiness-iPhone-and-iPad-todo.md)) | 22.9 ms | 12.8 ms |
 | Late frames of 480 there | 64 to 70 | 1 to 8 |
 | A letter typed in a long note beside the Links panel, main thread, iPad | 16.2 ms | 14.2 ms |

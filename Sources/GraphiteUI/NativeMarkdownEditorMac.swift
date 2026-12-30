@@ -5,7 +5,7 @@
  * Description: The Mac's note editor: the NSViewRepresentable and its coordinator.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.26
+ * Version: 0.27
  * Date: 30/12/2026
  */
 
@@ -968,6 +968,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                 return
             }
             renderedBlocks.detachViews(except: placement.keysInUse, entries: textState.blockEntries)
+            if let displayScale = textView.window?.backingScaleFactor { styling.preparePictures(in: textView, displayScale: displayScale) }
             // A height measured at a new width, or by another editor, is reserved in the text first.
             styling.restyleLater(placement.entriesToRestyle, in: textView)
             // A block still without its view, or a view that moved, is placed again, as on the iPad.
@@ -1032,7 +1033,8 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         private func blockRootView(for entry: LivePreviewBlockEntry, environment: LivePreviewEnvironment, textView: NSTextView) -> RenderedBlockRoot {
             let key = entry.key
             let isFrontmatter = entry.block.kind == .frontmatter
-            return LivePreviewRenderedBlocks.rootView(for: entry, environment: environment, accentHex: configuration.accentHex, colorScheme: nil, revealSource: { [weak self, weak textView] in
+            return LivePreviewRenderedBlocks.rootView(for: entry, environment: environment, accentHex: configuration.accentHex, colorScheme: nil,
+                                                      pictureShapes: styling.pictureShapes, revealSource: { [weak self, weak textView] in
                 // Not from inside the view's own action, which the view's removal would end.
                 DispatchQueue.main.async { [weak self, weak textView] in
                     guard let self, let textView else { return }
