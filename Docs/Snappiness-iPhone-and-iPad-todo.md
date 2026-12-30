@@ -776,8 +776,123 @@ The slowest of the times before is the first round on its device each time with 
 
 Checked 2026-12-30, together with HUNT-1198 ([Bug-hunt-todo.md](Bug-hunt-todo.md) section 75): 20 hosted plugin tests passed on each of four simulators (iPhone and iPad, iOS 26.5 and 27.2), 360 package tests on the Mac without a failure, the runtime's 244 Node tests, every check script, and the iOS and Mac builds. Not run: 15 hosted tests that need real plugins. Not checked: a note iCloud has really taken off a device or has a newer version of, as that needs an account, and a physical device.
 
+## 30. While a vault downloads from iCloud, Graphite asks less and holds nothing up
+
+Issue: [#637](https://github.com/Graphite-Note/Graphite/issues/637)
+
+After a scan, and after each batch of changes, the window asks iCloud for the notes the index could not read (at most 5,000) and then looks eight times in six minutes at which of them arrived. Two things were in the way of the person at work meanwhile:
+
+- Asking for all of them ran on the main thread, and began anew after every batch of changes. While a vault downloads such a batch comes every two seconds, so the same 5,000 notes were asked for again and again.
+- Each look asked the file provider about every note still away, one after another, on the index's own turn. A save, a search of the index or a scan's batch waited until the look was through.
+
+By section 26 the provider takes about 1 ms (iOS 27.2) to 12 ms (26.5) for one question on a simulator, so with 5,000 notes away a look would hold the index for 5 to 60 seconds. That is an estimate: no vault that iCloud has taken off a device was measured, as that needs an account.
+
+- [x] Ask iCloud for the notes and bases away from the main thread, and after a change of the vault only for what was not asked for since the last scan.
+  Done 2026-12-30: `WorkspaceModel.startReadingNotesInTheCloud(asksAgain:)` and `filesAskedOfTheCloud`. Each scan still asks for all of them once more, as iCloud can drop a request, and a file that arrived and was later taken off the device is asked for again. A newer pass, or a vault being closed, stops the asking between two files. Tests: `WorkspaceCloudNotesTests` (a change asks only for the new note; a scan asks for all again).
+- [x] Look at which notes arrived beside the index, and ask the file provider only about a note that the file system does not mark as away.
+  Done 2026-12-30: `VaultIndex.readNotesNowOnThisDevice` looks at the mark (`SF_DATALESS`) first, which one `lstat` of about 0.02 ms says, and takes the index's turn only to read what arrived. A note without the mark, such as an empty one, is still asked about, and one deleted meanwhile still leaves the index (IX-03). Tests: `VaultCloudNotesTests` (5,000 marked notes: no question and nothing read; one without the mark is asked about at each look and read once it is here; a deleted note leaves the index; a save goes into the index while a look is still going through its notes).
+
+Counted with a stand-in for iCloud, 5,000 notes away:
+
+| Questions to the file provider | Before | Now |
+| --- | --- | --- |
+| One look, none arrived | 5,000 | 0 |
+| The eight looks of a pass | 40,000 | 0 |
+| Requests to download after a change that brings one more note, 4,999 asked for already | 5,000 | 1 |
+
+- [x] Read notes that arrived together in parts, so that a save gets its turn between two of them.
+  Done 2026-12-30: 100 notes at a time (`VaultIndex.maximumArrivedNotesReadAtOnce`). A look still reports one change, and one that a newer look or a closed vault ends early reports what it read, as those notes are no longer in the cloud for the next one. Tests: `VaultCloudNotesTests` (a save between two parts; a look ended after the first part).
+
+The longest a save waited for its turn while 5,000 notes of 2.4 KB that had arrived together were read, on four simulators (iPhone and iPad, iOS 26.5 and 27.2, two rounds each, in two runs, load 92 to 367 as one and 56 to 267 in parts): 14.0 to 17.9 s as one, 0.34 to 0.45 s in parts of 100. Reading all of them took 14.2 to 18.0 s as one and 14.1 to 17.9 s in parts.
+
+## 31. The Backlinks panel beside a note being read
+
+Issue: [#638](https://github.com/Graphite-Note/Graphite/issues/638)
+
+The panel lists up to 200 notes that link to the note shown, and up to 200 that name it, and reads up to 1,000 for those. It reads them again when any other note changes. The text of each was searched for links and names on the main thread, a few milliseconds a note, one after another, while the person scrolls or writes in the note beside it.
+
+- [x] Search the notes' text away from the main thread, and stop when another note is shown.
+  Done 2026-12-30: `WorkspaceModel.linkedMentions` and `unlinkedMentions`. Same lists in the same order. Tests: `WorkspaceMentionsLimitTests`, `SearchPanelsRecomputeTests`.
+
+200 notes of 6 KB in each list, milliseconds of the main thread, four rounds each in turns with the old way:
+
+| Device | Notes that link here, before | Now | Notes that name it, before | Now |
+| --- | --- | --- | --- | --- |
+| iPhone, iOS 27.2, load 346 | 538 to 550 | 149 to 153 | 454 to 463 | 136 to 138 |
+| iPad, iOS 27.2, load 367 | 536 to 546 | 150 to 152 | 453 to 461 | 139 to 142 |
+| iPhone, iOS 26.5, load 92 | 334 to 561 | 134 to 160 | 259 to 466 | 120 to 139 |
+| iPad, iOS 26.5, load 92 | 326 to 567 | 90 to 176 | 352 to 484 | 86 to 138 |
+
+The lists are there no sooner, after 0.6 to 1.8 s in both. A page moved beside them had no late frame in either, as the work was in pieces of a few milliseconds: what is gained is room for the typing and scrolling beside it, which these figures do not show by themselves.
+
+## 32. Move to…: the folders appear sooner
+
+Issue: [#639](https://github.com/Graphite-Note/Graphite/issues/639)
+
+Move to… and the choice of a folder in Settings show a wheel until every folder of the vault is found. The walk asked the system about every file on the way, though a vault has a hundred files or more for each folder.
+
+- [x] Find the folders from each folder's own list, which says what kind each item is, and ask only about the folders.
+  Done 2026-12-30: `VaultFolderListing.folders`. As before, hidden folders, links to folders and the inside of packages are left out. Tests: `VaultFolderListingTests` (3).
+
+A vault of 340 folders with 32,000 files, four rounds each in turns: 160 to 185 ms before and 41 to 58 ms now, on the four simulators (load 92 to 367).
+
+## 33. Deleting pages and changing their paper: the PDF is written once
+
+Issue: [#640](https://github.com/Graphite-Note/Graphite/issues/640)
+
+Before pages are deleted, or their paper is changed, Graphite copies them as saving would write them, so that Undo can put them back. For each run of pages, and with new paper for each page, the whole PDF was written to memory again.
+
+- [x] Write the PDF once and take every run of pages from that.
+  Done 2026-12-30: `PDFPageManager.export(pageRuns:from:)`, used by `PDFFileService.export(baselineURL:edits:pageRuns:)` and `PDFRemovedPageDestinations.copyForUndo`. Tests: `PDFPageRunExportTests` (3: the document is written once for any number of runs; each run is what it was on its own; a page that is not there is refused).
+
+Copying the pages, on the Mac, two or three rounds each in turns (load 15):
+
+| Document | Runs of pages | Before | Now |
+| --- | --- | --- | --- |
+| Written notebook, 60 pages, 59 MB | 1 | 3.0 to 3.1 s | 3.0 to 3.1 s |
+| | 3 | 8.9 to 9.2 s | 3.9 to 4.0 s |
+| | 30 | 143 and 156 s | 16.4 and 16.5 s |
+| | 60, each page on its own | 211 and 320 s | 31 and 52 s |
+| Lecture, 60 pages, 12 MB, not written on | 1 | 24 to 34 ms | 23 to 33 ms |
+| | 3 | 68 to 69 ms | 43 to 49 ms |
+| | 30 | 655 and 962 ms | 353 and 431 ms |
+| | 60 | 1.4 and 1.6 s | 0.6 and 0.7 s |
+
+## 34. Opening a PDF
+
+Issue: [#641](https://github.com/Graphite-Note/Graphite/issues/641)
+
+What `PDFSession.open` did in the background before the first page could be drawn, step by step, on four simulators: a scan of 150 pages (73 MB) took 344 to 515 ms, of which 317 to 443 ms went to finding out whether the file has form fields, and a notebook with 15,000 strokes took 270 to 368 ms, of which 168 to 230 ms went to finding the strokes that are drawn as one picture and 65 to 87 ms to the form fields. The checksum took up to 49 ms, everything else up to 15.
+
+- [x] Look through a file's bytes once for all kinds of annotations that opening asks about.
+  Done 2026-12-30: `PDFAnnotationPages.mayHold` goes from slash to slash and compares the names there. Before, each of six kinds and the mark of packed objects had a reading of the whole file of its own, and a file without them, as most are, was read seven times to its end. Tests: `PDFFormFieldPagesTests` (each name anywhere in the bytes, and only when it is whole).
+- [x] Read the numbers of a PDF's objects from its bytes, without making each a text.
+  Done 2026-12-30: `PDFSyntaxScanner`. A stroke is mostly numbers, and each was made a text and checked letter by letter; whole numbers were each kept in memory of their own. It is also what reads the objects whenever Graphite writes a PDF. Tests: `PDFSyntaxScannerTests` (6: numbers, references, names, arrays and dictionaries, also damaged ones, and where the reading stands after each). Old and new reading gave the same values and places for all 20,088 objects of a file PDFKit wrote and for 5.1 million random values made of whole and damaged pieces.
+
+The reading alone, 5,000 strokes on the Mac, in turns: 186 to 209 ms before, 44 to 54 ms now.
+
+The whole of `PDFSession.open`, milliseconds, four rounds for each figure. The figures before and now are from two runs, with a load of 92 and then 56 for iOS 26.5, and of 346 to 367 and then 267 for iOS 27.2:
+
+| Device | Scan, 73 MB, before | Now | Notebook, 15,000 strokes, before | Now | Text, before | Now |
+| --- | --- | --- | --- | --- | --- | --- |
+| iPhone, iOS 26.5 | 344 to 502 | 148 to 164 | 276 to 294 | 195 to 214 | 34 to 37 | 29 to 30 |
+| iPad, iOS 26.5 | 390 to 511 | 151 to 165 | 270 to 277 | 214 to 250 | 36 to 39 | 29 to 32 |
+| iPhone, iOS 27.2 | 469 to 506 | 191 to 195 | 323 to 368 | 244 to 259 | 51 to 55 | 32 to 38 |
+| iPad, iOS 27.2 | 476 to 515 | 197 to 211 | 316 to 351 | 206 to 217 | 52 to 54 | 33 to 40 |
+
+Within the second run, with the same load for both: six names looked for one after another in the scan took 328 to 485 ms, and all of them at once 12 to 16. Finding the strokes drawn as one picture, with numbers read as before and as now in turns, three rounds each, took 108 to 133 and 86 to 102 ms on iOS 26.5, and 174 to 225 and 115 to 159 on 27.2.
+
+Writing the notebook gained nothing sure from the new reading: 2.6 to 3.3 s before and 3.2 to 3.3 now on iOS 26.5, 4.0 to 4.2 and 3.7 to 4.0 on 27.2.
+
+Checked 2026-12-30, together with sections 30 to 33: 1,630 package tests on the Mac without a failure, 28 hosted tests on each of four simulators (iPhone and iPad, iOS 26.5 and 27.2), every check script, and the iOS and Mac builds. Not run: 15 hosted tests that need real plugins. Not checked: a vault iCloud has really taken off a device, as that needs an account, and a physical device.
+
 ## Measured without a gain, not kept
 
+- 2026-12-30, five candidates found by reading the code and then timed on four simulators (iPhone and iPad, iOS 26.5 and 27.2, load 92 to 367):
+  Suggestions after `#` answered from tags kept in memory: 0.02 to 2 ms a letter instead of 0.3 to 12, both less than a frame and away from the main thread, with 1,001 and 1,401 tags in 1,000 and 5,000 notes.
+  Opening another file beside the save of the one left: the next note is there 18 to 26 ms later after an edit of a note, and 38 to 49 ms later after one of a 300-page PDF (medians). Reading beside the save would win back at most the reading, about 10 ms.
+  A page's ink packed into its record on the main thread before the page is moved or deleted: 2 ms for 100 strokes, 16 to 21 for 1,000, 48 to 69 for 3,000, once, before a write that takes far longer.
+  The files inside a folder and the files of one kind, from the index: 0.2 to 8 ms with up to 32,000 files (on the Mac).
 - 2026-12-22, opening a note and going back on the iPhone: the list without its selection; the note without its toolbar, its bottom bar, its search field and suggestions; the More menu's actions compared before they are made again; the menu bar's second build left out; plain rows in the list. Each moved the main thread's time by less than the runs differ.
 - 2026-12-22, tables in the reading view: the header's shading and the lines placed by the table's own layout instead of read from the cells' anchors, and no shading or lines at all. A frame of the scroll cost the same 11 to 13 ms.
 - 2026-12-22, scrolling the reading view: no layout reader for the links of a selectable text either, as its selection's view follows them. A frame of the long note cost 2.6 and 2.6 ms on the iPhone against 2.4 and 1.9 ms, 2.2 and 2.3 on the iPad against 2.2 and 2.5 (load 5 to 10).

@@ -5,15 +5,15 @@
  * Description: Reads the values a PDF's bytes hold (numbers, names, texts, arrays, dictionaries, references), and where each is.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import Foundation
 
 /// A PDF value as far as rewriting a file needs it: strings keep their decoded bytes, numbers
 /// that are not integers are not kept.
-indirect enum PDFSyntaxValue: Equatable {
+enum PDFSyntaxValue: Equatable {
     case integer(Int)
     case otherNumber
     case boolean(Bool)
@@ -21,7 +21,7 @@ indirect enum PDFSyntaxValue: Equatable {
     case name(String)
     case string(Data)
     case array([PDFSyntaxValue])
-    case dictionary(PDFSyntaxDictionary)
+    indirect case dictionary(PDFSyntaxDictionary)
     /// An indirect reference, by object number.
     case reference(Int)
 
@@ -42,10 +42,18 @@ struct PDFSyntaxDictionary: Equatable {
     /// Where each key and its value are in the file, together.
     var entryRanges: [String: Range<Int>] = [:]
 
-    mutating func renameEntry(_ key: String, to newKey: String) {
-        entries[newKey] = entries.removeValue(forKey: key)
+    /// Moves what another entry of `key` replaced to a key of its own, before the new one's ranges are set.
+    fileprivate mutating func keepEarlierEntry(_ earlierValue: PDFSyntaxValue, of key: String, as newKey: String) {
+        entries[newKey] = earlierValue
         sourceRanges[newKey] = sourceRanges.removeValue(forKey: key)
         entryRanges[newKey] = entryRanges.removeValue(forKey: key)
+    }
+
+    /// Makes room for as many entries as an annotation, a page or a font has, so that few of them move while it is read.
+    fileprivate mutating func reserveRoom() {
+        entries.reserveCapacity(12)
+        sourceRanges.reserveCapacity(12)
+        entryRanges.reserveCapacity(12)
     }
 }
 
@@ -60,19 +68,24 @@ struct PDFSyntaxScanner {
 
     init(bytes: UnsafeRawBufferPointer) { self.bytes = bytes }
 
-    static func isWhitespace(_ byte: UInt8) -> Bool {
-        byte == 0x20 || byte == 0x0A || byte == 0x0D || byte == 0x09 || byte == 0x0C || byte == 0x00
+    /// NUL, tab, line feed, form feed, carriage return and space, one bit each.
+    private static let whitespaceBits: UInt64 = 1 << 0x00 | 1 << 0x09 | 1 << 0x0A | 1 << 0x0C | 1 << 0x0D | 1 << 0x20
+    /// `(`, `)`, `<`, `>`, `/` and `%`, and past 64 `[`, `]`, `{` and `}`.
+    private static let lowDelimiterBits: UInt64 = 1 << 0x28 | 1 << 0x29 | 1 << 0x3C | 1 << 0x3E | 1 << 0x2F | 1 << 0x25
+    private static let highDelimiterBits: UInt64 = 1 << (0x5B - 64) | 1 << (0x5D - 64) | 1 << (0x7B - 64) | 1 << (0x7D - 64)
+
+    @inline(__always)
+    static func isWhitespace(_ byte: UInt8) -> Bool { byte <= 0x20 && whitespaceBits >> UInt64(byte) & 1 != 0 }
+
+    /// Neither whitespace nor a delimiter.
+    @inline(__always)
+    static func isRegular(_ byte: UInt8) -> Bool {
+        if byte < 64 { return (whitespaceBits | lowDelimiterBits) >> UInt64(byte) & 1 == 0 }
+        return byte >= 128 || highDelimiterBits >> UInt64(byte - 64) & 1 == 0
     }
 
-    private static func isDelimiter(_ byte: UInt8) -> Bool {
-        switch byte {
-        case UInt8(ascii: "("), UInt8(ascii: ")"), UInt8(ascii: "<"), UInt8(ascii: ">"), UInt8(ascii: "["), UInt8(ascii: "]"),
-             UInt8(ascii: "{"), UInt8(ascii: "}"), UInt8(ascii: "/"), UInt8(ascii: "%"): true
-        default: false
-        }
-    }
-
-    static func isRegular(_ byte: UInt8) -> Bool { !isWhitespace(byte) && !isDelimiter(byte) }
+    @inline(__always)
+    private static func isDigit(_ byte: UInt8) -> Bool { byte &- UInt8(ascii: "0") < 10 }
 
     /// Moves past whitespace and comments and returns the new position.
     @discardableResult
@@ -166,6 +179,7 @@ struct PDFSyntaxScanner {
     private mutating func readDictionary(nesting: Int) -> PDFSyntaxValue? {
         position += 2
         var dictionary = PDFSyntaxDictionary()
+        dictionary.reserveRoom()
         while true {
             skipWhitespaceAndComments()
             guard position + 1 < bytes.count else { return nil }
@@ -182,8 +196,9 @@ struct PDFSyntaxScanner {
             guard let value = isWithoutValue ? .null : readValue(nesting: nesting + 1) else { return nil }
             // The last of two entries of one key counts. The one before stays under a key no file has: two names that are not
             // UTF-8, such as fonts named in Chinese, may read the same here, and what each names is used.
-            if dictionary.entries[key] != nil { dictionary.renameEntry(key, to: "\(key)\u{10FFFF}\(keyStart)") }
-            dictionary.entries[key] = value
+            if let earlierValue = dictionary.entries.updateValue(value, forKey: key) {
+                dictionary.keepEarlierEntry(earlierValue, of: key, as: "\(key)\u{10FFFF}\(keyStart)")
+            }
             dictionary.sourceRanges[key] = valueStart..<position
             dictionary.entryRanges[key] = keyStart..<position
         }
@@ -192,7 +207,13 @@ struct PDFSyntaxScanner {
     /// A name without its slash, with `#xx` escapes decoded.
     private mutating func readName() -> String {
         position += 1
-        var nameBytes: [UInt8] = []
+        let start = position
+        while position < bytes.count, Self.isRegular(bytes[position]), bytes[position] != UInt8(ascii: "#") { position += 1 }
+        // Nearly every name is written without an escape: its bytes are its text.
+        guard position < bytes.count, bytes[position] == UInt8(ascii: "#") else {
+            return String(decoding: UnsafeRawBufferPointer(rebasing: bytes[start..<position]), as: UTF8.self)
+        }
+        var nameBytes = Array(bytes[start..<position])
         while position < bytes.count, Self.isRegular(bytes[position]) {
             if bytes[position] == UInt8(ascii: "#"), position + 2 < bytes.count,
                let high = Self.hexadecimalDigit(bytes[position + 1]), let low = Self.hexadecimalDigit(bytes[position + 2]) {
@@ -287,8 +308,69 @@ struct PDFSyntaxScanner {
         return nil
     }
 
-    /// A number, `true`, `false`, `null`, or a reference `12 0 R`.
+    /// A number, `true`, `false`, `null`, or a reference `12 0 R`. A page written by hand is mostly numbers, tens of thousands of
+    /// them, so they are read from the bytes; only a token with other characters is made a text.
     private mutating func readNumberReferenceOrKeyword() -> PDFSyntaxValue? {
+        let start = position
+        let firstByte = bytes[start]
+        let isNegative = firstByte == UInt8(ascii: "-"), hasPlus = firstByte == UInt8(ascii: "+")
+        var number = 0, digitCount = 0
+        var isInteger = true
+        if isNegative || hasPlus { position += 1 }
+        while position < bytes.count {
+            let byte = bytes[position]
+            if Self.isDigit(byte) {
+                digitCount += 1
+                if isInteger {
+                    let (product, multiplicationOverflowed) = number.multipliedReportingOverflow(by: 10)
+                    let digit = Int(byte - UInt8(ascii: "0"))
+                    let (sum, additionOverflowed) = isNegative ? product.subtractingReportingOverflow(digit) : product.addingReportingOverflow(digit)
+                    if multiplicationOverflowed || additionOverflowed { isInteger = false } else { number = sum }
+                }
+            } else if byte == UInt8(ascii: ".") || byte == UInt8(ascii: "-") || byte == UInt8(ascii: "+") {
+                isInteger = false
+            } else if Self.isRegular(byte) {
+                position = start
+                return readKeywordValue()
+            } else {
+                break
+            }
+            position += 1
+        }
+        guard digitCount > 0 else {
+            position = start
+            return nil
+        }
+        guard isInteger else { return .otherNumber }
+        guard number >= 0, !hasPlus else { return .integer(number) }
+        let afterNumber = position
+        if readRestOfReference() { return .reference(number) }
+        position = afterNumber
+        return .integer(number)
+    }
+
+    /// Whether the number just read begins a reference, which is two unsigned integers and `R`; the position is after it then.
+    private mutating func readRestOfReference() -> Bool {
+        let afterNumber = position
+        if readUnsignedInteger() != nil {
+            skipWhitespaceAndComments()
+            if position < bytes.count, bytes[position] == UInt8(ascii: "R"), position + 1 == bytes.count || !Self.isRegular(bytes[position + 1]) {
+                position += 1
+                return true
+            }
+        }
+        position = afterNumber
+        // Tagged files of LaTeX have `12 0R`, which other readers take for a reference as well.
+        skipWhitespaceAndComments()
+        let keywordStart = position
+        while position < bytes.count, Self.isRegular(bytes[position]) { position += 1 }
+        guard position - keywordStart > 1, bytes[position - 1] == UInt8(ascii: "R") else { return false }
+        return Int(String(decoding: UnsafeRawBufferPointer(rebasing: bytes[keywordStart..<(position - 1)]), as: UTF8.self)) != nil
+    }
+
+    /// `true`, `false`, `null`, or a number written with digits other than 0 to 9; anything else (such as `R` or `obj` out of
+    /// place) is not a value.
+    private mutating func readKeywordValue() -> PDFSyntaxValue? {
         let start = position
         guard let token = readKeyword() else { return nil }
         switch token {
@@ -297,23 +379,11 @@ struct PDFSyntaxScanner {
         case "null": return .null
         default: break
         }
-        guard let number = Int(token) else {
-            // A real number; anything else (such as `R` or `obj` out of place) is not a value.
-            guard token.allSatisfy({ character in character.isNumber || character == "." || character == "-" || character == "+" }),
-                  token.contains(where: \.isNumber) else {
-                position = start
-                return nil
-            }
-            return .otherNumber
+        guard token.allSatisfy({ character in character.isNumber || character == "." || character == "-" || character == "+" }),
+              token.contains(where: \.isNumber) else {
+            position = start
+            return nil
         }
-        // A reference is two unsigned integers and `R`.
-        guard number >= 0, !token.hasPrefix("+") else { return .integer(number) }
-        let afterNumber = position
-        if readUnsignedInteger() != nil, readKeyword() == "R" { return .reference(number) }
-        position = afterNumber
-        // Tagged files of LaTeX have `12 0R`, which other readers take for a reference as well.
-        if let keyword = readKeyword(), keyword.last == "R", Int(keyword.dropLast()) != nil { return .reference(number) }
-        position = afterNumber
-        return .integer(number)
+        return .otherNumber
     }
 }

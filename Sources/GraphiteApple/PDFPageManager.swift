@@ -5,8 +5,8 @@
  * Description: The edits of a PDF (`PDFEdit`) and how each is applied to a document.
  *
  * Authors: Bahey Shalash
- * Version: 0.36
- * Date: 29/12/2026
+ * Version: 0.37
+ * Date: 30/12/2026
  */
 import Foundation
 import PDFKit
@@ -578,34 +578,6 @@ public enum PDFPageManager {
         }
     }
 
-    /// A PDF with only the given pages. The document is written and read back first so
-    /// that annotation names and appearance streams are carried exactly as they are saved;
-    /// copying live pages into a new document drops them.
-    public static func export(pages: [Int], from document: PDFDocument) throws -> Data {
-        let selectedPages = Set(pages)
-        guard !selectedPages.isEmpty else { throw GraphiteError.invalidFile("Select at least one page to export.") }
-        guard selectedPages.allSatisfy({ pageIndex in pageIndex >= 0 && pageIndex < document.pageCount }) else { throw GraphiteError.invalidFile("Cannot export missing page.") }
-        guard let documentData = writtenData(of: document), let exported = PDFDocument(data: documentData), exported.pageCount == document.pageCount else {
-            throw GraphiteError.invalidFile("Could not prepare the pages for export.")
-        }
-        prepareForWriting(exported)
-        let keptFile = PDFKeptFile.remember(exported, editedPageIndices: 0..<exported.pageCount, fileData: documentData)
-        rememberAnnotationsOfFile(in: exported)
-        // Outline entries and links to pages that are not exported are removed rather than
-        // written as destinations to the first page.
-        let destinations = ResolvedDestinations(in: exported, includesOutline: true, includesLinks: true)
-        for pageIndex in (0..<exported.pageCount).reversed() where !selectedPages.contains(pageIndex) {
-            exported.removePage(at: pageIndex)
-        }
-        destinations.restore(in: exported)
-        keptFile?.noteChanges(on: exported, changesPages: true)
-        preserveGraphiteKeysThroughPageTreeRewrite(in: exported)
-        guard exported.pageCount == selectedPages.count, let exportedData = writtenData(of: exported) else {
-            throw GraphiteError.invalidFile("Could not export the selected pages.")
-        }
-        return exportedData
-    }
-
     /// The document's bytes as saving leaves them: without the objects nothing refers to any more, and with the texts PDFKit
     /// writes as names put right (`TextBoxRichTextPromotion`), without which a note or an outline title starting with a
     /// slash is empty as soon as the bytes are read. As PDFKit wrote them when the compacted PDF does not open with every page;
@@ -688,7 +660,7 @@ public actor PDFFileService {
         let document = try Self.snapshot(at: baselineURL)
         PDFPageManager.prepareForWriting(document)
         try PDFPageManager.replay(edits, on: document)
-        return try pageRuns.map { pageRun in try PDFPageManager.export(pages: pageRun, from: document) }
+        return try PDFPageManager.export(pageRuns: pageRuns, from: document)
     }
 }
 

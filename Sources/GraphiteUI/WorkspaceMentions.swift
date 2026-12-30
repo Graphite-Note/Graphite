@@ -5,8 +5,8 @@
  * Description: Linked and unlinked mentions of a note, turning a mention into a link, and the notes a link can be made to.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 29/12/2026
+ * Version: 0.11
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -48,17 +48,32 @@ extension WorkspaceModel {
         let sources = linkingNotes.prefix(Self.maximumMentioningNotes)
         var groups: [MentionGroup] = []
         for source in sources {
+            guard !Task.isCancelled else { break } // Another note is shown: whoever asked drops the list.
             guard let text = await currentText(of: source) else { continue }
             var matches: [SearchMatch] = []
-            for link in (try? Mentions.linkCandidates(in: text, names: names)) ?? [] {
-                guard await resolveLink(link.target, from: source, isWiki: link.isWiki) == note else { continue }
-                matches.append(SearchExcerpts.excerpt(around: link.range, in: text as NSString))
+            for candidate in await Self.linkCandidates(in: text, names: names) {
+                guard await resolveLink(candidate.target, from: source, isWiki: candidate.isWiki) == note else { continue }
+                matches.append(candidate.excerpt)
             }
             // A note whose links the index knows but the text no longer has (an unsaved
             // edit) is still listed, by name, until the index catches up.
             groups.append(MentionGroup(path: source, matches: matches))
         }
         return (groups, linkingNotes.count)
+    }
+
+    /// The links of `text` that may name a note by one of `names`, each with its line. A note's text is searched away from the main
+    /// thread: the panel stands beside a note being read or written, and lists up to 200 notes after a change of any of them.
+    @concurrent
+    private nonisolated static func linkCandidates(in text: String, names: [String]) async -> [(target: String, isWiki: Bool, excerpt: SearchMatch)] {
+        let links = (try? Mentions.linkCandidates(in: text, names: names)) ?? [] // A text that cannot be read shows no line.
+        return links.map { link in (link.target, link.isWiki, SearchExcerpts.excerpt(around: link.range, in: text as NSString)) }
+    }
+
+    /// The lines of `text` that write one of `names` without linking it, found away from the main thread.
+    @concurrent
+    private nonisolated static func unlinkedMentions(of names: [String], in text: String) async -> [SearchMatch] {
+        Mentions.unlinkedMentions(of: names, in: text).map { range in SearchExcerpts.excerpt(around: range, in: text as NSString) }
     }
 
     /// How many notes found by search are read for unlinked mentions, so a common name stays quick.
@@ -80,10 +95,11 @@ extension WorkspaceModel {
             for result in page.results where result.path != note && DocumentKind(path: result.path) == .markdown {
                 guard groups.count < Self.maximumMentioningNotes, notesRead < Self.maximumNotesReadForUnlinkedMentions else { return (groups, true) }
                 notesRead += 1
+                guard !Task.isCancelled else { return (groups, false) }
                 guard let text = await currentText(of: result.path) else { continue }
-                let mentions = Mentions.unlinkedMentions(of: names, in: text)
+                let mentions = await Self.unlinkedMentions(of: names, in: text)
                 guard !mentions.isEmpty else { continue }
-                groups.append(MentionGroup(path: result.path, matches: mentions.map { range in SearchExcerpts.excerpt(around: range, in: text as NSString) }))
+                groups.append(MentionGroup(path: result.path, matches: mentions))
             }
             continuation = page.continuation
         } while continuation != nil

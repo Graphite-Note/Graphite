@@ -6,10 +6,11 @@
  *              finds them without the note being opened (Docs/Bases-speed-todo.md section 1).
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 27/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
+import Foundation
 import XCTest
 import Synchronization
 import GRDB
@@ -196,5 +197,224 @@ final class VaultCloudNotesTests: XCTestCase {
         XCTAssertNotEqual(revisionsAfter["Sushi.md"], revisionsBefore["Sushi.md"], "A copy of the vault kept elsewhere takes the note again.")
         let foundOnThisDevice = try await index.search("line:-absent")
         XCTAssertEqual(foundOnThisDevice.results.map(\.path.rawValue), ["Sushi.md"])
+    }
+
+    /// While a vault downloads, each look asked the file provider about every note still in the cloud, up to 5,000 of them, and it
+    /// can take tens of milliseconds for one. The file system's own mark says the same in one system call.
+    func testALookAsksTheFileProviderOnlyAboutNotesWithoutTheMark() async throws {
+        let vault = try TemporaryVault.make(prefix: "MarkedCloudNotesVault", for: self).root
+        let noteCount = 5_000
+        for number in 0..<noteCount { try Data("Text \(number)\n".utf8).write(to: vault.appendingPathComponent("Note \(number).md")) }
+        let cloud = CountedCloud()
+        let index = try VaultIndex(databaseURL: vault.appendingPathExtension("cache").appendingPathComponent("index.sqlite"), cloudFileStatus: cloud.status)
+        _ = try await index.reconcile(root: vault)
+        let notes = try await index.notesInTheCloud()
+        XCTAssertEqual(notes.count, noteCount)
+        cloud.forgetQuestions()
+
+        let lookWhileMarked = try await index.readNotesNowOnThisDevice(notes, root: vault)
+
+        XCTAssertNil(lookWhileMarked)
+        XCTAssertEqual(cloud.providerQuestions.count, 0, "A marked note waits without a question.")
+        let notesStillInTheCloud = try await index.notesInTheCloud()
+        XCTAssertEqual(notesStillInTheCloud.count, noteCount)
+
+        // One note without the mark that the provider still has in the cloud, as an empty one can be.
+        cloud.removeMark(of: "Note 7.md")
+        for look in 1...2 {
+            let lookWithoutTheMark = try await index.readNotesNowOnThisDevice(notes, root: vault)
+            XCTAssertNil(lookWithoutTheMark, "The provider's word stands: the note is not read.")
+            XCTAssertEqual(cloud.providerQuestions, Array(repeating: "Note 7.md", count: look), "It is asked about at each look.")
+        }
+
+        cloud.forgetQuestions()
+        cloud.bring("Note 7.md")
+        let arrival = try await index.readNotesNowOnThisDevice(notes, root: vault)
+        XCTAssertEqual(arrival?.notes, [try VaultPath("Note 7.md")])
+        XCTAssertEqual(Set(cloud.providerQuestions), ["Note 7.md"], "Only the note that arrived is asked about.")
+        let found = try await index.search("\"Text 7\"")
+        XCTAssertEqual(found.results.map(\.path.rawValue), ["Note 7.md"])
+    }
+
+    /// A note deleted on another device while it was still in the cloud has no mark, and no file that could arrive.
+    func testANoteDeletedWhileInTheCloudLeavesTheIndexAtTheNextLook() async throws {
+        let vault = try TemporaryVault.make(prefix: "DeletedCloudNoteVault", for: self).root
+        let location = vault.appendingPathComponent("Sushi.md")
+        try Data("salmon\n".utf8).write(to: location)
+        let cloud = CountedCloud()
+        let index = try VaultIndex(databaseURL: vault.appendingPathExtension("cache").appendingPathComponent("index.sqlite"), cloudFileStatus: cloud.status)
+        _ = try await index.reconcile(root: vault)
+        let notes = try await index.notesInTheCloud()
+        XCTAssertEqual(notes, [try VaultPath("Sushi.md")])
+        try FileManager.default.removeItem(at: location)
+        cloud.bring("Sushi.md") // Gone: neither marked nor in the cloud.
+
+        let look = try await index.readNotesNowOnThisDevice(notes, root: vault)
+
+        XCTAssertEqual(look?.notes, notes)
+        XCTAssertEqual(look?.change.changedNames, true)
+        let fileCount = try await index.databasePool.read { database in try Int.fetchOne(database, sql: "SELECT COUNT(*) FROM files") }
+        XCTAssertEqual(fileCount, 0)
+    }
+
+    /// The look ran on the index's own actor, so a save during it waited until every note had been looked at.
+    func testASaveDoesNotWaitForALookAtNotesInTheCloud() async throws {
+        let vault = try TemporaryVault.make(prefix: "LookingCloudNotesVault", for: self).root
+        for name in ["Away.md", "Here.md"] { try Data("before\n".utf8).write(to: vault.appendingPathComponent(name)) }
+        let isLookHeld = Mutex(false)
+        let lookBegan = DispatchSemaphore(value: 0), saveIsIn = DispatchSemaphore(value: 0)
+        let isAway: @Sendable (URL) -> Bool = { location in location.lastPathComponent == "Away.md" }
+        let status = CloudFileStatus(isNotDownloaded: isAway, isDatalessPlaceholder: { location in
+            if isAway(location), isLookHeld.withLock({ isHeld in isHeld }) {
+                lookBegan.signal()
+                _ = saveIsIn.wait(timeout: .now() + 10) // Only a look that keeps the save waiting takes this long.
+            }
+            return isAway(location)
+        }, requestDownload: { _ in })
+        let index = try VaultIndex(databaseURL: vault.appendingPathExtension("cache").appendingPathComponent("index.sqlite"), cloudFileStatus: status)
+        _ = try await index.reconcile(root: vault)
+        isLookHeld.withLock { isHeld in isHeld = true }
+
+        let isLookOver = Mutex(false)
+        let away = try VaultPath("Away.md"), here = try VaultPath("Here.md")
+        let look = Task {
+            let arrival = try await index.readNotesNowOnThisDevice([away], root: vault)
+            isLookOver.withLock { isOver in isOver = true }
+            return arrival?.notes
+        }
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global().async {
+                lookBegan.wait()
+                continuation.resume()
+            }
+        }
+        try Data("saved during the look\n".utf8).write(to: vault.appendingPathComponent("Here.md"))
+        _ = try await index.refreshReportingChange(paths: [here], root: vault)
+
+        XCTAssertFalse(isLookOver.withLock { isOver in isOver }, "The save is in the index while the look is still going through its notes.")
+        saveIsIn.signal()
+        let notesRead = try await look.value
+        XCTAssertNil(notesRead)
+        let found = try await index.search("\"saved during\"")
+        XCTAssertEqual(found.results.map(\.path.rawValue), ["Here.md"])
+    }
+
+    /// 5,000 notes that arrived together were read as one, and a save waited up to 18 seconds for its turn.
+    func testASaveGetsItsTurnWhileNotesThatArrivedAreRead() async throws {
+        let (vault, index, notes, arrivals) = try await vaultOfArrivedNotes(prefix: "ArrivedCloudNotesVault", partCount: 8)
+        let isLookOver = Mutex(false)
+        let look = Task {
+            let arrival = try await index.readNotesNowOnThisDevice(notes, root: vault)
+            isLookOver.withLock { isOver in isOver = true }
+            return arrival
+        }
+        await arrivals.waitUntilTheFirstPartIsRead()
+        let saved = try VaultPath("Saved.md")
+        try Data("saved meanwhile\n".utf8).write(to: vault.appendingPathComponent("Saved.md"))
+        arrivals.letTheFirstPartGoOn()
+        _ = try await index.refreshReportingChange(paths: [saved], root: vault)
+        XCTAssertFalse(isLookOver.withLock { isOver in isOver }, "The save took its turn between two parts.")
+
+        let arrival = try await look.value
+        XCTAssertEqual(arrival?.notes, notes, "One look reports every note, in one change.")
+        XCTAssertEqual(arrival?.change, IndexRefreshChange(changedStructure: true, changedNames: true, changedRows: true))
+        let notesLeft = try await index.notesInTheCloud()
+        XCTAssertEqual(notesLeft, [])
+    }
+
+    /// A newer look or a closed vault ends a look between two parts. The next one does not find what was read before that.
+    func testALookEndedEarlyReportsTheNotesItRead() async throws {
+        let (vault, index, notes, arrivals) = try await vaultOfArrivedNotes(prefix: "EndedCloudNotesVault", partCount: 3)
+        let look = Task { try await index.readNotesNowOnThisDevice(notes, root: vault) }
+        await arrivals.waitUntilTheFirstPartIsRead()
+        look.cancel()
+        arrivals.letTheFirstPartGoOn()
+
+        let arrival = try await look.value
+        XCTAssertEqual(arrival?.notes, Array(notes.prefix(VaultIndex.maximumArrivedNotesReadAtOnce)))
+        XCTAssertEqual(arrival?.change.changedRows, true)
+        let notesLeft = try await index.notesInTheCloud()
+        XCTAssertEqual(notesLeft, Array(notes.dropFirst(VaultIndex.maximumArrivedNotesReadAtOnce)))
+    }
+
+    /// `partCount` parts of notes, the last with one note, that were in the cloud when the index read the vault and are here now.
+    private func vaultOfArrivedNotes(prefix: String, partCount: Int) async throws
+        -> (vault: URL, index: VaultIndex, notes: [VaultPath], arrivals: HeldArrivals) {
+        let vault = try TemporaryVault.make(prefix: prefix, for: self).root
+        for number in 0...(VaultIndex.maximumArrivedNotesReadAtOnce * (partCount - 1)) {
+            try Data("Text \(number) with [[Note 1]] and #topic\n".utf8).write(to: vault.appendingPathComponent("Note \(number).md"))
+        }
+        let arrivals = HeldArrivals()
+        let index = try VaultIndex(databaseURL: vault.appendingPathExtension("cache").appendingPathComponent("index.sqlite"), cloudFileStatus: arrivals.status)
+        _ = try await index.reconcile(root: vault)
+        let notes = try await index.notesInTheCloud()
+        arrivals.bring(noteCount: notes.count)
+        return (vault, index, notes, arrivals)
+    }
+
+    /// Notes that arrive all at once. The index asks about each note once in the look and once more as it reads it: the first
+    /// of those is held, inside the first part, until the test lets it go on.
+    private final class HeldArrivals: Sendable {
+        private struct State {
+            var isAway = true
+            var questionsBeforeTheHold: Int?
+        }
+        private let state = Mutex(State())
+        private let firstPartIsRead = DispatchSemaphore(value: 0), mayGoOn = DispatchSemaphore(value: 0)
+
+        func bring(noteCount: Int) { state.withLock { state in state = State(isAway: false, questionsBeforeTheHold: noteCount) } }
+        func letTheFirstPartGoOn() { mayGoOn.signal() }
+        func waitUntilTheFirstPartIsRead() async {
+            await withCheckedContinuation { continuation in
+                DispatchQueue.global().async {
+                    self.firstPartIsRead.wait()
+                    continuation.resume()
+                }
+            }
+        }
+
+        var status: CloudFileStatus {
+            CloudFileStatus(isNotDownloaded: { _ in
+                let (isAway, isHeld) = self.state.withLock { state in
+                    guard let questionsLeft = state.questionsBeforeTheHold else { return (state.isAway, false) }
+                    state.questionsBeforeTheHold = questionsLeft == 0 ? nil : questionsLeft - 1
+                    return (state.isAway, questionsLeft == 0)
+                }
+                if isHeld {
+                    self.firstPartIsRead.signal()
+                    _ = self.mayGoOn.wait(timeout: .now() + 30) // The test lets it go on; a failed one does not hang.
+                }
+                return isAway
+            }, isDatalessPlaceholder: { _ in self.state.withLock { state in state.isAway } }, requestDownload: { _ in })
+        }
+    }
+
+    /// Notes that come and go, and what the file provider was asked about them.
+    private final class CountedCloud: Sendable {
+        private struct State {
+            var namesWithoutTheMark: Set<String> = []
+            var namesOnThisDevice: Set<String> = []
+            var providerQuestions: [String] = []
+        }
+        private let state = Mutex(State())
+
+        var providerQuestions: [String] { state.withLock { state in state.providerQuestions } }
+        func forgetQuestions() { state.withLock { state in state.providerQuestions = [] } }
+        /// The file system no longer marks the note, though the provider still has it in the cloud.
+        func removeMark(of name: String) { state.withLock { state in _ = state.namesWithoutTheMark.insert(name) } }
+        func bring(_ name: String) { state.withLock { state in _ = state.namesOnThisDevice.insert(name) } }
+
+        var status: CloudFileStatus {
+            CloudFileStatus(isNotDownloaded: { location in
+                self.state.withLock { state in
+                    state.providerQuestions.append(location.lastPathComponent)
+                    return !state.namesOnThisDevice.contains(location.lastPathComponent)
+                }
+            }, isDatalessPlaceholder: { location in
+                self.state.withLock { state in
+                    !state.namesOnThisDevice.contains(location.lastPathComponent) && !state.namesWithoutTheMark.contains(location.lastPathComponent)
+                }
+            }, requestDownload: { _ in })
+        }
     }
 }

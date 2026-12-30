@@ -5,8 +5,8 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.188
- * Date: 29/12/2026
+ * Version: 0.189
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -453,6 +453,8 @@ final class WorkspaceModel {
     @ObservationIgnored private var indexEventsTask: Task<Void, Never>?
     /// Reads notes iCloud is downloading into the index as they arrive (`WorkspaceCloudNotes.swift`).
     @ObservationIgnored var cloudNoteReading: Task<Void, Never>?
+    /// Notes and bases iCloud was asked for since the last scan (`startReadingNotesInTheCloud`).
+    @ObservationIgnored var filesAskedOfTheCloud: Set<VaultPath> = []
     /// What other apps change in the vault, taken in once their reports settle (`takeInExternalChanges`).
     @ObservationIgnored private(set) lazy var externalChanges = ExternalChangeQueue(clock: clock) { [weak self] changedLocations in
         await self?.takeInExternalChanges(changedLocations)
@@ -1121,7 +1123,7 @@ final class WorkspaceModel {
             // The vault was left meanwhile: what follows would say the next vault's scan has ended.
             guard !Task.isCancelled else { return }
             indexScan.end(isAnotherQueued: isAnotherScanQueued)
-            if !isAnotherScanQueued { startReadingNotesInTheCloud() }
+            if !isAnotherScanQueued { startReadingNotesInTheCloud(asksAgain: true) }
         case .scanCancelled:
             indexScan.pause()
         case .scanFailed(let error):
@@ -1136,7 +1138,7 @@ final class WorkspaceModel {
     /// Lets go of the open vault's index: it closes when no other window has the vault open.
     private func stopIndexing() {
         indexEventsTask?.cancel(); indexEventsTask = nil
-        cloudNoteReading?.cancel(); cloudNoteReading = nil
+        cloudNoteReading?.cancel(); cloudNoteReading = nil; filesAskedOfTheCloud = []
         indexLease?.end(leavingUnreadChanges: externalChanges.hasUnreadChanges)
         indexLease = nil
         indexScan.end()

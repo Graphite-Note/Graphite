@@ -5,8 +5,8 @@
  * Description: Which pages of a PDF file hold annotations of some kinds, from the pages' own dictionaries.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 25/12/2026
+ * Version: 0.5
+ * Date: 30/12/2026
  */
 
 import CoreGraphics
@@ -64,17 +64,23 @@ enum PDFAnnotationPages {
     /// Whether a file's bytes may hold such an annotation: a subtype's name written out, or objects packed in object
     /// streams, which are compressed, so their names are not in the bytes. A name may be written with `#` escapes
     /// (`/Wid#67et`); no writer is known to escape plain letters.
+    ///
+    /// Most files hold none of the names, so the bytes are read to the end: once, from slash to slash, for all names together.
+    /// One reading for each name took 300 to 450 ms as a scan of 73 MB opened.
     static func mayHold(_ subtypes: Set<String>, _ fileBytes: Data) -> Bool {
-        subtypes.contains { subtype in contains("/" + subtype, in: fileBytes) } || contains("/ObjStm", in: fileBytes)
-    }
-
-    private static func contains(_ name: String, in fileBytes: Data) -> Bool {
-        let nameBytes = Array(name.utf8)
+        let names = subtypes.union(["ObjStm"]).map { name in Array(name.utf8) }
+        var isFirstByteOfAName = [Bool](repeating: false, count: 256)
+        for name in names { isFirstByteOfAName[Int(name[0])] = true }
         return fileBytes.withUnsafeBytes { fileBuffer in
-            nameBytes.withUnsafeBytes { nameBuffer in
-                guard let fileStart = fileBuffer.baseAddress, let nameStart = nameBuffer.baseAddress else { return false }
-                return memmem(fileStart, fileBuffer.count, nameStart, nameBuffer.count) != nil
+            guard let fileStart = fileBuffer.baseAddress else { return false }
+            var position = 0
+            while position < fileBuffer.count, let slash = memchr(fileStart + position, Int32(UInt8(ascii: "/")), fileBuffer.count - position) {
+                position = fileStart.distance(to: UnsafeRawPointer(slash)) + 1
+                guard position < fileBuffer.count, isFirstByteOfAName[Int(fileBuffer[position])] else { continue }
+                let byteCountLeft = fileBuffer.count - position
+                for name in names where name.count <= byteCountLeft && memcmp(fileStart + position, name, name.count) == 0 { return true }
             }
+            return false
         }
     }
 

@@ -7,8 +7,8 @@
  *              in the cloud, asked for so that a note showing one does not wait for its download.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 25/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -20,6 +20,9 @@ extension VaultIndex {
     public static let maximumCloudNotesPerPass = 5_000
     /// Most bases one pass looks at. A vault has a few dozen.
     public static let maximumCloudBasesPerPass = 500
+    /// Notes that arrived together are read into the index this many at a time. A save or a search takes its turn between two parts:
+    /// 5,000 notes read as one kept a save waiting for 14 to 18 seconds.
+    static let maximumArrivedNotesReadAtOnce = 100
 
     /// Markdown notes the index found in the cloud and could not read, at most `limit`, in path order. Only notes: a PDF,
     /// a picture or a canvas stays in the cloud until it is opened.
@@ -52,17 +55,50 @@ extension VaultIndex {
         }
     }
 
+    /// `requestDownloads(of:root:)` away from the caller's actor, as each file is a call to the file provider. It stops between two
+    /// files once the task is cancelled.
+    /// - Returns: The files asked for.
+    @concurrent
+    public nonisolated func requestDownloadsUntilCancelled(of files: [VaultPath], root: URL) async -> [VaultPath] {
+        var askedFor: [VaultPath] = []
+        for file in files {
+            if Task.isCancelled { break }
+            requestDownloads(of: [file], root: root)
+            askedFor.append(file)
+        }
+        return askedFor
+    }
+
     /// Reads into the index the notes among `notes` that are now on this device, as a refresh reads them.
+    ///
+    /// The look at each note runs beside the index, which a save, a search or a scan would otherwise wait for: only what arrived is
+    /// read by the index itself, in parts, so that a save waits for one part at most. The mark of a note without its text comes
+    /// first. While it is there, the file provider, which can take tens of milliseconds to answer for one file, is not asked. A note
+    /// without the mark, such as an empty one, is still asked about.
     /// - Parameter shownVersion: What the asking window has shown: another window on the vault may have read them first.
     /// - Returns: The notes read, and what changed since `shownVersion`, with the version it leads to; nil when none had arrived.
-    public func readNotesNowOnThisDevice(_ notes: [VaultPath], root: URL, since shownVersion: IndexFactsVersion = IndexFactsVersion())
-        throws -> (notes: [VaultPath], change: IndexRefreshChange, version: IndexFactsVersion)? {
-        let arrivedNotes = notes.filter { note in
+    @concurrent
+    public nonisolated func readNotesNowOnThisDevice(_ notes: [VaultPath], root: URL, since shownVersion: IndexFactsVersion = IndexFactsVersion())
+        async throws -> (notes: [VaultPath], change: IndexRefreshChange, version: IndexFactsVersion)? {
+        let arrivedNotes = try notes.filter { note in
+            try Task.checkCancellation() // A newer look, or a closed vault, ends this one between two notes.
             guard let location = try? note.url(in: root) else { return false } // Outside the vault: never read here.
-            return !cloudFileStatus.isNotDownloaded(location)
+            // A deleted note has no mark and is not in the cloud: it counts as arrived, and the refresh takes it out of the index.
+            return !cloudFileStatus.isDatalessPlaceholder(location) && !cloudFileStatus.isNotDownloaded(location)
         }
         guard !arrivedNotes.isEmpty else { return nil }
-        let (change, version) = try refreshReportingChange(paths: arrivedNotes, root: root, since: shownVersion)
-        return (arrivedNotes, change, version)
+        var readNotes: [VaultPath] = []
+        var latest = (change: IndexRefreshChange(changedStructure: false, changedNames: false), version: shownVersion)
+        for firstNote in stride(from: 0, to: arrivedNotes.count, by: Self.maximumArrivedNotesReadAtOnce) {
+            // What was read is no longer in the cloud for the next look, so this one reports it, however it ends.
+            if Task.isCancelled, !readNotes.isEmpty { break }
+            let part = Array(arrivedNotes[firstNote..<min(firstNote + Self.maximumArrivedNotesReadAtOnce, arrivedNotes.count)])
+            do { latest = try await refreshReportingChange(paths: part, root: root, since: shownVersion) } catch {
+                guard !readNotes.isEmpty else { throw error }
+                break // The notes left are still in the cloud for the index: the next look reads them.
+            }
+            readNotes.append(contentsOf: part)
+        }
+        return (readNotes, latest.change, latest.version)
     }
 }

@@ -6,8 +6,8 @@
  *              the deletion gives them back; and the outline entries removed by themselves.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 import Foundation
 import PDFKit
@@ -202,7 +202,7 @@ public extension PDFFileService {
         try PDFPageManager.replay(edits, on: document)
         // Written before the links are read: once a link's action has been read, PDFKit writes the link with something that
         // is no page (`/D [ /#23233 … ]`), and the page put back then opened its own copy's first page.
-        let copies = try pageRuns.map { pageRun in try PDFPageManager.export(pages: pageRun, from: document) }
+        let copies = try PDFPageManager.export(pageRuns: pageRuns, from: document)
         return (copies, PDFRemovedPageDestinations(deletingPagesAt: Set(pageRuns.joined()), from: document))
     }
 
