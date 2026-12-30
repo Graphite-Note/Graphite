@@ -2,12 +2,12 @@
  * File: KeyboardOverlapFallback.swift
  * -----------------------------------
  * Layer: UI
- * Description: Keeps what lies along the bottom of a window clear of the keyboard before iOS 27, where the room SwiftUI
- *              leaves is too small by the height of the bar the keyboard before had.
+ * Description: Follows the keyboard's upper edge in the window, and keeps what lies along the bottom clear of it before
+ *              iOS 27, where the room SwiftUI leaves is too small by the height of the bar the keyboard before had.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -40,16 +40,16 @@ enum KeyboardOverlap {
     }
 
     /// Whether a keyboard of this frame on the screen stands along the bottom: an iPad's small keyboard floats over the
-    /// window, which gives it no room, and one that is put away lies below the screen.
+    /// window, which gives it no room, and one that is put away lies below the screen, or beside it when it slid away with
+    /// its page.
     static func isAlongTheBottom(keyboardFrame: CGRect, screenBounds: CGRect) -> Bool {
-        keyboardFrame.height > 0 && keyboardFrame.minY < screenBounds.maxY && keyboardFrame.maxY >= screenBounds.maxY - 1
+        keyboardFrame.height > 0 && keyboardFrame.intersects(screenBounds) && keyboardFrame.maxY >= screenBounds.maxY - 1
     }
 }
 
 #if os(iOS)
 /// The keyboard reports its place on the screen, which an iPad's window need not fill.
 private struct ClearOfKeyboard: ViewModifier {
-    @State private var window = WindowSceneHolder()
     @State private var keyboardTop: CGFloat?
     /// The lower edge of the room SwiftUI leaves, which the padding does not move.
     @State private var roomBottom: CGFloat = 0
@@ -58,6 +58,24 @@ private struct ClearOfKeyboard: ViewModifier {
         content
             .padding(.bottom, KeyboardOverlap.height(viewBottom: roomBottom, keyboardTop: keyboardTop))
             .onGeometryChange(for: CGFloat.self) { geometry in geometry.frame(in: .global).maxY } action: { bottom in roomBottom = bottom }
+            .followingKeyboardTop($keyboardTop)
+    }
+}
+
+extension View {
+    /// Keeps the upper edge in the window of the keyboard along the screen's bottom, its bar included; nil while there is
+    /// none. Told as the keyboard starts to move, so the edge is where it will stand.
+    func followingKeyboardTop(_ keyboardTop: Binding<CGFloat?>) -> some View {
+        modifier(FollowingKeyboardTop(keyboardTop: keyboardTop))
+    }
+}
+
+private struct FollowingKeyboardTop: ViewModifier {
+    @Binding var keyboardTop: CGFloat?
+    @State private var window = WindowSceneHolder()
+
+    func body(content: Content) -> some View {
+        content
             .background { WindowSceneReader(holder: window) }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
                 keyboardTop = keyboardTopInTheWindow(notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)

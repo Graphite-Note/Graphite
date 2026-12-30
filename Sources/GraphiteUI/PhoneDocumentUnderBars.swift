@@ -6,8 +6,8 @@
  *              reading view's scroll view does, so the space a hidden bottom bar leaves shows the document.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -50,6 +50,32 @@ enum PhoneDocumentUnderBars {
     }
 }
 
+/// The height covered at the bottom of a document, with a keyboard up: what the keyboard reaches over it. For a keyboard
+/// that takes 360 points with the bar above it, SwiftUI said 416 (the bar twice) and 56 (the bar alone) on a closed iPhone
+/// Duo (iOS 27.2, 2026-12-30).
+///
+/// SwiftUI's number counts for less than the keyboard's reach only once it has held the whole of this keyboard: it then
+/// follows a finger that pulls the keyboard down, of which the keyboard itself says nothing before the finger lifts.
+@MainActor final class PhoneKeyboardCover {
+    private var lastKeyboardTop: CGFloat?
+    private var hasSwiftUICountedKeyboard = false
+
+    /// - Parameters:
+    ///   - safeAreaBottom: The height SwiftUI says is covered.
+    ///   - documentBottom: The document's lower edge in the window, under the bars and the keyboard.
+    ///   - keyboardTop: The keyboard's upper edge there, its bar included; nil while there is none.
+    func coveredBottom(safeAreaBottom: CGFloat, documentBottom: CGFloat, keyboardTop: CGFloat?) -> CGFloat {
+        if keyboardTop != lastKeyboardTop {
+            lastKeyboardTop = keyboardTop
+            hasSwiftUICountedKeyboard = false
+        }
+        guard let keyboardTop, keyboardTop < documentBottom else { return safeAreaBottom }
+        let keyboardReach = documentBottom - keyboardTop
+        if safeAreaBottom >= keyboardReach - 0.5 { hasSwiftUICountedKeyboard = true }
+        return hasSwiftUICountedKeyboard ? min(safeAreaBottom, keyboardReach) : keyboardReach
+    }
+}
+
 extension EnvironmentValues {
     /// The heights the phone's bars cover over a document that runs under them (`PhoneDocumentUnderBars`); zero
     /// elsewhere.
@@ -73,16 +99,26 @@ import UIKit
 /// pulled clear of it (seen in the simulator, iOS 27.2, 2026-12-24).
 private struct RunningUnderPhoneBars: ViewModifier {
     let edges: Edge.Set
+    @State private var keyboardTop: CGFloat?
+    @State private var keyboardCover = PhoneKeyboardCover()
 
     /// One chain whatever the edges, so nothing here can make the editor again.
     func body(content: Content) -> some View {
         GeometryReader { geometry in
             content
-                .environment(\.phoneBarsCoveredInsets, edges.isEmpty ? EdgeInsets() : geometry.safeAreaInsets)
+                .environment(\.phoneBarsCoveredInsets, edges.isEmpty ? EdgeInsets() : coveredInsets(in: geometry))
                 // Under the keyboard too: a view that ended above it took its smaller height at once, before the keyboard had
                 // risen, and the text below was blank until it covered that part.
                 .ignoresSafeArea(.all, edges: edges)
         }
+        .followingKeyboardTop($keyboardTop)
+    }
+
+    private func coveredInsets(in geometry: GeometryProxy) -> EdgeInsets {
+        var insets = geometry.safeAreaInsets
+        insets.bottom = keyboardCover.coveredBottom(safeAreaBottom: insets.bottom, documentBottom: geometry.frame(in: .global).maxY + insets.bottom,
+                                                    keyboardTop: keyboardTop)
+        return insets
     }
 }
 

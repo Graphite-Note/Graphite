@@ -6,7 +6,7 @@
  *              picker.
  *
  * Authors: Bahey Shalash
- * Version: 0.17
+ * Version: 0.18
  * Date: 29/12/2026
  */
 
@@ -330,7 +330,7 @@ final class PencilWorkspaceTests: XCTestCase {
         return (pdfView.convert(page.bounds(for: .cropBox), from: page), pdfView.bounds.width)
     }
 
-    /// The bars' buttons and title UIKit shows (the navigation bar's and the bottom bar's),
+    /// The bars' buttons and title UIKit shows (the navigation bar's, the bottom bar's and the side column's),
     /// each with its kind and frame in the window, and whether one of them shows the More
     /// menu's ellipsis. UIKit's bar buttons carry no label of their own a test can read.
     private func barControls(in window: UIWindow) -> (controls: [(kind: String, frame: CGRect)], showsMore: Bool) {
@@ -346,6 +346,8 @@ final class PencilWorkspaceTests: XCTestCase {
             view.subviews.forEach(visit)
         }
         (descendants(of: window, matching: UINavigationBar.self) + descendants(of: window, matching: UIToolbar.self)).forEach(visit)
+        // The closed iPhone Duo has the buttons in a column on its side, in a view of the system's own.
+        descendants(of: window, matching: UIView.self).filter { view in String(describing: type(of: view)).contains("BarContainer>") }.forEach(visit)
         return (controls, showsMore)
     }
 

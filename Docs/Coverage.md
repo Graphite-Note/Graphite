@@ -28,6 +28,14 @@ Last updated: 2026-12-30.
 - **Seen in the simulators:** with XCUITest's touches on made-up notes. iPhone 27.2 simulator: a cover chosen in the picker, two photos chosen in the system's photo library, saved and added to a list, a cover from the photo library and then one from Files, the list under a field scrolled by a finger with the keyboard up, narrowed by typing and chosen from, and a picture of the note dragged onto cover. iPad: files of the file list dragged onto cover, a list and a text, a picture of the note dragged onto a list, and properties moved by their names. A drag taken out at the panel's side left its row tinted, and a downward drag at the list's first row moved the note: both are put right and tested.
 - **Not established:** a real drag from another app, any real drag on the Mac, the list and the picker looked at on the Mac, a picture that really is only in iCloud, and a device.
 
+## A note has the keyboard's own room below it: 2026-12-30
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 75 ([#616](https://github.com/Graphite-Note/Graphite/issues/616)).
+
+- **Built:** on the iPhone, a note written in has below its text the room its keyboard and the bar above it take, read from the keyboard itself (`PhoneKeyboardCover`), as SwiftUI can count the bar twice or leave the keyboard out. It stays where it is when its cursor is in sight, also when the system scrolled it first (`KeyboardRoomScroll`).
+- **Automated:** `NoteMotionPhoneHostedTests`, `PhoneDocumentUnderBarsTests` and `KeyboardOverlapTests`. Checked 2026-12-30 in simulators of iOS 27.2: the test lists in which the first version failed (a closed iPhone Duo and an iPhone), with five more keyboard test classes: 186 tests passed on the Duo, 511 on the iPhone and 526 on an iPad, none failed; the keyboard tests 8 more times each on the Duo and the iPhone, 72 of 72 on both. Not checked on a device. Without the scroll taken back, the test failed 4 of 4 times on the Duo and on the iPhone (44 points too high); with it, 8 of 8 passed on both.
+- **Not established:** a device, and a Duo half-open or open.
+
 ## A note scrolls to its last words: 2026-12-28
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) section 72 ([#606](https://github.com/Graphite-Note/Graphite/issues/606)).

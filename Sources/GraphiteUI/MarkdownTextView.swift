@@ -100,6 +100,7 @@ final class MarkdownTextView: UITextView {
     /// where they scrolled it (`scrollRectToVisible`).
     var isScrolledFromCursor = false
     var scrollBarDrag = ScrollBarDragToTheEnd()
+    var keyboardRoomScroll: KeyboardRoomScroll?
     var didMoveIntoWindow: ((MarkdownTextView) -> Void)?
     /// When a touch last reached the view. SwiftUI's focus system also hands focus to text
     /// views on its own (for example when a search field ends editing), which would raise

@@ -6,11 +6,11 @@
  *              the phone a field inside a rendered block such as a property's value.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
-import CoreGraphics
+import Foundation
 
 /// How far a scroll view has to move for a place in it to be seen above the keyboard.
 enum KeyboardRoom {
@@ -35,6 +35,21 @@ enum KeyboardRoom {
     }
 }
 
+/// A scroll made for the room a keyboard takes, which is taken back if that room turns out another one just after.
+struct KeyboardRoomScroll {
+    let start: CGFloat
+    let end: CGFloat
+    let startTime: TimeInterval
+    /// SwiftUI's first word on a keyboard came 8 milliseconds before the right one (iPhone Duo, iOS 27.2, 2026-12-29). A
+    /// person who starts to scroll meanwhile takes longer, and the scroll itself is not over.
+    static let secondsToTakeBack: TimeInterval = 0.2
+
+    /// Whether the view at `offset` is still on this scroll's way, so nothing else has moved it.
+    func canBeTakenBack(at time: TimeInterval, offset: CGFloat) -> Bool {
+        time - startTime <= Self.secondsToTakeBack && offset >= min(start, end) - 1 && offset <= max(start, end) + 1
+    }
+}
+
 #if canImport(UIKit)
 import UIKit
 
@@ -49,7 +64,12 @@ extension MarkdownTextView {
     override func scrollRectToVisible(_ place: CGRect, animated: Bool) {
         if isScrolledFromCursor, isFirstResponder, isAtCursor(place) { return }
         let shownPlace = KeyboardRoom.withoutRoomBelowText(place, textBottom: contentSize.height - textContainerInset.bottom)
+        let start = contentOffset.y
         super.scrollRectToVisible(shownPlace, animated: animated)
+        // UIKit scrolls to the cursor for a keyboard too, some milliseconds before the room it takes is right (HUNT-2152).
+        if isFirstResponder, contentOffset.y != start {
+            keyboardRoomScroll = KeyboardRoomScroll(start: start, end: contentOffset.y, startTime: Self.currentUptime)
+        }
     }
 
     /// Whether `place` holds the cursor, and is not a match of a search or a heading elsewhere.
@@ -78,10 +98,9 @@ extension MarkdownTextView {
     func keyboardRoomDidChange(from previousBottom: CGFloat) {
         setNeedsLayout()
         guard window != nil else { return }
-        if contentInset.bottom > previousBottom {
-            if !isScrolledFromCursor { showEditedPlace() }
-            return
-        }
+        let isTakenBack = takeBackKeyboardRoomScroll()
+        if contentInset.bottom > previousBottom || isTakenBack, !isScrolledFromCursor { showEditedPlace() }
+        if contentInset.bottom > previousBottom { return }
         guard !isTracking, !isDecelerating else { return }
         layoutIfNeeded()
         let highest = max(-adjustedContentInset.top, contentSize.height + adjustedContentInset.bottom - bounds.height)
@@ -93,7 +112,17 @@ extension MarkdownTextView {
         guard let place = editedPlace,
               let offset = KeyboardRoom.offset(showing: place, currentOffset: contentOffset.y, viewHeight: bounds.height,
                                                coveredTop: adjustedContentInset.top, coveredBottom: adjustedContentInset.bottom) else { return }
+        keyboardRoomScroll = KeyboardRoomScroll(start: contentOffset.y, end: offset, startTime: Self.currentUptime)
         scroll(to: offset)
+    }
+
+    /// Goes back to where the last scroll for the keyboard began, when the room it was made for has just changed: the
+    /// place being written may have been in sight all along.
+    private func takeBackKeyboardRoomScroll() -> Bool {
+        defer { keyboardRoomScroll = nil }
+        guard let scroll = keyboardRoomScroll, !isTracking, scroll.canBeTakenBack(at: Self.currentUptime, offset: contentOffset.y) else { return false }
+        setContentOffset(CGPoint(x: contentOffset.x, y: scroll.start), animated: false)
+        return true
     }
 
     /// Frame by frame rather than in an animation block: the text is laid out for the part in sight, and an animation to

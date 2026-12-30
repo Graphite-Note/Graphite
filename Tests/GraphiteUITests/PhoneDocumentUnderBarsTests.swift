@@ -6,8 +6,8 @@
  *              and last lines clear of the bars, and the scroll indicator following the bottom bar.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -36,6 +36,32 @@ final class PhoneDocumentUnderBarsTests: XCTestCase {
                        "The indicator ends above the keyboard also after a scroll hid the bar.")
     }
 
+    /// The numbers of a closed iPhone Duo, 678 points high: its keyboard and the bar take 360, and SwiftUI said 416 or 56.
+    @MainActor func testAKeyboardCoversWhatItReachesWhateverSwiftUISays() {
+        func covered(_ safeAreaBottom: CGFloat, keyboardTop: CGFloat?) -> CGFloat {
+            PhoneKeyboardCover().coveredBottom(safeAreaBottom: safeAreaBottom, documentBottom: 678, keyboardTop: keyboardTop)
+        }
+        XCTAssertEqual(covered(360, keyboardTop: 318), 360)
+        XCTAssertEqual(covered(416, keyboardTop: 318), 360, "The bar above the keyboard counted twice.")
+        XCTAssertEqual(covered(56, keyboardTop: 318), 360, "The bar alone: the last lines stood behind the keyboard.")
+        XCTAssertEqual(covered(304, keyboardTop: 318), 360, "The keyboard without its bar.")
+        XCTAssertEqual(covered(92, keyboardTop: nil), 92, "The bottom bar and the home indicator.")
+        XCTAssertEqual(covered(34, keyboardTop: 678), 34, "A keyboard that ends below the note covers nothing of it.")
+    }
+
+    /// The numbers of an iPhone 17 Pro. The keyboard says where it stands only once the finger lifts, and in the background
+    /// nothing at all.
+    @MainActor func testTheRoomFollowsAFingerThatPullsTheKeyboardDown() {
+        let cover = PhoneKeyboardCover()
+        func covered(_ safeAreaBottom: CGFloat, keyboardTop: CGFloat? = 490) -> CGFloat {
+            cover.coveredBottom(safeAreaBottom: safeAreaBottom, documentBottom: 874, keyboardTop: keyboardTop)
+        }
+        XCTAssertEqual([384, 261, 149, 384].map { safeAreaBottom in covered(safeAreaBottom) }, [384, 261, 149, 384])
+        XCTAssertEqual(covered(34), 34, "The app is in the background.")
+        XCTAssertEqual(covered(34, keyboardTop: nil), 34)
+        XCTAssertEqual(covered(56), 384, "The next keyboard, which SwiftUI has left out.")
+    }
+
     // MARK: The place being written
 
     private func offset(showing top: CGFloat, height: CGFloat = 24, from currentOffset: CGFloat) -> CGFloat? {
@@ -53,6 +79,14 @@ final class PhoneDocumentUnderBarsTests: XCTestCase {
         XCTAssertEqual(offset(showing: 500, from: -116), 500 + 24 + 12 - (874 - 388))
         XCTAssertEqual(offset(showing: 1_200, from: 600), 1_200 + 24 + 12 - (874 - 388))
         XCTAssertNil(offset(showing: 1_200, from: 800), "It stands 62 points above the keyboard already.")
+    }
+
+    func testAScrollForTheKeyboardIsTakenBackOnlyJustAfterItBeganAndOnItsWay() {
+        let scroll = KeyboardRoomScroll(start: -24, end: -2, startTime: 100)
+        XCTAssertTrue(scroll.canBeTakenBack(at: 100.008, offset: -24))
+        XCTAssertTrue(scroll.canBeTakenBack(at: 100.1, offset: -12))
+        XCTAssertFalse(scroll.canBeTakenBack(at: 100.5, offset: -2), "It is over, and the person reads there.")
+        XCTAssertFalse(scroll.canBeTakenBack(at: 100.1, offset: 700), "A jump has moved the note since.")
     }
 
     func testAPlaceUnderTheNavigationBarComesBelowIt() {

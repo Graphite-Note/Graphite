@@ -6,8 +6,8 @@
  *              finger on the scroll bar does so too, and a note being written stays where it is scrolled.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -50,7 +50,7 @@ final class NoteScrollsToItsEndHostedTests: XCTestCase {
         let pass = try await openedNoteWithTablesLast(in: .reading)
         let session = try XCTUnwrap(pass.workspace.markdownSession)
         let scroller = try await shownReadingPage(in: pass.window)
-        try await dragScrollBarToTheEnd(of: scroller, in: pass.window, fingerAboveBottom: 2)
+        try await dragScrollBarToTheEnd(of: scroller, in: pass.window)
         let lastBlock = try XCTUnwrap(session.readingPosition.blockLocations.last?.blockIdentifier)
         try await waitUntil("the last words are in sight") {
             guard !scroller.isTracking, !scroller.isDecelerating, let frame = session.readingPosition.frame(ofBlock: lastBlock) else { return false }
@@ -62,13 +62,19 @@ final class NoteScrollsToItsEndHostedTests: XCTestCase {
     func testTheScrollBarDraggedToTheEndShowsTheLastWordsInLivePreview() async throws {
         let pass = try await openedNoteWithTablesLast(in: .livePreview)
         let textView = try XCTUnwrap(ReleaseVaultViews.noteTextView(in: pass.window))
-        try await dragScrollBarToTheEnd(of: textView, in: pass.window, fingerAboveBottom: 40)
+        try await dragScrollBarToTheEnd(of: textView, in: pass.window)
         try await waitUntil("the last words are in sight") {
             guard !textView.isTracking, !textView.isDecelerating, let lastLine = self.lastLineBottom(of: textView) else { return false }
             let visibleTop = textView.contentOffset.y + textView.adjustedContentInset.top
             return lastLine > visibleTop && lastLine <= textView.contentOffset.y + textView.bounds.height - textView.adjustedContentInset.bottom
         }
         await expectNoLayoutAtRest(of: textView, in: pass.window)
+
+        // In some runs every block has its height before the finger lets go: the end is moved on here once more for certain.
+        let formerOffset = textView.contentOffset.y
+        textView.roomAddedForShownText += 300
+        textView.layoutIfNeeded()
+        XCTAssertEqual(textView.contentOffset.y, formerOffset + 300, accuracy: 1, "The view goes on with the note's end.")
     }
 
     /// The note's height is put right in the layout pass itself (`reachEndOfText`): were UIKit to lower it again each time, the
@@ -140,8 +146,10 @@ final class NoteScrollsToItsEndHostedTests: XCTestCase {
             .map { view in view.convert(view.bounds, to: window) }.first { frame in frame.height > frame.width }
     }
 
-    /// Holds the scroll bar as a finger does, slides it to the bottom of the screen and rests there before letting go.
-    private func dragScrollBarToTheEnd(of scroller: UIScrollView, in window: UIWindow, fingerAboveBottom: CGFloat) async throws {
+    /// Holds the scroll bar as a finger does, slides it to the screen's bottom edge and rests there before letting go. Not
+    /// higher: as the note's height changes, UIKit leaves the bar some points above the finger. On the short screen of a
+    /// closed iPhone Duo a finger 40 points above the edge left it before its end, one at most 30 above never did.
+    private func dragScrollBarToTheEnd(of scroller: UIScrollView, in window: UIWindow) async throws {
         // The bar shows once the page moves.
         let touches = SynthesizedTouches(window: window)
         let x = scroller.convert(scroller.bounds, to: window).minX + 10
@@ -149,7 +157,7 @@ final class NoteScrollsToItsEndHostedTests: XCTestCase {
         let bar = try XCTUnwrap(scrollBarFrame(of: scroller, in: window), "The scroll bar is shown")
         touches.begin(at: [CGPoint(x: bar.midX, y: bar.midY)])
         await touches.hold(seconds: 0.6)
-        await touches.slide(to: [CGPoint(x: bar.midX, y: window.bounds.height - fingerAboveBottom)], steps: 25)
+        await touches.slide(to: [CGPoint(x: bar.midX, y: window.bounds.height - 2)], steps: 25)
         XCTAssertGreaterThan(scroller.contentOffset.y, 3 * scroller.bounds.height, "The note is far down while the finger is on the bar.")
         await touches.hold(seconds: 0.4)
         touches.end()

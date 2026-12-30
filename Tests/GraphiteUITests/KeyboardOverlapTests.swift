@@ -5,8 +5,8 @@
  * Description: How far a view along the bottom is lifted over a keyboard that SwiftUI left too little room for.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import XCTest
@@ -29,6 +29,7 @@ final class KeyboardOverlapTests: XCTestCase {
         func standsBelow(_ frame: CGRect) -> Bool { KeyboardOverlap.isAlongTheBottom(keyboardFrame: frame, screenBounds: screen) }
         XCTAssertTrue(standsBelow(CGRect(x: 0, y: 960, width: 1032, height: 416)))
         XCTAssertFalse(standsBelow(CGRect(x: 0, y: 1376, width: 1032, height: 416)), "The keyboard is put away.")
+        XCTAssertFalse(standsBelow(CGRect(x: 1032, y: 960, width: 1032, height: 416)), "It slid away sideways with its page.")
         XCTAssertFalse(standsBelow(CGRect(x: 40, y: 700, width: 320, height: 260)), "The small keyboard floats.")
         XCTAssertFalse(standsBelow(.zero), "An iPad reports no frame for a keyboard that floats.")
     }

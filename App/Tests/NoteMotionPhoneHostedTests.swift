@@ -6,8 +6,8 @@
  *              its text, a page that stays where it is as the keyboard rises, and one picture of a row lifted alone.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 28/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 #if os(iOS)
@@ -68,8 +68,67 @@ final class NoteMotionPhoneHostedTests: XCTestCase {
         try await expectThroughout(seconds: 1, "the page stays") {
             // The iPad's note ends above the keyboard.
             let keepsItsHeight = UIDevice.current.userInterfaceIdiom == .pad || abs(hosted.editor.bounds.height - height) < 1
-            return abs(hosted.editor.contentOffset.y - offset.y) < 1 && keepsItsHeight
+            let stays = abs(hosted.editor.contentOffset.y - offset.y) < 1 && keepsItsHeight
+            if !stays { XCTFail("Offset \(offset.y) became \(hosted.editor.contentOffset.y), height \(height) became \(hosted.editor.bounds.height).") }
+            return stays
         }
+    }
+
+    /// SwiftUI counted the bar above the keyboard twice: the note kept 56 points too much room and moved up for it.
+    func testAnotherNoteWrittenInAsTheKeyboardGoesDownHasOnlyTheKeyboardBelowIt() async throws {
+        let keyboard = KeyboardFrameReader(), otherText = "# Other\n\nOne line.\n\nAnother line.\n"
+        let hosted = try await HostedNoteEditor.open("# Short\n\nOne line.\n", otherNotes: ["Other.md": otherText], for: self)
+        hosted.editor.beginEditing()
+        try await waitUntil("the keyboard is below the note") { !keyboard.frame.isNull && !keyboard.isMoving && hosted.editor.isFirstResponder }
+        await hosted.workspace.open(try VaultPath("Other.md"), placement: .currentTab)
+        var shown: MarkdownTextView?
+        try await waitUntil("the other note's editor") {
+            shown = ReleaseVaultViews.noteTextView(in: hosted.window)
+            return shown?.text == otherText
+        }
+        let other = try XCTUnwrap(shown)
+        try await waitUntil("the keyboard begins to go down") { keyboard.isMoving }
+        other.selectedRange = NSRange(location: (otherText as NSString).length, length: 0)
+        let offset = other.contentOffset.y
+        other.beginEditing()
+        // On a closed iPhone Duo the last line then counted as covered, though it stands above the keyboard.
+        try await expectThroughout(seconds: 1, "the page stays") { abs(other.contentOffset.y - offset) < 1 }
+        // The iPad's note ends above the keyboard.
+        guard UIDevice.current.userInterfaceIdiom == .phone else {
+            return try await waitUntil("the keyboard has come back") { !keyboard.isMoving && other.isFirstResponder }
+        }
+        func keyboardRoom() -> CGFloat {
+            hosted.window.bounds.maxY - hosted.window.convert(keyboard.frame, from: hosted.window.screen.coordinateSpace).minY
+        }
+        // Looked at together: on a busy Mac the old keyboard's leaving is told late, and the keyboard can stand before the
+        // layout that takes in its room.
+        try await waitUntil("the keyboard has come back and the note keeps its room", timeoutSeconds: 5) {
+            !keyboard.isMoving && keyboardRoom() > 0 && abs(other.contentInset.bottom - keyboardRoom()) <= 1
+        }
+        XCTAssertEqual(other.contentInset.bottom, keyboardRoom(), accuracy: 1, "No more room below than the keyboard and its bar take.")
+    }
+
+    /// The system scrolls to the cursor by itself too, and the note stood 56 points higher than the keyboard needs.
+    func testTheSystemsScrollForARoomCountedTwiceIsTakenBack() async throws {
+        // The iPad's note ends above the keyboard.
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        let hosted = try await HostedNoteEditor.open(Self.longNote, for: self)
+        let editor = hosted.editor
+        let low = try XCTUnwrap(editor.closestPosition(to: CGPoint(x: 60, y: editor.contentOffset.y + editor.bounds.height - 90)))
+        editor.selectedTextRange = editor.textRange(from: low, to: low)
+        editor.beginEditing()
+        try await waitUntil("the note has risen above the keyboard") {
+            editor.contentInset.bottom > 200 && editor.contentOffset.y > 100
+        }
+        // The scroll ends meanwhile, and so do the 0.2 seconds in which it can be taken back.
+        try await expectThroughout(seconds: 1, "the note is written in") { editor.isFirstResponder }
+        let offset = editor.contentOffset.y, room = editor.contentInset.bottom
+        editor.contentInset.bottom = room + 56
+        editor.scrollRectToVisible(editor.caretRect(for: low), animated: false)
+        XCTAssertGreaterThan(editor.contentOffset.y, offset + 20, "The cursor was not in sight above so much room.")
+        editor.contentInset.bottom = room
+        editor.keyboardRoomDidChange(from: room + 56)
+        XCTAssertEqual(editor.contentOffset.y, offset, accuracy: 1, "Where the cursor is in sight above the keyboard.")
     }
 
     // MARK: One picture of a row
@@ -170,6 +229,27 @@ final class NoteMotionPhoneHostedTests: XCTestCase {
         context.draw(pixels, in: CGRect(x: -pixels.width / 2, y: -pixels.height / 2, width: pixels.width, height: pixels.height))
         let bytes = try XCTUnwrap(context.data).bindMemory(to: UInt8.self, capacity: 4)
         return (bytes[0], bytes[2])
+    }
+}
+
+/// Where the keyboard stands on the screen, its bar included, and whether it is on its way.
+@MainActor
+private final class KeyboardFrameReader: NSObject {
+    private(set) var frame = CGRect.null
+    private(set) var isMoving = false
+
+    override init() {
+        super.init()
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(keyboardWillMove), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboardDidMove(_:)), name: UIResponder.keyboardDidChangeFrameNotification, object: nil)
+    }
+
+    @objc private func keyboardWillMove() { isMoving = true }
+
+    @objc private func keyboardDidMove(_ notification: Notification) {
+        isMoving = false
+        frame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue ?? .null
     }
 }
 #endif
