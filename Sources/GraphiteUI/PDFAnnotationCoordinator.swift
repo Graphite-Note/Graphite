@@ -6,8 +6,8 @@
  *              a two-finger tap undoes and a three-finger tap redoes in the PDF's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.84
- * Date: 29/12/2026
+ * Version: 0.85
+ * Date: 30/12/2026
  */
 
 #if canImport(UIKit)
@@ -325,6 +325,7 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
 
     /// The pages scrolled or zoomed: the canvases follow, and fingers landing now stop the page rather than tap.
     private func pagesDidScroll() {
+        slideClearOfPalette.pagesDidScroll(in: pdfView?.pagesScrollView, isStrokeUnderWay: isStrokeUnderWay)
         touchUndoTaps?.pageDidScroll()
         followVisibleAreaOfCanvases()
     }
@@ -521,13 +522,11 @@ final class PDFAnnotationCoordinator: NSObject, @preconcurrency PDFPageOverlayVi
             let obscured = toolPicker.frameObscured(in: pdfView)
             if !obscured.isNull, !obscured.isEmpty { coveredHeight = pdfView.bounds.intersection(obscured).height } else { awaitsPaletteFrame = true }
         }
-        if abs(scrollView.contentInset.bottom - coveredHeight) > 0.5 {
-            // Pages that move under a finger that draws would bend its line.
-            let isDrawn = canvasesByPage.values.contains { canvas in [.began, .changed].contains(canvas.drawingGestureRecognizer.state) }
-            scrollView.setBottomInset(coveredHeight, keepsEndInView: !isDrawn)
-        }
+        slideClearOfPalette.makeRoom(coveredHeight, in: scrollView, isStrokeUnderWay: isStrokeUnderWay)
         return awaitsPaletteFrame
     }
+
+    private let slideClearOfPalette = PDFSlideClearOfPalette()
 
     /// The palette tells its observers it shows before it knows where it docks, and does not tell them again when it
     /// does (HUNT-273: on an iPhone 17 Pro simulator, iOS 27.2, the frame came a moment later and the pages kept no

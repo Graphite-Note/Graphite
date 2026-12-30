@@ -6,8 +6,8 @@
  *              page it adds.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 26/12/2026
+ * Version: 0.5
+ * Date: 30/12/2026
  */
 
 import CoreGraphics
@@ -75,7 +75,8 @@ struct PDFPullPastEnd: Equatable {
 extension UIScrollView {
     /// Leaves room for what covers the bottom of the pages. Pages at their end stay there as it comes, as above a keyboard:
     /// a phone's palette hid their last 80 points, and the next pull only made up for those and added no page (issue #403).
-    func setBottomInset(_ height: CGFloat, keepsEndInView: Bool) {
+    /// - Returns: The offset the pages slide to; nil when they do not slide.
+    func setBottomInset(_ height: CGFloat, keepsEndInView: Bool) -> CGFloat? {
         let growth = height - contentInset.bottom
         let place = PDFPullPastEnd(contentOffset: contentOffset.y, contentHeight: contentSize.height, viewHeight: bounds.height,
                                    topInset: adjustedContentInset.top, bottomInset: adjustedContentInset.bottom)
@@ -83,9 +84,32 @@ extension UIScrollView {
         let isScrolled = contentOffset.y > -adjustedContentInset.top + 1
         contentInset.bottom = height
         verticalScrollIndicatorInsets.bottom = height
-        guard keepsEndInView, growth > 0, place.isAtEnd, isScrolled, !isTracking, !isDecelerating, !isZooming else { return }
-        let end = CGPoint(x: contentOffset.x, y: contentSize.height - bounds.height + adjustedContentInset.bottom)
-        setContentOffset(reachableOffset(end), animated: !UIAccessibility.isReduceMotionEnabled)
+        guard keepsEndInView, growth > 0, place.isAtEnd, isScrolled, !isTracking, !isDecelerating, !isZooming else { return nil }
+        let end = reachableOffset(CGPoint(x: contentOffset.x, y: contentSize.height - bounds.height + adjustedContentInset.bottom))
+        let isSliding = !UIAccessibility.isReduceMotionEnabled
+        setContentOffset(end, animated: isSliding)
+        return isSliding ? end.y : nil
+    }
+}
+
+/// The pages sliding clear of a palette that has just come. A page that moves under a Pencil bends its line, so there is no
+/// slide during a stroke, and a Pencil that lands during a slide ends it where the pages are (HUNT-2153). For a finger
+/// UIKit does so by itself. An object, since ending the slide is a scroll of its own, which comes back here.
+@MainActor final class PDFSlideClearOfPalette {
+    /// The offset the pages slide to; nil while they do not.
+    private var destination: CGFloat?
+
+    func makeRoom(_ coveredHeight: CGFloat, in scrollView: UIScrollView, isStrokeUnderWay: @autoclosure () -> Bool) {
+        guard abs(scrollView.contentInset.bottom - coveredHeight) > 0.5 else { return }
+        destination = scrollView.setBottomInset(coveredHeight, keepsEndInView: !isStrokeUnderWay())
+    }
+
+    func pagesDidScroll(in scrollView: UIScrollView?, isStrokeUnderWay: @autoclosure () -> Bool) {
+        guard let destination, let scrollView else { return }
+        let isOver = scrollView.isTracking || abs(scrollView.contentOffset.y - destination) < 0.5
+        guard isOver || isStrokeUnderWay() else { return }
+        self.destination = nil
+        if !isOver { scrollView.setContentOffset(scrollView.contentOffset, animated: false) }
     }
 }
 #endif

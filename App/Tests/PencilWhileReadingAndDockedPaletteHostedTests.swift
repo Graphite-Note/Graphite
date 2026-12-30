@@ -4,17 +4,18 @@
  * Layer: Tests
  * Description: Hosted tests of two Pencil fixes of the bug hunt: a Pencil touching a PDF that is read starts writing
  *              through UIKit's own event path (HUNT-024), and on a phone the pages stay clear of the palette docked
- *              along the bottom of the screen (HUNT-273).
+ *              along the bottom of the screen (HUNT-273), without sliding under a Pencil that draws (HUNT-2153).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 18/11/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 #if os(iOS)
 import XCTest
 import SwiftUI
 import PDFKit
+import PencilKit
 import GraphiteCore
 @testable import GraphiteUI
 
@@ -64,6 +65,9 @@ final class PencilWhileReadingAndDockedPaletteHostedTests: XCTestCase {
         XCTAssertNil(SynthesizedTouches.unavailableReason)
         XCTAssertTrue(SynthesizedTouches.canMakePencilTouches, "UIKit lets a made touch be Apple Pencil's.")
         let (session, pdfView, window) = try await showNotebook(named: "PencilWhileReading", pageCount: 1)
+        // The palette opens with the tool used last on this device, and a lasso leaves no stroke.
+        let toolPicker = try XCTUnwrap(pdfView.annotationCoordinator?.toolPicker)
+        (toolPicker as any SelectedToolSetting).selectedTool = PKInkingTool(.pen, color: .black, width: 3)
         session.isWriting = false
         try await waitUntil("the PDF is read: its page's canvas takes no touches") {
             let canvases = Self.canvases(in: pdfView)
@@ -119,6 +123,55 @@ final class PencilWhileReadingAndDockedPaletteHostedTests: XCTestCase {
         try await waitUntil("the palette goes and the pages end at the screen's bottom") {
             !coordinator.toolPicker.isVisible && scrollView.contentInset.bottom < 0.5
         }
+    }
+
+    // MARK: HUNT-2153
+
+    /// Pages at their end slide clear of the palette as it comes. A Pencil that lands on them meanwhile ends the slide,
+    /// and one that landed before it keeps them where they are: a page that moves under the Pencil bends its line.
+    func testPagesDoNotSlideUnderAPencil() async throws {
+        // Elsewhere the palette floats over the pages, which never slide.
+        let isPaletteDocked = UIDevice.current.userInterfaceIdiom == .phone
+        XCTAssertNil(SynthesizedTouches.unavailableReason)
+        let (session, pdfView, window) = try await showNotebook(named: "PencilOnASlide", pageCount: 3)
+        let scrollView = try XCTUnwrap(pdfView.pagesScrollView)
+        for landsDuringTheSlide in isPaletteDocked ? [true, false] : [false] {
+            let start = try await showPalette(for: session, overTheEndOf: scrollView, in: pdfView)
+            if landsDuringTheSlide {
+                try await waitUntil("the pages slide", pollingIntervalSeconds: 0.002) { scrollView.contentOffset.y > start + 4 }
+            }
+            let touches = SynthesizedTouches(window: window, touchType: .pencil)
+            let middle = pdfView.convert(CGPoint(x: pdfView.bounds.midX, y: pdfView.bounds.midY), to: window)
+            touches.begin(at: [middle])
+            // One frame for the pages to hear of the Pencil.
+            try await expectThroughout(seconds: 0.05)
+            let offsetAtLanding = scrollView.contentOffset.y
+            if landsDuringTheSlide {
+                XCTAssertLessThan(offsetAtLanding, start + 60, "The Pencil landed before the end of the slide, or this shows nothing.")
+            } else {
+                XCTAssertEqual(offsetAtLanding, start, accuracy: 0.5, "The Pencil landed before the slide, or this shows nothing.")
+            }
+            for step in 1...40 {
+                touches.moveTo([CGPoint(x: middle.x + CGFloat(step * 3), y: middle.y)])
+                try await expectThroughout(seconds: 0.016)
+                XCTAssertEqual(scrollView.contentOffset.y, offsetAtLanding, accuracy: 0.5, "The page moved under the Pencil, at move \(step).")
+            }
+            if isPaletteDocked { XCTAssertGreaterThan(scrollView.contentInset.bottom, 40, "The palette's room was made while the Pencil drew.") }
+            touches.end()
+        }
+    }
+
+    /// Puts the palette away, the pages at their end, and shows the palette again. The pages have not moved yet.
+    private func showPalette(for session: PDFSession, overTheEndOf scrollView: UIScrollView, in pdfView: GraphitePDFDisplayView) async throws -> CGFloat {
+        let coordinator = try XCTUnwrap(pdfView.annotationCoordinator)
+        session.isWriting = false
+        try await waitUntil("the palette is away") { !coordinator.toolPicker.isVisible && scrollView.contentInset.bottom < 0.5 }
+        try await waitUntil("the Pencil is away") { !PencilActivity.isPencilTouching(at: PencilActivity.now) }
+        let end = scrollView.contentSize.height + scrollView.adjustedContentInset.bottom - scrollView.bounds.height
+        scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: end), animated: false)
+        pdfView.layoutIfNeeded()
+        session.isWriting = true
+        return scrollView.contentOffset.y
     }
 }
 #endif

@@ -7,8 +7,8 @@
  *              in tabs of their own; the note keeps its place and its tab, and a web picture opens no tab.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 04/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 #if os(iOS)
@@ -197,7 +197,8 @@ final class PictureZoomAndTabHostedTests: XCTestCase {
                 view.window != nil && self.isRenderedBlock(view) && view.convert(view.bounds, to: nil).contains(center)
             }
             picture = element
-            return tableView != nil
+            // The block grows a moment after its picture is there; until then its lower edge lies on the picture.
+            return tableView.map { view in view.bounds.maxY - 4 > view.convert(element.accessibilityFrame, from: nil).maxY } ?? false
         }
         let blockView = try XCTUnwrap(tableView), tablePicture = try XCTUnwrap(picture)
         attachScreenshot(named: "Live Preview with the table's picture")
@@ -298,13 +299,20 @@ final class PictureZoomAndTabHostedTests: XCTestCase {
         }
         let scrollView = try XCTUnwrap(readingScrollView)
         // The lazy stack lays out rows as they come into view, and some below it; the note is scrolled
-        // until the picture on its own line, below the table, is inside the window.
+        // until the picture on its own line, below the table, is inside the window. A picture still being read as the
+        // note passes it is not found, and more text lies below, so the search begins again from the top.
         let windowBounds = try XCTUnwrap(window).bounds
         try await waitUntil("the pictures come into view", timeoutSeconds: 30) {
-            if self.elements(in: controller).contains(where: { element in
+            if let picture = self.elements(in: controller).first(where: { element in
                 element.accessibilityHint == "Opens the image to zoom" && windowBounds.insetBy(dx: 0, dy: 100).contains(element.accessibilityFrame)
-            }) { return true }
-            let nextOffset = min(scrollView.contentOffset.y + 300, max(0, scrollView.contentSize.height - scrollView.bounds.height))
+            }) {
+                // Found late, a picture is high in the window and the table above it is no longer laid out: it goes to the lower end.
+                let roomBelow = windowBounds.maxY - 100 - picture.accessibilityFrame.maxY
+                scrollView.setContentOffset(CGPoint(x: 0, y: max(0, scrollView.contentOffset.y - roomBelow)), animated: false)
+                return true
+            }
+            let lastOffset = max(0, scrollView.contentSize.height - scrollView.bounds.height)
+            let nextOffset = scrollView.contentOffset.y >= lastOffset - 1 ? 0 : min(scrollView.contentOffset.y + 300, lastOffset)
             scrollView.setContentOffset(CGPoint(x: 0, y: nextOffset), animated: false)
             return false
         }

@@ -6,8 +6,8 @@
  *              draws larger to stay sharp, and in a drawing, whose canvas the person zooms.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 29/12/2026
+ * Version: 0.13
+ * Date: 30/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -126,6 +126,7 @@ final class InkWidthAtZoomTests: XCTestCase {
                 pdfView.scaleFactor = zoom
                 try await SynthesizedStrokes.waitForPageToDraw(milliseconds: 350)
                 try await waitUntil("the canvas draws at \(zoom)") { abs(canvas.zoomScale - zoom) < 0.02 }
+                try await waitUntilThePagesRest(in: pdfView)
                 let middle = pdfView.convert(CGPoint(x: pdfView.bounds.midX, y: pdfView.bounds.midY), to: window)
                 let line = SynthesizedStrokes.line(from: CGPoint(x: middle.x - 120, y: middle.y), to: CGPoint(x: middle.x + 120, y: middle.y))
                 let drawnStroke = try await SynthesizedStrokes.draw(on: canvas, through: line, in: window)
@@ -155,6 +156,21 @@ final class InkWidthAtZoomTests: XCTestCase {
         XCTAssertEqual(savedStrokes.count, shownStrokes.count)
         for (saved, shown) in zip(savedStrokes, shownStrokes) {
             XCTAssertEqual(try XCTUnwrap(saved.path.first).size.width, try XCTUnwrap(shown.path.first).size.width, accuracy: 0.001)
+        }
+    }
+
+    /// Until the pages have stood still for half a second. On a phone they slide clear of the palette a moment after it
+    /// shows, and a made stroke, which is no touch and so does not end the slide, came out bent (HUNT-2153).
+    private func waitUntilThePagesRest(in pdfView: GraphitePDFDisplayView) async throws {
+        let scrollView = try XCTUnwrap(pdfView.pagesScrollView)
+        var lastOffset = scrollView.contentOffset
+        var restingSince = ContinuousClock.now
+        try await waitUntil("the pages stand still") {
+            if scrollView.contentOffset != lastOffset {
+                lastOffset = scrollView.contentOffset
+                restingSince = .now
+            }
+            return restingSince.duration(to: .now) >= .milliseconds(500)
         }
     }
 
