@@ -10,18 +10,19 @@ import GraphiteTestSupport
 /// writes them, read back by PDFKit and, for the key itself, by CoreGraphics.
 final class PDFAnnotationAuthorTests: XCTestCase {
     private static let corners = [CGPoint(x: 300, y: 200), CGPoint(x: 380, y: 220), CGPoint(x: 340, y: 280)]
-    private var suiteName = ""
+    private var deviceState: IsolatedDeviceState!
     private var defaults: UserDefaults!
     private var savedFolder: TemporaryVault!
 
     override func setUp() {
-        suiteName = "PDFAnnotationAuthorTests-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        deviceState = try? IsolatedDeviceState(prefix: "PDFAnnotationAuthorTests")
+        defaults = deviceState?.preferences
         savedFolder = try? TemporaryVault(prefix: "PDFAnnotationAuthorTests")
     }
 
     override func tearDown() {
-        defaults.removePersistentDomain(forName: suiteName)
+        deviceState?.remove()
+        deviceState = nil
         defaults = nil
         savedFolder?.remove()
         savedFolder = nil

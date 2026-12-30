@@ -6,8 +6,8 @@
  *              duplicating, copying and deleting what is selected; and page shapes with the lasso and the object eraser.
  *
  * Authors: Bahey Shalash
- * Version: 0.24
- * Date: 24/12/2026
+ * Version: 0.25
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -1373,7 +1373,7 @@ extension InkSelectionTests {
 
         // The comparison sheet: three candidates among the bar's own tool
         // glyphs, in light and dark, not in use and in use.
-        let toolbox = PencilToolbox(defaults: UserDefaults(suiteName: "LaserGlyphSheet-\(UUID().uuidString)")!)
+        let toolbox = PencilToolbox(defaults: try IsolatedDeviceState.make(prefix: "LaserGlyphSheet", for: self).preferences)
         func row(candidate: String?, isDark: Bool) -> some View {
             HStack(spacing: 2) {
                 ForEach(Array(toolbox.presets.enumerated()), id: \.element.id) { presetIndex, preset in

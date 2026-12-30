@@ -8,8 +8,8 @@
  *              them (HUNT-317).
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -49,14 +49,12 @@ final class PencilBarOwnersToolboxHostedTests: XCTestCase {
     ]
 
     func testTheOwnersToolboxKeepsEveryColorTheRulerAndTheWritingToolsOnTheBar() async throws {
-        let suiteName = "PencilBarOwnersToolbox-\(UUID().uuidString)"
-        let isolatedDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let isolatedDefaults = try IsolatedDeviceState.make(prefix: "PencilBarOwnersToolbox", for: self).preferences
         isolatedDefaults.set(Data(Self.ownersToolboxRecord.utf8), forKey: PencilToolbox.storageKey)
         let toolbox = PencilToolbox(defaults: isolatedDefaults)
         try PencilBarPlacementHostedTests.setAccessibilityRuntimeEnabled(true)
         defer {
             try? PencilBarPlacementHostedTests.setAccessibilityRuntimeEnabled(false) // Left on, it slows later tests.
-            isolatedDefaults.removePersistentDomain(forName: suiteName)
         }
         XCTAssertEqual(toolbox.presets.map(\.ink), [.monoline, .pencil, .highlighter], "The store reads the reported toolbox, not the default presets.")
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { scene in scene as? UIWindowScene }.first)

@@ -9,8 +9,8 @@
  *              Docs/PDF-annotation-todo.md 3).
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 17/11/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -42,9 +42,7 @@ final class PencilColorDragHostedTests: XCTestCase {
     }
 
     private func makeDefaults() throws -> UserDefaults {
-        let suiteName = "PencilColorDrag-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suiteName) }
+        let defaults = try IsolatedDeviceState.make(prefix: "PencilColorDrag", for: self).preferences
         defaults.set(try JSONEncoder().encode([red, orange, green, blue]), forKey: GraphitePreferences.colorPaletteKey)
         return defaults
     }

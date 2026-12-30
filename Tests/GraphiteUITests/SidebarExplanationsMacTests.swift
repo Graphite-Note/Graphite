@@ -6,7 +6,7 @@
  *              to one line with an ellipsis.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 29/12/2026
  */
 
@@ -102,7 +102,7 @@ final class SidebarExplanationsMacTests: XCTestCase {
     }
 
     private func rowHeights(ofList list: some View, width: CGFloat) throws -> [CGFloat] {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "SidebarExplanationsMacTests-\(UUID().uuidString)"))
+        let defaults = try IsolatedDeviceState.make(prefix: "SidebarExplanationsMacTests", for: self).preferences
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         windows.append(window)

@@ -7,8 +7,8 @@
  *              the palette Add Image and Graphite's tools are buttons of the PDF's toolbar (HUNT-309).
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 22/12/2026
+ * Version: 0.7
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -83,7 +83,7 @@ final class PencilModesHostedTests: XCTestCase {
 
     /// Adding the palette's color stores it where Settings › Colors and the bar read the favorite colors.
     func testAddingThePalettesColorStoresItWithTheFavoriteColors() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "PencilModesHostedTests-\(UUID().uuidString)"))
+        let defaults = try IsolatedDeviceState.make(prefix: "PencilModesHostedTests", for: self).preferences
         let toolPicker = PencilToolPalette.makeToolPicker()
         toolPicker.stateAutosaveName = nil
         let pen = try XCTUnwrap(toolPicker.toolItems.first { item in (item as? PKToolPickerInkingItem)?.inkingTool.inkType == .pen })

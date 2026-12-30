@@ -7,8 +7,8 @@
  *              wrote on the page meanwhile (HUNT-841), and in a box another application made.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -26,14 +26,15 @@ final class PDFTextBoxEndTypingHostedTests: XCTestCase {
     private var windows: [UIWindow] = []
     private var restoreToolbox: (() -> Void)?
     /// The pane's preferences, a suite of its own holding the fixed bar the physical iPad uses.
-    private let preferencesSuiteName = "PDFTextBoxEndTypingHostedTests.\(UUID().uuidString)"
+    private var deviceState: IsolatedDeviceState?
 
     override func tearDown() async throws {
         for window in windows { window.isHidden = true; window.rootViewController = nil }
         windows = []
         restoreToolbox?()
         restoreToolbox = nil
-        UserDefaults(suiteName: preferencesSuiteName)?.removePersistentDomain(forName: preferencesSuiteName)
+        deviceState?.remove()
+        deviceState = nil
     }
 
     func testDoneEndsTypingKeepsTheTextAndGivesTheMainThreadBack() async throws {
@@ -185,7 +186,9 @@ final class PDFTextBoxEndTypingHostedTests: XCTestCase {
         let toolbox = PencilToolbox.shared
         let toolBefore = toolbox.toolInUse
         restoreToolbox = { toolbox.use(toolBefore) }
-        let preferences = try XCTUnwrap(UserDefaults(suiteName: preferencesSuiteName))
+        let device = try deviceState ?? IsolatedDeviceState(prefix: "PDFTextBoxEndTypingHostedTests")
+        deviceState = device
+        let preferences = device.preferences
         preferences.set(PencilToolbarStyle.fixed.rawValue, forKey: PencilToolbarStyle.preferenceKey)
         toolbox.use(.text)
         let session = try await PDFSession.open(location)

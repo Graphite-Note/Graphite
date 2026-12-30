@@ -7,13 +7,14 @@
  *              application's note keeping its icon and author, and its popup going with it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/11/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import XCTest
 import PDFKit
 import CoreGraphics
+import GraphiteTestSupport
 import GraphiteCore
 @testable import GraphiteApple
 
@@ -32,9 +33,7 @@ final class PDFNoteTests: XCTestCase {
 
     /// The author a test writes as, whatever the name chosen on the device.
     private func author(named name: String) throws -> PDFAnnotationAuthor {
-        let suiteName = "PDFNoteTests-\(UUID().uuidString)"
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suiteName) }
-        return PDFAnnotationAuthor(defaults: try XCTUnwrap(UserDefaults(suiteName: suiteName)), ownerName: { name })
+        PDFAnnotationAuthor(defaults: try IsolatedDeviceState.make(prefix: "PDFNoteTests", for: self).preferences, ownerName: { name })
     }
 
     private func reread(_ document: PDFDocument) throws -> PDFDocument {

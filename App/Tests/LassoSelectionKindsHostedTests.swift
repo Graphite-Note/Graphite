@@ -6,8 +6,8 @@
  *              (Docs/Lasso-todo.md); the selection's bar is tested in LassoSelectionToolbarHostedTests.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -45,9 +45,7 @@ final class LassoSelectionKindsHostedTests: XCTestCase {
 
     /// Preferences of the test's own with only `kinds` switched on.
     private func preferences(with kinds: LassoSelectionKinds) throws -> UserDefaults {
-        let suiteName = "LassoSelectionKindsHostedTests-\(UUID().uuidString)"
-        let preferences = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        addTeardownBlock { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        let preferences = try IsolatedDeviceState.make(prefix: "LassoSelectionKindsHostedTests", for: self).preferences
         kinds.store(in: preferences)
         return preferences
     }

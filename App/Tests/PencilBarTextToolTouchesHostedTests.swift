@@ -8,8 +8,8 @@
  *              (Docs/Full-colour-choice-todo.md section 9).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -46,9 +46,7 @@ final class PencilBarTextToolTouchesHostedTests: XCTestCase {
     }
 
     private func assertNoPointOfTheRowLandsOnThePencilGestureReceiver(width: CGFloat) async throws {
-        let suiteName = "PencilBarTextToolTouches-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suiteName) }
+        let defaults = try IsolatedDeviceState.make(prefix: "PencilBarTextToolTouches", for: self).preferences
         let toolbox = PencilToolbox(defaults: defaults)
         toolbox.use(.text)
         let shownWindow = try await showBar(toolbox: toolbox, defaults: defaults, width: width)

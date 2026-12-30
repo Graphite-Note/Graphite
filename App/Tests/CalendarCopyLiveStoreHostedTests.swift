@@ -7,8 +7,8 @@
  *              with the person's own event left alone.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/11/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -46,9 +46,7 @@ final class CalendarCopyLiveStoreHostedTests: XCTestCase {
         ], for: self).root
         let index = try VaultIndex(databaseURL: vault.appendingPathExtension("cache").appendingPathComponent("index.sqlite"))
         _ = try await index.reconcile(root: vault)
-        let suiteName = "LiveCalendarCopy-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suiteName) }
+        let defaults = try IsolatedDeviceState.make(prefix: "LiveCalendarCopy", for: self).preferences
         let controller = CalendarCopyController(clock: LiveApplicationClock(), store: LiveCalendarCopyStore(), defaults: defaults)
         controller.currentDate = { Date(timeIntervalSince1970: 1_930_000_000) } // March 2031, so the notes are in the window.
         let source = CalendarCopySource(vaultName: "Live Copy", bases: BaseVaultAccess(store: VaultStore(root: vault), index: index),

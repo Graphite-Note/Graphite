@@ -7,12 +7,13 @@
  *              where its text can be read, and a finger that draws on a phone, where a PDF opens to read.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.6
+ * Date: 29/12/2026
  */
 
 import XCTest
 import SwiftUI
+import GraphiteTestSupport
 import GraphiteCore
 @testable import GraphiteUI
 
@@ -38,10 +39,9 @@ final class DeviceViewDefaultsTests: XCTestCase {
 
     /// The iPad's tree, title and tab ended every note's name in `.md`, and the Mac's tree did too, where Obsidian and Notes
     /// list notes by name.
-    func testNotesAreListedWithoutTheirExtensionOnEveryDeviceUntilSettingsSaysOtherwise() {
+    func testNotesAreListedWithoutTheirExtensionOnEveryDeviceUntilSettingsSaysOtherwise() throws {
         XCTAssertFalse(GraphitePreferences.showsFileExtensionsByDefault)
-        let defaults = UserDefaults(suiteName: "DeviceViewDefaultsTests.extensions")!
-        defaults.removePersistentDomain(forName: "DeviceViewDefaultsTests.extensions")
+        let defaults = try IsolatedDeviceState.make(prefix: "DeviceViewDefaultsTests", for: self).preferences
         XCTAssertFalse(GraphitePreferences(defaults: defaults).showsFileExtensions)
     }
 
