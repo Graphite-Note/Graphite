@@ -5,8 +5,8 @@
  * Description: The vault's SQLite index of files, text, links, tags and aliases, and how links resolve through it.
  *
  * Authors: Bahey Shalash
- * Version: 0.25
- * Date: 29/12/2026
+ * Version: 0.26
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -97,23 +97,8 @@ public struct CloudFileStatus: Sendable {
     /// Asks the provider only about a file that the file system does not show to be here. A first scan asks about every file,
     /// and in the app's own folder the provider takes 12 ms for each on iOS 26.5 and about 1 on 27.2 (simulators, 2026-12-29).
     static func lookingAtTheDiskFirst(isNotDownloadedForProvider: @escaping @Sendable (URL) -> Bool) -> CloudFileStatus {
-        CloudFileStatus(isNotDownloaded: { location in !hasContentsOnDisk(fileStatus(of: location)) && isNotDownloadedForProvider(location) },
-                        isDatalessPlaceholder: { location in fileStatus(of: location).map(isMarkedAsPlaceholder) ?? false })
-    }
-
-    /// Whether a file's contents are here for certain: a regular file, not marked as a placeholder, with blocks on the disk.
-    /// False decides nothing: an empty file and a small compressed one have no blocks, and a link says nothing of its file.
-    static func hasContentsOnDisk(_ fileStatus: stat?) -> Bool {
-        guard let fileStatus else { return false }
-        return fileStatus.st_mode & S_IFMT == S_IFREG && !isMarkedAsPlaceholder(fileStatus) && fileStatus.st_blocks > 0
-    }
-
-    private static func isMarkedAsPlaceholder(_ fileStatus: stat) -> Bool { fileStatus.st_flags & UInt32(SF_DATALESS) != 0 }
-
-    /// What the file system says of the item itself, not of what a link leads to; nil when it cannot say.
-    private static func fileStatus(of location: URL) -> stat? {
-        var fileStatus = stat()
-        return lstat(location.path, &fileStatus) == 0 ? fileStatus : nil
+        CloudFileStatus(isNotDownloaded: { location in !FileContentsOnDisk.areHere(at: location) && isNotDownloadedForProvider(location) },
+                        isDatalessPlaceholder: { location in FileContentsOnDisk.isPlaceholder(at: location) })
     }
 }
 

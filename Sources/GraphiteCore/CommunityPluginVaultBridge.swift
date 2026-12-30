@@ -6,8 +6,8 @@
  *              page. The values and failures the answers carry are in CommunityPluginVaultBridgeAnswers.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 25/12/2026
+ * Version: 0.13
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -26,6 +26,8 @@ public struct CommunityPluginVaultBridge: Sendable {
     public let store: VaultStore
     /// The vault's "Deleted files" setting, read when a plugin trashes a file.
     private let deletionMethod: @Sendable () async -> DeletionMethod
+    /// Asks the file provider whether a file's newest contents are still to be downloaded; a test gives its own to count the questions.
+    private let isNotDownloadedForProvider: @Sendable (URL) -> Bool
 
     /// The most entries `vault.list` returns. Beyond it the runtime's file list is partial,
     /// and it is told so.
@@ -37,7 +39,12 @@ public struct CommunityPluginVaultBridge: Sendable {
     let openListings = CommunityPluginOpenListings()
 
     public init(store: VaultStore, deletionMethod: @escaping @Sendable () async -> DeletionMethod) {
+        self.init(store: store, isNotDownloadedForProvider: Self.isNotDownloaded, deletionMethod: deletionMethod)
+    }
+
+    init(store: VaultStore, isNotDownloadedForProvider: @escaping @Sendable (URL) -> Bool, deletionMethod: @escaping @Sendable () async -> DeletionMethod) {
         self.store = store
+        self.isNotDownloadedForProvider = isNotDownloadedForProvider
         self.deletionMethod = deletionMethod
     }
 
@@ -199,8 +206,11 @@ public struct CommunityPluginVaultBridge: Sendable {
         guard let stat = try Self.stat(of: location) else { throw BridgeFailure(kind: "missing", message: "“\(path.rawValue)” does not exist.") }
         guard stat["isFolder"] as? Bool != true else { throw BridgeFailure(kind: "isFolder", message: "“\(path.rawValue)” is a folder.") }
         // Reading a file the provider keeps only in the cloud would download it; the
-        // runtime's background reading skips such files instead.
-        if request.isSkippingCloudFiles == true, Self.isNotDownloaded(location) { return ["isNotDownloaded": true] }
+        // runtime's background reading skips such files instead. A file whose contents are on
+        // the disk is read as it is, also when the cloud has a newer version of it.
+        if request.isSkippingCloudFiles == true, !FileContentsOnDisk.areHere(at: location), isNotDownloadedForProvider(location) {
+            return ["isNotDownloaded": true]
+        }
         let limit = min(request.maximumBytes ?? Self.maximumTransferredBytes, Self.maximumTransferredBytes)
         let snapshot: FileSnapshot
         do {
@@ -371,7 +381,7 @@ public struct CommunityPluginVaultBridge: Sendable {
         return statDictionary(isFolder: values.isDirectory == true, size: values.fileSize ?? 0, modified: modified, created: values.creationDate ?? modified)
     }
 
-    private static func isNotDownloaded(_ location: URL) -> Bool {
+    @Sendable private static func isNotDownloaded(_ location: URL) -> Bool {
         guard let values = try? location.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]),
               values.isUbiquitousItem == true else { return false }
         return values.ubiquitousItemDownloadingStatus != .current

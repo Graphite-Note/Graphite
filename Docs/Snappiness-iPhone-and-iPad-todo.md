@@ -692,7 +692,7 @@ Issue: [#615](https://github.com/Graphite-Note/Graphite/issues/615)
 Until a vault has its index, the search, the suggestions for links, the tags, the bases and the graph miss notes. The scan that makes it asked the system for every file whether iCloud has still to download it (`ubiquitousItemDownloadingStatus`). In Graphite's own folder on the device that question takes 12 ms for each file on iOS 26.5 and about 1 on iOS 27.2, where reading the note takes 0.2. In the temporary folder, where the hosted tests keep their vaults, it takes 0.1, so no test showed it. It was found on the first day iOS 26 was measured beside iOS 27.
 
 - [x] Ask iCloud only about a file that the file system does not show to be on the device.
-  Done 2026-12-29: `CloudFileStatus.lookingAtTheDiskFirst`. A regular file that is not marked as a placeholder (`SF_DATALESS`) and has blocks on the disk has its contents here, which one `lstat` says. A marked file, an empty one, one kept without blocks, a link, and one the file system cannot tell about are asked about as before. A saved file is asked about the same way. Tests: `CloudFileStatusTests` (3: which files are here for certain; a scan and a save ask only about the note without blocks; the answers for files outside iCloud are those of before).
+  Done 2026-12-29: `CloudFileStatus.lookingAtTheDiskFirst`. A regular file that is not marked as a placeholder (`SF_DATALESS`) and has blocks on the disk has its contents here, which one `lstat` says. A marked file, an empty one, one kept without blocks, a link, and one the file system cannot tell about are asked about as before. A saved file is asked about the same way. Tests: `CloudFileStatusTests` (a scan and a save ask only about the note without blocks; the answers for files outside iCloud are those of before) and, since section 29, `FileContentsOnDiskTests` (which files are here for certain).
 
 A vault of 1,000 short notes, written into Graphite's own folder just before, from its opening until the index is complete, asked as before and now in turns in one build, three of each on each device (2026-12-29, release build, the simulators, two at a time, load 91 to 485 on the iPhones and 31 to 203 on the iPads):
 
@@ -751,6 +751,30 @@ A page of 32 tiles from Graphite's own folder until the last one is made, four a
 The first tile came after 34 to 96 ms before and 6 to 17 now. The rounds before differed much, from 0.33 to 2.75 s for a page, those now from 0.03 to 0.15 s. On iOS 27.2 a page took 64 to 156 ms before and 58 to 156 now. In the temporary folder, where the hosted tests keep their vaults, both ways took the same.
 
 Checked 2026-12-29 and 2026-12-30: 43 hosted tests of the library, its grid and its layouts passed on each of four simulators (iPhone and iPad, iOS 26.5 and 27.2), 49 package tests of the library, covers, tab overview and opened files passed, and the iOS and Mac apps build. Not checked: a vault in iCloud Drive on a device, where the question is asked as before.
+
+## 29. Plugins that read the whole vault: iCloud is not asked about every note
+
+Issue: [#623](https://github.com/Graphite-Note/Graphite/issues/623)
+
+A community plugin that needs the whole vault has its notes read in the background, two at a time, and hears `resolved` at the end; until then its lists, counts and queries miss notes. So that this never downloads a vault, the system was asked before each read whether iCloud has still to download the note. As in section 26, that question takes most of the time in Graphite's own folder on iOS 26.5: 16 to 31 ms, where reading the note takes 3 to 9.
+
+- [x] Ask iCloud only about the notes that the file system does not show to be on the device, when the community plugins' runtime reads a vault in the background.
+  Done 2026-12-30: `CommunityPluginVaultBridge` looks at the disk first, as the index does since section 26. Both use one function, `FileContentsOnDisk.areHere` in Core. A marked note, one without blocks, a link, and one the file system cannot tell about are asked about as before. Tests: `FileContentsOnDiskTests` (2: which files are here for certain; a background read asks only about the note without blocks, and a read a plugin asks for asks nothing).
+
+A changed behaviour: a note that is on the device and of which iCloud has a newer version was left out of the background reading; now it is read as it is here, and again when the newer version arrives, like any changed note.
+
+From the start of the plugins until `resolved`, with a made-up vault of 1,000 notes in Graphite's own folder and one plugin that listens for it, asked as before and now in turns in one build, three of each on each device (2026-12-30, release build, the simulators, two at a time, load 60 to 64 with iOS 26.5 and 144 with 27.2 at the end):
+
+| 1,000 notes read for a plugin | Before | Now | The question, a note | Now |
+| --- | --- | --- | --- | --- |
+| iPhone, iOS 26.5 | 19.8, 21.4 and 28.2 s | 16.2, 16.3 and 17.9 s | 16 to 31 ms | 0.02 ms |
+| iPad, iOS 26.5 | 20.1, 20.7 and 22.4 s | 16.2, 16.2 and 16.8 s | 17 to 21 ms | 0.02 to 0.03 ms |
+| iPhone, iOS 27.2 | 17.7, 19.3 and 20.4 s | 17.5, 18.3 and 19.1 s | 2.7 to 3.7 ms | 0.02 to 0.03 ms |
+| iPad, iOS 27.2 | 17.9, 19.4 and 21.4 s | 17.4, 18.5 and 18.6 s | 2.8 to 4.0 ms | 0.02 to 0.03 ms |
+
+The slowest of the times before is the first round on its device each time with iOS 26.5. Most of what is left is meant: the pass starts 4 seconds late and pauses 10 ms between two notes, so that it stays out of the way. On iOS 27.2 the total did not change by more than the rounds differ, so the gain there is less work for the system, not an earlier `resolved`. The size and dates of a note, asked for in the same read, take 0.1 ms on both. On the Mac the question took 0.2 to 0.3 ms in the temporary folder and the look at the disk 0.02; the total was not measured there, as the test's page is in no window and WebKit slows the timers of such a page to about one a second.
+
+Checked 2026-12-30, together with HUNT-1198 ([Bug-hunt-todo.md](Bug-hunt-todo.md) section 75): 20 hosted plugin tests passed on each of four simulators (iPhone and iPad, iOS 26.5 and 27.2), 360 package tests on the Mac without a failure, the runtime's 244 Node tests, every check script, and the iOS and Mac builds. Not run: 15 hosted tests that need real plugins. Not checked: a note iCloud has really taken off a device or has a newer version of, as that needs an account, and a physical device.
 
 ## Measured without a gain, not kept
 
