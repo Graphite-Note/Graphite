@@ -5,8 +5,8 @@
  * Description: The shape of the index database: the migrations it records, its full-text tokenizer, the
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 27/12/2026
+ * Version: 0.9
+ * Date: 30/12/2026
  */
 
 import XCTest
@@ -36,6 +36,7 @@ final class VaultIndexMigrationsTests: XCTestCase {
         "trimmed-link-targets-18", "properties-by-note-and-name-19", "links-above-tables-20",
         "links-above-tables-21", "aliases-and-tags-as-written-22", "words-of-two-scripts-23",
         "links-in-footnotes-24", "pictures-in-links-25", "unread-notes-26", "remembered-bases-27",
+        "fences-and-relative-links-28", "composed-texts-29",
     ]
 
     private func recordedMigrations(in index: VaultIndex) async throws -> [String] {
@@ -167,6 +168,34 @@ final class VaultIndexMigrationsTests: XCTestCase {
             try String.fetchAll(database, sql: "SELECT path FROM files WHERE size = -1 ORDER BY path")
         }
         XCTAssertEqual(pathsToRead, ["Code.md", "Tag.md"])
+    }
+
+    /// Prints how long `composed-texts-29`, which reads every indexed text once, takes at the first start after the update. The
+    /// time depends on the machine and the build, so nothing is asserted about it.
+    func testTheTimeOfTheComposedTextsMigrationIsPrinted() async throws {
+        let databaseURL = directory.appendingPathComponent("index.sqlite")
+        let index = try VaultIndex(databaseURL: databaseURL)
+        let text = String(repeating: "The quick brown fox reads a lecture note about charge sharing, then links [[Plan]].\n", count: 48)
+        let textWithMarksApart = text + "한글 мой".decomposedStringWithCanonicalMapping
+        let noteCount = 5_000
+        // The migration reads the `search` table alone, so the made-up notes go straight into it.
+        try await index.databasePool.write { database in
+            let insertion = try database.cachedStatement(sql: "INSERT INTO search(rowid, path, title, body) VALUES (?, ?, ?, ?)")
+            for number in 1...noteCount {
+                try insertion.execute(arguments: [number, "Note \(number).md", "Note \(number)", number.isMultiple(of: 100) ? textWithMarksApart : text])
+            }
+            try database.execute(sql: "DROP TABLE composed_texts")
+            try database.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'composed-texts-29'")
+        }
+
+        let start = ContinuousClock.now
+        let migratedIndex = try VaultIndex(databaseURL: databaseURL)
+        let milliseconds = (ContinuousClock.now - start) / .milliseconds(1)
+
+        print("composed-texts-29 over \(noteCount) notes of \(text.utf8.count) bytes, one in 100 with marks apart, the index opened "
+            + "included: \(Int(milliseconds)) ms")
+        let composedCount = try await migratedIndex.databasePool.read { database in try Int.fetchOne(database, sql: "SELECT count(*) FROM composed_texts") }
+        XCTAssertEqual(composedCount, noteCount / 100)
     }
 
     /// An index made before `Tags` and `Aliases` were read reads the notes that write them so again, and no others.

@@ -5,8 +5,8 @@
  * Description: Rewrites a PDF as PDFKit wrote it without the objects nothing refers to, and with its pictures as the JPEG they are.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 29/12/2026
+ * Version: 0.41
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -50,7 +50,8 @@ import ImageIO
 /// (`StreamLengthRepair`).
 ///
 /// Pages PDFKit moved to begin at zero are given their beginning back (`PDFPageOriginRestoration`), and the annotations of
-/// other applications what PDFKit left out of them (`PDFCarriedAnnotationEntries`).
+/// other applications what PDFKit left out of them (`PDFCarriedAnnotationEntries`). An answer to a comment that was
+/// deleted no longer names it (`AnswersToRemovedComments`), so the comment is not kept in the file.
 ///
 /// Only the single-section, uncompressed cross-reference table PDFKit writes is
 /// understood. Anything else (an incremental update, a cross-reference stream, a
@@ -155,7 +156,7 @@ struct CompactionPlan {
     struct KeptObject {
         let number: Int
         let generation: Int
-        /// The object's bytes in the source, from its header to the next object.
+        /// The object's bytes in the source, from its header to where it ends.
         let sourceRange: Range<Int>
         /// The object's new bytes, for a picture image written as its JPEG and the like; an added object has only these.
         /// They are asked for as the object is written, so the files carried over are in memory one at a time.
@@ -262,6 +263,8 @@ struct CompactionPlanner {
         /// An annotation marked for the entries it gets back.
         static let markedAnnotation = Candidacy(rawValue: 1 << 5)
         static let page = Candidacy(rawValue: 1 << 6)
+        /// An annotation that names the one it answers.
+        static let answer = Candidacy(rawValue: 1 << 7)
     }
 
     private static func candidacy(of value: PDFSyntaxValue, isStream: Bool) -> Candidacy {
@@ -274,6 +277,7 @@ struct CompactionPlanner {
         if isStream, ColorProfileSharing.namesProfiles(dictionary) { candidacy.insert(.formWithProfiles) }
         if case .integer? = dictionary.entries[PDFCarriedAnnotationEntries.markKey] { candidacy.insert(.markedAnnotation) }
         if dictionary.entries["Type"] == .name("Page") { candidacy.insert(.page) }
+        if !isStream, case .reference? = dictionary.entries["IRT"] { candidacy.insert(.answer) }
         return candidacy
     }
 
@@ -322,26 +326,11 @@ struct CompactionPlanner {
         guard let structure = singleSectionStructure(allowsEncrypted: true) else { return nil }
         let entries = structure.entries, crossReferenceOffset = structure.crossReferenceOffset, crossReferenceSize = structure.crossReferenceSize
         let trailer = structure.trailer, isEncrypted = structure.isEncrypted
-        var scanner = PDFSyntaxScanner(bytes: bytes)
         let inUseEntries = entries.filter { _, entry in entry.inUse && entry.offset < crossReferenceOffset }
         guard inUseEntries.count == entries.filter({ _, entry in entry.inUse }).count else { return nil }
         let orderedNumbers = inUseEntries.keys.sorted { leftNumber, rightNumber in inUseEntries[leftNumber]!.offset < inUseEntries[rightNumber]!.offset }
         guard let firstNumber = orderedNumbers.first else { return nil }
-        var objects: [Int: SourceObject] = [:]
-        objects.reserveCapacity(orderedNumbers.count)
-        for (position, number) in orderedNumbers.enumerated() {
-            let entry = inUseEntries[number]!
-            let end = position + 1 < orderedNumbers.count ? inUseEntries[orderedNumbers[position + 1]]!.offset : crossReferenceOffset
-            guard end > entry.offset else { return nil }
-            scanner.position = entry.offset
-            // Each entry must point at its own object's header.
-            guard scanner.readUnsignedInteger() == number, scanner.readUnsignedInteger() == entry.generation, scanner.readKeyword() == "obj",
-                  let value = scanner.readObjectValue(), scanner.position <= end else { return nil }
-            var references: [Int] = []
-            value.collectReferences(into: &references)
-            objects[number] = SourceObject(generation: entry.generation, range: entry.offset..<end, references: references,
-                                           candidacy: Self.candidacy(of: value, isStream: scanner.streamDataStart(before: end) != nil))
-        }
+        guard let objects = sourceObjects(orderedNumbers, entries: inUseEntries, crossReferenceOffset: crossReferenceOffset) else { return nil }
 
         var trailerReferences: [Int] = []
         PDFSyntaxValue.dictionary(trailer).collectReferences(into: &trailerReferences)
@@ -372,16 +361,20 @@ struct CompactionPlanner {
                                         firstFreeNumber: crossReferenceSize + (movedPages?.addedObjects.count ?? 0)) { number in
             movedPages?.replacements[number] ?? ownReplacement(number) ?? bytesInSource(number)
         }
-        if !pictureImages.isEmpty || !profiles.keptCopyByDuplicate.isEmpty || marked?.replacements.isEmpty == false {
+        let answers = answersToRemovedComments(in: objects, reachable: reachable) { number in
+            marked?.replacements[number] ?? movedPages?.replacements[number] ?? ownReplacement(number) ?? bytesInSource(number)
+        }
+        if !pictureImages.isEmpty || !profiles.keptCopyByDuplicate.isEmpty || marked?.replacements.isEmpty == false || !answers.isEmpty {
             // A picture image written as its JPEG no longer refers to its soft mask, nor a rewritten form to a profile's
             // copy; what is not rewritten, such as a page that names the same copy, still refers to it. An annotation that
-            // had no appearance no longer refers to the one PDFKit drew.
+            // had no appearance no longer refers to the one PDFKit drew, nor an answer to a comment that is gone.
             reachable = Self.reachableNumbers(from: trailerReferences) { number in
-                marked?.references[number] ?? pictureImages[number]?.references ?? profiles.references[number] ?? objects[number]?.references ?? []
+                answers[number]?.references ?? marked?.references[number] ?? pictureImages[number]?.references
+                    ?? profiles.references[number] ?? objects[number]?.references ?? []
             }
         }
         let removedNumbers = objects.keys.filter { number in !reachable.contains(number) }
-        let changesAnnotations = !textBoxes.replacements.isEmpty || marked?.replacements.isEmpty == false
+        let changesAnnotations = !textBoxes.replacements.isEmpty || marked?.replacements.isEmpty == false || !answers.isEmpty
         // An encrypted file is written again only for its annotations.
         guard changesAnnotations || !isEncrypted && (!removedNumbers.isEmpty || !pictureImages.isEmpty || !picturesWithoutMarkupCopy.isEmpty
                 || !repairedStreams.isEmpty || !inkWithoutMarkupCopy.isEmpty || !profiles.replacements.isEmpty || movedPages != nil) else {
@@ -393,7 +386,7 @@ struct CompactionPlanner {
         for number in removedNumbers { freeGenerations[number] = min((objects[number]?.generation ?? 0) + 1, 65_535) }
         let keptObjects = orderedNumbers.filter(reachable.contains).compactMap { number -> CompactionPlan.KeptObject? in
             guard let object = objects[number] else { return nil }
-            let replacement = marked?.replacements[number] ?? movedPages?.replacements[number] ?? ownReplacement(number)
+            let replacement = answers[number]?.bytes ?? marked?.replacements[number] ?? movedPages?.replacements[number] ?? ownReplacement(number)
             return CompactionPlan.KeptObject(number: number, generation: object.generation, sourceRange: object.range,
                                              replacement: replacement.map { bytes in { bytes } })
         }
@@ -402,7 +395,7 @@ struct CompactionPlanner {
             CompactionPlan.KeptObject(number: added.number, generation: 0, sourceRange: 0..<0, replacement: added.bytes)
         }
         let removedByteCount = removedNumbers.reduce(0) { total, number in total + (objects[number]?.range.count ?? 0) }
-        let headerEnd = inUseEntries[firstNumber]!.offset
+        let headerEnd = endOfHeader(before: inUseEntries[firstNumber]!.offset)
         return CompactionPlan(headerRange: 0..<headerEnd, keptObjects: keptObjects + addedObjects, crossReferenceSize: crossReferenceSize + addedObjects.count,
                               freeGenerations: freeGenerations, trailerDictionaryRange: structure.trailerRange, trailerSizeRange: structure.trailerSizeRange,
                               report: .init(removedObjectCount: removedNumbers.count, removedByteCount: removedByteCount,
@@ -434,6 +427,68 @@ struct CompactionPlanner {
         }
     }
 
+    /// The objects of the table, with what each refers to; nil when an entry does not lead to its object.
+    /// - Parameter orderedNumbers: The objects' numbers, by where they are in the file.
+    private func sourceObjects(_ orderedNumbers: [Int], entries: [Int: CrossReferenceEntry], crossReferenceOffset: Int) -> [Int: SourceObject]? {
+        var scanner = PDFSyntaxScanner(bytes: bytes)
+        var objects: [Int: SourceObject] = [:]
+        objects.reserveCapacity(orderedNumbers.count)
+        for (position, number) in orderedNumbers.enumerated() {
+            let entry = entries[number]!
+            let end = position + 1 < orderedNumbers.count ? entries[orderedNumbers[position + 1]]!.offset : crossReferenceOffset
+            guard end > entry.offset else { return nil }
+            scanner.position = entry.offset
+            // Each entry must point at its own object's header.
+            guard scanner.readUnsignedInteger() == number, scanner.readUnsignedInteger() == entry.generation, scanner.readKeyword() == "obj",
+                  let value = scanner.readObjectValue(), scanner.position <= end else { return nil }
+            var references: [Int] = []
+            value.collectReferences(into: &references)
+            let dataStart = scanner.streamDataStart(before: end)
+            let ownEnd = objectEnd(after: scanner, value: value, streamDataStart: dataStart, nextOffset: end, entries: entries)
+            objects[number] = SourceObject(generation: entry.generation, range: entry.offset..<ownEnd, references: references,
+                                           candidacy: Self.candidacy(of: value, isStream: dataStart != nil))
+        }
+        return objects
+    }
+
+    /// Where an object ends, with the space after it. Of a file with an update at its end PDFKit writes some objects twice, and
+    /// the table names one of the two: the other lies between two objects of the table and is not to be copied with the first.
+    /// - Parameters:
+    ///   - scanner: Right after the object's value.
+    ///   - nextOffset: Where the next object of the table begins, taken as the end when the object's own is not found.
+    private func objectEnd(after scanner: PDFSyntaxScanner, value: PDFSyntaxValue, streamDataStart: Int?, nextOffset: Int,
+                           entries: [Int: CrossReferenceEntry]) -> Int {
+        var scanner = scanner
+        if let streamDataStart {
+            guard case .dictionary(let dictionary) = value, let length = streamLength(dictionary.entries["Length"], entries: entries),
+                  length >= 0, length < nextOffset - streamDataStart else { return nextOffset }
+            scanner.position = streamDataStart + length
+            guard scanner.readKeyword() == "endstream" else { return nextOffset }
+        }
+        guard scanner.readKeyword() == "endobj" else { return nextOffset }
+        return min(scanner.skipWhitespaceAndComments(), nextOffset)
+    }
+
+    /// The length a stream's dictionary gives, itself or through another object.
+    private func streamLength(_ value: PDFSyntaxValue?, entries: [Int: CrossReferenceEntry]) -> Int? {
+        if case .integer(let length)? = value { return length }
+        guard case .reference(let number)? = value, let entry = entries[number] else { return nil }
+        var scanner = PDFSyntaxScanner(bytes: bytes)
+        scanner.position = entry.offset
+        guard scanner.readUnsignedInteger() == number, scanner.readUnsignedInteger() != nil, scanner.readKeyword() == "obj" else { return nil }
+        return scanner.readUnsignedInteger()
+    }
+
+    /// Where the header and its comment end: at the first object of the file, which may be one the table does not name.
+    private func endOfHeader(before firstOffset: Int) -> Int {
+        var scanner = PDFSyntaxScanner(bytes: bytes)
+        let end = scanner.skipWhitespaceAndComments()
+        guard end < firstOffset, scanner.readUnsignedInteger() != nil, scanner.readUnsignedInteger() != nil, scanner.readKeyword() == "obj" else {
+            return firstOffset
+        }
+        return end
+    }
+
     /// The pages PDFKit moved, back where they began; nil when none was.
     private func restoredPages(catalog: PDFSyntaxValue?, firstFreeNumber: Int, currentBytes: @escaping (Int) -> Data?) -> PDFPageOriginRestoration? {
         guard let pageOrigins, case .reference(let catalogNumber)? = catalog else { return nil }
@@ -444,16 +499,35 @@ struct CompactionPlanner {
     private func carriedAnnotations(in objects: [Int: SourceObject], reachable: Set<Int>, isEncrypted: Bool, firstFreeNumber: Int,
                                     currentBytes: (Int) -> Data?) -> PDFCarriedAnnotationEntries.Placement? {
         guard let carriedEntries else { return nil }
-        func numbers(_ candidacy: Candidacy) -> [Int] { reachable.filter { number in objects[number]?.candidacy.contains(candidacy) == true } }
+        return carriedEntries.placement(annotationNumbers: numbers(.markedAnnotation, in: objects, reachable: reachable),
+                                        pageNumbersByAnnotation: pageNumbersByAnnotation(in: objects, reachable: reachable, currentBytes: currentBytes),
+                                        firstFreeNumber: firstFreeNumber, isEncrypted: isEncrypted, currentBytes: currentBytes)
+    }
+
+    /// The answers to comments no page has any more, as they are written; the pages are read only for a file with answers.
+    private func answersToRemovedComments(in objects: [Int: SourceObject], reachable: Set<Int>,
+                                          currentBytes: (Int) -> Data?) -> [Int: AnswersToRemovedComments.Answer] {
+        let answerNumbers = numbers(.answer, in: objects, reachable: reachable)
+        guard !answerNumbers.isEmpty else { return [:] }
+        return AnswersToRemovedComments.find(
+            among: answerNumbers, pageNumbersByAnnotation: pageNumbersByAnnotation(in: objects, reachable: reachable, currentBytes: currentBytes),
+            currentBytes: currentBytes)
+    }
+
+    private func numbers(_ candidacy: Candidacy, in objects: [Int: SourceObject], reachable: Set<Int>) -> [Int] {
+        reachable.filter { number in objects[number]?.candidacy.contains(candidacy) == true }
+    }
+
+    /// The page of each object a page names as its annotation.
+    private func pageNumbersByAnnotation(in objects: [Int: SourceObject], reachable: Set<Int>, currentBytes: (Int) -> Data?) -> [Int: Int] {
         var pageNumbersByAnnotation: [Int: Int] = [:]
-        for pageNumber in numbers(.page) {
+        for pageNumber in numbers(.page, in: objects, reachable: reachable) {
             var annotations = currentBytes(pageNumber).flatMap(EditedObject.init(bytes:))?.dictionary.entries["Annots"]
             if case .reference(let number)? = annotations { annotations = currentBytes(number).flatMap(EditedObject.value(in:)) }
             guard case .array(let elements)? = annotations else { continue }
             for case .reference(let number) in elements { pageNumbersByAnnotation[number] = pageNumber }
         }
-        return carriedEntries.placement(annotationNumbers: numbers(.markedAnnotation), pageNumbersByAnnotation: pageNumbersByAnnotation,
-                                        firstFreeNumber: firstFreeNumber, isEncrypted: isEncrypted, currentBytes: currentBytes)
+        return pageNumbersByAnnotation
     }
 
     private static func reachableNumbers(from roots: [Int], references: (Int) -> [Int]) -> Set<Int> {

@@ -6,8 +6,8 @@
  *              opened at a note, and copied afresh beside the old copy when asked.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 19/12/2026
+ * Version: 0.21
+ * Date: 30/12/2026
  */
 
 #if os(iOS)
@@ -41,6 +41,11 @@ final class GuideVaultOpeningHostedTests: XCTestCase {
         workspace.processServices.addOns.download(pack)
         try await waitUntil("the guide is downloaded", timeoutSeconds: 120) { workspace.processServices.addOns.state(of: pack) != .downloading }
         XCTAssertEqual(workspace.processServices.addOns.state(of: pack), .downloaded)
+
+        // The first opening, of a vault not read yet: it said that no file matched "Start here" (2026-12-22).
+        await workspace.handle(try XCTUnwrap(VaultURI.guideLink(to: nil)))
+        XCTAssertNil(workspace.errorMessage)
+        try await waitUntil("the first opening shows Start here", timeoutSeconds: 30) { workspace.activeDocument.loadedPath?.rawValue == "Start here.md" }
 
         await workspace.handle(try XCTUnwrap(VaultURI.guideLink(to: "5 Connecting notes/Bases")))
         XCTAssertNil(workspace.errorMessage)

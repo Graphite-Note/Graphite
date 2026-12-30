@@ -7,8 +7,8 @@
  *              ends.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.41
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -73,6 +73,8 @@ extension ReadingConfiguration {
 /// included, and so is another open note; any other is read from its file. Nothing is written into the vault, unless the
 /// person asked for the ink of the talk (`keepInk`).
 struct NotePresentationLauncher: ViewModifier {
+    typealias InkKeeper = @MainActor (KeptPresentationInk) async -> UnkeptPresentationInk?
+
     /// The Slides core plugin's switch: off, the menus offer no Start Presentation.
     let isEnabled: Bool
     let focusedNote: MarkdownSession?
@@ -88,12 +90,16 @@ struct NotePresentationLauncher: ViewModifier {
     let clock: any ApplicationClock
     /// Keeps the ink of a talk in its note, when the person asked for it, and returns what could not be saved; nil where no
     /// Pencil writes on slides.
-    var keepInk: (@MainActor (KeptPresentationInk) async -> UnkeptPresentationInk?)?
+    var keepInk: InkKeeper?
     /// The presentation on screen; nil while none is.
     @State private var presentation: NotePresentation?
     @State private var failureMessage: String?
     /// The ink of the talk that ended last, when it could not be saved.
     @State private var unkeptInk: UnkeptPresentationInk?
+    /// `keepInk` as it was when the presentation began, which names its vault: the window may show another one by its end.
+    @State private var keepInkOfTalk: InkKeeper?
+    /// The same of the talk whose ink could not be saved, for trying again.
+    @State private var keepUnkeptInk: InkKeeper?
     /// The presentation still covers the window, where an alert would not come up.
     @State private var isCovered = false
     #if canImport(UIKit)
@@ -123,20 +129,27 @@ struct NotePresentationLauncher: ViewModifier {
             }
             .alert("The ink of the talk could not be saved", isPresented: Binding(get: { unkeptInk != nil && !isCovered }, set: { _ in }),
                    presenting: unkeptInk) { unkept in
-                Button("Try Again") { keep(unkept.ink) }
-                Button("Discard Ink", role: .destructive) { unkeptInk = nil }
+                Button("Try Again") { keep(unkept.ink, through: keepUnkeptInk) }
+                Button("Discard Ink", role: .destructive) {
+                    unkeptInk = nil
+                    keepUnkeptInk = nil
+                }
             } message: { unkept in
                 Text(unkept.message)
             }
     }
 
-    private func keep(_ ink: KeptPresentationInk) {
+    private func keep(_ ink: KeptPresentationInk, through keepInk: InkKeeper?) {
         unkeptInk = nil
-        Task { unkeptInk = await keepInk?(ink) }
+        Task {
+            unkeptInk = await keepInk?(ink)
+            keepUnkeptInk = unkeptInk == nil ? nil : keepInk
+        }
     }
 
     private func start(_ path: VaultPath?) async {
         guard let vault, presentation == nil else { return }
+        let keepInk = keepInk // Of the vault the note is read from.
         do {
             let note = try await NotePDFExportPresentation.printedNote(at: path, in: vault, focusedNote: focusedNote, openNote: openNote)
             var configuration = readingConfiguration
@@ -145,6 +158,7 @@ struct NotePresentationLauncher: ViewModifier {
             guard presentation == nil else { return }
             let source = NotePresentationSource(text: note.text, path: note.path, vault: vault, configuration: configuration)
             let started = NotePresentation.started(from: source, clock: clock, pencil: .stored(in: deviceDefaults))
+            keepInkOfTalk = keepInk
             show(started)
         } catch {
             failureMessage.report(error)
@@ -168,7 +182,8 @@ struct NotePresentationLauncher: ViewModifier {
     /// Ends the presentation shown, from its keys or its End button: the note is as it was, with the ink the person asked
     /// for under its slides.
     private func endPresentation() {
-        if let keptInk = presentation?.keptInk { keep(keptInk) }
+        if let keptInk = presentation?.keptInk { keep(keptInk, through: keepInkOfTalk) }
+        keepInkOfTalk = nil
         presentation?.end()
         presentation = nil
         #if canImport(UIKit)

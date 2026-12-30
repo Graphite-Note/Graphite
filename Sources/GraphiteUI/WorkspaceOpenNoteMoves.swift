@@ -6,8 +6,8 @@
  *              and their live sessions go on at the new place with what they show and their undo history.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 29/12/2026
+ * Version: 0.10
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -290,8 +290,10 @@ extension WorkspaceModel {
             if let session = document.markdownSession, let loadedPath = document.loadedPath,
                let movedPath = try? loadedPath.replacingPrefix(oldPath, with: newPath), session.path == movedPath { // Cannot be named there: left behind.
                 document.loadedPath = movedPath
-            } else if let canvas = document.canvasSession, let movedPath = try? canvas.path.replacingPrefix(oldPath, with: newPath) { // see above
-                canvas.followFile(to: movedPath)
+            } else if let canvas = document.canvasSession, let loadedPath = document.loadedPath,
+                      let movedPath = try? loadedPath.replacingPrefix(oldPath, with: newPath) { // see above
+                // Another window that heard of the move first has taken this one's canvas along, maybe by a later move too.
+                if canvas.path == loadedPath { canvas.followFile(to: movedPath) }
                 document.loadedPath = movedPath
             } else if let session = document.pdfSession, let place = placeToFollow(ofPDFIn: document, from: oldPath, to: newPath) {
                 session.followFile(to: place.location)
@@ -346,6 +348,19 @@ extension WorkspaceModel {
             moveDrafts(from: oldPath, to: newPath)
             followMoveInExpandedFolders(from: oldPath, to: newPath)
             followMoveInNavigation(from: oldPath, to: newPath)
+        }
+    }
+
+    /// The same where no change was reported by name: of a whole vault synced at once, or while Graphite was away.
+    func followCapitalsOfOpenTabs() async {
+        guard let store else { return }
+        var namesLeft = Int.max
+        while true {
+            let storedNames = await store.namesInOtherCapitals(than: Set(layout.allTabs.compactMap(\.path)))
+            // A file is looked at again once its folder has the new name. What is still being changed keeps its name.
+            guard store === self.store, !storedNames.isEmpty, storedNames.count < namesLeft else { return }
+            namesLeft = storedNames.count
+            await followCapitalsChanged(in: Array(storedNames))
         }
     }
 

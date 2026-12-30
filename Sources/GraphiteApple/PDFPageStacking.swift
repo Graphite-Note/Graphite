@@ -7,8 +7,8 @@
  *              strokes and pictures go.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 25/12/2026
+ * Version: 0.51
+ * Date: 30/12/2026
  */
 import Foundation
 import PDFKit
@@ -29,7 +29,7 @@ public enum PDFStackingError: Error, LocalizedError, Equatable {
     }
 }
 
-/// Where a deleted object was on its page, for Undo to put it back there (`PDFEdit.putBack`).
+/// Where a deleted object, or a mark on text, was on its page, for Undo to put it back there (`PDFEdit.putBack`).
 public struct PDFObjectPlace: Equatable, Sendable {
     enum Neighbour: Equatable, Sendable {
         /// The page's ink, of which the shown document and the written one can have other annotations.
@@ -38,16 +38,17 @@ public struct PDFObjectPlace: Equatable, Sendable {
         case annotation(PDFAnnotationReference, position: Int)
     }
 
-    /// Its place among the page's layers (`PDFStackingOrder.layers`).
-    let layerPosition: Int
+    /// Its place among the page's layers (`PDFStackingOrder.layers`); nil for a mark, which is none.
+    let layerPosition: Int?
     /// What lay right over it; nil when nothing did.
     let neighbourOver: Neighbour?
 }
 
 /// A page's stacking order is its annotation order, which every reader follows, so the order is
 /// kept in the ordinary file. PDFKit only appends annotations: a change takes the page's last
-/// layers off and adds them back (`PDFStackingOrder.change(to:)`). Arranging never takes off another
-/// application's annotations other than the shapes and text boxes Graphite arranges; an object that is
+/// layers off and adds them back (`PDFStackingOrder.change(to:)`). When a shape or text box of another
+/// application is among them, the marks that lay over it are taken off and added back too, so that
+/// application's annotations keep their order (`addingMarksOverOthersObjects`); an object that is
 /// changed, or put back by Undo, goes under what lay over it, so those are taken off and added back
 /// too, which leaves everything they hold as it was.
 extension PDFPageManager {
@@ -70,18 +71,55 @@ extension PDFPageManager {
     }
 
     /// The annotations that are over the ink, or over where a first stroke goes, which new strokes
-    /// go under. Only the annotations after the last stroke are read, so a stroke costs the
-    /// same on a full page (FR-104).
+    /// go under, with the marks over another application's objects among them. Only the annotations after the last stroke
+    /// are read, so a stroke costs the same on a full page (FR-104): of such objects with more than
+    /// `maximumMarksTakenOffForAStroke` marks over them, none is taken off, and the stroke goes over them.
     public static func annotationsOverInk(of page: PDFPage) -> [PDFAnnotation] {
         let annotations = page.annotations
         let start = annotations.lastIndex { annotation in annotation.value(forAnnotationKey: groupKey) != nil } ?? annotations.startIndex
         let tail = Array(annotations[start...])
-        return PDFStackingOrder(entries: tail.map(stackingEntry(of:))).annotationIndicesOverInk.map { index in tail[index] }
+        let order = PDFStackingOrder(entries: tail.map(stackingEntry(of:)))
+        let overInk = order.annotationIndicesOverInk
+        let withMarks = addingMarksOverOthersObjects(to: overInk, of: tail, entries: order.entries)
+        guard withMarks.count - overInk.count > maximumMarksTakenOffForAStroke else { return withMarks.map { index in tail[index] } }
+        return overInk.filter { index in !mayBeOthersObject(tail[index], entry: order.entries[index]) }.map { index in tail[index] }
+    }
+
+    /// Taking an annotation off its page and adding it back takes PDFKit about 0.1 ms, and more on a page of thousands.
+    static let maximumMarksTakenOffForAStroke = 100
+
+    /// Whether the annotation is a shape or text box that may be another application's. Nothing in a shape says whose it is.
+    private static func mayBeOthersObject(_ annotation: PDFAnnotation, entry: PDFStackingEntry) -> Bool {
+        guard case .object(let kind, _) = entry else { return false }
+        return switch kind {
+        case .picture, .tape: false
+        case .textBox: !PDFTextBox.hasRecord(annotation)
+        case .shape: true
+        }
+    }
+
+    /// The annotations taken off the page and added back, by index and in that order, with the marks that lay over a shape or
+    /// text box of another application among them, each still over what it lay over. Without them the object would come to
+    /// lie over its own application's marks.
+    private static func addingMarksOverOthersObjects(to indicesAddedBack: [Int], of annotations: [PDFAnnotation], entries: [PDFStackingEntry]) -> [Int] {
+        var indicesInOrder = Set(indicesAddedBack.filter { index in mayBeOthersObject(annotations[index], entry: entries[index]) })
+        guard let lowestObject = indicesInOrder.min() else { return indicesAddedBack }
+        var addedBack = indicesAddedBack
+        for markIndex in (lowestObject + 1)..<annotations.count where entries[markIndex] == .fixed && isDrawnOnThePage(annotations[markIndex]) {
+            guard let lastUnder = addedBack.lastIndex(where: { index in index < markIndex && indicesInOrder.contains(index) }) else { continue }
+            var position = lastUnder + 1
+            // Over Graphite's own objects it lay over too.
+            while position < addedBack.count, addedBack[position] < markIndex { position += 1 }
+            addedBack.insert(markIndex, at: position)
+            indicesInOrder.insert(markIndex)
+        }
+        return addedBack
     }
 
     /// Puts the layers in `newOrder`.
     static func reorder(_ page: PDFPage, annotations: [PDFAnnotation], from order: PDFStackingOrder, to newOrder: [PDFStackingOrder.Layer]) {
-        let addedBack = order.change(to: newOrder).annotationIndicesAddedBack.map { index in annotations[index] }
+        let addedBack = addingMarksOverOthersObjects(to: order.change(to: newOrder).annotationIndicesAddedBack, of: annotations, entries: order.entries)
+            .map { index in annotations[index] }
         for annotation in addedBack { page.removeAnnotation(annotation) }
         for annotation in addedBack { page.addBack(annotation) }
     }
@@ -236,13 +274,24 @@ extension PDFPageManager {
     /// Where an object is on its page, or nil when the annotation is not one.
     public static func place(of object: PDFAnnotation, on page: PDFPage) -> PDFObjectPlace? {
         guard let layerPosition = stackingPosition(of: object, on: page) else { return nil }
-        let neighbour = annotationsOver(object, on: page).first.map { annotation -> PDFObjectPlace.Neighbour in
-            if stackingEntry(of: annotation) == .ink { return .ink }
-            let reference = PDFAnnotationReference(annotation: annotation, pageIndex: 0)
-            let annotationsUnder = page.annotations.prefix { candidate in candidate !== annotation }
-            return .annotation(reference, position: annotationsUnder.count { candidate in candidate !== object && reference.matches(candidate) })
-        }
+        let neighbour = annotationsOver(object, on: page).first.map { annotation in neighbourPlace(annotation, over: object, on: page) }
         return PDFObjectPlace(layerPosition: layerPosition, neighbourOver: neighbour)
+    }
+
+    /// Where a highlight, underline or strikethrough is on its page. Nil when nothing but Graphite's ink covers any of it:
+    /// it looks the same on top then, and nothing has to be taken off the page to put it back.
+    public static func place(ofMark mark: PDFAnnotation, on page: PDFPage) -> PDFObjectPlace? {
+        let annotationsOver = annotationsOver(mark, on: page)
+        let isCovered = annotationsOver.contains { annotation in annotation.bounds.intersects(mark.bounds) && stackingEntry(of: annotation) != .ink }
+        guard isCovered, let lowestOver = annotationsOver.first else { return nil }
+        return PDFObjectPlace(layerPosition: nil, neighbourOver: neighbourPlace(lowestOver, over: mark, on: page))
+    }
+
+    private static func neighbourPlace(_ annotation: PDFAnnotation, over annotationUnder: PDFAnnotation, on page: PDFPage) -> PDFObjectPlace.Neighbour {
+        if stackingEntry(of: annotation) == .ink { return .ink }
+        let reference = PDFAnnotationReference(annotation: annotation, pageIndex: 0)
+        let annotationsUnder = page.annotations.prefix { candidate in candidate !== annotation }
+        return .annotation(reference, position: annotationsUnder.count { candidate in candidate !== annotationUnder && reference.matches(candidate) })
     }
 
     /// Where the object a reference names is on its page.
@@ -251,7 +300,7 @@ extension PDFPageManager {
     }
 
     /// Puts an object just added back to a page where it was before it was deleted (`PDFEdit.putBack`). When what lay over
-    /// it is not on the page, it goes to its place among the page's layers.
+    /// it is not on the page, it goes to its place among the page's layers, and a mark stays on top.
     static func putBack(_ reference: PDFAnnotationReference, at place: PDFObjectPlace, on page: PDFPage) throws {
         guard let object = referencedAnnotation(reference, on: page) else { throw PDFStackingError.objectMissing }
         let annotations = page.annotations
@@ -262,7 +311,10 @@ extension PDFPageManager {
         case .ink: others.firstIndex { annotation in stackingEntry(of: annotation) == .ink }
         case .annotation(let neighbour, let position): others.indices.filter { index in neighbour.matches(others[index]) }.dropFirst(position).first
         }
-        guard let neighbourIndex else { return try arrange(reference, .position(place.layerPosition), on: page) }
+        guard let neighbourIndex else {
+            if let layerPosition = place.layerPosition { try arrange(reference, .position(layerPosition), on: page) }
+            return
+        }
         let addedBack = objectWithItsLinks + others[neighbourIndex...].filter(isDrawnOnThePage)
         for annotation in addedBack { page.removeAnnotation(annotation) }
         for annotation in addedBack { page.addBack(annotation) }

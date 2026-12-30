@@ -5,8 +5,8 @@
  * Description: An Obsidian-style PDF embed for `![[lecture.pdf]]` in the reading view: a framed,
  *
  * Authors: Bahey Shalash
- * Version: 0.30
- * Date: 27/12/2026
+ * Version: 0.31
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -211,7 +211,7 @@ struct EmbeddedPDFViewer: View {
         .onChange(of: session.map { session in sessions.isAnnotating(session) }) { _, isStillAnnotating in
             if isAnnotating, isStillAnnotating == false { isAnnotating = false }
         }
-        .confirmationDialog("Discard your annotations in this embed and show the version saved by the other app?", isPresented: $showsReloadConfirmation, titleVisibility: .visible) {
+        .confirmationDialog("Discard your annotations in this embed and show the version in the file?", isPresented: $showsReloadConfirmation, titleVisibility: .visible) {
             Button("Use Other Version", role: .destructive) { reload() }
         }
     }
@@ -367,7 +367,7 @@ struct EmbeddedPDFViewer: View {
         case .resolveBeforeOpeningPane:
             "Save a copy or use the other version before opening this PDF in the PDF view."
         case .savedCopy, nil:
-            "This PDF changed in another app. Your annotations are still here."
+            "This PDF changed in another window or app. Your annotations are still here."
         }
     }
 

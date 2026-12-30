@@ -7,8 +7,8 @@
  *              the HTML tags Obsidian draws, with or without attributes (#412), also side by side.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.6
+ * Date: 30/12/2026
  */
 
 import XCTest
@@ -173,6 +173,14 @@ final class ReadingMarkupLeakTests: XCTestCase {
             let boldRuns = drawn.runs.filter { run in run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true }
             XCTAssertEqual(boldRuns.map { run in String(drawn[run.range].characters) }.joined(), bold, source)
         }
+    }
+
+    /// `<s>` closed after the `<b>` around it left one of the two marks on the page.
+    func testTagsClosedInTheWrongOrderShowNoMarks() throws {
+        for source in ["<b><s>x</b></s>", "<s><b>x</s></b>", "<i><del>x</i></del>", "<b><i><s>x</b></i></s>"] {
+            XCTAssertEqual(String(try drawnText(source).characters), "x", source)
+        }
+        XCTAssertEqual(String(try drawnText("<b><s>a</b> b</s> <s>c</s>").characters), "a b c")
     }
 
     func testManyTagsOnOneLineAreReadInTimeInProportion() {

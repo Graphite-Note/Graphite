@@ -46,6 +46,22 @@ public enum PDFStructureInspection {
         PDFCarriedAnnotationEntries.losesContent(of: annotation)
     }
 
+    /// Readable names of the files, sounds and films the pages' annotations have in an encrypted PDF, empty when there are
+    /// none: an exported page is encrypted too, and comes without them.
+    static func contentLostByExport(ofPages pageIndices: [Int], in fileLocation: URL) -> [String] {
+        guard let document = CGPDFDocument(fileLocation as CFURL), document.isEncrypted else { return [] }
+        var descriptions: Set<String> = []
+        for pageIndex in pageIndices {
+            guard let pageDictionary = document.page(at: pageIndex + 1)?.dictionary else { continue }
+            for annotation in PDFAnnotationInFile.annotationDictionaries(of: pageDictionary) {
+                guard let kind = PDFAnnotationFileEntries.name("Subtype", in: annotation), let description = descriptionsByAnnotationKind[kind],
+                      PDFCarriedAnnotationEntries.losesContent(of: annotation, isEncrypted: true) else { continue }
+                descriptions.insert(description)
+            }
+        }
+        return descriptions.sorted()
+    }
+
     /// Whether the PDF is digitally signed. Graphite writes every change as a new file,
     /// not as an incremental update appended to the signed bytes, so any saved change
     /// invalidates the signature.

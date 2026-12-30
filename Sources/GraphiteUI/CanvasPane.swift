@@ -6,8 +6,8 @@
  *              More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.31
- * Date: 29/12/2026
+ * Version: 0.32
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -57,7 +57,8 @@ struct CanvasPane: View {
         }
         #endif
         .modifier(DocumentToolbar { if isFocused || keepsToolbarForSideStillLoading { toolbarContent } })
-        .confirmationDialog("Replace your unsaved changes with the version saved by the other app?", isPresented: $showsReloadConfirmation, titleVisibility: .visible) {
+        .confirmationDialog("Replace the unsaved changes to this canvas, in every window, with the version in the file?",
+                            isPresented: $showsReloadConfirmation, titleVisibility: .visible) {
             Button("Use Other Version", role: .destructive) { Task { do { try await session.reload() } catch { workspace.errorMessage.report(error) } } }
         }
         .sheet(item: $filePicker) { kind in
@@ -181,7 +182,7 @@ struct CanvasPane: View {
 
     @ViewBuilder private var banner: some View {
         if session.hasExternalConflict {
-            ExternalChangeBanner(message: "This canvas changed in another app. Your changes are still here.",
+            ExternalChangeBanner(message: "This canvas changed in another window or app. Your changes are still here.",
                                  saveCopy: { Task { await saveCopy() } }, useOtherVersion: { showsReloadConfirmation = true })
         } else if let errorMessage = session.errorMessage {
             HStack(spacing: 12) {

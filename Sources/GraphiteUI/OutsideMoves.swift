@@ -2,11 +2,11 @@
  * File: OutsideMoves.swift
  * ------------------------
  * Layer: UI
- * Description: Moves by another app or window, followed one after another.
+ * Description: Moves by another app or window, followed one after another, and what another window deleted meanwhile.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 29/12/2026
+ * Version: 0.11
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -19,6 +19,8 @@ final class OutsideMoves {
     /// The last move being followed, which the next one waits for.
     private var latest: Task<Void, Never>?
     private var unfollowedMoves = UnfollowedMoves()
+    /// What other windows deleted within the last moments: macOS can report the move that brought an item there later.
+    private var deletions: [(path: VaultPath, time: Duration)] = []
     private let clock: any ApplicationClock
 
     init(clock: any ApplicationClock) {
@@ -46,8 +48,22 @@ final class OutsideMoves {
         unfollowedMoves.remember(move, at: clock.now)
     }
 
-    /// Drops the moves remembered of the vault being left. One being followed ends by itself.
+    /// Another window deleted the item at `path`.
+    /// - Returns: Where the items it held had been before moves that led nowhere here, which are items deleted as well.
+    func rememberDeletion(of path: VaultPath) -> [VaultPath] {
+        deletions.append((path, clock.now))
+        return unfollowedMoves.takeOldPlaces(ofItemsMovedInside: path, at: clock.now)
+    }
+
+    /// The items other windows deleted lately that were at `path`, in it, or a folder around it.
+    func deletionsLately(touching path: VaultPath) -> [VaultPath] {
+        deletions.removeAll { deletion in clock.now - deletion.time > UnfollowedMoves.memory }
+        return deletions.map(\.path).filter { deletedPath in deletedPath.isInside(path) || path.isInside(deletedPath) }
+    }
+
+    /// Drops the moves and deletions remembered of the vault being left. A move being followed ends by itself.
     func forgetVault() {
         unfollowedMoves = UnfollowedMoves()
+        deletions = []
     }
 }

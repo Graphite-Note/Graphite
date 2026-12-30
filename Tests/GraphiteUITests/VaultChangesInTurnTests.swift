@@ -6,8 +6,8 @@
  *              waits for ever behind one whose file provider does not answer.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 29/12/2026
+ * Version: 0.41
+ * Date: 30/12/2026
  */
 
 import XCTest
@@ -279,6 +279,20 @@ final class VaultChangesInTurnTests: XCTestCase {
         try Data("saved anew".utf8).write(to: vault.appendingPathComponent("Other.md"))
         await otherWindow.followExternalMove(from: vault.appendingPathComponent("Notes/readme.md"), to: vault.appendingPathComponent("Other.md"))
         XCTAssertEqual(otherWindow.layout.allTabs.compactMap(\.path), [try VaultPath("Notes/readme.md")])
+    }
+
+    /// Such a window is told of nothing, and hears from macOS that both names changed. The test reports it as well: now and
+    /// then macOS's own report never comes.
+    func testATabFollowsARenameOfCapitalsInAWindowOnAFolderAroundItsVault() async throws {
+        let (workspace, vault) = try await makeWindowAndVault(files: ["Course/readme.md": "text", "Other.md": ""])
+        let innerWindow = try await openWindow(on: vault.appendingPathComponent("Course"))
+        await innerWindow.open(try VaultPath("readme.md"))
+        let laterPath = try VaultPath("README.md")
+        await workspace.rename(try VaultPath("Course/readme.md"), to: "README")
+        let folder = vault.appendingPathComponent("Course")
+        await innerWindow.applyExternalChanges(ExternalChangeRefresh(changedLocations: [folder.appendingPathComponent("readme.md"), folder.appendingPathComponent("README.md")],
+                                                                     root: folder, maximumFileCount: 200))
+        try await waitUntil("the inner window's tab has the new name") { innerWindow.layout.allTabs.compactMap(\.path) == [laterPath] }
     }
 
     /// A move that waited for a save went on before it was told of it, with links planned from the text of before.

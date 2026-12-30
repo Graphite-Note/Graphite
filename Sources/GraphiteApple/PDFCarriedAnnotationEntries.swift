@@ -6,8 +6,8 @@
  *              opacity, which comment a reply answers, keys it does not know), read from that file and put into the one written.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 25/12/2026
+ * Version: 0.11
+ * Date: 30/12/2026
  */
 
 import CoreGraphics
@@ -102,9 +102,15 @@ public struct PDFCarriedAnnotationEntries {
     }
 
     /// PDFKit writes, and encrypts, text it does not know once it is set again. In an encrypted file no other text can be
-    /// carried. It writes text that begins with a slash as a name, so that is left out.
+    /// carried. It writes text that begins with a slash as a name, so that is left out. A comment's formatted text, which
+    /// PDFKit does not write under its own key, goes under Graphite's, which is then renamed (`TextBoxRichTextPromotion`);
+    /// a text box has it there already.
     private static func setTextAgain(of dictionary: CGPDFDictionaryRef, on annotation: PDFAnnotation) {
-        for key in keys(of: dictionary) where !isLeftOut(key, of: dictionary) && !writtenByPDFKit.contains(key) {
+        if annotation.type != PDFTextBox.annotationTypeName, let richText = PDFAnnotationFileEntries.text(richTextKey, in: dictionary),
+           !richText.hasPrefix("/") {
+            annotation.setValue(richText, forAnnotationKey: PDFPageManager.textBoxRichTextKey)
+        }
+        for key in keys(of: dictionary) where key != richTextKey && !isLeftOut(key, of: dictionary) && !writtenByPDFKit.contains(key) {
             var string: CGPDFStringRef?
             guard CGPDFDictionaryGetString(dictionary, key, &string), let string, let text = CGPDFStringCopyTextString(string) as String?,
                   !text.hasPrefix("/") else { continue }
@@ -221,11 +227,11 @@ public struct PDFCarriedAnnotationEntries {
         "FileAttachment": ["FS"], "Sound": ["Sound"], "Movie": ["Movie"], "Screen": ["A", "AA"], "RichMedia": ["RichMediaContent"]
     ]
 
-    /// Whether a page change takes the file, the sound or the film from an annotation of a file, which is not encrypted: it
-    /// cannot be carried into the written file.
-    static func losesContent(of dictionary: CGPDFDictionaryRef) -> Bool {
+    /// Whether a page change, or an export of the page, takes the file, the sound or the film from an annotation of a file: it
+    /// cannot be carried into the written file. No text or stream can into an encrypted one.
+    static func losesContent(of dictionary: CGPDFDictionaryRef, isEncrypted: Bool = false) -> Bool {
         guard let kind = PDFAnnotationFileEntries.name("Subtype", in: dictionary) else { return false }
-        var writer = PDFCopiedObjectWriter(firstFreeNumber: 1, takesTextAndStreams: true)
+        var writer = PDFCopiedObjectWriter(firstFreeNumber: 1, takesTextAndStreams: !isEncrypted)
         return (contentKeysByKind[kind] ?? []).contains { key in
             guard hasEntry(key, in: dictionary), !isLeftOut(key, of: dictionary) else { return false }
             // Which object an annotation is does not matter here: any number does.
@@ -234,6 +240,8 @@ public struct PDFCarriedAnnotationEntries {
         }
     }
 
+    /// The formatted text of a comment or a text box.
+    private static let richTextKey = "RC"
     /// Text PDFKit writes itself for every kind.
     private static let writtenByPDFKit: Set<String> = ["Contents", "T", "DA", "M", "NM"]
 

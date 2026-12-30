@@ -5,8 +5,8 @@
  * Description: An open base: results, link cells, property editing and views.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 30/12/2026
  */
 
 import XCTest
@@ -394,6 +394,16 @@ final class UiBasesDocumentModelTests: XCTestCase {
         let cachedThumbnailCount = await thumbnails.cachedThumbnailCount
         XCTAssertEqual(cachedThumbnailCount, 3)
         XCTAssertEqual(cachedByteCount, 3 * thumbnailBytes)
+    }
+
+    /// The change may be another window's of Graphite: the message sent the person looking for another app (HUNT-1867).
+    func testABaseWrittenSinceItWasReadIsNotSaidToHaveChangedInAnotherApp() async throws {
+        try write("Note", to: "Notes/A.md")
+        try write("views:\n  - type: table\n    name: All\n    order: [file.name]\n", to: "Notes.base")
+        let model = try await loadedModel(basePath: "Notes.base")
+        try write("views:\n  - type: table\n    name: All\n    order: [file.name, file.size]\n", to: "Notes.base")
+        await model.addView(type: .cards, named: "Cards")
+        XCTAssertEqual(model.actionErrorMessage, "This base changed in another window or app, so Graphite reloaded it. Make the change again.")
     }
 }
 

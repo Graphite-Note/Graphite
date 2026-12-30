@@ -5,8 +5,8 @@
  * Description: A path inside a vault, the kinds of file a vault holds, and the errors that name what went wrong with one.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 24/12/2026
+ * Version: 0.8
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -20,7 +20,7 @@ public enum GraphiteError: Error, LocalizedError, Equatable {
         switch self {
         case .invalidPath(let path): "Invalid vault path: \(path)"
         case .outsideVault: "This path is outside the selected vault."
-        case .conflict: "This file changed outside Graphite. Your edits are still open. Reload the external version or save your work as a separate file."
+        case .conflict: "This file changed in another window or app. Your edits are still open. Reload the other version or save your work as a separate file."
         case .applicationICloudFolderUnavailable:
             "Graphite can't reach its folder in iCloud Drive. Check that you're signed in to iCloud and that iCloud Drive is on for Graphite in Settings."
         case .invalidFile(let reason), .oversized(let reason), .unavailable(let reason): reason

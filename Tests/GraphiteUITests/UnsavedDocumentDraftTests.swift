@@ -7,8 +7,8 @@
  *              newer file, and quitting is not refused for good.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 25/12/2026
+ * Version: 0.9
+ * Date: 30/12/2026
  */
 
 import XCTest
@@ -298,15 +298,13 @@ final class UnsavedDocumentDraftTests: XCTestCase {
         XCTAssertEqual(try text(of: "Board.canvas", in: vault), other, "The newer file is not touched.")
     }
 
-    /// The second window took the first one's edits and asked about them too, and its answer removed their only copy.
-    func testACanvasOpenedInASecondWindowLeavesTheFirstOnesEditsToIt() async throws {
+    /// A canvas in two windows is one board: the second shows the edits the first could not save, with the same question.
+    func testACanvasOpenedInASecondWindowShowsTheFirstOnesEditsAndTheirQuestion() async throws {
         let vault = try makeVault(["Board.canvas": #"{"nodes":[],"edges":[]}"#])
         let (window, canvas) = try await windowWithACanvasInConflict(in: vault)
-        let secondWindow = try await openWindow(on: vault)
-        await secondWindow.open(try VaultPath("Board.canvas"))
-        let secondCanvas = try XCTUnwrap(secondWindow.tabDocuments.values.compactMap(\.canvasSession).first)
-        XCTAssertFalse(secondCanvas.hasExternalConflict, "Nothing was edited here.")
-        XCTAssertEqual(secondCanvas.file.data, try Data(contentsOf: vault.appendingPathComponent("Board.canvas")))
+        let (secondWindow, secondCanvas) = try await windowWithACanvas(in: vault)
+        XCTAssertTrue(secondCanvas.hasExternalConflict)
+        XCTAssertEqual(secondCanvas.file.data, canvas.file.data)
         XCTAssertNil(secondWindow.errorMessage)
 
         let vaultIdentifier = try XCTUnwrap(window.currentVaultIdentifier)
@@ -315,9 +313,36 @@ final class UnsavedDocumentDraftTests: XCTestCase {
         XCTAssertTrue(canvas.hasExternalConflict)
     }
 
-    /// Both windows edited the canvas; the file's version is chosen in the second. The edits of the first are still only there,
-    /// so quitting must keep them.
-    func testAnAnswerInOneWindowLeavesTheEditsOfTheOtherToBeKept() async throws {
+    /// Two windows with edits of one canvas and a file another app changed: there is one draft for the canvas, and it held
+    /// only the edits of the window that wrote it last (HUNT-2016).
+    func testTheEditsOfBothWindowsAreKeptAtQuitWhenTheFileChanged() async throws {
+        let vault = try makeVault(["Board.canvas": #"{"nodes":[],"edges":[]}"#])
+        let (window, canvas) = try await windowWithACanvas(in: vault), (secondWindow, secondCanvas) = try await windowWithACanvas(in: vault)
+        let card = try XCTUnwrap(canvas.addTextCard())
+        canvas.updateTextEdit("Typed in the first window")
+        let group = try XCTUnwrap(secondCanvas.addGroup())
+        try writeAnotherVersion(ofCanvasIn: vault)
+        await canvas.checkExternalChange()
+        try await waitUntil("the first window asks about the two versions") { canvas.hasExternalConflict }
+        await secondCanvas.checkExternalChange()
+        try await waitUntil("the second window asks about the two versions") { secondCanvas.hasExternalConflict }
+
+        for windowQuitting in [window, secondWindow] {
+            let isSafe = await windowQuitting.keepUnsavedTextInDrafts()
+            XCTAssertTrue(isSafe)
+        }
+
+        let vaultIdentifier = try XCTUnwrap(window.currentVaultIdentifier)
+        let drafts = await processServices.unsavedDrafts.drafts(inVault: vaultIdentifier)
+        XCTAssertEqual(drafts.count, 1)
+        let keptCanvas = try CanvasFile(data: try XCTUnwrap(drafts.first).contents)
+        XCTAssertEqual(keptCanvas.node(withIdentifier: card)?.content, .text("Typed in the first window"))
+        XCTAssertNotNil(keptCanvas.node(withIdentifier: group))
+    }
+
+    /// The question is about one board: the file's version chosen in one window is what both show, and no draft brings the
+    /// edits back that were given up.
+    func testAnAnswerInOneWindowIsTheAnswerOfBoth() async throws {
         let vault = try makeVault(["Board.canvas": #"{"nodes":[],"edges":[]}"#])
         let (window, canvas) = try await windowWithACanvas(in: vault), (secondWindow, secondCanvas) = try await windowWithACanvas(in: vault)
         XCTAssertNotNil(canvas.addTextCard())
@@ -331,11 +356,15 @@ final class UnsavedDocumentDraftTests: XCTestCase {
         try await waitUntil("the second window asks about the two versions") { secondCanvas.hasExternalConflict }
         try await secondCanvas.reload()
 
+        XCTAssertFalse(canvas.hasExternalConflict)
+        XCTAssertNil(canvas.errorMessage)
+        XCTAssertEqual(canvas.file.data, try Data(contentsOf: vault.appendingPathComponent("Board.canvas")))
+        XCTAssertEqual(canvas.file.data, secondCanvas.file.data)
         let isSafe = await window.keepUnsavedTextInDrafts()
         XCTAssertTrue(isSafe)
         let vaultIdentifier = try XCTUnwrap(window.currentVaultIdentifier)
         let drafts = await processServices.unsavedDrafts.drafts(inVault: vaultIdentifier)
-        XCTAssertEqual(drafts.map(\.contents), [canvas.file.data])
+        XCTAssertEqual(drafts.map(\.contents), [])
         withExtendedLifetime(secondWindow) {} // Open until here, as the person has it.
     }
 

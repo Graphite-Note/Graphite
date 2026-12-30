@@ -6,8 +6,8 @@
  *              their lines kept.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -269,6 +269,11 @@ public enum CalloutTables {
             var markerLength = offset - lineStarts[lineIndex]
             // In `>%%comment%% cell` the space after the comment was read as the marker's own: the marker is only the `>`.
             if markerLength > 1, line.substring(with: NSRange(location: markerLength - 2, length: 2)) == ">%" { markerLength -= 1 }
+            // A row under the callout's quote markers that has none of its own and starts with a comment keeps the comment:
+            // what stands before its place is no marker.
+            if !contents.isEmpty, ObsidianComments.isAll(of: line.substring(to: markerLength)) {
+                markerLength = line.substring(to: markerLength).prefix { character in character == " " || character == "\t" }.utf16.count
+            }
             // A comment before the header can also stand where the other lines have their indentation: such a table is not edited here.
             guard line.substring(to: markerLength).allSatisfy({ character in character == ">" || character == " " || character == "\t" }) else { return nil }
             lineIndices.append(lineIndex)

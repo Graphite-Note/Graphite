@@ -8,8 +8,8 @@
  *              program may write meanwhile.
  *
  * Authors: Bahey Shalash
- * Version: 0.18
- * Date: 25/12/2026
+ * Version: 0.19
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -105,7 +105,9 @@ public struct AtomicFileWriter: Sendable {
     /// recorded by then.
     private let flushFolder: @Sendable (_ location: URL) -> Void
     /// Reads what the file to be replaced holds; a test has another program write it right after.
-    private let readRevision: @Sendable (_ location: URL) throws -> FileRevision
+    let readRevision: @Sendable (_ location: URL) throws -> FileRevision
+    /// Exchanges the file with its new version; a test has another program write it right before.
+    let exchangeFiles: FileExchange.Step
 
     public init(filePresenter: (any NSFilePresenter & Sendable)? = nil) {
         self.init(filePresenter: filePresenter, readContents: { location in try Data(contentsOf: location) })
@@ -113,11 +115,13 @@ public struct AtomicFileWriter: Sendable {
 
     init(filePresenter: (any NSFilePresenter & Sendable)?, readContents: @escaping @Sendable (URL) throws -> Data,
          flushFolder: @escaping @Sendable (_ location: URL) -> Void = { location in flushToPermanentStorage(directoryOf: location) },
-         readRevision: @escaping @Sendable (_ location: URL) throws -> FileRevision = { location in try FileRevision.read(location) }) {
+         readRevision: @escaping @Sendable (_ location: URL) throws -> FileRevision = { location in try FileRevision.read(location) },
+         exchangeFiles: @escaping FileExchange.Step = FileExchange.bySystem) {
         self.filePresenter = filePresenter
         self.readContents = readContents
         self.flushFolder = flushFolder
         self.readRevision = readRevision
+        self.exchangeFiles = exchangeFiles
     }
 
     public func makeCoordinator() -> NSFileCoordinator { NSFileCoordinator(filePresenter: filePresenter) }
@@ -278,7 +282,8 @@ public struct AtomicFileWriter: Sendable {
         try SpecialFile.refuse(url)
         let stagingDirectory = Self.stagingDirectory(for: url)
         let staging = (stagingDirectory ?? url.deletingLastPathComponent()).appendingPathComponent(".\(UUID().uuidString).tmp")
-        defer { try? FileManager.default.removeItem(at: stagingDirectory ?? staging) }
+        var keepsStaging = false
+        defer { if !keepsStaging { try? FileManager.default.removeItem(at: stagingDirectory ?? staging) } }
         try WriteFailure.naming(url) {
             try produce(staging)
             try Self.flushBeforeLaterWrites(staging)
@@ -289,18 +294,17 @@ public struct AtomicFileWriter: Sendable {
         makeCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &coordinationError) { destination in
             replacementResult = Result {
                 let exists = FileManager.default.fileExists(atPath: destination.path)
+                var isReplaced = false
                 switch expecting {
                 case .absent: guard !exists else { throw GraphiteError.conflict }
                 case .revision(let previous):
-                    let isExpected = try exists && FileWriteFingerprint.staysTheSame(at: destination) { location in
-                        try readRevision(location) == previous
-                    }
-                    guard isExpected else { throw GraphiteError.conflict }
+                    guard exists else { throw GraphiteError.conflict }
+                    isReplaced = try exchange(destination, withFileAt: staging, in: stagingDirectory, expecting: previous, keepsStaging: &keepsStaging)
                 }
-                if exists {
-                    _ = try FileManager.default.replaceItemAt(destination, withItemAt: staging)
-                } else {
+                if !exists {
                     try ComposedFileNames.moveItem(at: staging, to: destination)
+                } else if !isReplaced {
+                    try Self.replaceItem(at: destination, withItemAt: staging)
                 }
                 recordOwnWrite(at: destination)
                 if flushesDriveCache { flushFolder(destination) }
@@ -310,6 +314,11 @@ public struct AtomicFileWriter: Sendable {
         guard let replacementResult else { throw Self.writeAccessRefused }
         try WriteFailure.naming(url) { try replacementResult.get() }
         return revision
+    }
+
+    /// The system's own replacement, which gives the new file the tags, dates and rights of the one it replaces.
+    static func replaceItem(at location: URL, withItemAt staging: URL) throws {
+        _ = try FileManager.default.replaceItemAt(location, withItemAt: staging)
     }
 
     /// A private folder on the destination's volume, so the staged file moves into place by

@@ -6,8 +6,8 @@
  *              a view's cells offer, and each view type's symbol.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 25/12/2026
+ * Version: 0.10
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -51,6 +51,9 @@ struct BaseEditRequest: Identifiable {
     let displayName: String
     let kind: BasePropertyEditorKind
     let currentValue: BaseValue?
+    /// The value as the editor in place found it written, so that what another window or device changed in a list since is
+    /// kept (`BaseDocumentModel.setProperty(_:of:to:editedFrom:)`).
+    var editedFrom: BaseFrontmatterNode?
     var id: String { path.rawValue + "\u{0}" + property.rawValue }
 }
 

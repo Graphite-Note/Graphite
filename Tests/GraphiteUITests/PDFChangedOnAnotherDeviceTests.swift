@@ -6,8 +6,8 @@
  *              keeps the others, their ink and the zoom; a PDF read again whole keeps the zoom.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 #if os(macOS)
@@ -181,6 +181,120 @@ final class PDFChangedOnAnotherDeviceTests: XCTestCase {
         XCTAssertTrue(workspace.pdfSession === session)
         XCTAssertGreaterThan(session.pageListVersion, pageListVersion, "Page lists read the page at its index again.")
         XCTAssertEqual(session.pageTextVersion, pageTextVersion, "The pages' text did not change.")
+    }
+
+    // MARK: Changed in another window
+
+    /// Two windows of the app on one device, each with the PDF in its tab.
+    private func sessionsOfTwoWindows() async throws -> (windows: [WorkspaceModel], first: PDFSession, second: PDFSession) {
+        let services = try IsolatedWorkspaceDevice.make(for: self).makeServices()
+        var windows: [WorkspaceModel] = []
+        for _ in 0..<2 {
+            let window = WorkspaceModel(processServices: services, clock: LiveApplicationClock())
+            try await window.openFolderAsVault(vault)
+            await window.open(lecture)
+            windows.append(window)
+        }
+        return (windows, try XCTUnwrap(windows[0].pdfSession), try XCTUnwrap(windows[1].pdfSession))
+    }
+
+    private func savedNames(onPage pageIndex: Int) throws -> Set<String> {
+        names(onPage: try XCTUnwrap(PDFDocument(url: vault.appendingPathComponent(lecture.rawValue))).page(at: pageIndex))
+    }
+
+    /// The second window asked about "another version", though only Graphite had written the PDF (HUNT-1841).
+    func testEditsOfTwoWindowsOnDifferentPagesAreBothSavedWithoutAQuestion() async throws {
+        let (windows, first, second) = try await sessionsOfTwoWindows()
+        try first.apply(ink([stroke("first window")], onPage: 0))
+        try second.apply(ink([stroke("second window")], onPage: 2))
+        try await first.save()
+        await windows[1].checkOpenDocumentsForExternalChanges()
+
+        XCTAssertFalse(second.hasExternalConflict)
+        XCTAssertNil(second.errorMessage)
+        XCTAssertEqual(names(onPage: second.document.page(at: 0)), ["first window"])
+        XCTAssertEqual(names(onPage: second.document.page(at: 2)), ["second window"])
+        try await waitUntil("both windows' ink to be in the file") {
+            try self.savedNames(onPage: 0) == ["first window"] && self.savedNames(onPage: 2) == ["second window"]
+        }
+
+        await windows[0].checkOpenDocumentsForExternalChanges()
+        XCTAssertFalse(first.hasExternalConflict)
+        XCTAssertEqual(names(onPage: first.document.page(at: 2)), ["second window"])
+    }
+
+    /// The save that finds the other window's version before the vault reports it is refused, and made again over it.
+    func testASaveRefusedForAnotherWindowsVersionIsMadeAgainOverIt() async throws {
+        let (windows, first, second) = try await sessionsOfTwoWindows()
+        try first.apply(ink([stroke("first window")], onPage: 0))
+        try second.apply(ink([stroke("second window")], onPage: 2))
+        try await first.save()
+        do { try await second.save() } catch GraphiteError.conflict {} // Refused, or taken in already: the vault may have reported it.
+
+        try await waitUntil("both windows' ink to be in the file") {
+            try self.savedNames(onPage: 0) == ["first window"] && self.savedNames(onPage: 2) == ["second window"]
+        }
+        XCTAssertFalse(second.hasExternalConflict)
+        XCTAssertNil(second.errorMessage)
+        withExtendedLifetime(windows) {} // Open until here, as the person has them.
+    }
+
+    func testAPageChangedInBothWindowsIsAskedAboutAndNothingIsLost() async throws {
+        let (windows, first, second) = try await sessionsOfTwoWindows()
+        try first.apply(ink([stroke("first window")], onPage: 1))
+        try second.apply(ink([stroke("second window")], onPage: 1))
+        try await first.save()
+        await windows[1].checkOpenDocumentsForExternalChanges()
+
+        XCTAssertTrue(second.hasExternalConflict)
+        XCTAssertTrue(second.hasUnsavedChanges)
+        XCTAssertEqual(names(onPage: second.document.page(at: 1)), ["second window"])
+        XCTAssertEqual(try savedNames(onPage: 1), ["first window"])
+        XCTAssertTrue(second.errorMessage?.contains("in another window or app") == true, "What changed the file is not always an app (HUNT-1867).")
+    }
+
+    func testAnotherDevicesVersionIsAskedAboutBesideUnsavedEditsOfAnotherPage() async throws {
+        let (windows, _, second) = try await sessionsOfTwoWindows()
+        try second.apply(ink([stroke("second window")], onPage: 2))
+        try await writeOnTheOtherDevice([ink([stroke("from the iPad")], onPage: 0)])
+        await windows[1].checkOpenDocumentsForExternalChanges()
+        XCTAssertTrue(second.hasExternalConflict)
+        XCTAssertTrue(second.hasUnsavedChanges)
+    }
+
+    /// A sync put back a version this window had saved over: it was taken for another window's save, and its page took the
+    /// place of the one with the ink written since.
+    func testAnOlderVersionSavedHereAndPutBackByASyncIsAskedAbout() async throws {
+        let (windows, _, second) = try await sessionsOfTwoWindows()
+        try second.apply(ink([stroke("saved first")], onPage: 1))
+        try await second.save()
+        let vaultFile = vault.appendingPathComponent(lecture.rawValue)
+        let olderVersion = try Data(contentsOf: vaultFile)
+        try second.apply(ink([stroke("saved later", y: 400)], onPage: 1))
+        try await second.save()
+        try second.apply(ink([stroke("not saved")], onPage: 2))
+        try olderVersion.write(to: vaultFile, options: .atomic)
+        await windows[1].checkOpenDocumentsForExternalChanges()
+
+        XCTAssertTrue(second.hasExternalConflict)
+        XCTAssertTrue(second.hasUnsavedChanges)
+        XCTAssertEqual(names(onPage: second.document.page(at: 1)), ["saved first", "saved later"])
+        XCTAssertEqual(names(onPage: second.document.page(at: 2)), ["not saved"])
+    }
+
+    /// Several saves of the other window while this one has not looked are one version made from the one shown here.
+    func testTwoSavesOfAnotherWindowAreTakenBesideUnsavedEditsOfAnotherPage() async throws {
+        let (windows, first, second) = try await sessionsOfTwoWindows()
+        try second.apply(ink([stroke("second window")], onPage: 2))
+        try first.apply(ink([stroke("saved first")], onPage: 0))
+        try await first.save()
+        try first.apply(ink([stroke("saved later", y: 400)], onPage: 0))
+        try await first.save()
+        await windows[1].checkOpenDocumentsForExternalChanges()
+
+        XCTAssertFalse(second.hasExternalConflict)
+        XCTAssertEqual(names(onPage: second.document.page(at: 0)), ["saved first", "saved later"])
+        XCTAssertEqual(names(onPage: second.document.page(at: 2)), ["second window"])
     }
 
     // MARK: Read again whole

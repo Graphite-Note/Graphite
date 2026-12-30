@@ -6,8 +6,8 @@
  *              under the slide.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.21
+ * Date: 30/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -86,6 +86,32 @@ final class PresentationInkKeptHostedTests: SettingsHostedTestCase {
         let refusedAgain = await workspace.keepPresentationInk(unkept.ink)
         XCTAssertNil(refusedAgain)
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault.root.appendingPathComponent("Pictures/Bread Slide 1.png").path))
+    }
+
+    /// The ink could not be saved, and the window showed another vault when it was tried again: it went into that one.
+    func testInkTriedAgainInAnotherVaultGoesToItsOwn() async throws {
+        let workspace = device.makeWorkspace()
+        let vault = try TemporaryVault.make(prefix: "InkOfItsVault", files: ["Bread.md": Self.talk, "Pictures": "A file where the folder should be."], for: self)
+        try vault.writeFile(".obsidian/app.json", data: Data(#"{"attachmentFolderPath": "Pictures"}"#.utf8))
+        let otherVault = try TemporaryVault.make(prefix: "InkOfAnotherVault", files: ["Bread.md": Self.talk], for: self)
+        try await workspace.openFolderAsVault(vault.root)
+        let keepInk = try XCTUnwrap(workspace.presentationInkKeeper)
+        let presentation = try presentation(in: workspace)
+        presentation.keepsInk = true
+        drawLine(on: presentation, atHeight: 200)
+        let ink = try XCTUnwrap(presentation.keptInk)
+        presentation.end()
+        let refused = await keepInk(ink)
+        let unkept = try XCTUnwrap(refused)
+
+        try await workspace.openFolderAsVault(otherVault.root)
+        try FileManager.default.removeItem(at: vault.root.appendingPathComponent("Pictures"))
+        let refusedAgain = await keepInk(unkept.ink)
+        XCTAssertNil(refusedAgain)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.root.appendingPathComponent("Pictures/Bread Slide 1.png").path))
+        let otherFiles = try FileManager.default.subpathsOfDirectory(atPath: otherVault.root.path)
+        XCTAssertFalse(otherFiles.contains { path in path.hasSuffix(".png") }, "\(otherFiles)")
+        XCTAssertEqual(try String(contentsOf: otherVault.root.appendingPathComponent("Bread.md"), encoding: .utf8), Self.talk)
     }
 
     /// The note opens for the ink, and one Undo takes the drawings out of it again.

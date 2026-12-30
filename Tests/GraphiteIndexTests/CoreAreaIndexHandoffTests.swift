@@ -5,11 +5,12 @@
  * Description: Regressions for changes other groups handed to the index files: the base pre-filter
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 05/11/2026
+ * Version: 0.6
+ * Date: 30/12/2026
  */
 
 import XCTest
+import GRDB
 import GraphiteCore
 @testable import GraphiteIndex
 import GraphiteTestSupport
@@ -164,8 +165,8 @@ final class CoreAreaIndexHandoffTests: XCTestCase {
         let source = try VaultPath("Other/Note.md")
         XCTAssertEqual(VaultIndex.storedLinkTarget("Target.md", isWiki: false, source: source), "Target.md")
         XCTAssertEqual(VaultIndex.storedLinkTarget("Folder/Sub/Target%20Two.md#Part", isWiki: false, source: source), "Folder/Sub/Target Two.md")
-        XCTAssertEqual(VaultIndex.storedLinkTarget("../Folder/Target.md", isWiki: false, source: source), "Folder/Target.md")
-        XCTAssertEqual(VaultIndex.storedLinkTarget("./Target.md", isWiki: false, source: source), "Other/Target.md")
+        XCTAssertEqual(VaultIndex.storedLinkTarget("../Folder/Target.md", isWiki: false, source: source), "/Folder/Target.md")
+        XCTAssertEqual(VaultIndex.storedLinkTarget("./Target.md", isWiki: false, source: source), "/Other/Target.md")
         XCTAssertEqual(VaultIndex.storedLinkTarget("#Heading", isWiki: false, source: source), "Other/Note.md")
         XCTAssertEqual(VaultIndex.storedLinkTarget("https://example.com/a%20b", isWiki: false, source: source), "https://example.com/a%20b")
     }
@@ -298,5 +299,75 @@ final class CoreAreaIndexHandoffTests: XCTestCase {
         XCTAssertEqual(byName, ["People/Émile.md"])
         let byPath = try await searchedPaths("path:PEOPLE/ÉMILE")
         XCTAssertEqual(byPath, ["People/Émile.md"])
+    }
+
+    // MARK: Relative links whose file is gone (HUNT-2022)
+
+    func testARelativeLinkWhoseFileIsGoneIsNoLinkToAFileOfThatNameElsewhere() async throws {
+        try write("A/Linker.md", "[a](../Note.md)")
+        try write("Deep/Er/Note.md", "another note of that name")
+        _ = try await index.reconcile(root: vault)
+        let other = try VaultPath("Deep/Er/Note.md")
+        let backlinks = try await index.backlinks(to: other).map(\.rawValue)
+        XCTAssertEqual(backlinks, [])
+        let graph = try await index.linkGraph()
+        XCTAssertEqual(graph.edges.filter { edge in edge.target == other.rawValue }.map(\.source), [])
+        let base = "filters:\n  and:\n    - file.hasLink(link(\"Deep/Er/Note.md\"))\nviews:\n  - type: table\n    name: Table\n"
+        let outcome = try await filteredPaths(base)
+        XCTAssertEqual(outcome.all, [])
+        XCTAssertEqual(outcome.prefiltered, [])
+
+        try write("Note.md", "the linked note")
+        _ = try await index.reconcile(root: vault)
+        let rootBacklinks = try await index.backlinks(to: VaultPath("Note.md")).map(\.rawValue)
+        XCTAssertEqual(rootBacklinks, ["A/Linker.md"])
+    }
+
+    /// The `/` a relative link's path is kept after is not part of the text a base reads, compares or sorts by.
+    func testABaseReadsARelativeLinkWithoutTheSlashItsPathIsKeptAfter() async throws {
+        try write("Folder/Target.md", "the linked note")
+        try write("Other/Relative.md", "[r](../Folder/Target.md)")
+        try write("Other/Named.md", "[[Apple]]")
+        _ = try await index.reconcile(root: vault)
+        let expectedPaths = ["file.links[0].contains(\"Folder/Target\")": ["Other/Relative.md"], "file.links[0].contains(\"/Folder\")": [],
+                             "file.links[0].startsWith(\"Folder/\")": ["Other/Relative.md"], "file.links[0].startsWith(\"/\")": [],
+                             "file.links[0].toString().startsWith(\"Folder/\")": ["Other/Relative.md"],
+                             "file.links[0] == \"Folder/Target.md\"": ["Other/Relative.md"], "file.links[0] > \"E\"": ["Other/Relative.md"]]
+        for (filter, expected) in expectedPaths {
+            let base = "filters:\n  and:\n    - file.folder == \"Other\"\n    - '\(filter)'\nviews:\n  - type: table\n    name: Table\n"
+            let outcome = try await filteredPaths(base)
+            XCTAssertEqual(outcome.all, expected, filter)
+            XCTAssertEqual(outcome.prefiltered, expected, filter)
+        }
+
+        // "Apple" comes before "Folder/Target", and would come after "/Folder/Target".
+        let definition = try BaseDefinition.parse("filters:\n  and:\n    - file.folder == \"Other\"\nformulas:\n  first: file.links[0]\n"
+            + "views:\n  - type: table\n    name: Table\n    sort:\n      - property: formula.first\n        direction: ASC\n")
+        let records = try await index.baseRecords(matching: BaseRecordPrefilter()).records
+        let provider = index.baseRecordProvider
+        let sortedPaths = await Task.detached {
+            let engine = BaseQueryEngine(definition: definition, environment: BaseEvaluationEnvironment(), thisRecord: nil, provider: provider)
+            return engine.run(viewIndex: 0, records: records).rows.map(\.path.rawValue)
+        }.value
+        XCTAssertEqual(sortedPaths, ["Other/Named.md", "Other/Relative.md"])
+    }
+
+    /// An index made by the version before reads again only the notes whose links or code may now be read otherwise.
+    func testAnIndexFromTheVersionBeforeReadsItsRelativeLinksAgain() async throws {
+        try write("Relative.md", "[a](./Plain.md)")
+        try write("Reference.md", "[a]\n\n[a]: ../Plain.md\n")
+        try write("Comment.md", "%%```\ncode\n```%%\n")
+        try write("Plain.md", "See [[Relative]]. Dots ./ alone.")
+        _ = try await index.reconcile(root: vault)
+        try await index.databasePool.write { database in
+            try database.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'fences-and-relative-links-28'")
+        }
+
+        let migrated = try VaultIndex(databaseURL: vault.appendingPathExtension("cache").appendingPathComponent("index.sqlite"))
+
+        let filesToRead = try await migrated.databasePool.read { database in
+            try String.fetchAll(database, sql: "SELECT path FROM files WHERE size = -1 ORDER BY path")
+        }
+        XCTAssertEqual(filesToRead, ["Comment.md", "Reference.md", "Relative.md"])
     }
 }

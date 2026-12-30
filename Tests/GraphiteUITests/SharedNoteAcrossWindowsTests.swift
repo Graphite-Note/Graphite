@@ -1,5 +1,6 @@
 import XCTest
-import GraphiteCore
+import Synchronization
+@testable import GraphiteCore
 @testable import GraphiteUI
 #if canImport(GraphiteTestSupport)
 import GraphiteTestSupport
@@ -602,5 +603,336 @@ final class SharedNoteAcrossWindowsTests: XCTestCase {
         XCTAssertEqual(savedCanvas.node(withIdentifier: "1000000000000001")?.content, .file(path: "Talk.md", subpath: nil))
         XCTAssertEqual(savedCanvas.node(withIdentifier: card)?.content, .text("See [[Talk]]"))
         XCTAssertEqual(canvas.file.data, savedCanvas.data, "The window shows the canvas as it is now.")
+    }
+
+    // MARK: A canvas in two windows
+
+    private func windowShowingTheBoard() async throws -> (window: WorkspaceModel, canvas: CanvasSession) {
+        let window = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        try await window.openFolderAsVault(vault)
+        await window.open(try VaultPath("Board.canvas"))
+        let canvas = try XCTUnwrap(window.canvasSession)
+        canvas.isWriting = true
+        return (window, canvas)
+    }
+
+    private func writeBoard() throws {
+        try Data(#"{"nodes":[{"id":"1000000000000001","type":"text","text":"Original","x":0,"y":0,"width":250,"height":200}],"edges":[]}"#.utf8)
+            .write(to: vault.appendingPathComponent("Board.canvas"))
+    }
+
+    private func boardOnDisk(named name: String = "Board.canvas") throws -> CanvasFile {
+        try CanvasFile(data: Data(contentsOf: vault.appendingPathComponent(name)))
+    }
+
+    /// The second save was refused as another app's change, though only Graphite had written the canvas (HUNT-1841).
+    func testACanvasEditedInTwoWindowsKeepsBothEditsAndAsksNothing() async throws {
+        try writeBoard()
+        let (firstWindow, firstCanvas) = try await windowShowingTheBoard(), (secondWindow, secondCanvas) = try await windowShowingTheBoard()
+        let firstGroup = try XCTUnwrap(firstCanvas.addGroup())
+        let secondGroup = try XCTUnwrap(secondCanvas.addGroup())
+        async let firstSave: Void = firstWindow.saveOpenDocuments()
+        async let secondSave: Void = secondWindow.saveOpenDocuments()
+        do { try await firstSave } catch { XCTFail("The first window's save: \(error)") }
+        do { try await secondSave } catch { XCTFail("The second window's save: \(error)") }
+        await firstCanvas.checkExternalChange()
+        await secondCanvas.checkExternalChange()
+
+        let board = try boardOnDisk()
+        XCTAssertNotNil(board.node(withIdentifier: firstGroup))
+        XCTAssertNotNil(board.node(withIdentifier: secondGroup))
+        for canvas in [firstCanvas, secondCanvas] {
+            XCTAssertFalse(canvas.hasExternalConflict)
+            XCTAssertFalse(canvas.hasUnsavedChanges)
+            XCTAssertNil(canvas.errorMessage)
+            XCTAssertEqual(canvas.file.data, board.data)
+        }
+    }
+
+    func testTypingInACardGoesOnWhileAnotherWindowChangesTheBoard() async throws {
+        try writeBoard()
+        let (_, firstCanvas) = try await windowShowingTheBoard(), (_, secondCanvas) = try await windowShowingTheBoard()
+        firstCanvas.beginEditingText(of: "1000000000000001")
+        firstCanvas.updateTextEdit("Typed")
+        let group = try XCTUnwrap(secondCanvas.addGroup())
+        XCTAssertEqual(firstCanvas.textEdit?.text, "Typed")
+        firstCanvas.updateTextEdit("Typed on")
+        try await firstCanvas.save()
+        do { try await secondCanvas.save() } catch { XCTFail("The second window's save: \(error)") }
+
+        let board = try boardOnDisk()
+        XCTAssertEqual(board.node(withIdentifier: "1000000000000001")?.content, .text("Typed on"))
+        XCTAssertNotNil(board.node(withIdentifier: group))
+        XCTAssertEqual(firstCanvas.textEdit?.text, "Typed on", "The card is still being typed in.")
+    }
+
+    /// A card held under the finger while the other window writes is put down where it was let go of.
+    func testACardBeingDraggedIsMovedThoughAnotherWindowChangesTheBoard() async throws {
+        try writeBoard()
+        let (_, firstCanvas) = try await windowShowingTheBoard(), (_, secondCanvas) = try await windowShowingTheBoard()
+        let card = try XCTUnwrap(firstCanvas.file.node(withIdentifier: "1000000000000001")).frame
+        let start = firstCanvas.viewport.viewFrame(forBoardFrame: card)
+        let place = CGPoint(x: start.midX, y: start.midY)
+        firstCanvas.beginDrag(atViewPoint: place)
+        firstCanvas.continueDrag(translation: CGSize(width: 0, height: 150), atViewPoint: CGPoint(x: place.x, y: place.y + 150))
+        let text = "Written in the other window"
+        XCTAssertTrue(secondCanvas.perform([.setText(text, nodeIdentifier: "1000000000000001")], named: "Edit Text"))
+        firstCanvas.continueDrag(translation: CGSize(width: 0, height: 300), atViewPoint: CGPoint(x: place.x, y: place.y + 300))
+        firstCanvas.endDrag()
+
+        for canvas in [firstCanvas, secondCanvas] {
+            let node = try XCTUnwrap(canvas.file.node(withIdentifier: "1000000000000001"))
+            XCTAssertNotEqual(node.frame.minY, card.minY)
+            XCTAssertEqual(node.content, .text(text))
+        }
+    }
+
+    /// Undo in one window takes back that window's edit in both; the other has no step left that would write over it.
+    func testUndoOfACanvasEditShowsInTheOtherWindow() async throws {
+        try writeBoard()
+        let (_, firstCanvas) = try await windowShowingTheBoard(), (_, secondCanvas) = try await windowShowingTheBoard()
+        let savedBoard = firstCanvas.file.data
+        XCTAssertNotNil(secondCanvas.addGroup())
+        XCTAssertNotNil(firstCanvas.addGroup())
+        let boardWithTheSecondWindowsGroup = firstCanvas.file.nodes.count - 1
+        XCTAssertFalse(secondCanvas.undoManager.canUndo)
+        firstCanvas.undoAvailability.undo()
+        XCTAssertEqual(firstCanvas.file.nodes.count, boardWithTheSecondWindowsGroup)
+        XCTAssertEqual(secondCanvas.file.data, firstCanvas.file.data)
+        XCTAssertNotEqual(firstCanvas.file.data, savedBoard, "The other window's group stays.")
+    }
+
+    func testACanvasRenamedWhileOpenInTwoWindowsGoesOnInBothAtItsNewPlace() async throws {
+        try writeBoard()
+        let (firstWindow, firstCanvas) = try await windowShowingTheBoard(), (secondWindow, secondCanvas) = try await windowShowingTheBoard()
+        try await waitUntil("the vault to be read") { firstWindow.indexScan.hasFinished && secondWindow.indexScan.hasFinished }
+        let groupBeforeMove = try XCTUnwrap(secondCanvas.addGroup())
+
+        await firstWindow.rename(try VaultPath("Board.canvas"), to: "Plan")
+
+        XCTAssertNil(firstWindow.errorMessage)
+        let movedPath = try VaultPath("Plan.canvas")
+        try await waitUntil("the second window goes on at the new place") { secondWindow.canvasSession?.path == movedPath }
+        let secondCanvasNow = try XCTUnwrap(secondWindow.canvasSession)
+        secondCanvasNow.isWriting = true
+        let groupAfterMove = try XCTUnwrap(secondCanvasNow.addGroup())
+        XCTAssertNotNil(firstCanvas.file.node(withIdentifier: groupAfterMove), "Still one board.")
+        try await secondCanvasNow.save()
+        try await firstCanvas.save()
+
+        let board = try boardOnDisk(named: "Plan.canvas")
+        XCTAssertNotNil(board.node(withIdentifier: groupBeforeMove))
+        XCTAssertNotNil(board.node(withIdentifier: groupAfterMove))
+        XCTAssertFalse(firstCanvas.hasExternalConflict)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Board.canvas").path))
+    }
+
+    // MARK: A canvas another app renamed, opened under its new name before the first window follows
+
+    private func moveOnDisk(_ name: String, to newName: String) throws {
+        try FileManager.default.moveItem(at: vault.appendingPathComponent(name), to: vault.appendingPathComponent(newName))
+    }
+
+    private func windowShowing(canvas name: String) async throws -> (window: WorkspaceModel, canvas: CanvasSession) {
+        let window = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        try await window.openFolderAsVault(vault)
+        await window.open(try VaultPath(name))
+        let canvas = try XCTUnwrap(window.canvasSession)
+        canvas.isWriting = true
+        return (window, canvas)
+    }
+
+    private func assertIsOneBoard(_ firstCanvas: CanvasSession, _ secondCanvas: CanvasSession, file: StaticString = #filePath, line: UInt = #line) throws {
+        for (edited, other) in [(firstCanvas, secondCanvas), (secondCanvas, firstCanvas)] {
+            let group = try XCTUnwrap(edited.addGroup(), file: file, line: line)
+            XCTAssertNotNil(other.file.node(withIdentifier: group), "An edit in one window shows in the other.", file: file, line: line)
+        }
+    }
+
+    /// The first window took the second one's board for one of a file that is gone, and one file had two boards again.
+    func testACanvasOpenedUnderItsNewNameIsOneBoardOnceTheOtherWindowFollows() async throws {
+        try await followACanvasOpenedUnderItsNewName(isSavedBeforeFollowing: false)
+    }
+
+    func testACanvasSavedUnderItsNewNameIsOneBoardOnceTheOtherWindowFollows() async throws {
+        try await followACanvasOpenedUnderItsNewName(isSavedBeforeFollowing: true)
+    }
+
+    private func followACanvasOpenedUnderItsNewName(isSavedBeforeFollowing: Bool) async throws {
+        try writeBoard()
+        let (firstWindow, firstCanvas) = try await windowShowingTheBoard()
+        try moveOnDisk("Board.canvas", to: "Plan.canvas")
+        let (secondWindow, secondCanvas) = try await windowShowing(canvas: "Plan.canvas")
+        let group = try XCTUnwrap(secondCanvas.addGroup())
+        if isSavedBeforeFollowing { try await secondCanvas.save() }
+
+        firstCanvas.followFile(to: try VaultPath("Plan.canvas"))
+
+        try await waitUntil("the first window shows the second one's group") { firstCanvas.file.node(withIdentifier: group) != nil }
+        try assertIsOneBoard(firstCanvas, secondCanvas)
+        do { try await firstCanvas.save(); try await secondCanvas.save() } catch { XCTFail("A save was refused: \(error)") }
+        XCTAssertEqual(try boardOnDisk(named: "Plan.canvas").data, firstCanvas.file.data)
+        XCTAssertFalse(firstCanvas.hasExternalConflict || secondCanvas.hasExternalConflict)
+        withExtendedLifetime((firstWindow, secondWindow)) {} // Open until here, as the person has them.
+    }
+
+    /// Edits of both boards cannot be one board's: one window's reach the file, the other's are asked about, and at every
+    /// moment each is in the file or in a draft of its own.
+    func testEditsOfBothBoardsOfARenamedCanvasAreKept() async throws {
+        try writeBoard()
+        let (firstWindow, firstCanvas) = try await windowShowingTheBoard()
+        try moveOnDisk("Board.canvas", to: "Plan.canvas")
+        let (secondWindow, secondCanvas) = try await windowShowing(canvas: "Plan.canvas")
+        let firstGroup = try XCTUnwrap(firstCanvas.addGroup()), secondGroup = try XCTUnwrap(secondCanvas.addGroup())
+
+        firstCanvas.followFile(to: try VaultPath("Plan.canvas"))
+
+        try await waitUntil("one window's edits are asked about") { firstCanvas.hasExternalConflict || secondCanvas.hasExternalConflict }
+        for window in [firstWindow, secondWindow] {
+            let isSafe = await window.keepUnsavedTextInDrafts()
+            XCTAssertTrue(isSafe)
+        }
+        let drafts = await processServices.unsavedDrafts.drafts(inVault: try XCTUnwrap(firstWindow.currentVaultIdentifier))
+        let boardsKept = try drafts.map { draft in try CanvasFile(data: draft.contents) } + [boardOnDisk(named: "Plan.canvas")]
+        for group in [firstGroup, secondGroup] {
+            XCTAssertTrue(boardsKept.contains { board in board.node(withIdentifier: group) != nil }, "The edit is in no file and no draft.")
+        }
+
+        try await (firstCanvas.hasExternalConflict ? firstCanvas : secondCanvas).reload()
+        try await waitUntil("both windows show the file's version") { firstCanvas.file.data == secondCanvas.file.data }
+        XCTAssertFalse(firstCanvas.hasExternalConflict || secondCanvas.hasExternalConflict)
+        try assertIsOneBoard(firstCanvas, secondCanvas)
+    }
+
+    /// Another canvas takes the place of a deleted one that is still open with edits: these stay out of its board and of its
+    /// draft. Once they are given up the window shows the canvas that is there now, as one board with the other window.
+    func testEditsOfACanvasWhoseFileIsGoneStayApartUntilTheyAreAnswered() async throws {
+        try writeBoard()
+        try Data(#"{"nodes":[{"id":"2000000000000001","type":"text","text":"Old plan","x":0,"y":0,"width":250,"height":200}],"edges":[]}"#.utf8)
+            .write(to: vault.appendingPathComponent("Plan.canvas"))
+        let (firstWindow, firstCanvas) = try await windowShowingTheBoard()
+        let (secondWindow, secondCanvas) = try await windowShowing(canvas: "Plan.canvas")
+        let group = try XCTUnwrap(secondCanvas.addGroup())
+        try FileManager.default.removeItem(at: vault.appendingPathComponent("Plan.canvas"))
+        try moveOnDisk("Board.canvas", to: "Plan.canvas")
+
+        let planPath = try VaultPath("Plan.canvas")
+        firstCanvas.followFile(to: planPath)
+
+        try await waitUntil("the edits of the deleted canvas are asked about") { secondCanvas.hasExternalConflict }
+        XCTAssertNil(firstCanvas.file.node(withIdentifier: group))
+        XCTAssertNotNil(firstCanvas.addGroup())
+        try await firstCanvas.save()
+        XCTAssertFalse(firstCanvas.hasExternalConflict)
+        XCTAssertNotNil(secondCanvas.file.node(withIdentifier: group))
+        let isSafe = await secondWindow.keepUnsavedTextInDrafts()
+        XCTAssertTrue(isSafe)
+        let drafts = await processServices.unsavedDrafts.drafts(inVault: try XCTUnwrap(secondWindow.currentVaultIdentifier))
+        XCTAssertEqual(drafts.map(\.contents), [secondCanvas.file.data])
+        XCTAssertFalse(drafts.contains { draft in draft.path == planPath }, "Its draft is not the other canvas's.")
+
+        try await secondCanvas.reload()
+        XCTAssertEqual(secondCanvas.file.data, firstCanvas.file.data)
+        try assertIsOneBoard(firstCanvas, secondCanvas)
+        withExtendedLifetime(firstWindow) {} // Open until here, as the person has it.
+    }
+
+    // MARK: A canvas in two windows during a move, and one read during a save
+
+    /// A window that opened the canvas once the move had begun was not held, and its save landed in the middle of the move.
+    func testAWindowThatOpensACanvasDuringAMoveSavesItOnceTheMoveIsOver() async throws {
+        try writeBoard()
+        let (firstWindow, firstCanvas) = try await windowShowingTheBoard()
+        let hold = firstCanvas.holdSaves(clock: LiveApplicationClock())
+        let (secondWindow, secondCanvas) = try await windowShowingTheBoard()
+        let group = try XCTUnwrap(secondCanvas.addGroup())
+        let save = Task { try await secondCanvas.save() }
+
+        try await expectThroughout(seconds: 1.5, "nothing is written during the move") { try self.boardOnDisk().node(withIdentifier: group) == nil }
+
+        firstCanvas.releaseSaves(heldBy: hold)
+        try await save.value
+        XCTAssertNotNil(try boardOnDisk().node(withIdentifier: group))
+        withExtendedLifetime((firstWindow, secondWindow)) {} // Open until here, as the person has them.
+    }
+
+    /// The save that follows the move in one window must not wait for the hold of the other, which ends after it.
+    func testARenameTakesInAnEditMadeMeanwhileOnACanvasOfTwoWindowsAtOnce() async throws {
+        try Data(##"{"nodes":[{"id":"1000000000000001","type":"file","file":"Lecture.md","x":0,"y":0,"width":400,"height":400}],"edges":[]}"##.utf8)
+            .write(to: vault.appendingPathComponent("Board.canvas"))
+        // Many linking notes make the move long enough to edit the canvas during it.
+        for number in 1...40 { try Data("[[Lecture]]".utf8).write(to: vault.appendingPathComponent("Linker \(number).md")) }
+        let (firstWindow, firstCanvas) = try await windowShowingTheBoard(), (secondWindow, secondCanvas) = try await windowShowingTheBoard()
+        try await waitUntil("the vault to be read") { firstWindow.indexScan.hasFinished && secondWindow.indexScan.hasFinished }
+        firstWindow.vaultSettings.updatesLinksAutomatically = true
+
+        // The edit must fall between the file leaving its old place and the end of the move: tried again where it came too late.
+        var name = "Lecture", groupAddedDuringMove: String?
+        for _ in 0..<6 where groupAddedDuringMove == nil {
+            let newName = name == "Lecture" ? "Talk" : "Lecture"
+            let oldPath = try VaultPath(name + ".md"), oldLocation = vault.appendingPathComponent(name + ".md")
+            let start = ContinuousClock.now
+            let rename = Task { @MainActor in await firstWindow.rename(oldPath, to: newName) }
+            while FileManager.default.fileExists(atPath: oldLocation.path), start.duration(to: .now) < .seconds(10) { await Task.yield() }
+            if firstCanvas.moveHold != nil { groupAddedDuringMove = secondCanvas.addGroup() }
+            await rename.value
+            XCTAssertLessThan(start.duration(to: .now), .seconds(20), "A save waited for the other window's hold.")
+            XCTAssertNil(firstWindow.errorMessage)
+            name = newName
+        }
+        let group = try XCTUnwrap(groupAddedDuringMove, "Every move ended before the canvas could be edited.")
+        try await firstCanvas.save()
+        try await secondCanvas.save()
+        let board = try boardOnDisk()
+        XCTAssertEqual(board.node(withIdentifier: "1000000000000001")?.content, .file(path: name + ".md", subpath: nil))
+        XCTAssertNotNil(board.node(withIdentifier: group))
+        for canvas in [firstCanvas, secondCanvas] {
+            XCTAssertFalse(canvas.hasExternalConflict)
+            XCTAssertNil(canvas.errorMessage)
+            XCTAssertEqual(canvas.file.data, board.data)
+        }
+    }
+
+    /// The new window had read the file just before the first one saved, and put the first back to that version, without its
+    /// undo history.
+    func testAWindowThatReadTheCanvasBeforeASaveLeavesTheSavedBoardAsItIs() async throws {
+        try writeBoard()
+        let boardBeforeSave = try boardOnDisk().data
+        let (firstWindow, firstCanvas) = try await windowShowingTheBoard()
+        let group = try XCTUnwrap(firstCanvas.addGroup())
+        try await firstCanvas.save()
+        let savedBoard = firstCanvas.file.data
+        let secondWindow = WorkspaceModel(processServices: processServices, clock: LiveApplicationClock())
+        try await secondWindow.openFolderAsVault(vault)
+        // Its first read gives the version before the save, as one that ended just before the save did.
+        let earlierReads = Mutex([boardBeforeSave])
+        let store = VaultStore(root: vault) { location in
+            if let earlierVersion = earlierReads.withLock({ versions in versions.popLast() }) { return earlierVersion }
+            return try Data(contentsOf: location)
+        }
+
+        let secondCanvas = try await secondWindow.openCanvasSession(at: try VaultPath("Board.canvas"), store: store)
+
+        XCTAssertTrue(earlierReads.withLock(\.isEmpty), "The canvas was read from the store of the test.")
+        XCTAssertEqual(firstCanvas.file.data, savedBoard)
+        XCTAssertTrue(firstCanvas.undoManager.canUndo, "The first window's steps still fit its board.")
+        XCTAssertEqual(secondCanvas.file.data, savedBoard)
+        XCTAssertFalse(firstCanvas.hasUnsavedChanges || secondCanvas.hasUnsavedChanges)
+        XCTAssertFalse(firstCanvas.hasExternalConflict || secondCanvas.hasExternalConflict)
+        firstCanvas.undoAvailability.undo()
+        XCTAssertNil(secondCanvas.file.node(withIdentifier: group))
+        withExtendedLifetime(firstWindow) {} // Open until here, as the person has it.
+    }
+
+    /// The other way round: another app wrote the canvas and the first window has not heard of it.
+    func testAWindowThatOpensACanvasAnotherAppChangedShowsTheNewVersionInBoth() async throws {
+        try writeBoard()
+        let (firstWindow, firstCanvas) = try await windowShowingTheBoard()
+        let newVersion = Data(#"{"nodes":[],"edges":[]}"#.utf8)
+        try newVersion.write(to: vault.appendingPathComponent("Board.canvas"))
+        let (secondWindow, secondCanvas) = try await windowShowingTheBoard()
+        XCTAssertEqual(secondCanvas.file.data, newVersion)
+        XCTAssertEqual(firstCanvas.file.data, newVersion)
+        withExtendedLifetime((firstWindow, secondWindow)) {} // Open until here, as the person has them.
     }
 }

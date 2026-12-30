@@ -5,8 +5,8 @@
  * Description: A file's text read into what the index's rows hold, before the transaction that writes them.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 25/12/2026
+ * Version: 0.6
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -24,6 +24,8 @@ extension VaultIndex {
         let storedLinks: [StoredLink]
         /// The path and the text with their scripts set apart, each empty unless it writes them together (`ScriptsWrittenTogetherSearch`).
         let wordsSetApart: (path: String, body: String)
+        /// The text with marks made part of their letters, for the few files that write them apart (`ComposedTextSearch`).
+        let composedBody: String?
 
         struct StoredLink: Sendable {
             let target: String
@@ -100,10 +102,11 @@ extension VaultIndex {
                 let target = Self.storedLinkTarget(link, source: file.path)
                 return PreparedFile.StoredLink(target: target, foldedTarget: Self.foldedKey(target), isWiki: link.isWiki, isEmbed: link.isEmbed)
             }
-            let wordsSetApart = (path: ScriptsWrittenTogetherSearch.setApart(file.path.rawValue),
-                                 body: ScriptsWrittenTogetherSearch.setApart(searchableText(of: file, isRead: semantics != nil)))
+            let pathWords = ScriptsWrittenTogetherSearch.words(of: file.path.rawValue)
+            let bodyWords = ScriptsWrittenTogetherSearch.words(of: searchableText(of: file, isRead: semantics != nil))
             return PreparedFile(file: file, semantics: semantics, encodedProperties: encodedProperties,
-                                propertyLinkTargets: propertyLinkTargets, storedLinks: storedLinks, wordsSetApart: wordsSetApart)
+                                propertyLinkTargets: propertyLinkTargets, storedLinks: storedLinks,
+                                wordsSetApart: (path: pathWords.words, body: bodyWords.words), composedBody: bodyWords.composed)
         }
     }
 

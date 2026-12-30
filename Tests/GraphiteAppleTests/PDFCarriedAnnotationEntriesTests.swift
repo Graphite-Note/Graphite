@@ -7,8 +7,8 @@
  *              reply answers, links to other files, and keys of their own. So it is when an object under them is changed.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 25/12/2026
+ * Version: 0.11
+ * Date: 30/12/2026
  */
 
 import XCTest
@@ -144,6 +144,41 @@ final class PDFCarriedAnnotationEntriesTests: XCTestCase {
         XCTAssertFalse(String(decoding: saved, as: UTF8.self).contains("first comment"), "Nothing of the removed comment stays in the file.")
     }
 
+    /// Without a page change PDFKit leaves an answer as it is, and wrote the deleted comment for it too (HUNT-2009).
+    func testAnAnswerToARemovedCommentAnswersNothingWithoutAPageChange() throws {
+        let otherAnswer = "/Subtype /Text /Rect [200 600 220 620] /IRT \(AnnotatedPDF.annotation(3)) /Contents (another reply) /NM (other reply) /F 28"
+        let otherComment = "/Subtype /Square /Rect [300 300 400 400] /NM (other comment) /Contents (stays) /F 4"
+        let removed = PDFAnnotationReference(pageIndex: 0, name: "first comment", annotationType: "Highlight", bounds: .zero)
+        for form in AnnotatedPDF.Form.allCases {
+            let file = AnnotatedPDF.file(annotations: [Self.highlight, Self.reply, otherAnswer, otherComment], form: form)
+            let saved = try savedFile(from: file, edits: [.removeAnnotation(removed)])
+
+            try Reading.withAnnotationDictionaries(in: saved) { dictionaries in
+                XCTAssertEqual(dictionaries.map { dictionary in Reading.string("NM", in: dictionary) }, ["reply", "other reply", "other comment"], "\(form)")
+                for key in ["IRT", "RT"] { XCTAssertFalse(Reading.hasKey(key, in: dictionaries[0]), "\(key) of \(form)") }
+                XCTAssertEqual(Reading.string("Contents", in: dictionaries[0]), "a reply")
+                XCTAssertEqual(Reading.string("T", in: dictionaries[0]), "Bob")
+                XCTAssertEqual(Reading.string("State", in: dictionaries[0]), "Accepted")
+                XCTAssertEqual(Self.dictionary(["IRT"], in: dictionaries[1]), dictionaries[2], "The other answer still names its comment.")
+            }
+            XCTAssertFalse(String(decoding: saved, as: UTF8.self).contains("first comment"), "Nothing of the removed comment stays in the file, \(form).")
+            let shown = try XCTUnwrap(PDFDocument(data: saved)?.page(at: 0)).annotations.first { annotation in annotation.persistentName == "reply" }
+            XCTAssertEqual(shown?.contents, "a reply")
+        }
+    }
+
+    /// A changed object is a new annotation of the same name: its answers named the one it replaced.
+    func testAnAnswerToAChangedCommentNamesTheCommentAsItIsNow() throws {
+        let answer = "/Subtype /Text /Rect [200 600 220 620] /IRT \(AnnotatedPDF.annotation(0)) /RT /R /Contents (a reply) /NM (reply) /F 28"
+        let file = AnnotatedPDF.file(annotations: [Self.squareUnderMarks, answer])
+        let saved = try savedFile(from: file, edits: [.replaceShape(Self.shapeUnderMarks, with: Self.changedShape)])
+        try Reading.withAnnotationDictionaries(in: saved) { dictionaries in
+            XCTAssertEqual(dictionaries.map { dictionary in Reading.string("NM", in: dictionary) }, ["under", "reply"])
+            XCTAssertEqual(Self.dictionary(["IRT"], in: dictionaries[1]), dictionaries[0])
+            XCTAssertEqual(Reading.name("RT", in: dictionaries[1]), "R")
+        }
+    }
+
     func testLinksToOtherFilesStillOpenThem() throws {
         let annotations = [
             "/Subtype /Link /Rect [130 10 150 30] /A << /S /GoToR /F (other.pdf) /D [3 /Fit] >>",
@@ -273,6 +308,30 @@ final class PDFCarriedAnnotationEntriesTests: XCTestCase {
                 XCTAssertEqual(Self.dictionary(["IRT"], in: dictionaries[1]), dictionaries[0])
                 XCTAssertTrue(dictionaries.allSatisfy { dictionary in !Reading.hasKey(PDFCarriedAnnotationEntries.markKey, in: dictionary) })
             }
+        }
+    }
+
+    /// A page exported from an encrypted PDF came without the formatting of its comments (HUNT-2007). Its files: `PDFEncryptedPageExportTests`.
+    func testAPageExportedFromAnEncryptedPDFKeepsFormattedComments() async throws {
+        let formattedText = "<body><p>a <b>bold</b> reply</p></body>"
+        let plain = AnnotatedPDF.file(annotations: [Self.highlight, Self.reply + " /RC (\(formattedText))"])
+        let encrypted = try XCTUnwrap(PDFDocument(data: plain)?.dataRepresentation(options: [PDFDocumentWriteOption.ownerPasswordOption: "owner"]))
+        // PDFKit of iOS 26 draws the test's file anew as it encrypts it, without what is to be kept.
+        if PDFKeptFile.isNeeded { return }
+        let location = try TemporaryVault.make(for: self).writeFile("encrypted.pdf", data: encrypted)
+        try Reading.withAnnotationDictionaries(in: encrypted) { dictionaries in
+            XCTAssertEqual(Reading.string("RC", in: dictionaries[1]), formattedText, "The file the test starts from")
+        }
+
+        let exported = try await PDFFileService().export(baselineURL: location, edits: [], pages: [0])
+
+        XCTAssertEqual(PDFDocument(data: exported)?.isEncrypted, true)
+        XCTAssertEqual(try wordsOfPage(1, in: exported), AnnotatedPDF.words)
+        try Reading.withAnnotationDictionaries(in: exported) { dictionaries in
+            XCTAssertEqual(dictionaries.map { dictionary in Reading.name("Subtype", in: dictionary) }, ["Highlight", "Text"])
+            XCTAssertEqual(Reading.string("RC", in: dictionaries[1]), formattedText)
+            XCTAssertFalse(Reading.hasKey(PDFPageManager.textBoxRichTextKey.rawValue, in: dictionaries[1]))
+            XCTAssertEqual(Reading.string("Contents", in: dictionaries[1]), "a reply")
         }
     }
 

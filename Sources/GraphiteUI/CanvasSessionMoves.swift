@@ -5,8 +5,8 @@
  * Description: An open canvas goes on after something it shows, or its own file, was moved or renamed, with its undo history.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -21,17 +21,35 @@ extension CanvasSession {
         return hold
     }
 
+    /// Holds the saves of `canvases`, one hold for each board: what the move wrote is taken in for all its windows at once,
+    /// and the save after it would otherwise wait for a window whose turn comes later.
+    static func holdSaves(of canvases: [CanvasSession], clock: any ApplicationClock) -> [(canvas: CanvasSession, hold: SavesHeldDuringMove)] {
+        var holds: [String: SavesHeldDuringMove] = [:]
+        return canvases.map { canvas in
+            let hold = holds[canvas.fileKey] ?? canvas.holdSaves(clock: clock)
+            canvas.moveHold = hold
+            holds[canvas.fileKey] = hold
+            return (canvas, hold)
+        }
+    }
+
+    /// What a move holds the board's saves by. A window that opened the canvas since, or whose vault is another folder, is not
+    /// held itself, and what it saved went into the middle of the move.
+    var moveHoldOfAnyWindow: SavesHeldDuringMove? { sessionsOfBoard.lazy.compactMap(\.moveHold).first }
+
     func releaseSaves(heldBy hold: SavesHeldDuringMove) {
-        if moveHold === hold { moveHold = nil }
-        if errorMessage == Self.stillMovingMessage { errorMessage = nil }
+        for session in sessionsOfBoard {
+            if session.moveHold === hold { session.moveHold = nil }
+            if session.errorMessage == Self.stillMovingMessage { session.errorMessage = nil }
+        }
         hold.release()
     }
 
     /// With nothing to save there is nothing to wait for.
     func waitForSavesAndMoves() async throws {
         await waitForSavesInFlight()
-        while hasUnsavedChanges, let moveHold {
-            try await waitForMove(holding: moveHold)
+        while hasUnsavedChanges, let hold = moveHoldOfAnyWindow {
+            try await waitForMove(holding: hold)
             commitTextEdit()
             await waitForSavesInFlight()
         }
@@ -74,10 +92,6 @@ extension CanvasSession {
             // Damaged: for the check below, too.
             guard let update = try? linkUpdate(byMoving: oldPath, to: newPath, names: names, writtenIn: snapshot) else { break } // see above
             takeIn(update, writtenIn: snapshot)
-            // What was typed in a card is in `file` by now, and the card goes on with the links as they are there.
-            if let editedIdentifier = textEdit?.nodeIdentifier, case .text(let text)? = file.node(withIdentifier: editedIdentifier)?.content {
-                textEdit?.text = text
-            }
             // A save that ran as the file moved was refused.
             if hasExternalConflict {
                 hasExternalConflict = false

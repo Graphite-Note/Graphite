@@ -7,8 +7,8 @@
  *              and new pictures go, and which annotations a reorder takes off the page and puts back.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.21
+ * Date: 30/12/2026
  */
 
 /// One annotation of a PDF page as the stacking order sees it.
@@ -49,7 +49,7 @@ public enum PDFArrangement: Hashable, Sendable {
 
 /// The page's annotations a change of order takes off and adds back, in the order they are
 /// added back. PDFKit only appends annotations, so the order is changed by taking off a
-/// page's last layers and adding them again; fixed annotations are never taken off.
+/// page's last layers and adding them again; this change takes no fixed annotation off.
 public struct PDFStackingChange: Equatable, Sendable {
     /// Indices into the page's annotations, in the order they are added back.
     public let annotationIndicesAddedBack: [Int]

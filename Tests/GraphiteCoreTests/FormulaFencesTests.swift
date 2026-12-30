@@ -5,8 +5,8 @@
  * Description: A line inside a `$$` formula that looks like a code fence opens no code.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import XCTest
@@ -35,6 +35,20 @@ final class FormulaFencesTests: XCTestCase {
             XCTAssertTrue(NoteFolding.regions(in: note).contains { region in region.kind == .heading(level: 1) }, formula)
             XCTAssertNotNil(LinkCompletion.context(in: note + "\n\n[[Li" as NSString, cursor: text.length + 6), formula)
         }
+    }
+
+    /// `1. $$` opens a formula in a list item, which a line of `~~~` in it took for code, as far as the end of the note.
+    func testAFenceInAFormulaThatStartsAfterAListMarkerMakesNoCodeOfTheTextBelowIt() throws {
+        for formula in ["1. $$\n   ~~~x &= 1\n   $$", "- $$\n  ~~~\n  $$", "> 1. $$\n>    ~~~x\n>    $$", "- [ ] $$\n      ~~~x\n\n      $$"] {
+            let note = formula + Self.textBelow, text = note as NSString
+            XCTAssertEqual(MarkdownCodeRanges.ranges(in: text), [], formula)
+            let semantics = try MarkdownSemantics.parse(note)
+            XCTAssertEqual(semantics.links.map(\.target), ["Link", "a.md"], formula)
+            XCTAssertEqual(semantics.tags, ["tag"], formula)
+        }
+        // A line left of the item's text ends the item, and its formula with it.
+        let code = "```\n[[Code]]\n```"
+        XCTAssertEqual(MarkdownCodeRanges.ranges(in: "- $$\n\(code)\n$$" as NSString).isEmpty, false)
     }
 
     func testANotesPreviewShowsTheTextBelowAndEveryWordAsWritten() {

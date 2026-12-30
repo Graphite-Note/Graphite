@@ -6,8 +6,8 @@
  *              there leads the open documents on from where they are.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.21
+ * Date: 30/12/2026
  */
 
 import GraphiteCore
@@ -24,6 +24,14 @@ struct UnfollowedMoves {
     private var moves: [(move: Move, time: Duration)] = []
 
     mutating func remember(_ move: Move, at time: Duration) { moves.append((move, time)) }
+
+    /// Where the items came from that a move brought inside `path`, which are no longer remembered: they went with it.
+    mutating func takeOldPlaces(ofItemsMovedInside path: VaultPath, at time: Duration) -> [VaultPath] {
+        moves.removeAll { remembered in time - remembered.time > Self.memory }
+        let oldPlaces = moves.filter { remembered in remembered.move.newPath.isInside(path) }.map(\.move.oldPath)
+        moves.removeAll { remembered in remembered.move.newPath.isInside(path) }
+        return oldPlaces
+    }
 
     /// What to follow for a move just reported: the ways of items that passed through its old place, the latest first (an item
     /// moved out of a folder is not where the folder went), and then the move itself. The ways that go on with it are no

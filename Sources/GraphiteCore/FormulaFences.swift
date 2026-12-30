@@ -5,8 +5,8 @@
  * Description: Hides the lines of a display formula that look like a code fence from the readers that follow fences.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -27,7 +27,8 @@ package enum FormulaFences {
         var hidesAny = false
         var lineIndex = 0
         while lineIndex < lines.count {
-            if !fenceTracker.isCodeLine(quotedLine: lines[lineIndex]), let closingIndex = formulas.opening(at: lineIndex)?.closingLineIndex {
+            if !fenceTracker.isCodeLine(quotedLine: lines[lineIndex]),
+               let closingIndex = formulas.opening(at: lineIndex)?.closingLineIndex ?? closingLineIndex(ofListItemFormulaAt: lineIndex, in: lines) {
                 while lineIndex < closingIndex {
                     lineIndex += 1
                     if let line = withoutFences(lines[lineIndex]) {
@@ -41,6 +42,31 @@ package enum FormulaFences {
             lineIndex += 1
         }
         return hidesAny ? lines.joined(separator: "\n") : text
+    }
+
+    /// The line that closes a formula opened right after a list marker (`1. $$`); nil when the line at `lineIndex` opens none.
+    /// `DisplayMathLines` reads that `$$` as standing after text, so a line of `~~~` below it ended the formula's paragraph. The
+    /// formula is the item's: each line of it is indented as far as the item's text.
+    private static func closingLineIndex(ofListItemFormulaAt lineIndex: Int, in lines: [String]) -> Int? {
+        guard ASCIIMarkerSearch.contains("$$", inLine: lines[lineIndex]) else { return nil }
+        let (depth, content) = MarkdownQuoteSyntax.markersRemoved(from: Substring(lines[lineIndex]), maximumDepth: .max)
+        guard let item = MarkdownListSyntax.listLine(String(content)), !item.marker.isEmpty,
+              DisplayMathLines.opensBlockAtLineStart((String(content) as NSString).substring(from: item.prefixLength)) else { return nil }
+        let contentColumn = columns(of: item.indentation) + (item.marker + item.spacing).utf16.count
+        for closingIndex in (lineIndex + 1)..<lines.count {
+            let (lineDepth, lineContent) = MarkdownQuoteSyntax.markersRemoved(from: Substring(lines[closingIndex]), maximumDepth: depth)
+            guard lineDepth == depth else { return nil }
+            let text = lineContent.drop { character in character == " " || character == "\t" || character == "\r" }
+            guard !text.isEmpty else { continue }
+            guard columns(of: lineContent.prefix { character in character == " " || character == "\t" }) >= contentColumn else { return nil }
+            if DisplayMathLines.closesOpenBlock(String(text)) { return closingIndex }
+        }
+        return nil
+    }
+
+    /// The columns leading spaces and tabs take, a tab reaching the next multiple of four.
+    private static func columns(of indentation: some StringProtocol) -> Int {
+        indentation.reduce(0) { columns, character in character == "\t" ? columns + 4 - columns % 4 : columns + 1 }
     }
 
     /// What the lines of `text` from `start` on leave open: a code fence, or a list item.

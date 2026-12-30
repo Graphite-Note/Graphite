@@ -6,8 +6,8 @@
  *              without a listing: one item, a folder's date, the settings files' dates.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 25/12/2026
+ * Version: 0.31
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -81,6 +81,24 @@ extension VaultStore {
             }
         }
         return newNames
+    }
+
+    /// The names as they are stored of those of `paths`, and of the folders they are in, that another app gave other
+    /// capitals. One look at each name, and nothing is listed.
+    public nonisolated func namesInOtherCapitals(than paths: Set<VaultPath>) async -> Set<VaultPath> {
+        var storedNames: Set<VaultPath> = []
+        for path in paths {
+            var item = path
+            while !item.rawValue.isEmpty {
+                let values = try? root.appendingPathComponent(item.rawValue).resourceValues(forKeys: [.nameKey]) // Gone: nothing to follow.
+                if let name = values?.name, WikiLinkResolver.comparisonKey(name) != WikiLinkResolver.comparisonKey(item.name),
+                   name.caseInsensitiveCompare(item.name) == .orderedSame, let renamedItem = try? item.parent.appending(name) { // As above.
+                    storedNames.insert(renamedItem)
+                }
+                item = item.parent
+            }
+        }
+        return storedNames
     }
 
     /// Refuses a folder that cannot be listed, as one removed or no longer permitted, without

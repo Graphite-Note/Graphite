@@ -6,8 +6,8 @@
  *              app, or the last error with its ways out.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 14/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -41,7 +41,7 @@ struct PDFPaneBanner: View {
             .padding(.horizontal, 20).padding(.vertical, 10)
             .background(.quaternary.opacity(0.5))
         } else if session.hasExternalConflict {
-            ExternalChangeBanner(message: "This PDF changed in another app. Your annotations are still here.",
+            ExternalChangeBanner(message: "This PDF changed in another window or app. Your annotations are still here.",
                                  saveCopy: saveSeparateCopy, useOtherVersion: confirmReload)
         } else if let errorMessage = session.errorMessage {
             HStack {

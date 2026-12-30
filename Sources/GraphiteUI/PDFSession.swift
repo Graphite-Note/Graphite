@@ -5,8 +5,8 @@
  * Description: An open PDF: its pages, edits, saving and conflicts.
  *
  * Authors: Bahey Shalash
- * Version: 0.45
- * Date: 25/12/2026
+ * Version: 0.46
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -279,7 +279,13 @@ final class PDFSession {
     /// The folder of the vault the PDF is in, which a copy of its edits never makes anew; nil for a PDF outside one.
     private let vaultFolder: URL?
     let document: PDFDocument
-    private var revision: FileRevision
+    private var revision: FileRevision {
+        didSet { versionsShownBefore.insert(oldValue.digest) }
+    }
+    /// The versions of the file shown or saved here before this one, by digest: a sync that puts one back is no other window's save.
+    @ObservationIgnored private var versionsShownBefore: Set<String> = []
+    /// The version the last save here took the place of.
+    @ObservationIgnored private(set) var versionReplacedByLastSave: FileRevision?
     private var edits: [PDFEdit] = []
     private var baseline: PDFBaselineSnapshot
     /// Edits before this index are being written by a running save; merging a new edit
@@ -642,7 +648,7 @@ final class PDFSession {
         } else if let undoneEditIndex = PDFMarkupChange.indexOfEdit(undoneBy: edit, in: edits[min(firstMergeableEditIndex, edits.count)...]) {
             // Neither is replayed, so the file keeps the mark as another application wrote it.
             edits.remove(at: undoneEditIndex)
-        } else {
+        } else if !PDFMarkupChange.putsBackMarkStillInFile(edit, after: edits) {
             edits.append(edit)
         }
     }
@@ -696,6 +702,7 @@ final class PDFSession {
             let savedRevision = try await fileService.save(url: location, revision: revision, edits: editsToSave,
                                                            baselineURL: currentBaseline.location, savedSnapshotDestination: nextBaselineLocation)
             lastSaveDuration = clock.now - saveStart
+            versionReplacedByLastSave = revision
             revision = savedRevision
             baseline = PDFBaselineSnapshot(location: nextBaselineLocation)
             edits.removeFirst(editsToSave.count)
@@ -712,7 +719,12 @@ final class PDFSession {
         } catch {
             // With the whole vault away the file is no conflict, as for a note: the save is tried again until the folder is back.
             let failure: any Error = isVaultFolderGone ? VaultFolderProblem.isGoneForSaving(fileName: location.lastPathComponent) : error
-            if failure as? GraphiteError == .conflict { hasExternalConflict = true } else { hasFailedSave = true }
+            if failure as? GraphiteError == .conflict {
+                hasExternalConflict = true
+                // The file is looked at once this is over: what another window saved may leave room for the edits here
+                // (`keepsUnsavedEdits(besideVersionOf:onPages:)`). A file that is gone says nothing.
+                if FileManager.default.fileExists(atPath: location.path) { wasFileReportedDuringSave = true }
+            } else { hasFailedSave = true }
             errorMessage.report(failure)
             throw failure
         }
@@ -801,6 +813,16 @@ final class PDFSession {
         return exported
     }
 
+    /// Readable names of what the pages lose as they are exported, empty for a PDF without a password
+    /// (`PDFStructureInspection.contentLostByExport`).
+    func contentLostByExport(pages: [Int]) async -> [String] {
+        guard document.isEncrypted else { return [] }
+        let currentBaseline = baseline
+        let lost = await fileService.contentLostByExport(baselineURL: currentBaseline.location, pages: pages)
+        withExtendedLifetime(currentBaseline) {}
+        return lost
+    }
+
     /// Each run of pages about to be deleted as a PDF, as saving would write them now, and the outline entries and links
     /// that go with them; the history keeps both to put the pages back.
     func copyForUndo(pageRuns: [[Int]]) async throws -> (pageRuns: [Data], destinations: PDFRemovedPageDestinations) {
@@ -847,6 +869,7 @@ final class PDFSession {
         // file before it. The next check compares with the revision that save wrote.
         guard !isSaving, revision == revisionBeforeRead, location == self.location, moveHold == nil else { return lookAgainOnceSaved() }
         let changed = currentRevision != revision
+        isOtherVersionFromAnotherWindow = changed && isSuccessorFromAnotherWindow(currentRevision)
         if !changed {
             if let stamp { unchangedStamp = (stamp, revisionBeforeRead) }
             fileWasFoundUnchanged()
@@ -854,7 +877,11 @@ final class PDFSession {
         // Text being typed in a box or a note is an unsaved change too: without it the page typed on was taken from the
         // file and what was typed had nowhere to go.
         if changed && !hasExternalConflict { writePendingInkRecords() }
-        if changed && hasUnsavedChanges { hasExternalConflict = true; errorMessage = GraphiteError.conflict.localizedDescription }
+        // What another window saved is read first: only a page changed in both is asked about.
+        if changed && hasUnsavedChanges && !isOtherVersionFromAnotherWindow {
+            hasExternalConflict = true
+            errorMessage = GraphiteError.conflict.localizedDescription
+        }
         return changed
     }
 
@@ -880,18 +907,47 @@ final class PDFSession {
 
     /// Makes `reloaded`'s reading of the file this session's own once it took the pages that changed
     /// (`takePagesChanged(in:change:)`): later saves replay edits on that version and check the file against it.
+    /// The edits not saved yet stay, to be saved over that version.
     func takeReading(of reloaded: PDFSession, pagesReplaced: Bool) {
+        let keepsUnsavedEdits = hasUnsavedChanges
         revision = reloaded.revision
         baseline = reloaded.baseline
         unchangedStamp = nil
         if failedFileCheck.end(whileShowing: errorMessage) { errorMessage = nil } // Gone at an earlier check, and back with other ink.
+        if keepsUnsavedEdits {
+            hasExternalConflict = false
+            errorMessage = nil
+            scheduleAutosave()
+        }
         guard pagesReplaced else { return }
         recordedWriting.recordingsMayHaveChanged()
         pageListVersion += 1
         changeVersion += 1
-        savedVersion = changeVersion
+        if !keepsUnsavedEdits { savedVersion = changeVersion }
         for changed in pageObjectsChangeObservers.values { changed() }
     }
+
+    /// The pages the edits not saved yet change; nil when one of them changes more than a page's annotations: the pages,
+    /// their turn or the outline.
+    var pagesOfUnsavedEdits: Set<Int>? {
+        var pageIndices: Set<Int> = []
+        for edit in edits {
+            guard !edit.changesPageLayout, !edit.changesOutline, let pageIndex = edit.changedPageIndex else { return nil }
+            pageIndices.insert(pageIndex)
+        }
+        return pageIndices
+    }
+
+    /// Whether windows of Graphite made the first version from the second, and none another from it since; a tab's window sets it.
+    @ObservationIgnored var isSavedByAnotherWindow: (_ version: FileRevision, _ shownVersion: FileRevision) -> Bool = { _, _ in false }
+
+    /// Whether another window made `version` from the one shown here. An older one, put back by a sync, lacks ink saved since.
+    func isSuccessorFromAnotherWindow(_ version: FileRevision) -> Bool {
+        !versionsShownBefore.contains(version.digest) && isSavedByAnotherWindow(version, revision)
+    }
+
+    /// Whether the other version the last look at the file found is one a window of Graphite made from the one shown here.
+    @ObservationIgnored private(set) var isOtherVersionFromAnotherWindow = false
 
     /// The file's size and modification date, read before a check, and the revision the
     /// check found the file still at.

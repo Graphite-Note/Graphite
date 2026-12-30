@@ -5,8 +5,8 @@
  * Description: The edits of a PDF (`PDFEdit`) and how each is applied to a document.
  *
  * Authors: Bahey Shalash
- * Version: 0.36
- * Date: 29/12/2026
+ * Version: 0.37
+ * Date: 30/12/2026
  */
 import Foundation
 import PDFKit
@@ -47,7 +47,7 @@ public enum PDFEdit: Sendable {
     /// Brings a picture, text box or shape forward or sends it back among the page's objects
     /// (`PDFStackingOrder`).
     case arrange(PDFAnnotationReference, PDFArrangement)
-    /// Puts an object Undo just added back where it was before it was deleted, under what lay over it.
+    /// Puts an object or a mark Undo just added back where it was before it was deleted, under what lay over it.
     case putBack(PDFAnnotationReference, PDFObjectPlace)
     /// Puts the page's Pencil ink, as one layer, over or under its objects.
     case arrangeInk(page: Int, PDFArrangement)
@@ -680,6 +680,11 @@ public actor PDFFileService {
         PDFPageManager.prepareForWriting(document)
         try PDFPageManager.replay(edits, on: document)
         return try PDFPageManager.export(pages: pages, from: document)
+    }
+
+    /// See `PDFStructureInspection.contentLostByExport`.
+    public func contentLostByExport(baselineURL: URL, pages: [Int]) -> [String] {
+        PDFStructureInspection.contentLostByExport(ofPages: pages, in: baselineURL)
     }
 
     /// One PDF for each run of pages, from a single replay of the edits, each carrying its

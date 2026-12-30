@@ -73,4 +73,16 @@ final class InlineMathRuleTests: XCTestCase {
     func testReadingViewProtectsAFormulaEndingInAnEscapedBackslash() {
         XCTAssertEqual(ObsidianInlineMarkup.preparedForReading("Set $a\\\\$ here", colorsEnabled: false, paletteHexByName: [:]), "Set $a\\\\\\\\$ here")
     }
+
+    /// The `[[` of "Type `[[` for $x$, as in [[Plan]]" was taken for a link reaching over the formula.
+    func testAFormulaBetweenBracketsInCodeAndALinkIsMath() {
+        for line in ["Type `[[` for $x$, as in [[Plan]]", "Type [[ for $x$, as in [[Plan]]", "`[a](` then $x$ then `)`"] {
+            let text = line as NSString
+            let formulas = MarkdownInlineMathSyntax.formulas(in: line, range: NSRange(location: 0, length: text.length))
+            XCTAssertEqual(formulas.map { formula in text.substring(with: formula.latexRange) }, ["x"], line)
+            let math = MarkdownStyleScanner.spans(in: text, range: NSRange(location: 0, length: text.length))
+                .filter { span in span.style == .math }.map(\.range)
+            XCTAssertEqual(math, [text.range(of: "$x$")], line)
+        }
+    }
 }

@@ -5,8 +5,8 @@
  * Description: Builds the graph view's data, and resolves links over names held in memory.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 22/12/2026
+ * Version: 0.9
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -46,7 +46,8 @@ extension VaultIndex {
                 guard let sourceIndex else { return }
                 switch target {
                 case .file(let index): links.append(LinkGraph.NodeLink(source: sourceIndex, target: index))
-                case .unresolved: unresolvedLinks.append((sourceIndex, link.target))
+                // A path from the vault's root, as a relative link is stored, is named without its `/`.
+                case .unresolved: unresolvedLinks.append((sourceIndex, link.target.hasPrefix("/") ? String(link.target.dropFirst()) : link.target))
                 case .notDrawn: break
                 }
             }

@@ -6,8 +6,8 @@
  *              used.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.11
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -82,11 +82,26 @@ final class StickerPreferences {
     }
 
     /// Follows a renamed or moved folder of a vault, whose stickers vanished from the list. The other vaults keep theirs.
-    func followMove(from oldPath: VaultPath, to newPath: VaultPath, inVault vaultIdentifier: UUID) {
+    /// - Parameter isThere: Whether the vault has an item at a path now. The setting may be typed in other capitals than the
+    ///   folder, but a disk that tells capitals apart can have the folder typed as well, which did not move.
+    func followMove(from oldPath: VaultPath, to newPath: VaultPath, inVault vaultIdentifier: UUID, isThere: (VaultPath) -> Bool = { _ in false }) {
         let previousFolder = folder(inVault: vaultIdentifier)
-        guard previousFolder != .root, let movedFolder = try? previousFolder.replacingPrefix(oldPath, with: newPath), // No place for it: it stays.
+        let placeAsTyped = Self.beginning(of: previousFolder, naming: oldPath)
+        guard previousFolder != .root, placeAsTyped == oldPath || !isThere(placeAsTyped),
+              let movedFolder = try? previousFolder.replacingPrefix(placeAsTyped, with: newPath), // No place for it: it stays.
               movedFolder != previousFolder else { return }
         keepFolder(movedFolder == folder ? nil : movedFolder, inVault: vaultIdentifier)
+    }
+
+    /// The part of `folder` that names `item` in whatever capitals; `item` itself when none does.
+    private static func beginning(of folder: VaultPath, naming item: VaultPath) -> VaultPath {
+        guard !item.rawValue.isEmpty else { return item }
+        var beginning = folder
+        while !beginning.rawValue.isEmpty {
+            if beginning.rawValue.compare(item.rawValue, options: .caseInsensitive) == .orderedSame { return beginning }
+            beginning = beginning.parent
+        }
+        return item
     }
 
     private func keepFolder(_ movedFolder: VaultPath?, inVault vaultIdentifier: UUID) {

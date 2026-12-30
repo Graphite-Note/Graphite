@@ -6,8 +6,8 @@
  *              Graphite quits.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 29/12/2026
+ * Version: 0.51
+ * Date: 30/12/2026
  */
 import XCTest
 import PDFKit
@@ -278,8 +278,9 @@ final class EmbeddedPDFAnnotationsSavedTests: XCTestCase {
         try await workspace.openWindow.saveOpenDocuments()
     }
 
-    /// The copy goes into the vault at its new place, and the old folder does not come back.
-    func testAVaultFolderRenamedAsAHighlightIsMadeKeepsItInACopy() async throws {
+    /// A vault folder renamed in another app right after a highlight was made in it on a PDF shown in a note.
+    private func renameVaultFolder(changingThePDF changesPDF: Bool) async throws
+        -> (workspace: WorkspaceModel, parentFolder: URL, embed: PDFSession, highlight: PDFMarkup) {
         let parentFolder = try testBed.makeVault(files: [:])
         let workspace = try testBed.isolatedDevice().makeWorkspace()
         try await workspace.createVault(named: "Fresh", in: .pickedFolder(parentFolder))
@@ -292,13 +293,32 @@ final class EmbeddedPDFAnnotationsSavedTests: XCTestCase {
         let highlight = PDFMarkup(name: UUID().uuidString, kind: .highlight, color: .yellow, lineBounds: [CGRect(x: 40, y: 300, width: 100, height: 14)])
         try embed.apply(.addMarkup(page: 0, markup: highlight))
         try FileManager.default.moveItem(at: folder, to: renamedFolder)
-
+        if changesPDF {
+            try PDFTemplateGenerator.documentData(paper: PaperSpecification(template: .blank), pageCount: 2)
+                .write(to: renamedFolder.appendingPathComponent("Slides.pdf"))
+        }
         await workspace.vaultFolderDidMove(to: renamedFolder)
-
         XCTAssertEqual(workspace.folderAccess?.root.lastPathComponent, "Renamed")
-        let copy = try XCTUnwrap(try pdfNames(inFolder: "Renamed", of: parentFolder).first { name in name != "Slides.pdf" })
-        XCTAssertTrue(holds(highlight, in: "Renamed/" + copy, of: parentFolder))
         XCTAssertFalse(embed.hasUnsavedChanges)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path), "The old folder does not come back.")
+        return (workspace, parentFolder, embed, highlight)
+    }
+
+    /// It went into a copy beside the PDF, with a message, though the PDF was the one it was made on (HUNT-1854).
+    func testAVaultFolderRenamedAsAHighlightIsMadeKeepsItInThePDF() async throws {
+        let (workspace, parentFolder, _, highlight) = try await renameVaultFolder(changingThePDF: false)
+        XCTAssertEqual(try pdfNames(inFolder: "Renamed", of: parentFolder), ["Slides.pdf"])
+        XCTAssertTrue(holds(highlight, in: "Renamed/Slides.pdf", of: parentFolder))
+        XCTAssertNil(workspace.errorMessage)
+    }
+
+    func testAVaultFolderRenamedWithItsPDFChangedKeepsTheHighlightInACopy() async throws {
+        let (_, parentFolder, _, highlight) = try await renameVaultFolder(changingThePDF: true)
+        let names = try pdfNames(inFolder: "Renamed", of: parentFolder)
+        XCTAssertEqual(names.count, 2, "\(names)")
+        let copy = try XCTUnwrap(names.first { name in name != "Slides.pdf" })
+        XCTAssertTrue(holds(highlight, in: "Renamed/" + copy, of: parentFolder))
+        XCTAssertFalse(holds(highlight, in: "Renamed/Slides.pdf", of: parentFolder))
+        XCTAssertEqual(PDFDocument(url: parentFolder.appendingPathComponent("Renamed/Slides.pdf"))?.pageCount, 2, "The other version stays.")
     }
 }

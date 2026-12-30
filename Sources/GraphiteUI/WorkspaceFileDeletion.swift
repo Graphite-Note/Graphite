@@ -5,8 +5,8 @@
  * Description: Deletes a file or folder, and takes it out of every window that shows it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 29/12/2026
+ * Version: 0.11
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -69,14 +69,28 @@ extension WorkspaceModel {
 
     /// Closes this window's tabs of an item another window has deleted, as that window closes its own.
     func closeTabsOfItemDeletedInAnotherWindow(at location: URL) {
-        if let path = vaultPath(for: location) { closeTabsOfDeletedItem(at: path) } // Else it is of another vault.
+        guard let path = vaultPath(for: location) else { return } // It is of another vault.
+        closeTabsOfDeletedItem(at: path)
+        // Moved there right before: this window heard of the move when the item was gone again, and kept its tabs where they were.
+        for oldPath in outsideMoves.rememberDeletion(of: path) where isNothingThere(at: oldPath) { closeTabsOfDeletedItem(at: oldPath) }
     }
 
     /// Closes the window's tabs of a deleted item: such a tab showed a note that is in no file any more, and asked about
     /// another version as soon as something was typed in it. A tab with something typed since the deletion saved it, which
     /// in a cloud folder can take seconds, stays, and asks.
-    private func closeTabsOfDeletedItem(at path: VaultPath) {
+    func closeTabsOfDeletedItem(at path: VaultPath) {
         let hasUnsavedChanges = tabDocuments.values.contains { document in document.loadedPath?.isInside(path) == true && document.hasUnsavedChanges }
         if !hasUnsavedChanges { forgetInNavigation(path) }
+    }
+
+    /// An item another window deleted right after moving it has no tab at its new place, where this one took it: the deletion
+    /// was told before the move had been followed.
+    func closeTabsOfItemsDeletedAfterMove(to newPath: VaultPath) {
+        for path in outsideMoves.deletionsLately(touching: newPath) where isNothingThere(at: path) { closeTabsOfDeletedItem(at: path) }
+    }
+
+    private func isNothingThere(at path: VaultPath) -> Bool {
+        guard let store, let location = try? path.url(in: store.root) else { return false } // Not looked at: its tabs stay.
+        return !FileManager.default.fileExists(atPath: location.path)
     }
 }

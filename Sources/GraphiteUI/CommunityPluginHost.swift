@@ -6,8 +6,8 @@
  *              Graphite.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.45
- * Date: 24/12/2026
+ * Version: 0.46
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -909,17 +909,43 @@ final class CommunityPluginHost {
                 await startIfNeeded()
             }
         } else {
-            // It takes back all it offers as it unloads; recorded so, it would wait at a later start and nothing would start it.
-            startLearning.fingerprints[pluginIdentifier] = nil
-            startLearning.fingerprintsOfLoadingPlugins[pluginIdentifier] = nil
-            if isRuntimeRunning { _ = try? await send(["operation": "plugin.unload", "pluginIdentifier": plugin.id]) }
-            pluginsTriedInThisRun.remove(pluginIdentifier)
-            waitingPlugins[pluginIdentifier] = nil
-            finishStarting([pluginIdentifier])
-            loadStates[plugin.id] = plugin.compatibility.canLoad ? .notStarted : .notLoadable(Self.describe(plugin.compatibility))
-            unsupportedFeatures[plugin.id] = nil
-            runtimeProblems[plugin.id] = nil
-            forgetViewsStillOpening(ofPluginWithIdentifier: pluginIdentifier)
+            await unload(plugin)
+        }
+    }
+
+    /// Stops a plugin that is turned off now.
+    private func unload(_ plugin: InstalledCommunityPlugin) async {
+        let pluginIdentifier = plugin.id
+        // It takes back all it offers as it unloads; recorded so, it would wait at a later start and nothing would start it.
+        startLearning.fingerprints[pluginIdentifier] = nil
+        startLearning.fingerprintsOfLoadingPlugins[pluginIdentifier] = nil
+        if isRuntimeRunning { _ = try? await send(["operation": "plugin.unload", "pluginIdentifier": pluginIdentifier]) }
+        pluginsTriedInThisRun.remove(pluginIdentifier)
+        waitingPlugins[pluginIdentifier] = nil
+        finishStarting([pluginIdentifier])
+        loadStates[pluginIdentifier] = plugin.compatibility.canLoad ? .notStarted : .notLoadable(Self.describe(plugin.compatibility))
+        unsupportedFeatures[pluginIdentifier] = nil
+        runtimeProblems[pluginIdentifier] = nil
+        forgetViewsStillOpening(ofPluginWithIdentifier: pluginIdentifier)
+    }
+
+    /// Graphite came back to the front: plugins that another device, or Obsidian, turned on or off meanwhile start or stop
+    /// here too. Only then, as none is to come or go under the person's hands.
+    func followEnabledListChangedElsewhere() async {
+        guard isTurnedOnForVault, !isStartingPlugins, !isLoadingPlugins, !runtimePhase.isStopping, let store = workspace?.store,
+              let list = try? await store.communityPluginListIfThere(), // Unreadable, or in no file, as in a sync: not known, so all stays.
+              workspace?.store === store else { return }
+        // The list may have been read again since, as when the settings page opened, which stops no plugin.
+        guard list != enabledList || loadStates.contains(where: { pluginIdentifier, state in state == .loaded && !list.isEnabled(pluginIdentifier) })
+        else { return }
+        await saveOpenFileViews()
+        await reloadInventory()
+        // By the list read here too: its file can be gone by the second reading.
+        for plugin in inventory.plugins where !list.isEnabled(plugin.id) && !enabledList.isEnabled(plugin.id) {
+            switch loadStates[plugin.id] {
+            case .loaded?, .failed?: await unload(plugin)
+            case .loading?, .notStarted?, .notLoadable?, nil: break
+            }
         }
     }
 

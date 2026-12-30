@@ -6,8 +6,8 @@
  *              from the base's template.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -107,6 +107,7 @@ public enum BaseNewItemNote {
         for property in properties {
             if let index = merged.firstIndex(where: { existing in existing.key.caseInsensitiveCompare(property.key) == .orderedSame }) {
                 merged[index].value = property.value
+                merged[index].typedItemPositions = property.typedItemPositions
             } else {
                 merged.append(property)
             }

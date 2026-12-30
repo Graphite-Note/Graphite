@@ -137,8 +137,8 @@ final class PostgreSQLMirrorServerTests: XCTestCase {
         XCTAssertEqual(lyon.0, "30")
         XCTAssertEqual(lyon.1, "POINT(4.8357 45.764)")
 
-        // Moving Lyon deletes its old row and writes the new one. Paris's link `../Lyon.md` now
-        // finds Lyon by name, as the graph finds it, so Paris is written again with its links.
+        // Moving Lyon deletes its old row and writes the new one. Paris's link `../Lyon.md` names a place
+        // that has no file now, as the graph shows it, so Paris is written again with its links.
         try FileManager.default.createDirectory(at: vault.appendingPathComponent("Archive"), withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: vault.appendingPathComponent("Lyon.md"), to: vault.appendingPathComponent("Archive/Lyon.md"))
         try FileManager.default.removeItem(at: vault.appendingPathComponent("Notes sans propriétés.md"))
@@ -151,7 +151,7 @@ final class PostgreSQLMirrorServerTests: XCTestCase {
         XCTAssertEqual(paths, ["Archive/Lyon.md", "Voyages/Lausanne.md", "Voyages/Paris.md"])
         let lyonLink = try await row("SELECT coalesce(target_path, 'NULL') FROM \(schema).links WHERE source_path = 'Voyages/Paris.md' AND target = 'Lyon.md'",
                                      as: String.self)
-        XCTAssertEqual(lyonLink, "Archive/Lyon.md")
+        XCTAssertEqual(lyonLink, "NULL")
         let movedCopyNumber = try await copyNumber()
         XCTAssertGreaterThan(movedCopyNumber, firstCopyNumber)
     }

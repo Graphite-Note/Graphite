@@ -7,14 +7,17 @@
  *              another application's annotations left where they are.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 16/11/2026
+ * Version: 0.21
+ * Date: 30/12/2026
  */
 import XCTest
 import PDFKit
 import CoreGraphics
 import GraphiteCore
 @testable import GraphiteApple
+#if canImport(GraphiteTestSupport)
+import GraphiteTestSupport
+#endif
 
 /// The stacking order of a page's annotations in the saved file, which every reader (Preview,
 /// Acrobat, Files) draws in that order: Graphite's ink stays over the pictures arranged among
@@ -183,6 +186,86 @@ final class PDFAnnotationOrderTests: XCTestCase {
         XCTAssertTrue(zip(kept, foreignAnnotations).allSatisfy { keptAnnotation, foreignAnnotation in keptAnnotation === foreignAnnotation },
                       "The same annotations, in the same order: never taken off and added again.")
         XCTAssertEqual(names(of: page), ["foreign-stamp", "foreign-link", "box-1", "picture-2", "ink-A", "ink-B", "picture-1"])
+    }
+
+    // MARK: Another application's shapes and text boxes under its own marks (HUNT-2008)
+
+    private static let othersBox = "/Subtype /FreeText /Rect [60 590 260 650] /DA (/Helv 12 Tf 0 g) /Contents (their box) /NM (their box) /F 4"
+    private static let othersShape = "/Subtype /Square /Rect [70 595 250 645] /C [1 0 0] /NM (their shape) /F 4"
+    private static let othersMark = "/Subtype /Highlight /Rect [80 600 200 640] /QuadPoints [80 640 200 640 80 600 200 600] /C [1 1 0] /CA 0.5 "
+        + "/Contents (see) /NM (their mark) /OwnKey (kept) /F 4"
+    private static let othersAnswer = "/Subtype /Text /Rect [210 600 230 620] /IRT \(AnnotatedPDF.annotation(2)) /Contents (a reply) /NM (their answer) /F 28"
+    private static let othersAnnotations = [othersBox, othersShape, othersMark, othersAnswer]
+    private static let othersOrder = ["their box", "their shape", "their mark", "their answer"]
+    private static let othersShapeReference = PDFAnnotationReference(pageIndex: 0, name: "their shape", annotationType: "Square",
+                                                                     bounds: CGRect(x: 70, y: 595, width: 180, height: 50))
+
+    /// The order in the saved file of these edits of another application's page, checked to be the order shown.
+    private func orderOnOthersPage(annotations: [String] = PDFAnnotationOrderTests.othersAnnotations, edits: [PDFEdit],
+                                   checking check: ([CGPDFDictionaryRef]) throws -> Void = { _ in }) throws -> [String] {
+        let file = AnnotatedPDF.file(annotations: annotations)
+        let location = try TemporaryVault.make(for: self).root.appendingPathComponent("saved.pdf")
+        let document = try openedPDF(file)
+        PDFPageManager.prepareForWriting(document)
+        let writesPagesAnew = try PDFPageManager.replay(edits, on: document)
+        XCTAssertTrue(PDFFileService.write(document, to: location, writesPagesAnew: writesPagesAnew))
+        let shown = try openedPDF(file)
+        for edit in edits { try PDFPageManager.apply(edit, to: shown) }
+        let withoutPopups = { (page: PDFPage) in
+            page.annotations.filter { annotation in annotation.type != "Popup" }.map { annotation in annotation.persistentName ?? "" }
+        }
+        let savedOrder = withoutPopups(try XCTUnwrap(PDFDocument(url: location)?.page(at: 0)))
+        XCTAssertEqual(savedOrder, withoutPopups(try XCTUnwrap(shown.page(at: 0))))
+        try PDFAnnotationDictionaryReading.withAnnotationDictionaries(in: Data(contentsOf: location)) { dictionaries in try check(dictionaries) }
+        return savedOrder
+    }
+
+    func testANewStrokeAPictureAndTheInkArrangedLeaveAnotherApplicationsAnnotationsInTheirOrder() throws {
+        let boxUnderMark = [Self.othersBox, Self.othersMark, Self.othersAnswer.replacingOccurrences(of: AnnotatedPDF.annotation(2), with: AnnotatedPDF.annotation(1))]
+        let theirs = ["their box", "their mark", "their answer"]
+        // On a page without ink the first stroke goes under the text boxes on top.
+        let afterStroke = try orderOnOthersPage(annotations: boxUnderMark, edits: [addingStroke("ink-A")]) { dictionaries in
+            let mark = dictionaries[2], answer = dictionaries[3]
+            XCTAssertEqual(PDFAnnotationDictionaryReading.number("CA", in: mark), 0.5, "The mark is written as it was.")
+            XCTAssertEqual(PDFAnnotationDictionaryReading.string("OwnKey", in: mark), "kept")
+            var comment: CGPDFDictionaryRef?
+            XCTAssertTrue(CGPDFDictionaryGetDictionary(answer, "IRT", &comment))
+            XCTAssertEqual(comment, mark, "The answer names its comment.")
+        }
+        XCTAssertEqual(afterStroke, ["ink-A"] + theirs)
+        XCTAssertEqual(try orderOnOthersPage(annotations: boxUnderMark, edits: [addingStroke("ink-A"), addingStroke("ink-B")]), ["ink-A", "ink-B"] + theirs)
+        let picture = PDFEdit.addPicture(page: 0, picture: try picture("picture-1"))
+        XCTAssertEqual(try orderOnOthersPage(annotations: boxUnderMark, edits: [picture]), ["picture-1"] + theirs)
+
+        XCTAssertEqual(try orderOnOthersPage(edits: [addingStroke("ink-A"), .arrangeInk(page: 0, .sendToBack)]), ["ink-A"] + Self.othersOrder)
+        XCTAssertEqual(try orderOnOthersPage(edits: [addingStroke("ink-A"), .arrangeInk(page: 0, .sendToBack), addingStroke("ink-B")]),
+                       ["ink-A", "ink-B"] + Self.othersOrder)
+    }
+
+    func testArrangingLeavesAnotherApplicationsAnnotationsInTheirOrder() throws {
+        let box = Documents.sampleBox(name: "box-1")
+        let addingBox = PDFEdit.addTextBox(page: 0, textBox: box)
+        XCTAssertEqual(try orderOnOthersPage(edits: [addingBox, .arrange(box.reference(onPageAt: 0), .sendToBack)]), ["box-1"] + Self.othersOrder)
+        // Their shape brought over Graphite's box takes the marks over it along, and Undo puts all of them back.
+        let forward: [PDFEdit] = [addingBox, .arrange(Self.othersShapeReference, .bringForward)]
+        XCTAssertEqual(try orderOnOthersPage(edits: forward), ["their box", "box-1", "their shape", "their mark", "their answer"])
+        XCTAssertEqual(try orderOnOthersPage(edits: forward + [.arrange(Self.othersShapeReference, .position(1))]), Self.othersOrder + ["box-1"])
+    }
+
+    /// A stroke does not take thousands of marks off the page each time: it goes over the box under them, which stays there.
+    func testABoxUnderVeryManyMarksStaysWhereItIsWhenAStrokeIsAdded() throws {
+        let marks = (0...100).map { index in Self.othersMark.replacingOccurrences(of: "their mark", with: "mark \(index)") }
+        let order = try orderOnOthersPage(annotations: [Self.othersBox] + marks.prefix(40), edits: [addingStroke("ink-A")])
+        XCTAssertEqual(order.first, "ink-A")
+        let document = try openedPDF(AnnotatedPDF.file(annotations: [Self.othersBox]))
+        let page = try XCTUnwrap(document.page(at: 0))
+        for index in marks.indices {
+            let mark = PDFMarkup(name: "mark \(index)", kind: .highlight, color: .yellow, lineBounds: [CGRect(x: 80, y: 600, width: 120, height: 40)])
+            try PDFPageManager.apply(.addMarkup(page: 0, markup: mark), to: document)
+        }
+        let formerOrder = names(of: page)
+        try PDFPageManager.apply(addingStroke("ink-A"), to: document)
+        XCTAssertEqual(names(of: page), formerOrder + ["ink-A"])
     }
 
     func testAnObjectThatIsGoneCannotBeArranged() throws {

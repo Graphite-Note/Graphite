@@ -108,15 +108,25 @@ enum MarkdownInlineMathSyntax {
         var matches: [NSTextCheckingResult] = []
         var location = range.location
         // The characters before `location` still say whether a `$` or a bracket there is escaped.
-        func first(_ pattern: NSRegularExpression) -> NSTextCheckingResult? {
-            pattern.firstMatch(in: text, options: .withTransparentBounds, range: NSRange(location: location, length: NSMaxRange(range) - location))
+        func first(_ pattern: NSRegularExpression, from start: Int? = nil) -> NSTextCheckingResult? {
+            let start = start ?? location
+            return pattern.firstMatch(in: text, options: .withTransparentBounds, range: NSRange(location: start, length: NSMaxRange(range) - start))
         }
-        var nextLink = first(linkPattern)
+        // Brackets that open in code, as in "type `[[` for", open no link.
+        let codeRanges = SortedRangeSet(MarkdownCodeRanges.codeSpans(in: text as NSString, range: range).map(\.range))
+        func firstLink() -> NSTextCheckingResult? {
+            var link = first(linkPattern)
+            while let found = link, codeRanges.intersects(NSRange(location: found.range.location, length: 1)) {
+                link = first(linkPattern, from: found.range.location + 1)
+            }
+            return link
+        }
+        var nextLink = firstLink()
         var nextFormula = first(formulaPattern)
         // Each is looked for again only once it was passed, so a long line of links is not read once per link.
         while let formula = nextFormula {
             if formula.range.location < location { nextFormula = first(formulaPattern); continue }
-            if let link = nextLink, link.range.location < location { nextLink = first(linkPattern) }
+            if let link = nextLink, link.range.location < location { nextLink = firstLink() }
             guard let link = nextLink, link.range.location < formula.range.location else {
                 matches.append(formula)
                 location = NSMaxRange(formula.range)
@@ -149,5 +159,6 @@ enum MarkdownInlineMathSyntax {
 enum MarkdownInlineMathPattern: String, StaticPatternSet {
     case formula = #"(?<![\\$])\$(?![\s$])((?:[^$\r\n\\]++|\\.)++)(?<!\s)\$(?![$\d])"#
     /// A `[[link]]`, a picture `![text](address)`, or a link `[text](address)` with its text, whose brackets pair up.
-    case link = #"(?<!\\)(?:\[\[[^\]\n]+\]\]|!\[[^\[\]\n]*\]\((?:[^()\n]|\([^()\n]*\))*\)|\[((?:[^\[\]\\\n]|\\.|\[[^\[\]\n]*\])*)\]\((?:[^()\n]|\([^()\n]*\))*\))"#
+    /// A wikilink holds no `[[`, so the `[[` of "Type `[[` for …, as in [[Plan]]" opens none that reaches to "]]".
+    case link = #"(?<!\\)(?:\[\[(?:(?!\[\[)[^\]\n])++\]\]|!\[[^\[\]\n]*\]\((?:[^()\n]|\([^()\n]*\))*\)|\[((?:[^\[\]\\\n]|\\.|\[[^\[\]\n]*\])*)\]\((?:[^()\n]|\([^()\n]*\))*\))"#
 }

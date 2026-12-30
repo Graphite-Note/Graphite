@@ -6,8 +6,8 @@
  *              several show at once, with the leaves kept while embeds are scrolled away.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -400,7 +400,7 @@ enum CommunityPluginBasesViewOptionProblem: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .baseIsNotText: "This base is not UTF-8 text."
-        case .viewChanged(let viewName): "The view “\(viewName)” changed in another app."
+        case .viewChanged(let viewName): "The view “\(viewName)” changed in another window or app."
         }
     }
 }

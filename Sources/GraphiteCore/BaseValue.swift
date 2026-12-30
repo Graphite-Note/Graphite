@@ -149,6 +149,8 @@ public struct BaseLink: Hashable, Sendable {
     /// False for a Markdown link to a file with `#` or `%` in its name (`Photo%20%233.png`): its target stays percent-encoded,
     /// as decoded it would read as a heading. Every other target is resolved as a Wikilink's, which finds a decoded path too.
     public var isWiki: Bool
+    /// A relative Markdown link's path as the index keeps it, after a `/` that no one wrote.
+    private var isKeptFromTheVaultRoot = false
 
     public init(target: String, display: String? = nil, source: VaultPath? = nil, isWiki: Bool = true) {
         self.target = target
@@ -161,6 +163,14 @@ public struct BaseLink: Hashable, Sendable {
     init(_ recordLink: BaseRecordLink, source: VaultPath) {
         let isWiki = recordLink.isWiki || !recordLink.target.contains("#")
         self.init(target: isWiki ? recordLink.target : WikiLinkResolver.markdownTarget(forDecodedPath: recordLink.target), source: source, isWiki: isWiki)
+        isKeptFromTheVaultRoot = !recordLink.isWiki && recordLink.target.hasPrefix("/")
+        if isKeptFromTheVaultRoot { display = String(displayText.dropFirst()) }
+    }
+
+    /// What the link names, not the label it shows: the text its string methods read.
+    var namedText: String {
+        let named = isWiki ? target : pathPart
+        return isKeptFromTheVaultRoot && named.hasPrefix("/") ? String(named.dropFirst()) : named
     }
 
     public var isExternal: Bool {

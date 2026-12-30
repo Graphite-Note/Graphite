@@ -6,8 +6,8 @@
  *              and Wikilinks inside other text, as Obsidian's Properties shows them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 14/12/2026
+ * Version: 0.11
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -123,7 +123,7 @@ struct PropertyLinkedText: View {
 
     private func open(_ link: LinkInText) {
         switch link {
-        case .web(let location): openURL(location)
+        case .web(let location): openURL.followLink(location)
         case .note(let target, let isWiki): follow?(target, isWiki)
         }
     }

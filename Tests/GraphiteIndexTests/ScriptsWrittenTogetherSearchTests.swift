@@ -5,8 +5,8 @@
  * Description: Searching for Latin words and numbers written against Chinese, Japanese, Korean or Thai.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import XCTest
@@ -133,6 +133,74 @@ final class ScriptsWrittenTogetherSearchTests: XCTestCase {
             }
             XCTAssertEqual(found.sorted(), expected, query)
         }
+    }
+
+    // MARK: Marks written as characters of their own (HUNT-2023)
+
+    private static let wordsWithMarks = ["Korean": "한글", "Japanese": "がっこう", "Russian": "мой", "Greek": "λόγος"]
+
+    private func composedRowCount(of searchedIndex: VaultIndex? = nil) async throws -> Int? {
+        try await (searchedIndex ?? index).databasePool.read { database in
+            try Int.fetchOne(database, sql: "SELECT count(*) FROM composed_texts")
+        }
+    }
+
+    func testAWordWithItsMarksWrittenApartIsFoundInEitherSpelling() async throws {
+        var texts: [String: String] = [:]
+        for (name, word) in Self.wordsWithMarks {
+            texts["\(name) apart.md"] = "first line\n\(word.decomposedStringWithCanonicalMapping) here"
+            texts["\(name) together.md"] = "first line\n\(word) here"
+        }
+        try await index.update(texts.map { path, text in try note(path, text) }, generation: "test")
+        for (name, word) in Self.wordsWithMarks {
+            let expected = ["\(name) apart.md", "\(name) together.md"]
+            for written in [word, word.decomposedStringWithCanonicalMapping] {
+                for query in [written, "content:\(written)", "\"\(written) here\"", "line:(\(written) here)"] {
+                    let found = try await paths(query)
+                    XCTAssertEqual(found, expected, "\(name): \(query.unicodeScalars.map(\.value))")
+                }
+                for result in try await index.search(written).results {
+                    let text = try XCTUnwrap(texts[result.path.rawValue])
+                    let match = try XCTUnwrap(result.matches.first, result.path.rawValue)
+                    let matched = (text as NSString).substring(with: NSRange(location: match.location, length: match.length))
+                    let inNote = result.path.rawValue.hasSuffix("apart.md") ? word.decomposedStringWithCanonicalMapping : word
+                    XCTAssertEqual(Array(matched.utf16), Array(inNote.utf16), result.path.rawValue)
+                }
+            }
+        }
+    }
+
+    func testTheUsualSpellingsFollowTheNotes() async throws {
+        let apart = Self.wordsWithMarks.values.map(\.decomposedStringWithCanonicalMapping).joined(separator: " ")
+        try await index.update([note("Apart.md", apart), note("Gone.md", apart), note("Latin.md", "cafe\u{301} and 한글")], generation: "test")
+        let countWithNotes = try await composedRowCount()
+        XCTAssertEqual(countWithNotes, 2, "Only the files that write marks apart have a row.")
+
+        try await index.update([note("Apart.md", "plain")], generation: "test")
+        _ = try await index.refresh(paths: [VaultPath("Gone.md")], root: directory)
+        let countAfterChanges = try await composedRowCount()
+        XCTAssertEqual(countAfterChanges, 0)
+        let found = try await paths("한글")
+        XCTAssertEqual(found, ["Latin.md"])
+    }
+
+    func testAnIndexFromTheVersionBeforeFindsWordsWithTheirMarksApartWithoutReadingANoteAgain() async throws {
+        let apart = "한글 мой".decomposedStringWithCanonicalMapping
+        try await index.update([note("Apart.md", apart), note("Plain.md", "plain")], generation: "test")
+        try await index.databasePool.write { database in
+            try database.execute(sql: "DROP TABLE composed_texts")
+            try database.execute(sql: "DELETE FROM \(ScriptsWrittenTogetherSearch.table)")
+            try database.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'composed-texts-29'")
+        }
+
+        let migrated = try VaultIndex(databaseURL: directory.appendingPathComponent("index.sqlite"))
+
+        for query in ["한글", "мой"] {
+            let found = try await paths(query, in: migrated)
+            XCTAssertEqual(found, ["Apart.md"], query)
+        }
+        let filesToRead = try await migrated.databasePool.read { database in try Int.fetchOne(database, sql: "SELECT count(*) FROM files WHERE size = -1") }
+        XCTAssertEqual(filesToRead, 0)
     }
 
     private struct SeededGenerator: RandomNumberGenerator {

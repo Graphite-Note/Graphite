@@ -128,6 +128,30 @@ final class UiBasesKanbanTests: XCTestCase {
         XCTAssertEqual(byCourse.result?.groups.first { group in group.rows.map(\.path.stem).contains("Fix testbench") }?.rows.count, 2)
     }
 
+    /// The number and the checkbox of a list's column were written as text: the card left the column it was dropped on for
+    /// one of its own, and `== 7` no longer found it (HUNT-1981).
+    func testACardDroppedOnTheColumnOfAListKeepsItsNumbersAndCheckboxes() async throws {
+        try write("---\nlevels:\n  - true\n  - 7\n  - a\n---\n", to: "Tasks/Typed list.md")
+        try write("---\nlevels:\n  - \"8\"\n---\n", to: "Tasks/Text list.md")
+        try write("---\nlevels:\n  - b\n---\n", to: "Tasks/Moved.md")
+        let model = try await boardModel(groupedBy: "note.levels")
+        func column(of name: String) throws -> (key: BaseCellValue, names: [String]) {
+            let group = try XCTUnwrap(model.result?.groups.first { group in group.rows.contains { row in row.path.stem == name } })
+            return (try XCTUnwrap(group.key), group.rows.map(\.path.stem).sorted())
+        }
+
+        let isMovedToTypedList = await model.moveToGroup(try VaultPath("Tasks/Moved.md"), groupKey: try column(of: "Typed list").key)
+        XCTAssertTrue(isMovedToTypedList)
+        XCTAssertNil(model.actionErrorMessage)
+        XCTAssertEqual(try text(at: "Tasks/Moved.md"), "---\nlevels:\n  - true\n  - 7\n  - a\n---\n")
+        XCTAssertEqual(try column(of: "Typed list").names, ["Moved", "Typed list"])
+
+        let isMovedToTextList = await model.moveToGroup(try VaultPath("Tasks/Moved.md"), groupKey: try column(of: "Text list").key)
+        XCTAssertTrue(isMovedToTextList)
+        XCTAssertEqual(try text(at: "Tasks/Moved.md"), "---\nlevels:\n  - \"8\"\n---\n", "A text that looks like a number stays text.")
+        XCTAssertEqual(try column(of: "Text list").names, ["Moved", "Text list"])
+    }
+
     func testCardsOfABoardGroupedByAFormulaOrAFilePropertyDoNotMove() async throws {
         for groupProperty in ["formula.urgency", "file.folder"] {
             let model = try await boardModel(groupedBy: groupProperty)

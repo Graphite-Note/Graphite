@@ -6,8 +6,8 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.54
- * Date: 28/12/2026
+ * Version: 0.55
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -653,6 +653,8 @@ final class PDFPageCommands {
     var exportDocument: PDFExportDocument?
     var isExporting = false
     var exportFilename = "Pages.pdf"
+    /// What the pages being exported lose, told once they are saved (`PDFSession.contentLostByExport`).
+    private var contentLostByExport: [String] = []
     /// A page being saved as a cover or paper of the Templates folder, while its name and group are chosen.
     var templateDraftRequest: PDFTemplateDraftRequest?
     var changeTemplateRequest: PDFChangeTemplateRequest?
@@ -767,12 +769,26 @@ final class PDFPageCommands {
         exportFilename = Self.offeredFilename(stem: session.location.deletingPathExtension().lastPathComponent, pageIndices: sortedPages)
         Task {
             do {
-                exportDocument = PDFExportDocument(data: try await session.export(pages: sortedPages))
+                let exportedPages = try await session.export(pages: sortedPages)
+                contentLostByExport = await session.contentLostByExport(pages: sortedPages)
+                exportDocument = PDFExportDocument(data: exportedPages)
                 isExporting = true
             } catch {
                 session.errorMessage.report(error)
             }
         }
+    }
+
+    /// The save panel is done: says what went wrong, or what the saved pages come without.
+    func finishExport(_ result: Result<URL, any Error>) {
+        switch result {
+        case .success:
+            guard !contentLostByExport.isEmpty else { break }
+            let listedContent = ListFormatter.localizedString(byJoining: contentLostByExport)
+            session.errorMessage = "This PDF is protected by a password, so the exported PDF comes without its \(listedContent). The original keeps them."
+        case .failure(let error): session.errorMessage.report(error)
+        }
+        exportDocument = nil
     }
 
     /// The file's whole name, with its extension: of "Lecture 1.2 page 3" alone, ".2 page 3" could be taken for one.
@@ -868,8 +884,7 @@ struct PDFPageCommandDialogs: ViewModifier {
             }
             .fileExporter(isPresented: $commands.isExporting.presented(if: isPresenting, otherwise: false), document: commands.exportDocument,
                           contentTypes: [.pdf], defaultFilename: commands.exportFilename) { result in
-                if case .failure(let error) = result { commands.session.errorMessage.report(error) }
-                commands.exportDocument = nil
+                commands.finishExport(result)
             } onCancellation: {
                 commands.exportDocument = nil // The pages would stay in memory until the PDF closes.
             }

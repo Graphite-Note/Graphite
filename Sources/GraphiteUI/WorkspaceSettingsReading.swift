@@ -6,8 +6,8 @@
  *              waits for a moment, and with them those it does not need.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 29/12/2026
+ * Version: 0.61
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -91,8 +91,12 @@ extension WorkspaceModel {
     func followMoveInSettings(from oldPath: VaultPath, to newPath: VaultPath) {
         followMoveInBookmarks(from: oldPath, to: newPath)
         followMoveInFolderStyles(from: oldPath, to: newPath)
-        if let currentVaultIdentifier { preferences.stickers.followMove(from: oldPath, to: newPath, inVault: currentVaultIdentifier) }
         guard let store else { return }
+        if let currentVaultIdentifier {
+            preferences.stickers.followMove(from: oldPath, to: newPath, inVault: currentVaultIdentifier) { folder in
+                (try? folder.url(in: store.root)).map { location in FileManager.default.fileExists(atPath: location.path) } == true // No such place: free.
+            }
+        }
         Task {
             do {
                 guard try await store.followMoveInSettings(from: oldPath, to: newPath), store === self.store else { return }

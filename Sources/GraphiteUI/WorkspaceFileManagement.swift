@@ -5,8 +5,8 @@
  * Description: File explorer actions: new folders, and moves and renames with link updates.
  *
  * Authors: Bahey Shalash
- * Version: 0.46
- * Date: 29/12/2026
+ * Version: 0.47
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -201,7 +201,7 @@ extension WorkspaceModel {
         // Before anything can suspend. The notes whose links change wait too: a save of theirs now would make another version
         // than the one the plan rewrites.
         let heldNotes = holdSavesOfOpenNotes(inside: request.path, and: updatesLinks ? Set(plan.updates.map(\.path)) : [])
-        let heldCanvases = canvasesOfEveryWindow.map { canvas in (canvas: canvas, hold: canvas.holdSaves(clock: clock)) }
+        let heldCanvases = CanvasSession.holdSaves(of: canvasesOfEveryWindow, clock: clock)
         var plannedMove = PlannedMove(links: plan, heldNotes: heldNotes, heldCanvases: heldCanvases)
         var isKept = false
         defer { if !isKept { plannedMove.releaseSaves() } }

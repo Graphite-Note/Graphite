@@ -4,14 +4,16 @@
  * Layer: Tests
  * Description: A video embed that starts playing shows the system player on the Mac (HUNT-398): SwiftUI's VideoPlayer
  *              subclasses AVKit's AVPlayerView, and without AVKit linked the Swift runtime aborts as it builds it.
+ *              A video Graphite cannot play is opened in the app the Mac has for it (HUNT-1608).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/11/2026
+ * Version: 0.11
+ * Date: 30/12/2026
  */
 
 #if os(macOS)
 import AppKit
+import ObjectiveC
 import SwiftUI
 import XCTest
 @testable import GraphiteUI
@@ -50,6 +52,52 @@ final class EmbeddedVideoPlayerMacTests: XCTestCase {
         let playerViewClass: AnyClass = try XCTUnwrap(NSClassFromString("AVPlayerView"), "AVKit is loaded, so AVPlayerView is found.")
         try await waitUntil("the embed shows AVKit's player view") {
             Self.firstView(in: window.contentView) { view in view.isKind(of: playerViewClass) } != nil
+        }
+    }
+
+    /// Notes the files this process asks the Mac to open in their app, until the test has ended, and opens none.
+    private func noteOpenedFiles() throws -> OpenedFiles {
+        let openedFiles = OpenedFiles()
+        let openFile = try XCTUnwrap(class_getInstanceMethod(NSWorkspace.self, #selector(NSWorkspace.open(_:) as (NSWorkspace) -> (URL) -> Bool)))
+        let noteFile: @convention(block) (NSWorkspace, NSURL) -> Bool = { _, location in
+            MainActor.assumeIsolated { openedFiles.locations.append(location as URL) }
+            return true
+        }
+        let systemsOpening = method_setImplementation(openFile, imp_implementationWithBlock(noteFile))
+        addTeardownBlock { @MainActor in method_setImplementation(openFile, systemsOpening) }
+        return openedFiles
+    }
+
+    @MainActor
+    private final class OpenedFiles {
+        var locations: [URL] = []
+    }
+
+    /// Open In… was a share link, which on the Mac opens no app.
+    func testAVideoGraphiteCannotPlayIsOpenedInTheAppTheMacHasForIt() async throws {
+        HostedAccessibility.turnOn(for: self)
+        let openedFiles = try noteOpenedFiles()
+        let location = try TemporaryVault.make(prefix: "UnplayableVideo", for: self).root.appendingPathComponent("Lecture.webm")
+        try Data((0..<4_000).map { index in UInt8(truncatingIfNeeded: index &* 37) }).write(to: location)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let hosting = NSHostingView(rootView: EmbeddedMediaPlayer(location: location).frame(width: 640, height: 200))
+        window.contentView = hosting
+        window.showInvisibly()
+        windows.append(window)
+
+        var openButton: HostedAccessibilityElement?
+        try await waitUntil("the button is shown once the file was read") {
+            openButton = HostedAccessibility.elements(in: hosting).first { element in element.isButton && element.label == "Open in Default App" }
+            return openButton != nil
+        }
+        XCTAssertEqual(openedFiles.locations, [], "Nothing opens by itself.")
+        XCTAssertTrue(try XCTUnwrap(openButton).press())
+        try await waitUntil("the press has reached the button") { !openedFiles.locations.isEmpty }
+        XCTAssertEqual(openedFiles.locations.map(\.standardizedFileURL), [location.standardizedFileURL], "The file itself, once.")
+        // The Mac says which app that is; one without an app for WebM has none to name.
+        if let application = NSWorkspace.shared.urlForApplication(toOpen: location) {
+            XCTAssertNotEqual(Bundle(url: application)?.bundleIdentifier, "com.graphite.study", "Graphite would show the same notice again.")
         }
     }
 

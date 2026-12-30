@@ -6,8 +6,8 @@
  *              as Obsidian 1.15 reads them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -280,7 +280,7 @@ private struct PlanBuilder {
         case .file(let path): return .note(path, display: nil)
         case .link(let link):
             guard !link.isExternal, let path = evaluator.resolveLink(link) else {
-                return .unresolvedLink(link.isWiki ? link.target : link.pathPart, display: link.display)
+                return .unresolvedLink(link.namedText, display: link.display)
             }
             return .note(path, display: link.display)
         case .list(let elements): return .list(elements.map(newItemValue))

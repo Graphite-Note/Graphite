@@ -6,8 +6,8 @@
  *              Open to the Right, Open in New Window, Copy Link), and what ⌥↩, ⌘↩ and ⌥⌘↩ follow, as in Obsidian.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.31
+ * Date: 30/12/2026
  */
 
 #if os(macOS)
@@ -43,7 +43,7 @@ extension EditorContextMenuContent {
             }
                 + [.action("Copy Link", "doc.on.doc") { Pasteboard.copy(written) }]
         case .web(let location):
-            return [.action("Open Link", "safari") { NSWorkspace.shared.open(location) },
+            return [.action("Open Link", "safari") { NSWorkspace.shared.followLink(location) },
                     .action("Copy Link", "doc.on.doc") { Pasteboard.copy(location.absoluteString) }]
         }
     }
@@ -58,7 +58,7 @@ extension NativeMarkdownEditor.Coordinator {
         case .note(let target, let isWiki):
             if placement == .currentTab { follow(target, isWiki) } else { actions.followLinkElsewhere?(target, isWiki, placement) }
         case .web(let location):
-            NSWorkspace.shared.open(location)
+            NSWorkspace.shared.followLink(location)
         }
         return true
     }

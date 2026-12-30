@@ -8,9 +8,12 @@ public enum MarkdownCodeRanges {
     private static let lineBreaks = CharacterSet(charactersIn: "\n\r")
 
     public static func ranges(in writtenText: NSString) -> [NSRange] {
-        // Asked of the string as it is given: most notes have no formula.
-        let text = writtenText.range(of: "$$", options: .literal).location == NSNotFound ? writtenText
+        // Asked of the string as it is given: most notes have no formula and no comment.
+        var text = writtenText.range(of: "$$", options: .literal).location == NSNotFound ? writtenText
             : FormulaFences.hidden(in: writtenText as String) as NSString
+        if writtenText.range(of: "%%", options: .literal).location != NSNotFound {
+            text = ObsidianComments.hidingUnclosedFences(in: text as String) as NSString
+        }
         var ranges: [NSRange] = []
         var fenceStart: Int?
         var tracker = CodeFenceTracker()

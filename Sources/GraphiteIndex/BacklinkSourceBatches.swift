@@ -6,8 +6,8 @@
  *              that one file's backlinks share with it.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 30/12/2026
  */
 
 import GRDB
@@ -119,6 +119,20 @@ extension VaultIndex {
             try database.execute(sql: """
                 UPDATE files SET size = -1 WHERE rowid IN (SELECT rowid FROM search WHERE instr(body, ']](') > 0
                   OR (instr(body, '![[') > 0 AND (instr(substr(body, instr(body, '![[')), '](') > 0 OR instr(body, ']]][') > 0)))
+                """)
+        }
+    }
+
+    /// A Markdown link's relative path (`../Note.md`) means its own file alone, and a comment or a formula in a list item no
+    /// longer makes code of the text below it. An index made before has the links as they were read then: the notes that may
+    /// hold such a link or such a fence are read again on the next scan, and no others. The canvases are read again too.
+    static func registerFencesAndRelativeLinksMigration(in migrator: inout DatabaseMigrator) {
+        migrator.registerMigration("fences-and-relative-links-28") { database in
+            try database.execute(sql: """
+                UPDATE files SET size = -1 WHERE path LIKE '%.canvas'
+                  OR rowid IN (SELECT rowid FROM search
+                        WHERE (instr(body, './') > 0 AND instr(body, '](') + instr(body, ']:') > 0)
+                           OR ((instr(body, '%%') > 0 OR instr(body, '$$') > 0) AND instr(body, '```') + instr(body, '~~~') > 0))
                 """)
         }
     }
