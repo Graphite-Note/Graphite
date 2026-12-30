@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-30 01:48
+
+- Added: Photo Library in a note offers videos too, not only photos. Each video is copied into the vault and shown in the note.
+- Changed [iPad, iPhone]: On iOS 26 and iPadOS 26, the library shows the pictures of a vault kept on the device much sooner.
+- Changed [iPad, iPhone]: Opening a vault kept on the device itself takes less work in the background.
+
 ### 2026-12-29 20:34
 
 - Changed [Mac]: Graphite shows your last note sooner when it starts. The toolbar's buttons follow a moment later.

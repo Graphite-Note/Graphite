@@ -6,11 +6,12 @@
  *              the `suggestions` domain of `VaultUsageStore`): an exact name first, then use, then the matching order.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import XCTest
+import GraphiteTestSupport
 import GraphiteCore
 @testable import GraphiteUI
 
@@ -51,9 +52,7 @@ final class SuggestionRankingTests: XCTestCase {
     }
 
     func testTheStoreKeepsEachVaultsSuggestionScoresOnTheDevice() throws {
-        let suiteName = "SuggestionRankingTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = try IsolatedDeviceState.make(prefix: "SuggestionRankingTests", for: self).preferences
         let vault = UUID()
         let store = VaultUsageStore(defaults: defaults)
         store.record("tag:travel", in: .suggestions, forVault: vault, at: start)

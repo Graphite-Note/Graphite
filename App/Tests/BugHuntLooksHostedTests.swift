@@ -7,7 +7,7 @@
  *              stopping a scan being prepared, the locked PDF's prompt and the author written into a PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 29/12/2026
  */
 
@@ -439,9 +439,7 @@ final class BugHuntLooksHostedTests: SettingsHostedTestCase {
 
     func testInkAndMarkupsSavedHereNameTheChosenAuthorAndNeverMobileUser() throws {
         let folder = try makeVault(files: [:])
-        let suiteName = "BugHuntLooks-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = try IsolatedDeviceState.make(prefix: "BugHuntLooks", for: self).preferences
         for chosenName in ["Ada Lovelace", nil] as [String?] {
             if let chosenName { defaults.set(chosenName, forKey: PDFAnnotationAuthor.preferenceKey) } else { defaults.removeObject(forKey: PDFAnnotationAuthor.preferenceKey) }
             let author = PDFAnnotationAuthor(defaults: defaults)

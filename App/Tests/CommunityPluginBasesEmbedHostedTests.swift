@@ -5,8 +5,8 @@
  * Description: Several plugin-drawn base embeds in the app's own panes on the simulator.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 25/12/2026
+ * Version: 0.9
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -109,7 +109,8 @@ final class CommunityPluginBasesEmbedHostedTests: XCTestCase {
 
     /// A sheet may not be wider than the screen it is on, or the plugin's controls are cut off.
     func testAPluginsPanelFitsAPhonesWidth() throws {
-        let panel = UIHostingController(rootView: CommunityPluginPanel(host: CommunityPluginHost(defaults: UserDefaults(suiteName: UUID().uuidString) ?? .standard)))
+        let defaults = try IsolatedDeviceState.make(prefix: "CommunityPluginPanel", for: self).preferences
+        let panel = UIHostingController(rootView: CommunityPluginPanel(host: CommunityPluginHost(defaults: defaults)))
         let width = panel.sizeThatFits(in: CGSize(width: 320, height: 800)).width
         XCTAssertLessThanOrEqual(width, 320)
     }

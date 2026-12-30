@@ -6,17 +6,16 @@
  *              on stays on, and how they are kept on the device.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 import XCTest
+import GraphiteTestSupport
 @testable import GraphiteUI
 
 final class LassoSelectionKindsTests: XCTestCase {
     private func defaults() throws -> UserDefaults {
-        let suiteName = "LassoSelectionKindsTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        addTeardownBlock { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        let defaults = try IsolatedDeviceState.make(prefix: "LassoSelectionKindsTests", for: self).preferences
         return defaults
     }
 

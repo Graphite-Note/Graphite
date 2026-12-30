@@ -8,8 +8,8 @@
  *              color as a swatch, a picked one at once, scrolling the strip to it (Docs/PDF-annotation-todo.md section 3).
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 18/11/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -52,9 +52,7 @@ final class PencilColorRowScrollingHostedTests: XCTestCase {
     // MARK: The bar
 
     private func makeDefaults(favorites: [PaletteColor]) throws -> UserDefaults {
-        let suiteName = "PencilColorRowScrolling-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suiteName) }
+        let defaults = try IsolatedDeviceState.make(prefix: "PencilColorRowScrolling", for: self).preferences
         defaults.set(try JSONEncoder().encode(favorites), forKey: GraphitePreferences.colorPaletteKey)
         return defaults
     }

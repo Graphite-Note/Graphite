@@ -7,7 +7,7 @@
  *              a byte-order mark off a file.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
+ * Version: 0.10
  * Date: 29/12/2026
  */
 
@@ -60,9 +60,7 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
 
     /// Adds the line as the shortcut does, with `vault` as the vault opened last.
     private func addByShortcut(_ text: String, to vault: URL, openNotes: OpenNoteFiles, date: Date) async throws -> TodaysNoteShortcut.Outcome {
-        let suiteName = "WorkspaceOpenNoteWritesTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = try IsolatedDeviceState.make(prefix: "WorkspaceOpenNoteWritesTests", for: self).preferences
         var vaults = VaultList()
         vaults.recordOpening(name: "Study", location: try VaultLocator.location(forPickedFolder: vault), path: vault.path, at: .now)
         defaults.set(try JSONEncoder().encode(vaults), forKey: "GraphiteKnownVaults")

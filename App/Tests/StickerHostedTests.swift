@@ -7,8 +7,8 @@
  *              a sticker placed in a drawing, and one chosen in the sheet.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -23,19 +23,15 @@ import GraphiteCore
 @MainActor
 final class StickerHostedTests: XCTestCase {
     private var vault: TemporaryVault!
-    private var preferencesName = ""
+    private var deviceState: IsolatedDeviceState!
 
     override func setUp() async throws {
         vault = try TemporaryVault.make(prefix: "StickerHosted", for: self)
-        preferencesName = "StickerHosted-\(UUID().uuidString)"
-    }
-
-    override func tearDown() async throws {
-        UserDefaults().removePersistentDomain(forName: preferencesName)
+        deviceState = try IsolatedDeviceState.make(prefix: "StickerHosted", for: self)
     }
 
     private func makeStickers() throws -> StickerCollection {
-        let preferences = StickerPreferences(defaults: try XCTUnwrap(UserDefaults(suiteName: preferencesName)))
+        let preferences = StickerPreferences(defaults: deviceState.preferences)
         return StickerCollection(store: VaultStore(root: vault.root), preferences: preferences, showProblem: { _ in }) { _ in }
     }
 

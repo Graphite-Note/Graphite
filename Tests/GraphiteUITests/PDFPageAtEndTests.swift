@@ -6,8 +6,8 @@
  *              it adds, its one undo step, and the zoom saved for writing.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 26/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -233,9 +233,7 @@ final class PDFPageAtEndTests: XCTestCase {
     // MARK: The zoom saved for writing
 
     func testTheWritingZoomIsKeptAndShownOnlyOnceSaved() throws {
-        let suiteName = "PDFWritingZoom-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = try IsolatedDeviceState.make(prefix: "PDFWritingZoom", for: self).preferences
         let writingZoom = PDFWritingZoom(defaults: defaults)
         XCTAssertNil(writingZoom.scale)
         defaults.set(true, forKey: PDFWritingZoom.showsWhenWritingStartsKey)

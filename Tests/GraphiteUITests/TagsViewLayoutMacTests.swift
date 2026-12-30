@@ -6,7 +6,7 @@
  *              the Mac's main thread.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 29/12/2026
  */
 
@@ -39,7 +39,7 @@ final class TagsViewLayoutMacTests: XCTestCase {
             [TagCount(tag: "topic-\(index)", fileCount: 2), TagCount(tag: "topic-\(index)/part", fileCount: 1)]
         }
         overview.hasLoadedTags = true
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "TagsViewLayoutMacTests-\(UUID().uuidString)"))
+        let defaults = try IsolatedDeviceState.make(prefix: "TagsViewLayoutMacTests", for: self).preferences
         let list = List { VaultTagsList(workspace: WorkspaceModel(), overview: overview) }
             .listStyle(.sidebar)
             .defaultAppStorage(defaults)

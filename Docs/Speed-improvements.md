@@ -82,6 +82,13 @@ How to read the figures:
 | The same, until the note is there | 690 ms | 640 ms |
 | The first index of a vault of 1,000 notes just written into Graphite's own folder, iPhone, iOS 26.5, load 91 to 485 ([section 26](Snappiness-iPhone-and-iPad-todo.md)) | 68 to 92 s | 0.14 to 0.26 s |
 | The same, iPad, iOS 26.5, load 31 to 203 | 54 to 77 s | 0.14 to 0.26 s |
+| A list of 1,000 notes in Graphite's own folder checked for second versions, in the background, iPhone, iOS 26.5, load 81 ([section 27](Snappiness-iPhone-and-iPad-todo.md)) | 20 to 33 s | 0.07 to 0.09 s |
+| The same, iPad, iOS 26.5 | 20 to 32 s | 0.08 to 0.09 s |
+| The same, iPhone and iPad, iOS 27.2, load 245 | 3.2 to 3.4 s | 0.11 to 0.13 s |
+| A page of 32 library tiles of notes in Graphite's own folder, iPhone, iOS 26.5, load 269 ([section 28](Snappiness-iPhone-and-iPad-todo.md)) | 1,524 ms | 55 ms |
+| The same, iPad, iOS 26.5 | 1,551 ms | 61 ms |
+| The same with pictures, iPhone and iPad, iOS 26.5 | 1,116 and 1,818 ms | 147 and 83 ms |
+| The same with PDFs, iPhone and iPad, iOS 26.5 | 1,264 and 372 ms | 72 and 72 ms |
 | The same, iPhone, iOS 27.2, load 91 to 485 | 0.84 to 1.82 s | 0.16 to 0.19 s |
 | The same, iPad, iOS 27.2, load 31 to 203 | 1.00 to 1.42 s | 0.19 to 0.21 s |
 

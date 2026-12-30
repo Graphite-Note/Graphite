@@ -49,6 +49,20 @@ final class FileVersionConflictTests: XCTestCase {
         XCTAssertFalse(store.hasConflictVersions(at: folder.appendingPathComponent("Missing.md")), "A file that does not exist has none either.")
     }
 
+    /// No provider syncs the app's own folder on iPhone and iPad, and iOS 26 took 19 ms a file to say that it has no versions.
+    func testAFileInAFolderNoProviderSyncsIsNotAskedAbout() throws {
+        try addVersion("a version the system would name\n")
+        XCTAssertTrue(store.hasConflictVersions(at: note))
+        XCTAssertFalse(FileProviderConflictVersions(listing: .everyOtherVersion, unsyncedFolder: folder).hasConflictVersions(at: note))
+        let neighbour = FileProviderConflictVersions(listing: .everyOtherVersion, unsyncedFolder: folder.appendingPathComponent("Lect"))
+        XCTAssertTrue(neighbour.hasConflictVersions(at: note), "A file beside the folder, whose name starts with the folder's, is asked about.")
+        let link = folder.appendingPathComponent("Link to the vault")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder)
+        XCTAssertFalse(FileProviderConflictVersions(listing: .everyOtherVersion, unsyncedFolder: link).hasConflictVersions(at: note),
+                       "A device names its folders under /var and /private/var, one a link to the other.")
+        XCTAssertNil(FileProviderConflictVersions.applicationFolder, "A Mac's home folder can be synced.")
+    }
+
     func testVersionsAreListedNewestFirstWithTheirDateAndSize() throws {
         try addVersion("older version\n", modified: Date(timeIntervalSince1970: 1_700_000_000))
         try addVersion("the newer version of the text\n", modified: Date(timeIntervalSince1970: 1_750_000_000))

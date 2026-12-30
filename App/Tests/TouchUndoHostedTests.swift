@@ -10,7 +10,7 @@
  *              `undo:` and `redo:` sent from the first responder reach its history.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
+ * Version: 0.7
  * Date: 29/12/2026
  */
 #if os(iOS)
@@ -33,7 +33,7 @@ final class TouchUndoHostedTests: XCTestCase {
     override func setUp() async throws {
         XCTAssertNil(SynthesizedTouches.unavailableReason)
         XCTAssertEqual(UIDevice.current.userInterfaceIdiom, .pad, "Undo by touch is the iPad's; the hosted suite runs on an iPad.")
-        preferences = UserDefaults(suiteName: "TouchUndoHostedTests-\(UUID().uuidString)")
+        preferences = try IsolatedDeviceState.make(prefix: "TouchUndoHostedTests", for: self).preferences
         PencilActivity.forgetPencil()
         try await waitUntilThePencilIsAway()
     }

@@ -7,8 +7,8 @@
  *              a task sent to a Reminders list and completed there, and open reminders brought into a note.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -246,9 +246,7 @@ final class CalendarLiveStoreHostedTests: XCTestCase {
 
     /// A device's preferences and folders, which a launch of Graphite reads again.
     private func makeDevice() throws -> (defaults: UserDefaults, folders: URL) {
-        let suiteName = "LiveCalendar-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suiteName) }
+        let defaults = try IsolatedDeviceState.make(prefix: "LiveCalendar", for: self).preferences
         return (defaults, try TemporaryVault.make(prefix: "LiveCalendarFolders", for: self).root)
     }
 

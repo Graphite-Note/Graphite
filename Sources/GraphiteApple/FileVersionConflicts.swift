@@ -43,12 +43,28 @@ public struct FileProviderConflictVersions: ConflictVersionStore {
     }
 
     private let listing: Listing
+    private let unsyncedFolder: URL?
 
-    public init(listing: Listing = .unresolvedConflicts) {
+    /// - Parameter unsyncedFolder: A folder no provider syncs, so nothing in it can have versions from another device and
+    ///   the system is not asked about its files.
+    public init(listing: Listing = .unresolvedConflicts, unsyncedFolder: URL? = Self.applicationFolder) {
         self.listing = listing
+        self.unsyncedFolder = unsyncedFolder
+    }
+
+    /// The app's own folder on iPhone and iPad, with the vaults Files shows under On My iPhone › Graphite: no provider keeps
+    /// versions there, yet iOS 26 took 19 ms a file to say so. A vault in iCloud Drive or a provider's folder lies elsewhere.
+    /// A Mac's home folder can be synced (Desktop and Documents in iCloud), so there every file is asked about.
+    public static var applicationFolder: URL? {
+        #if os(iOS)
+        URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+        #else
+        nil
+        #endif
     }
 
     public func hasConflictVersions(at location: URL) -> Bool {
+        if let unsyncedFolder, OpenedFileStaging.isInside(location, folder: unsyncedFolder) { return false }
         if listing == .unresolvedConflicts {
             var freshLocation = location
             freshLocation.removeAllCachedResourceValues()

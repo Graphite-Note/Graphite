@@ -6,8 +6,8 @@
  *              the fountain pen draws thin lines.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 28/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -30,7 +30,7 @@ final class InkChoiceResponsivenessHostedTests: XCTestCase {
     /// The options draw a sample of each ink; in a color not shown before, PencilKit's drawing of them held the main
     /// thread for up to seconds (issue #403).
     func testTheInkOptionsLeaveTheMainThreadFreeWhileTheirSamplesAreDrawn() async throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "InkOptions-\(UUID().uuidString)"))
+        let defaults = try IsolatedDeviceState.make(prefix: "InkOptions", for: self).preferences
         let toolbox = PencilToolbox(defaults: defaults)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)

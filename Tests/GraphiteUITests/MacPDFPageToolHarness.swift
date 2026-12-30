@@ -6,8 +6,8 @@
  *              keyboard's events on it, for the tests of the markup row's page tools.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 #if os(macOS)
@@ -55,10 +55,8 @@ struct MacPDFPageToolHarness {
         session.pdfView = view
         let toolbar = PDFMarkupToolbar()
         let interaction = MacPDFMarkupInteraction(session: session, view: view)
-        let suiteName = "\(prefix)-\(UUID().uuidString)"
-        interaction.pageToolPreferences = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        interaction.pageToolPreferences = try IsolatedDeviceState.make(prefix: prefix, for: testCase).preferences
         interaction.currentDate = currentDate
-        testCase.addTeardownBlock { UserDefaults().removePersistentDomain(forName: suiteName) }
         interaction.toolbar = toolbar
         view.markupInteraction = interaction
         interaction.input = PDFAnnotationInput(isEnabled: true, drawsWithFinger: false, showsToolPicker: false)

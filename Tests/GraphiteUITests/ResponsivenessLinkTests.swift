@@ -22,9 +22,7 @@ final class ResponsivenessLinkTests: XCTestCase {
     }
 
     func testOnStartsAndKeepsTheRecorderOnAndOffStopsIt() throws {
-        let suiteName = "ResponsivenessLinkTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = try IsolatedDeviceState.make(prefix: "ResponsivenessLinkTests", for: self).preferences
         let folder = try TemporaryVault.make(prefix: "ResponsivenessLink", for: self).root.appendingPathComponent("Responsiveness")
         let recorder = ResponsivenessRecorder(startsUnderDebugger: true)
 

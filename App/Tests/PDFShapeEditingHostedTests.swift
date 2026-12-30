@@ -7,8 +7,8 @@
  *              and deletes it, each one step with the Mac's names; the saved file keeps standard /Square and /Line.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -177,9 +177,7 @@ final class PDFShapeEditingHostedTests: XCTestCase {
     /// step when the picker closes and joins the favorite colors, which the menu then lists.
     func testOtherColorGivesTheBorderAnyColourAsOneStepAndKeepsIt() async throws {
         let (session, controller, pdfView, page) = try await show()
-        let suiteName = "PDFShapeOtherColor-\(UUID().uuidString)"
-        let preferences = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        addTeardownBlock { preferences.removePersistentDomain(forName: suiteName) }
+        let preferences = try IsolatedDeviceState.make(prefix: "PDFShapeOtherColor", for: self).preferences
         controller.preferences = preferences
         XCTAssertTrue(controller.selectShape(at: pdfView.convert(CGPoint(x: 130, y: 430), from: page)))
         let border = try XCTUnwrap(controller.menu()?.children.first { element in element.title == "Border" } as? UIMenu)

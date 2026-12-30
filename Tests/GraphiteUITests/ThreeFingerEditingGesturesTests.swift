@@ -6,24 +6,19 @@
  *              hand resting while Apple Pencil writes.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 15/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 import XCTest
+import GraphiteTestSupport
 @testable import GraphiteUI
 
 /// HUNT-422: a hand resting while Apple Pencil writes double-tapped with three fingers and undid the writing.
 final class ThreeFingerEditingGesturesTests: XCTestCase {
     private var defaults: UserDefaults!
-    private var suiteName = ""
 
-    override func setUp() {
-        suiteName = "ThreeFingerEditingGesturesTests-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
-    }
-
-    override func tearDown() {
-        defaults.removePersistentDomain(forName: suiteName)
+    override func setUpWithError() throws {
+        defaults = try IsolatedDeviceState.make(prefix: "ThreeFingerEditingGesturesTests", for: self).preferences
     }
 
     func testTheGesturesAreOnUntilTurnedOffInSettingsUnderAKeyThatStays() {

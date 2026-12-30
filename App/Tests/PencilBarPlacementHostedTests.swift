@@ -8,8 +8,8 @@
  *              HUNT-310, HUNT-311, HUNT-317).
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 22/12/2026
+ * Version: 0.11
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -252,13 +252,11 @@ final class PencilBarPlacementHostedTests: XCTestCase {
     func testEveryFavoriteColorAndTheRulerAreButtonsOnTheBarAtEveryWidthOfTheElevenInchIPad() async throws {
         // Settings of their own, which hold no colors and no toolbox: the row shows the default favorite colors and the
         // default presets, with the pen in use, whatever this device holds (the physical iPad has no pen preset).
-        let suiteName = "PencilBarColors-\(UUID().uuidString)"
-        let isolatedDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let isolatedDefaults = try IsolatedDeviceState.make(prefix: "PencilBarColors", for: self).preferences
         let toolbox = PencilToolbox(defaults: isolatedDefaults)
         try Self.setAccessibilityRuntimeEnabled(true)
         defer {
             try? Self.setAccessibilityRuntimeEnabled(false) // Left on, it slows later tests and changes nothing they check.
-            isolatedDefaults.removePersistentDomain(forName: suiteName)
         }
         XCTAssertEqual(toolbox.presetInUse.ink, .pen)
         let favorites = PaletteColor.defaultPalette

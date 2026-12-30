@@ -6,12 +6,13 @@
  *              headings it lists, the phone's names for commands, and where each vault's use is kept.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import XCTest
 import SwiftUI
+import GraphiteTestSupport
 import GraphiteCore
 @testable import GraphiteIndex
 @testable import GraphiteUI
@@ -170,9 +171,7 @@ final class PaletteRankingTests: XCTestCase {
     }
 
     func testEachVaultKeepsItsOwnUseAndSearchesOnTheDeviceAndForgetsThemWithTheVault() throws {
-        let suite = "VaultUsageStoreTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try IsolatedDeviceState.make(prefix: "VaultUsageStoreTests", for: self).preferences
         let vaultA = UUID(), vaultB = UUID()
         let store = VaultUsageStore(defaults: defaults)
         store.record("Plan.md", in: .files, forVault: vaultA, at: now)

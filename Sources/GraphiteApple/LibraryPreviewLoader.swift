@@ -6,8 +6,8 @@
  *              picture scaled down, a note's first lines.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 12/11/2026
+ * Version: 0.6
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -73,8 +73,15 @@ public struct LibraryPreviewLoader: Sendable {
         return .note(summary, picture: picture)
     }
 
-    /// A file iCloud or another provider has not downloaded is read only when opened.
-    static func isOnThisDevice(_ location: URL) -> Bool {
+    /// A file iCloud or another provider has not downloaded is read only when opened. In a folder no provider syncs every file
+    /// is here, so the provider is not asked: iOS 26 takes 10 ms or more for each file, and a folder's tiles came up to 1.8 s later.
+    static func isOnThisDevice(_ location: URL, unsyncedFolder: URL? = FileProviderConflictVersions.applicationFolder,
+                               askingProvider isDownloaded: (URL) -> Bool = Self.isDownloaded) -> Bool {
+        if let unsyncedFolder, OpenedFileStaging.isInside(location, folder: unsyncedFolder) { return true }
+        return isDownloaded(location)
+    }
+
+    static func isDownloaded(_ location: URL) -> Bool {
         guard let values = try? location.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]), // Unknown is local.
               values.isUbiquitousItem == true else { return true }
         return values.ubiquitousItemDownloadingStatus == .current

@@ -6,7 +6,7 @@
  *              number that asks for a page, and a page that takes no line of Apple Pencil put right.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 29/12/2026
  */
 #if os(iOS)
@@ -178,9 +178,7 @@ final class PDFsSideBySideHostedTests: XCTestCase {
     func testAColorOnlyDraggedToInThePickerIsAddedAsItCloses() async throws {
         XCTAssertNil(SynthesizedTouches.unavailableReason)
         for label in ["Add to Favorite Colors", "Other Color"] {
-            let suiteName = "PDFsSideBySide-\(UUID().uuidString)"
-            let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-            addTeardownBlock { UserDefaults().removePersistentDomain(forName: suiteName) }
+            let defaults = try IsolatedDeviceState.make(prefix: "PDFsSideBySide", for: self).preferences
             let toolbox = PencilToolbox(defaults: defaults)
             let colorsBefore = GraphitePreferences.colorPalette(decoding: nil)
             defaults.set(try JSONEncoder().encode(colorsBefore), forKey: GraphitePreferences.colorPaletteKey)

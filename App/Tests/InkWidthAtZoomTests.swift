@@ -6,8 +6,8 @@
  *              draws larger to stay sharp, and in a drawing, whose canvas the person zooms.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 28/12/2026
+ * Version: 0.12
+ * Date: 29/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -472,7 +472,7 @@ final class InkWidthAtZoomTests: XCTestCase {
     /// 16.4 points of the screen: Graphite's own eraser cuts it, the one point chosen on a zoomed page too.
     func testTheSmallestPixelEraserCutsItsOwnWidthOnAZoomedPage() async throws {
         let smallest = PencilEraserWidths.range.lowerBound
-        var chosen = PencilToolbox(defaults: try XCTUnwrap(UserDefaults(suiteName: "SmallestEraser-\(UUID().uuidString)"))).selection
+        var chosen = PencilToolbox(defaults: try IsolatedDeviceState.make(prefix: "SmallestEraser", for: self).preferences).selection
         chosen.kind = .eraser
         chosen.erasesWholeStrokes = false
         chosen.eraserWidth = smallest
