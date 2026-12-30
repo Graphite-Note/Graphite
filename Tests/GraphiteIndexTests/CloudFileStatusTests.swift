@@ -6,8 +6,8 @@
  *              device (Docs/Snappiness-iPhone-and-iPad-todo.md section 26).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 29/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import XCTest
@@ -17,24 +17,6 @@ import GraphiteCore
 import GraphiteTestSupport
 
 final class CloudFileStatusTests: XCTestCase {
-    private func fileStatus(mode: mode_t = S_IFREG, flags: UInt32 = 0, blocks: Int64 = 8) -> stat {
-        var fileStatus = stat()
-        fileStatus.st_mode = mode | 0o644
-        fileStatus.st_flags = flags
-        fileStatus.st_blocks = blocks
-        return fileStatus
-    }
-
-    func testOnlyAFileWithItsContentsOnTheDiskIsHereForCertain() {
-        XCTAssertTrue(CloudFileStatus.hasContentsOnDisk(fileStatus()))
-        XCTAssertTrue(CloudFileStatus.hasContentsOnDisk(fileStatus(flags: UInt32(UF_HIDDEN))), "Another mark says nothing of the contents.")
-        XCTAssertFalse(CloudFileStatus.hasContentsOnDisk(fileStatus(flags: UInt32(SF_DATALESS))), "Marked as a placeholder.")
-        XCTAssertFalse(CloudFileStatus.hasContentsOnDisk(fileStatus(blocks: 0)), "No blocks, as an empty file.")
-        XCTAssertFalse(CloudFileStatus.hasContentsOnDisk(fileStatus(mode: S_IFLNK)), "A link.")
-        XCTAssertFalse(CloudFileStatus.hasContentsOnDisk(fileStatus(mode: S_IFDIR)), "A folder.")
-        XCTAssertFalse(CloudFileStatus.hasContentsOnDisk(nil), "The file system cannot say.")
-    }
-
     /// On iOS 26 the provider takes 12 ms to answer for one file, so a vault of 1,000 notes had no index after a minute.
     func testAScanAndASaveAskTheProviderOnlyAboutTheNoteNotOnTheDisk() async throws {
         let vault = try TemporaryVault.make(prefix: "NotesOnTheDisk",

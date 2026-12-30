@@ -6454,6 +6454,16 @@ Measured frame by frame in 96 returns to a note scrolled partly down (four kinds
   Cause: only how far the view was scrolled was kept. The lazy stack made anew counts the blocks above from an estimate, another one each time, so the same distance down is other text. The text was also shown by a task, which runs after the view's first frame, and the scroll came after that.
   Done 2026-12-29: the block at the top and how it stood are kept (`ReadingPlaceLeft`). The view shows the note's kept blocks in its first frame and corrects its place after each layout within that frame (`ReadingReturn`). In 72 returns none was off by more than 1.7 points, and no frame showed the note anywhere else. Tests: `ReadingViewStartingPlaceTests.testANoteComesBackAtTheTextItWasLeftAt` on the Mac, which fails without the fix, `ReadingPlaceLeftTests`, and `PencilWorkspaceTests.testReadingPositionSurvivesViewRecreationAndNewHeadingTakesPriority`, which now reads every frame. The text is at its place about as soon as before, and the main thread works 10 to 20 % longer for it: this is a fix, not a gain in speed.
 
+## 75. Plugins waited without end for a note a file provider did not answer for (2026-12-29)
+
+Issue: [#622](https://github.com/Graphite-Note/Graphite/issues/622)
+
+Found by reading the plugin runtime's queue before a change to how it asks about files in the cloud, then tried under Node with a vault of 40 notes in which some reads never answer. Not seen in the app: it takes a file provider that does not answer, and how iCloud behaves there cannot be tried without an account.
+
+- [x] **HUNT-1198** (medium, bug, proven) With community plugins on, a note whose read never ended kept plugins that wait for the whole vault, such as those that query it, waiting without end (`resolved` never came). With two such notes the reading of the vault stopped, and with four no other note was read for plugins either. `community-plugin-runtime-metadata.js`.
+  Cause: the runtime reads at most four notes at once, two of them for the pass over the vault, and a read gave its place back only when it ended.
+  Done 2026-12-29: a read without an answer for 10 seconds gives its place to the next one, and whoever waits for it goes on without the note. Its answer is still taken when it comes, unless the note was read or written since, and plugins hear of it (`changed`). An overdue read still holds a thread of the app, so with 8 of them the pass over the vault ends without the notes left, which are read when a plugin asks for them, and with 16 no note is read for plugins until one answers. Tests: `overdue-note-reads.test.js` (12), of which 11 fail without the fix. Checked 2026-12-30, HUNT-1198 and section 29 of [Snappiness-iPhone-and-iPad-todo.md](Snappiness-iPhone-and-iPad-todo.md) together: 20 hosted plugin tests passed on each of four simulators (iPhone and iPad, iOS 26.5 and 27.2), 360 package tests on the Mac without a failure, the runtime's 244 Node tests, every check script, and the iOS and Mac builds. Not run: the 15 hosted and 47 Node tests that need real plugins, which were not built here.
+
 ## 76. Tests that left preference files behind (2026-12-29)
 
 Issue: [#620](https://github.com/Graphite-Note/Graphite/issues/620)
