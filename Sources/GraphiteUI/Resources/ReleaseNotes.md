@@ -2,17 +2,30 @@
 
 ## 1.0.3
 
-### 2026-12-30 23:16
+### 2026-12-30 23:42
 
 - Changed: Large PDFs open sooner.
 - Changed: While many notes arrive from iCloud, saving no longer waits for them.
 - Changed: Community plugins that need every note in the vault are ready sooner.
 - Changed: In the reading view, photos side by side keep their place while they load.
+- Changed [iPad, Mac]: A canvas open in two windows is one board. Each window shows every change at once, and a change in one empties Undo in the other.
+- Changed [iPad, Mac]: Writing on different pages of one PDF in two windows saves both without a question.
 - Fixed [iPad, iPhone]: A note full of photos no longer jumps while you scroll in Live Preview, and its photos are there sooner.
 - Fixed [iPad, iPhone]: A tap above, below or beside photos puts the cursor there. The photos stay as they are, and the note no longer jumps.
 - Fixed [iPad, iPhone]: The cursor below or between tall photos no longer ends up behind the keyboard.
 - Fixed: A photo next to the cursor no longer turns into its text.
 - Fixed: A note that ends with photos or a long table scrolls all the way to its end.
+- Fixed: A change another app makes to a note at the moment Graphite saves it is no longer lost, in vaults kept on the device itself.
+- Fixed: Search finds Korean, Japanese, Cyrillic and Greek words in text copied from a PDF.
+- Fixed: Links to Graphite in a note, such as those between the guides, work in the reading view.
+- Fixed: Deleting another app's comment on a PDF removes it from the file even when it has a reply. The reply stays.
+- Fixed: Writing or arranging on a PDF page keeps another app's highlights above its text boxes and shapes.
+- Fixed: Exported pages of a password-protected PDF keep formatted comments, and Graphite says when attached files, sounds or films are left out.
+- Fixed: In a base grouped by a list, a card dropped in a column keeps numbers and checkboxes as they are.
+- Fixed: A tab follows a file renamed outside Graphite when only its capitals changed.
+- Fixed: A community plugin turned on or off on another device follows when you come back to Graphite.
+- Fixed: A code fence inside a hidden comment or a formula no longer hides the links below it.
+- Fixed: A link such as ../Note.md to a file that is gone no longer counts as a backlink of another note with that name.
 
 ### 2026-12-30 20:29
 
