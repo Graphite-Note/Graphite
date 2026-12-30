@@ -7,8 +7,8 @@
  *              item's bullet or number before them.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 29/12/2026
+ * Version: 0.8
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -93,10 +93,11 @@ struct LivePreviewImageLineView: View {
     }
 
     /// The line's height before its view has measured itself: its pictures at their widths,
-    /// four by three where no height is given, and its text as a line of text, in rows as
+    /// four by three where neither their shape is known nor a height is given, and its text as a line of text, in rows as
     /// `ImageLineFlowLayout` places them. The pictures' sizes are zoomed by `zoomScale`, as
     /// the note's text is (`NoteFontSize.zoomScale`).
-    nonisolated static func estimatedHeight(of pieces: [ImageLinePiece], columnWidth: CGFloat, zoomScale: Double = 1) -> CGFloat {
+    nonisolated static func estimatedHeight(of pieces: [ImageLinePiece], columnWidth: CGFloat, zoomScale: Double = 1,
+                                            pictureAspectRatio: (EmbedReference) -> CGFloat? = { _ in nil }) -> CGFloat {
         let markerWidth: CGFloat = pieces.contains { piece in if case .listMarker = piece { true } else { false } } ? estimatedMarkerWidth : 0
         let columnWidth = max(columnWidth - markerWidth, 1)
         let sizes = pieces.compactMap { piece -> CGSize? in
@@ -107,6 +108,10 @@ struct LivePreviewImageLineView: View {
                 return CGSize(width: min(columnWidth, CGFloat(text.count) * estimatedCharacterWidth), height: estimatedTextHeight)
             case .image(let embed):
                 let displaySize = embed.displaySize?.scaled(by: zoomScale)
+                if let aspectRatio = pictureAspectRatio(embed), aspectRatio > 0 {
+                    let width = min(displaySize.map { size in CGFloat(size.fittedWidth(aspectRatio: aspectRatio)) } ?? columnWidth, columnWidth)
+                    return CGSize(width: width, height: width / aspectRatio)
+                }
                 let width = min(displaySize.map { size in CGFloat(size.width) } ?? columnWidth, columnWidth)
                 return CGSize(width: width, height: displaySize?.height.map { height in CGFloat(height) } ?? width * 3 / 4)
             }

@@ -5,7 +5,7 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.156
+ * Version: 0.157
  * Date: 30/12/2026
  */
 
@@ -632,6 +632,13 @@ actor ReadingViewBuilder {
         }
     }
 
+    /// The Markdown of a picture inside a line. One the note gives a width keeps its room until it is decoded (`VaultPictureRoom`).
+    private static func inlinePicture(at location: URL, name: String, displaySize: EmbedDisplaySize?, version: Int) -> String {
+        if displaySize != nil { ReadingPictureShapes.shared.read(location) }
+        let address = PreviewImageFragment.url(for: location, displaySize: displaySize, version: version)
+        return "![\(escapedLabel(name))](\(GraphiteOpenLink.markdownDestination(address)))"
+    }
+
     /// A picture's block, with its shape known before its pixels are drawn.
     private func picture(_ embed: EmbedReference, path: VaultPath, location: URL, configuration: ReadingConfiguration) -> RenderedBlock {
         ReadingPictureShapes.shared.read(location)
@@ -815,8 +822,7 @@ actor ReadingViewBuilder {
                 if DocumentKind(path: path) == .pdf { isInlineImage = await imageService.isEmbeddedDrawingPDF(at: location) }
                 if isInlineImage {
                     let displaySize = link.label.flatMap(EmbedDisplaySize.parse(label:))
-                    let imageLocation = PreviewImageFragment.url(for: location, displaySize: displaySize, version: configuration.fileVersion(of: path))
-                    replacement = "![\(Self.escapedLabel(path.stem))](\(GraphiteOpenLink.markdownDestination(imageLocation)))"
+                    replacement = Self.inlinePicture(at: location, name: path.stem, displaySize: displaySize, version: configuration.fileVersion(of: path))
                 } else if let player = InlineAudioAttachment.markdown(name: path.name, location: location) {
                     // A player in the line, as Obsidian has inside text and table cells.
                     inlineAudioLocations.insert(location)
@@ -1578,6 +1584,7 @@ struct MarkdownPreview: View {
     /// Counts the tasks ticked in embedded notes. Their text is read from their files, so
     /// the note is built again although its own text is the same.
     @State private var embeddedNoteTaskEditCount = 0
+    @State private var picturesAhead = ReadingPicturesAhead()
     #if canImport(UIKit)
     /// The pictures of the note's diagrams, painted off the main actor and kept while the view is open.
     @State private var diagramPictures = ReadingDiagramPictures()
@@ -1699,6 +1706,7 @@ struct MarkdownPreview: View {
             // A diagram's SVG without a title is named after the note.
             .environment(\.readingDiagramNoteName, path.stem)
             .followingEmbeddedFiles(of: configuration)
+            .environment(\.readingPicturesAhead, picturesAhead)
             #if canImport(UIKit)
             .environment(\.readingDiagramPictures, diagramPictures)
             #endif
@@ -1994,6 +2002,7 @@ struct MarkdownPreview: View {
         shownBuildKey = build.key
         if build.blocks.isEmpty { didShowText?() }
         mediaPlayers.keepPlaybacks(for: Self.mediaLocations(in: build.blocks).union(build.inlineAudioLocations))
+        picturesAhead.showNote(build.blocks)
         #if canImport(UIKit)
         diagramPictures.showNote(build.blocks)
         #endif
@@ -2333,7 +2342,7 @@ struct ReadingBlocksView: View {
                 BaseFileEmbedView(path: path, viewName: viewName, openWithoutContext: openFile).textual.excludedFromSelectAll()
             case .image(_, let path, let location, let displaySize, let version):
                 ScreenOrPaperEmbed(block: block) {
-                    ReadingImageBlock(path: path, location: location, displaySize: displaySize, version: version)
+                    ReadingImageBlock(blockIdentifier: block.id, path: path, location: location, displaySize: displaySize, version: version)
                 }
             case .pictureRow, .documentCard: PhoneEmbedBlock(block: block, navigate: navigate)
             case .footnotes(_, let notes):
@@ -3848,10 +3857,35 @@ struct VaultImageLoader: AttachmentLoader {
             return AnyAttachment(InlineAudioAttachment(location: fileLocation, name: text) as any Textual.Attachment)
         }
         guard let thumbnail = ReadingImageCache.shared.lastThumbnail(for: fileLocation, kind: .inline, displayPixelWidth: displayPixelWidth(for: location))
-                ?? ReadingImageCache.shared.lastThumbnail(for: fileLocation, kind: .inline) else { return nil }
+                ?? ReadingImageCache.shared.lastThumbnail(for: fileLocation, kind: .inline) else { return pictureRoom(for: location, text: text) }
         return AnyAttachment(VaultImageAttachment(image: thumbnail.image, description: text, displaySize: PreviewImageFragment.displaySize(in: location),
                                                   path: vaultPath(of: fileLocation), statedWidth: thumbnail.statedWidth,
                                                   isDrawing: thumbnail.isEditableDrawing) as any Textual.Attachment)
+    }
+}
+
+extension VaultImageLoader {
+    /// What stands for a picture not decoded yet; nil for one without a width, whose size only its pixels tell.
+    private func pictureRoom(for location: URL, text: String) -> AnyAttachment? {
+        guard let displaySize = PreviewImageFragment.displaySize(in: location),
+              let aspectRatio = ReadingPictureShapes.shared.aspectRatio(of: URL(fileURLWithPath: location.path)) else { return nil }
+        return AnyAttachment(VaultPictureRoom(aspectRatio: aspectRatio, displaySize: displaySize, description: text) as any Textual.Attachment)
+    }
+}
+
+/// The room of a picture inside a line, of the width the note gives it (`![[photo.jpg|250]]`), until it is decoded. The
+/// line was a word high until then, and the text around it moved as its pictures came.
+struct VaultPictureRoom: Attachment {
+    let aspectRatio: CGFloat
+    let displaySize: EmbedDisplaySize
+    let description: String
+
+    @MainActor var body: some View {
+        Rectangle().fill(.quaternary.opacity(0.4)).appearsAfterDelay()
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, in environment: TextEnvironmentValues) -> CGSize {
+        VaultImageAttachment.size(unsizedWidth: displaySize.width, aspectRatio: aspectRatio, displaySize: displaySize, proposal: proposal, in: environment)
     }
 }
 
@@ -3881,10 +3915,15 @@ struct VaultImageAttachment: Attachment {
         if let iconSide { return CGSize(width: iconSide * zoomScale, height: iconSide * zoomScale) }
         let width = Double(image.width), height = Double(image.height)
         guard width > 0, height > 0 else { return CGSize(width: 300, height: 200) }
-        let unsizedWidth = min(width, statedWidth.map { points in Double(points) } ?? width)
-        let naturalWidth = (displaySize?.fittedWidth(aspectRatio: width / height) ?? unsizedWidth) * zoomScale
-        let fittedWidth = min(max(proposal.width ?? naturalWidth, Self.narrowestFittedWidth), naturalWidth)
-        return CGSize(width: fittedWidth, height: fittedWidth * height / width)
+        return Self.size(unsizedWidth: min(width, statedWidth.map { points in Double(points) } ?? width), aspectRatio: width / height,
+                         displaySize: displaySize, proposal: proposal, in: environment)
+    }
+    /// The size of a picture inside a line: as wide as the note gives, or else `unsizedWidth`, narrower where less is offered.
+    static func size(unsizedWidth: Double, aspectRatio: Double, displaySize: EmbedDisplaySize?, proposal: ProposedViewSize,
+                     in environment: TextEnvironmentValues) -> CGSize {
+        let naturalWidth = (displaySize?.fittedWidth(aspectRatio: aspectRatio) ?? unsizedWidth) * zoomScale(in: environment)
+        let fittedWidth = min(max(proposal.width ?? naturalWidth, narrowestFittedWidth), naturalWidth)
+        return CGSize(width: fittedWidth, height: fittedWidth / aspectRatio)
     }
     /// How much the note's text is zoomed (HUNT-388): the scale reaches the text's layout, which is not built again for it.
     /// A picture's width and an icon's square, both given at the default text size, grow by it.
@@ -4031,7 +4070,7 @@ enum EmbeddedImageDisplayWidth {
 /// date and size it was made from: saving a drawing makes that drawing again and leaves the
 /// note's other images cached.
 final class ReadingImageCache: @unchecked Sendable {
-    // Sendable by hand: NSCache is thread-safe, and the class has no other mutable state.
+    // Sendable by hand: NSCache is thread-safe, the decodes under way guard themselves, and the class has no other mutable state.
     static let shared = ReadingImageCache()
 
     /// A small share of the device's memory, counted in decoded bytes. NSCache
@@ -4052,6 +4091,7 @@ final class ReadingImageCache: @unchecked Sendable {
     /// The key of the thumbnail last made or handed out for each file and kind, whatever its
     /// width, so `latestThumbnail(for:kind:)` finds it without knowing that width.
     private let latestKeys = NSCache<NSString, NSString>()
+    private let decodesUnderWay = PictureDecodesUnderWay()
 
     /// Reads a picture for `browsedThumbnail` without downloading it; nil for one only in the cloud that has no thumbnail.
     typealias BrowsedImageReader = @Sendable (_ location: URL, _ pixelWidth: Int) async throws -> CGImage?
@@ -4125,6 +4165,16 @@ final class ReadingImageCache: @unchecked Sendable {
             latestKeys.setObject(key, forKey: Self.fileKey(for: location, kind: kind))
             return entry.thumbnail
         }
+        // By its version as well: a picture saved again meanwhile is another picture.
+        return try await decodesUnderWay.thumbnail(for: "\(key)|\(modificationDate?.timeIntervalSinceReferenceDate ?? 0)|\(byteCount ?? 0)") {
+            try await self.decodeThumbnail(for: location, kind: kind, displayPixelWidth: displayPixelWidth, modificationDate: modificationDate, byteCount: byteCount)
+        }
+    }
+
+    /// Decodes the file's thumbnail and keeps it under the version of the file it was asked for.
+    private func decodeThumbnail(for location: URL, kind: ReadingThumbnailKind, displayPixelWidth: Int?, modificationDate: Date?,
+                                 byteCount: Int?) async throws -> ReadingThumbnail {
+        let key = Self.key(for: location, kind: kind, displayPixelWidth: displayPixelWidth)
         // Before the decode takes one of the app's two decoding slots, which a download would hold to its end.
         try await EmbeddedMediaDownload.makeLocalUnlessCancelled(location)
         let statedWidth = kind == .inline && displayPixelWidth == nil ? await ImageFileService().statedWidth(ofVectorPictureAt: location) : nil
@@ -4331,6 +4381,7 @@ extension ReadingPictureHover {
 
 /// An image or drawing on its own line in reading view.
 private struct ReadingImageBlock: View {
+    let blockIdentifier: String
     let path: VaultPath
     let location: URL
     let displaySize: EmbedDisplaySize?
@@ -4340,14 +4391,17 @@ private struct ReadingImageBlock: View {
     @Environment(\.embeddedImageMaximumHeight) private var maximumHeight
     @Environment(\.embeddedImageZoomScale) private var zoomScale
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.readingPicturesAhead) private var picturesAhead
     @State private var loadedThumbnail: ReadingThumbnail?
     @State private var didFail = false
 
     /// The `|width` the note gives, zoomed with the text.
     private var shownDisplaySize: EmbedDisplaySize? { displaySize?.scaled(by: zoomScale) }
 
-    private var displayPixelWidth: Int? {
-        EmbeddedImageDisplayWidth.pixelWidth(columnWidth: columnWidth, displaySize: shownDisplaySize, displayScale: displayScale)
+    private var displayPixelWidth: Int? { displayPixelWidth(ofPictureSized: displaySize) }
+
+    private func displayPixelWidth(ofPictureSized displaySize: EmbedDisplaySize?) -> Int? {
+        EmbeddedImageDisplayWidth.pixelWidth(columnWidth: columnWidth, displaySize: displaySize?.scaled(by: zoomScale), displayScale: displayScale)
     }
 
     var body: some View {
@@ -4384,6 +4438,7 @@ private struct ReadingImageBlock: View {
                 // A task cancelled while it waited for a decoding slot ends in an error; it is not a failure of the picture.
                 if !Task.isCancelled { didFail = true }
             }
+            await picturesAhead?.decodeNeighbors(ofBlockWithIdentifier: blockIdentifier, pixelWidth: displayPixelWidth(ofPictureSized:))
         }
     }
 }

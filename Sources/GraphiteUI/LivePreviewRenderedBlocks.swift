@@ -5,8 +5,8 @@
  * Description: Live Preview's rendered blocks: their hosted views, heights and the environment they are given.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.48
- * Date: 29/12/2026
+ * Version: 0.49
+ * Date: 30/12/2026
  */
 
 #if canImport(UIKit)
@@ -257,6 +257,8 @@ final class LivePreviewRenderedBlocks {
     private var viewsMadeAhead: [LivePreviewBlockKey: LivePreviewBlock] = [:]
     /// The memory of an embed's picture once decoded (`DetachedWidgetPool.estimatedMegabytes`), nil when it is not known.
     var decodedPictureMegabytes: (EmbedReference) -> Double? = { _ in nil }
+    /// Width over height of an embed's picture, nil until its file's header was read (`LivePreviewPictureShapes`).
+    var pictureAspectRatio: (EmbedReference) -> CGFloat? = { _ in nil }
     /// The blocks whose views were made ahead since the note last became still, and the memory
     /// those views are estimated to take. Each is made once, and no more is made than the kept
     /// views can hold, so a view made ahead never pushes out another made the same stillness only
@@ -340,11 +342,19 @@ final class LivePreviewRenderedBlocks {
         let sourceEstimate = kept?.sourceEstimate
             ?? LivePreviewBlockHeightEstimate.height(of: entry.block, columnWidth: columnWidth,
                                                      zoomScale: NoteFontSize.zoomScale(forTextSize: configuration.textSize),
-                                                     drawsPictureGrids: SettingsDevice.current == .phone)
+                                                     drawsPictureGrids: SettingsDevice.current == .phone, pictureAspectRatio: pictureAspectRatio)
         let estimate = BlockEstimate(columnWidth: columnWidth, textSize: configuration.textSize, height: (sourceEstimate * (scale ?? 1)).rounded(),
                                      sourceEstimate: sourceEstimate, learningKey: learningKey, scale: scale)
         estimatedHeights[entry.key] = estimate
         return estimate
+    }
+
+    /// Estimates a block again, whose pictures' shapes are known now. Returns whether its lines reserve another height than
+    /// that: not once its view has said how high it is.
+    func reservesAnotherHeight(nowThatShapesAreKnownOf entry: LivePreviewBlockEntry, columnWidth: CGFloat, configuration: EditorConfiguration) -> Bool {
+        estimatedHeights[entry.key] = nil
+        guard let keptHeight = heightsKeptInText[entry.key] else { return false }
+        return abs(reservedHeight(of: entry, columnWidth: columnWidth, configuration: configuration) - keptHeight) > 1
     }
 
     private static func measuredHeightKey(for blockKey: LivePreviewBlockKey, columnWidth: CGFloat, configuration: EditorConfiguration) -> MeasuredBlockHeightCache.Key? {
@@ -834,7 +844,7 @@ final class LivePreviewRenderedBlocks {
     ///   runs out of always is.
     /// - Parameter currentLocation: Where the block starts in the note now, found by its key.
     static func rootView(for entry: LivePreviewBlockEntry, environment: LivePreviewEnvironment, accentHex: String, colorScheme: ColorScheme?,
-                         revealSource: @escaping () -> Void, reportHeight: @escaping (CGFloat) -> Void,
+                         pictureShapes: LivePreviewPictureShapes? = nil, revealSource: @escaping () -> Void, reportHeight: @escaping (CGFloat) -> Void,
                          sourceEditing: RenderedBlockSourceEditing? = nil, currentLocation: (@MainActor () -> Int?)? = nil) -> RenderedBlockRoot {
         let accent = GraphitePreferences.accentColor(forHex: accentHex)
         let formulaDefinitions = FormulaDefinitionReading(macros: entry.block.formulaMacros, showsDefinitions: true)
@@ -842,6 +852,7 @@ final class LivePreviewRenderedBlocks {
                                            revealSource: revealSource, reportHeight: reportHeight,
                                            sourceEditing: entry.block.editsSourceInItsView ? sourceEditing : nil,
                                            currentLocation: currentLocation)
+            .environment(\.livePreviewPictureShapes, pictureShapes)
             .environment(\.lassoNoteDestination, environment.lassoNoteDestination)
             .environment(\.stickers, environment.stickers).environment(\.sidePencilToolbox, environment.sidePencilToolbox)
             .environment(\.embeddedPDFSessions, environment.embeddedPDFSessions)
@@ -1209,7 +1220,9 @@ struct LivePreviewWidgetSignature: Equatable {
 enum LivePreviewBlockHeightEstimate {
     /// - Parameter zoomScale: How much the note's text is zoomed, which the `|width` of its pictures follows.
     /// - Parameter drawsPictureGrids: Whether a line of pictures is a grid (`PictureRows`), as on the phone.
-    static func height(of block: LivePreviewBlock, columnWidth: CGFloat, zoomScale: Double = 1, drawsPictureGrids: Bool = false) -> CGFloat {
+    /// - Parameter pictureAspectRatio: Width over height of an embed's picture, nil where it is not known.
+    static func height(of block: LivePreviewBlock, columnWidth: CGFloat, zoomScale: Double = 1, drawsPictureGrids: Bool = false,
+                       pictureAspectRatio: (EmbedReference) -> CGFloat? = { _ in nil }) -> CGFloat {
         switch block.kind {
         case .frontmatter: return 44 + 34 * CGFloat(block.markdown.components(separatedBy: "\n").count - 2)
         case .table: return 40 * CGFloat(block.markdown.components(separatedBy: "\n").count - 1) + 16
@@ -1234,13 +1247,17 @@ enum LivePreviewBlockHeightEstimate {
             if DocumentKind.audioFileExtensions.contains(fileExtension) { return 96 }
             if fileExtension == "pdf" { return 570 }
             if fileExtension == "base" { return EmbeddedBaseView.defaultHeight }
-            if DocumentKind(fileExtension: fileExtension) == .image { return 280 }
+            if DocumentKind(fileExtension: fileExtension) == .image {
+                guard let aspectRatio = pictureAspectRatio(embed), aspectRatio > 0 else { return 280 }
+                let writtenWidth = embed.displaySize.map { size in CGFloat(size.scaled(by: zoomScale).fittedWidth(aspectRatio: aspectRatio)) }
+                return min(writtenWidth ?? columnWidth, columnWidth) / aspectRatio + 2 * RenderedBlockTableRoom.aroundOtherBlocks
+            }
             return 60
         case .imageLine(let pieces):
             if drawsPictureGrids, let pictures = PictureRows.pictures(in: pieces) {
                 return PictureGridLayout.height(count: pictures.count, width: columnWidth) + 8
             }
-            return LivePreviewImageLineView.estimatedHeight(of: pieces, columnWidth: columnWidth, zoomScale: zoomScale)
+            return LivePreviewImageLineView.estimatedHeight(of: pieces, columnWidth: columnWidth, zoomScale: zoomScale, pictureAspectRatio: pictureAspectRatio)
         }
     }
 }

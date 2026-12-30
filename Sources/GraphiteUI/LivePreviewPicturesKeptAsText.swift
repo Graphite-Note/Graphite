@@ -8,8 +8,8 @@
  *              pictures of the image line the cursor is on that its view had not decoded, or that were let go (HUNT-2121).
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 28/12/2026
+ * Version: 0.5
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -22,17 +22,35 @@ final class LivePreviewPicturesKeptAsText {
     private var cache: (revision: Int, sourceLength: Int, embeds: [EmbedReference])?
     /// The targets whose picture is being found, or was not found.
     private var lookedUpTargets: Set<String> = []
+    /// The pictures those lookups found, for the embeds the note still has. Each is looked up once, and the decoded pictures
+    /// kept (`ReadingImageCache`) can let it go before its line is styled again: it then stayed as its text. The text that
+    /// draws a picture holds it anyway.
+    private var foundPictures: [String: ReadingThumbnail] = [:]
     /// The note the targets were looked up from; from another folder, once the note is moved, they can name other pictures.
     private var lookedUpNote: VaultPath?
 
-    /// The start of the image line the cursor is on, and the targets looked up since it came there.
-    private var imageLineVisit: (lineStart: Int, targets: Set<String>)?
+    /// The image line the cursor is on, with the targets looked up since it came there and the pictures found.
+    private struct ImageLineVisit {
+        let lineStart: Int
+        var targets: Set<String> = []
+        var pictures: [String: ReadingThumbnail] = [:]
+    }
+
+    private var imageLineVisit: ImageLineVisit?
 
     /// The picture embeds of quotes and tasks outside the rendered blocks, their ranges counted in `source`.
     func embeds(in source: NSString, revision: Int, blockEntries: [LivePreviewBlockEntry]) -> [EmbedReference] {
         if let cache, cache.revision == revision, cache.sourceLength == source.length { return cache.embeds }
         let embeds = LivePreviewInlinePictures.embedsKeptAsText(in: source, outside: blockEntries)
         cache = (revision, source.length, embeds)
+        if !foundPictures.isEmpty {
+            let targets = Set(embeds.map(\.target))
+            // One taken out with its embed is looked up again if the embed comes back.
+            for target in foundPictures.keys where !targets.contains(target) {
+                foundPictures[target] = nil
+                lookedUpTargets.remove(target)
+            }
+        }
         return embeds
     }
 
@@ -43,9 +61,18 @@ final class LivePreviewPicturesKeptAsText {
         if lookedUpNote != environment.notePath {
             lookedUpNote = environment.notePath
             lookedUpTargets = []
+            foundPictures = [:]
         }
         guard lookedUpTargets.insert(embed.target).inserted else { return }
-        lookUpPicture(of: embed, environment: environment, columnWidth: columnWidth, found: found)
+        lookUpPicture(of: embed, environment: environment, columnWidth: columnWidth) { [weak self] target, picture in
+            if let self, self.lookedUpNote == environment.notePath { self.foundPictures[target] = picture }
+            found(target)
+        }
+    }
+
+    /// The picture a lookup found for a quote's or a task's embed in the note at `notePath`.
+    func foundPicture(of embed: EmbedReference, in notePath: VaultPath?) -> ReadingThumbnail? {
+        lookedUpNote == notePath ? foundPictures[embed.target] : nil
     }
 
     /// Finds and decodes the picture of `embed`, on the image line starting at `lineStart`, then calls `found`. Each target
@@ -53,10 +80,19 @@ final class LivePreviewPicturesKeptAsText {
     /// another go, and the two would take turns without end.
     func findPicture(of embed: EmbedReference, onImageLineAt lineStart: Int, environment: LivePreviewEnvironment, columnWidth: CGFloat,
                      found: @escaping @MainActor (String) -> Void) {
-        var targets = imageLineVisit.flatMap { visit in visit.lineStart == lineStart ? visit.targets : nil } ?? []
-        guard targets.insert(embed.target).inserted else { return }
-        imageLineVisit = (lineStart, targets)
-        lookUpPicture(of: embed, environment: environment, columnWidth: columnWidth, found: found)
+        var visit = imageLineVisit.flatMap { visit in visit.lineStart == lineStart ? visit : nil } ?? ImageLineVisit(lineStart: lineStart)
+        guard visit.targets.insert(embed.target).inserted else { return }
+        imageLineVisit = visit
+        lookUpPicture(of: embed, environment: environment, columnWidth: columnWidth) { [weak self] target, picture in
+            // Kept while the cursor is on the line: another photo of the line pushes it out of the decoded pictures kept.
+            if self?.imageLineVisit?.lineStart == lineStart { self?.imageLineVisit?.pictures[target] = picture }
+            found(target)
+        }
+    }
+
+    /// The picture a lookup found for an embed of the image line at `lineStart` since the cursor came there.
+    func foundPicture(of embed: EmbedReference, onImageLineAt lineStart: Int) -> ReadingThumbnail? {
+        imageLineVisit.flatMap { visit in visit.lineStart == lineStart ? visit.pictures[embed.target] : nil }
     }
 
     /// The cursor left the image line it was on: its pictures are looked up again when it comes back.
@@ -65,15 +101,15 @@ final class LivePreviewPicturesKeptAsText {
     }
 
     private func lookUpPicture(of embed: EmbedReference, environment: LivePreviewEnvironment, columnWidth: CGFloat,
-                               found: @escaping @MainActor (String) -> Void) {
+                               found: @escaping @MainActor (String, ReadingThumbnail) -> Void) {
         let displayPixelWidth = Int((columnWidth * 3).rounded())
         Task { @MainActor in
             guard let path = await environment.resolve(embed.target, embed.isWiki), DocumentKind(path: path) == .image,
                   let location = try? path.url(in: environment.root), // A path outside the vault has no picture to draw.
-                  case .found = await LivePreviewEmbedImageLocations.lookUpPicture(
+                  case .found(let picture) = await LivePreviewEmbedImageLocations.lookUpPicture(
                       for: embed, path: path, location: location, in: environment.root, from: environment.notePath,
                       displayPixelWidth: displayPixelWidth) else { return }
-            found(embed.target)
+            found(embed.target, picture)
         }
     }
 }

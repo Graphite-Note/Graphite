@@ -6,7 +6,7 @@
  *              MarkdownTextViewDrops.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.16
+ * Version: 0.17
  * Date: 30/12/2026
  */
 
@@ -85,6 +85,9 @@ final class MarkdownTextView: UITextView {
     static let topInset: CGFloat = 32
     static let inlineTitleSpacing: CGFloat = 20
     var didLayout: ((MarkdownTextView) -> Void)?
+    /// Called once TextKit has laid out the lines on screen, which UIKit has it do after the view's own layout pass. Never
+    /// called on iOS 26, where UIKit keeps that moment to itself.
+    var didLayOutViewport: ((MarkdownTextView) -> Void)?
     /// Called after the phone's bars changed the content insets, which UIKit can move the offset for.
     var didChangeBarsInsets: (() -> Void)?
     /// Runs before the view takes a new width, while the old layout still says what is at its top.
@@ -207,6 +210,12 @@ final class MarkdownTextView: UITextView {
     /// Room added below the last line for a switch of view: the reading view showed the note's end higher than this
     /// view scrolls (`NoteViewSwitchPlacement`). It stays until the next switch.
     var roomAddedForShownText: CGFloat = 0 { didSet { if roomAddedForShownText != oldValue { setNeedsLayout() } } }
+
+    @available(iOS 27.0, *)
+    override func textViewportLayoutControllerDidLayout(_ textViewportLayoutController: NSTextViewportLayoutController) {
+        super.textViewportLayoutControllerDidLayout(textViewportLayoutController)
+        didLayOutViewport?(self)
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()

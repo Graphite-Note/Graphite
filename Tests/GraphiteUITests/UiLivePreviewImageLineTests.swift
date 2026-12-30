@@ -8,8 +8,8 @@
  *              under the first (issue #102).
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 28/12/2026
+ * Version: 0.6
+ * Date: 30/12/2026
  */
 
 import XCTest
@@ -297,6 +297,24 @@ final class UiLivePreviewImageLineTests: XCTestCase {
         }
     }
 
+    /// Other pictures push one out of the pictures kept right after it was found: it went back to its text as the line was
+    /// styled again, and stayed so while the cursor was on the line, whose pictures are looked up once.
+    func testAPictureLetGoWhileTheCursorIsOnTheLineStaysDrawn() async throws {
+        for name in ["Left.png", "Middle.png", "Right.png"] { try writeRedImage(named: name) }
+        let (coordinator, textView, _) = try await makeEditor(text: Self.threePicturesNote)
+        defer { withExtendedLifetime(coordinator) {} }
+        let source = Self.threePicturesNote as NSString
+        let (left, middle, right) = (source.range(of: "![[Left.png|300]]"), source.range(of: "![[Middle.png|200]]"), source.range(of: "![[Right.png|100]]"))
+        moveCursor(to: NSRange(location: middle.location + 5, length: 0), in: textView, coordinator)
+        try await awaitConditionAfterLayout { self.picture(at: left, in: textView) != nil && self.picture(at: right, in: textView) != nil }
+
+        let leftEmbed = try XCTUnwrap(images(in: try imageLinePieces(Self.threePictures)).first)
+        LivePreviewEmbedImageLocations.forget(leftEmbed, in: vault)
+        moveCursor(to: NSRange(location: right.location + 5, length: 0), in: textView, coordinator)
+        XCTAssertTrue(showsSource(right, in: textView), "The cursor is in the third embed.")
+        XCTAssertEqual(picture(at: left, in: textView)?.size, CGSize(width: 300, height: 150), "The first photo stays a picture.")
+    }
+
     /// The right arrow walks through the line embed by embed: wherever the cursor is, exactly the embed it is in
     /// shows its source, and the others are pictures.
     func testTheArrowKeysWalkThroughTheLineEmbedByEmbed() async throws {
@@ -379,6 +397,25 @@ final class UiLivePreviewImageLineTests: XCTestCase {
         XCTAssertNotNil(picture(at: quoted, in: textView), "The quote's picture stays drawn.")
         moveCursor(to: NSRange(location: source.range(of: "After").location, length: 0), in: textView, coordinator)
         XCTAssertNotNil(picture(at: badge, in: textView), "Leaving the task draws its picture again.")
+    }
+
+    /// A quote's picture is looked up once while the note is open, and stays drawn when the pictures kept let it go.
+    func testAPictureOfAQuoteLetGoIsDrawnAgainOnceTheCursorLeavesIt() async throws {
+        for name in ["Quoted.png", "Badge.png"] { try writeRedImage(named: name) }
+        let note = "Intro\n\n> ![[Quoted.png|90]]\n> A quoted picture.\n\n- [ ] A task with a picture ![[Badge.png|32]]\n\nAfter\n"
+        let (coordinator, textView, _) = try await makeEditor(text: note)
+        defer { withExtendedLifetime(coordinator) {} }
+        let source = note as NSString
+        let quoted = source.range(of: "![[Quoted.png|90]]"), badge = source.range(of: "![[Badge.png|32]]")
+        try await awaitConditionAfterLayout { self.picture(at: quoted, in: textView) != nil && self.picture(at: badge, in: textView) != nil }
+
+        for (name, embed, size) in [("Quoted.png", quoted, CGSize(width: 90, height: 45)), ("Badge.png", badge, CGSize(width: 32, height: 16))] {
+            moveCursor(to: NSRange(location: embed.location + 4, length: 0), in: textView, coordinator)
+            XCTAssertTrue(showsSource(embed, in: textView), "The cursor is in the embed of \(name).")
+            LivePreviewEmbedImageLocations.forget(EmbedReference(target: name, isWiki: true, displaySize: nil, range: embed, label: nil), in: vault)
+            moveCursor(to: NSRange(location: source.range(of: "After").location, length: 0), in: textView, coordinator)
+            XCTAssertEqual(picture(at: embed, in: textView)?.size, size, "\(name) is drawn again once the cursor has left it.")
+        }
     }
 
     /// The lines of a task start under its text: a picture as wide as the column ran out of it by the checkbox's width.

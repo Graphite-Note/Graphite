@@ -5,7 +5,7 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.112
+ * Version: 0.113
  * Date: 30/12/2026
  */
 
@@ -163,6 +163,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             coordinator?.layOutViewportAgainIfShort(in: layoutView)
             coordinator?.placeWidgetsAfterWidthChange(in: layoutView)
         }
+        textView.didLayOutViewport = { [weak coordinator] layoutView in coordinator?.placeBlocksOnLaidOutText(in: layoutView) }
         textView.didMoveIntoWindow = { [weak coordinator] windowedView in coordinator?.textViewDidMoveIntoWindow(windowedView) }
         if let savedScrollLocation = session.savedScrollLocation { coordinator.pendingJump = .topOfCharacter(savedScrollLocation) }
         session.isEditorAttached = true
@@ -402,6 +403,10 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         private var placementRetries = RenderedBlockPlacementRetries()
         /// Set while blocks are placed again on a viewport laid out for them in the same pass.
         private var isPlacingOnViewportLaidOutNow = false
+        /// Set while blocks are placed inside UIKit's layout of the viewport, where nothing may scroll the note.
+        private var isPlacingInViewportLayout = false
+        /// The lines the blocks were last placed on.
+        private var textPlacedOn: RenderedBlockLaidOutText?
         /// Makes the views of the blocks just below the screen once the note is still.
         private lazy var lookahead = RenderedBlockLookahead(renderedBlocks: renderedBlocks)
         /// The text column's width when rendered blocks were last placed, and the placement
@@ -1685,6 +1690,23 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
         // MARK: Rendered blocks
 
+        /// Places the blocks on the lines UIKit has just laid out. It lays them out only after the view's own layout pass, and a
+        /// block above the screen found taller than its estimate then moves the whole text and the scroll offset with it: the
+        /// views, placed before, showed up to 1,300 points from their lines for a frame, over other text. Laying the text out
+        /// before UIKit does is no way around it: an embed carried up a note then found other lines than those on screen.
+        func placeBlocksOnLaidOutText(in textView: MarkdownTextView) {
+            guard isLivePreview, !isPlacingOnViewportLaidOutNow, !blockEntries.isEmpty,
+                  let laidOutText = textView.textLayoutManager.flatMap(RenderedBlockLaidOutText.init(onScreenOf:)), laidOutText != textPlacedOn else { return }
+            isPlacingInViewportLayout = true
+            isPlacingOnViewportLaidOutNow = true
+            defer {
+                isPlacingOnViewportLaidOutNow = false
+                isPlacingInViewportLayout = false
+            }
+            positionWidgets(in: textView)
+            textPlacedOn = laidOutText
+        }
+
         /// Places rendered blocks over the space reserved for them. Only fragments TextKit
         /// has laid out for the viewport are used, because only their frames say where the
         /// text on screen is drawn. Forcing layout elsewhere would move the estimated
@@ -1720,6 +1742,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 return
             }
             renderedBlocks.detachViews(except: placement.keysInUse, entries: blockEntries)
+            styling.preparePictures(in: textView, displayScale: textView.traitCollection.displayScale)
             // A height measured at a new width, or by another editor, is reserved in the text first.
             styling.restyleLater(placement.entriesToRestyle, in: textView)
             // After a jump (the keyboard closing, a scroll to a heading) or a restyle, TextKit
@@ -1728,6 +1751,9 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             if placementRetries.follow(placement, placeAgain: { [weak textView] in textView?.setNeedsLayout() }) {
                 makeViewsAheadOnceStill(in: textView)
             }
+            // The cursor between photos goes with them. What scrolls the note waits for the next pass.
+            guard !isPlacingInViewportLayout else { return showPictureGridCaret(in: textView) }
+            textPlacedOn = RenderedBlockLaidOutText(onScreenOf: textLayoutManager)
             keepPinnedHeadingAtTop(in: textView)
             jumpHighlight?.follow()
             showPictureGridCaret(in: textView)
@@ -1803,7 +1829,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             let key = entry.key
             let isFrontmatter = entry.block.kind == .frontmatter
             return LivePreviewRenderedBlocks.rootView(for: entry, environment: environment, accentHex: configuration.accentHex,
-                                                      colorScheme: textView.traitCollection.userInterfaceStyle == .dark ? .dark : .light, revealSource: { [weak self, weak textView] in
+                                                      colorScheme: textView.traitCollection.userInterfaceStyle == .dark ? .dark : .light,
+                                                      pictureShapes: styling.pictureShapes, revealSource: { [weak self, weak textView] in
                 self?.write(besideBlockWithKey: key, in: textView) { _, blockRange in .caret(blockRange.location) }
             }, reportHeight: { [weak self, weak textView] height in
                 guard let self, let textView else { return }

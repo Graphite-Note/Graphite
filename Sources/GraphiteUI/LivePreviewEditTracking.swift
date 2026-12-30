@@ -5,8 +5,8 @@
  * Description: What Live Preview must restyle and scan again after an edit, and moving blocks past it.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.26
- * Date: 24/12/2026
+ * Version: 0.27
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -871,15 +871,20 @@ enum LivePreviewBlockLookup {
     /// are in order and do not overlap, as the block scanner finds blocks. A binary search,
     /// because layout passes ask this for every line on screen.
     static func index<Element>(ofElementContaining location: Int, in sortedElements: [Element], range: (Element) -> NSRange) -> Int? {
+        let nextIndex = index(ofFirstElementAfter: location, in: sortedElements, range: range)
+        guard nextIndex > 0, NSLocationInRange(location, range(sortedElements[nextIndex - 1])) else { return nil }
+        return nextIndex - 1
+    }
+
+    /// The index of the first element that starts after `location`, the count where none does.
+    static func index<Element>(ofFirstElementAfter location: Int, in sortedElements: [Element], range: (Element) -> NSRange) -> Int {
         var lowerBound = 0
         var upperBound = sortedElements.count
-        // The first element that starts after `location`.
         while lowerBound < upperBound {
             let middle = (lowerBound + upperBound) / 2
             if range(sortedElements[middle]).location <= location { lowerBound = middle + 1 } else { upperBound = middle }
         }
-        guard lowerBound > 0, NSLocationInRange(location, range(sortedElements[lowerBound - 1])) else { return nil }
-        return lowerBound - 1
+        return lowerBound
     }
 }
 
