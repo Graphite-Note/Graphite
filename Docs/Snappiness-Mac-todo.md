@@ -470,6 +470,20 @@ Checked on main b58d4f77: `DocumentsOnTheirWayTests`, `MacWindowToolbarAndSideba
 
 Not checked: VoiceOver by hand, and a vault in iCloud.
 
+## 15. A file to put on a canvas is looked for at the first letter
+
+Issue: [#647](https://github.com/Graphite-Note/Graphite/issues/647)
+
+- [x] The window that adds a note or a picture to a canvas searches at each letter, and says "No Results" only when the search has found nothing. Done 2026-12-31: `CanvasFileSearch` keeps the words the list answers, and `CanvasFilePicker` shows the message for those words alone. `CanvasFilePickerTests`: the first letter of an existing name never says that it is missing, a name nobody has does, an answer for older words does not replace the newer one, and a search that fails says nothing is missing.
+
+Each letter waited 150 ms before its search began. Without files opened lately, the window said "No Results" during that wait, for a file that is there. The window is the same on iPhone, iPad and Mac.
+
+The wait was meant to save searches while someone types. Measured on the Mac with an index of 100,000 generated files, 15 searches for each word, load average 21 to 25: finding a note takes 8 to 26 ms and a picture 6 to 38 ms (the medians of the words); the slowest, the single letter "s" among pictures, 69 ms (63 to 74). A new letter ends the search before it. So the wait took longer than the search, and it is gone. These are the times of the search in the index; the window itself was not timed.
+
+Words typed while the vault still opens are looked for once its index is there; before, they stayed without an answer until the next letter.
+
+Checked on 46b29891 (the branch `landing-pdfs-and-plugins-ready-sooner`): `CanvasFilePickerTests` among 243 tests of the workspace, its windows and its tabs, in Release; the changed files type-check for iOS. Not run: the hosted tests, and the window by hand on a device.
+
 ## Known and not repaired
 
 - **A note can come late while macOS hands out no files.** Every file is read under file coordination, which one system process grants to all programs. On 2026-12-25 at 04:10 it granted nothing to any program for 26 seconds, `xcodebuild` among those waiting. Between 01:00 and 04:16 that night 6,324 of 370,786 grants took over 100 ms; nearly all were asked for by Graphite's own test runs. With other work on the Mac a grant took 34 to 38 ms, with little about 1 ms, and the read itself 0.05 ms. Meanwhile the window shows the wheel under the note's name (seen in a copy of the app with its files held from outside: empty at 0.45 s, the wheel at 0.7 s). Reading a file without the grant would end the wait, and was not built: the files are to be read under coordination (`OBJECTIVE.md`, "Safety and interoperability"). At 07:46 the same day, with the load average at up to 75, a note of one line in a test's vault came after 17.8 seconds. To be opened again when such a wait is seen on a Mac that runs none of these tests.
