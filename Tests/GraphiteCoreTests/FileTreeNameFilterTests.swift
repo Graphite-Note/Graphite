@@ -7,8 +7,8 @@
  *              parses and which folders it lists.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/11/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import XCTest
@@ -198,5 +198,29 @@ final class FileTreeNameFilterTests: XCTestCase {
         XCTAssertEqual(result.matchedEntries(limit: 10).map(\.path.rawValue), ["Recipes/Bread rolls.md", "Breadcrumbs.md", "Recipes/Sourdough bread.md"])
         XCTAssertEqual(result.matchedEntries(limit: 2).map(\.path.rawValue), ["Recipes/Bread rolls.md", "Breadcrumbs.md"])
         XCTAssertEqual(result.matchedEntries(limit: 0), [])
+    }
+
+    /// The list compares the names folded as the index was built; it is the one that folding each match again gives.
+    func testNamesThatStartWithTheTextAreFoundAsByFoldingEachOne() throws {
+        let words = ["Été", "E\u{301}te\u{301}", "ete", "ＥＴＥ", "Straße", "strasse", "Lecture", "electure", "課題", "Ελλάδα",
+                     "👩‍💻 notes", "👩 notes", "İstanbul", "ﬁle"]
+        var entries = try words.map { word in try folder("Folder \(word)") }
+        for (number, word) in words.enumerated() {
+            entries += [try file("\(word) \(number).md"), try file("Folder \(word)/About \(word).md"), try file("Folder \(word)/\(word).pdf")]
+        }
+        let index = makeIndex(entries)
+        for text in words + ["e", "É", "lect", "s", "folder", "a", ".pdf", "f"] {
+            let result = try XCTUnwrap(index.filter(text), text)
+            let matches = index.entries.filter { entry in result.isMatched(entry.path) }
+            let foldedText = VaultNameMatching.folded(text)
+            func isLeading(_ entry: VaultEntry) -> Bool {
+                VaultNameMatching.folded(VaultNameMatching.filteredName(of: entry)).utf8.starts(with: foldedText.utf8)
+            }
+            let expected = matches.filter(isLeading) + matches.filter { entry in !isLeading(entry) }
+            XCTAssertFalse(expected.isEmpty, text)
+            for limit in [1, 5, 200] {
+                XCTAssertEqual(result.matchedEntries(limit: limit).map(\.path), expected.prefix(limit).map(\.path), "\(text), \(limit)")
+            }
+        }
     }
 }
