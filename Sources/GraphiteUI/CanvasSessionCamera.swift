@@ -84,7 +84,9 @@ extension CanvasSession {
         guard isTrackpadPanReturning else { return }
         let seconds = lastReturnFrame.map { last in min(max(frame.timeIntervalSince(last), 0), 0.05) } ?? 1.0 / 60
         lastReturnFrame = frame
-        if !advancePanGlide(by: seconds) { isTrackpadPanReturning = false }
+        guard !advancePanGlide(by: seconds) else { return }
+        isTrackpadPanReturning = false
+        dropsTrackpadMomentum = true
     }
 
     // MARK: Pinch
@@ -126,7 +128,11 @@ extension CanvasSession {
 
     /// Moves the board by a trackpad's scroll, which gives past the cards and comes back (`PanGlide.trackpad`).
     func scrollByTrackpad(by translation: CGSize, step: TrackpadScrollStep, seconds: Double) {
-        if step == .began { stopViewportAnimation() }
+        if step == .began {
+            stopViewportAnimation()
+            dropsTrackpadMomentum = false
+        }
+        guard !(dropsTrackpadMomentum && (step == .coasting || step == .coastingEnded)) else { return }
         var glide: PanGlide
         if let current = panGlide, step != .began || current.isMoving || current.isPastEdge {
             glide = current

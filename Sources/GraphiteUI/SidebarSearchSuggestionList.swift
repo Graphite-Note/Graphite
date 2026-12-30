@@ -121,7 +121,7 @@ struct SidebarSearchEmptyContent: View {
         rows(of: answers.shown(current))
             .onChange(of: current, initial: true) { _, answer in answers.settle(answer) }
             .task(id: query) {
-                answers.becomeSlow(nil)
+                answers.startTiming(query)
                 do { try await LiveApplicationClock().sleep(for: .seconds(DelayedAppearance.delaySeconds)) } catch { return } // A newer query.
                 answers.becomeSlow(query)
             }
@@ -134,7 +134,7 @@ struct SidebarSearchEmptyContent: View {
         } else if usesPhoneLayout && answer.state == .noMatches {
             SidebarSearchNoResultsRows(query: answer.query, search: search)
         } else {
-            SidebarSearchEmptyRow(state: answer.state)
+            SidebarSearchEmptyRow(state: answer.state, waitsBeforeShowing: !answers.hasAnswer)
         }
     }
 }

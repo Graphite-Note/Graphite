@@ -194,7 +194,8 @@ private struct PDFPaneContent: View {
             .modifier(InkReplayPresentation(replay: replay, session: session, isMarkingUp: annotationInput.isMarkingUp, isRecording: isRecording,
                                             choose: replayRecording))
         }
-        .makesRoomForWarningStrips([session.isProtected, session.isPasswordProtected, session.hasExternalConflict, session.errorMessage != nil])
+        .makesRoomForWarningStrips([session.isProtected, session.isPasswordProtected, session.hasExternalConflict, session.errorMessage != nil],
+                                   of: ObjectIdentifier(session))
         #if os(macOS)
         .modifier(PDFMarkupControls(session: session, toolbar: markupToolbar, style: $markupStyle, inkStyle: $markupInkStyle,
                                      shapeStyle: $markupShapeStyle, isFocused: isFocused))

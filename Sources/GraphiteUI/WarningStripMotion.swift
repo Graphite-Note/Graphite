@@ -19,8 +19,34 @@ extension View {
     }
 
     /// On the column that holds a strip and its document: `shownStrips` says which strips show, and the column moves as
-    /// that changes. What a document opens with is there at once.
-    func makesRoomForWarningStrips(_ shownStrips: some Equatable) -> some View {
-        animation(GraphiteMotion.animation(for: .control), value: shownStrips)
+    /// that changes. What a document opens with is there at once, also where the pane is used again for another one.
+    func makesRoomForWarningStrips(_ shownStrips: some Equatable, of document: some Equatable) -> some View {
+        modifier(RoomForWarningStrips(document: document, shownStrips: shownStrips))
+    }
+}
+
+/// Which strips show over which document.
+struct WarningStripsShown<Document: Equatable, Strips: Equatable>: Equatable {
+    let document: Document
+    let strips: Strips
+
+    /// Whether going from `previous` to this is a strip coming or going, rather than another document.
+    func isAChangeOfStrips(from previous: Document) -> Bool { previous == document }
+}
+
+private struct RoomForWarningStrips<Document: Equatable, Strips: Equatable>: ViewModifier {
+    let shown: WarningStripsShown<Document, Strips>
+    /// The document of the last update, which is still the old one in the update that brings another.
+    @State private var lastDocument: Document
+
+    init(document: Document, shownStrips: Strips) {
+        shown = WarningStripsShown(document: document, strips: shownStrips)
+        _lastDocument = State(initialValue: document)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .animation(shown.isAChangeOfStrips(from: lastDocument) ? GraphiteMotion.animation(for: .control) : nil, value: shown)
+            .onChange(of: shown.document) { _, document in lastDocument = document }
     }
 }

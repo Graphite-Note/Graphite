@@ -167,7 +167,7 @@ struct MarkdownPane: View {
             banner
             noteViews
         }
-        .makesRoomForWarningStrips([session.hasExternalConflict, session.errorMessage != nil])
+        .makesRoomForWarningStrips([session.hasExternalConflict, session.errorMessage != nil], of: ObjectIdentifier(session))
         .safeAreaInset(edge: .top, spacing: 0) {
             // A note keeps its three-way view control in the window's bar: the row holds Undo and Redo while the note
             // is written, and is not shown while it is read.

@@ -64,6 +64,8 @@ struct FileUndoBar: View {
             }
         }
         .animation(GraphiteMotion.animation(for: .surface), value: shownOffer?.id)
+        // The swiped content can leave before it says that the swipe is over.
+        .onChange(of: shownOffer?.id) { isSwipingBar = false }
         // Only when an offer arrives: one that leaves by itself (its time, a scroll) is no commit. A new note opens over the
         // list, so `CommitFeedback` plays its haptic.
         .sensoryFeedback(HapticMoment.commit.sensoryFeedback, trigger: model.offer) { previousOffer, newOffer in

@@ -75,6 +75,15 @@ final class TableLineDragPicture {
     /// How far the dragged line gives past the table's edges.
     private static let edgeGive: Double = 24
 
+    /// The largest table pictured, in square points: about 25 MB at two pixels to the point.
+    static let largestPicturedArea: CGFloat = 1_600_000
+    /// Neither side of the picture reaches past what a layer can hold.
+    static let largestPicturedSide: CGFloat = 4_000
+
+    static func isSmallEnoughToPicture(_ size: CGSize) -> Bool {
+        max(size.width, size.height) <= largestPicturedSide && size.width * size.height <= largestPicturedArea
+    }
+
     var isShown: Bool { cover != nil }
 
     /// Lifts row or column `index` of the table, whose rows or columns are `lineFrames`.
@@ -232,7 +241,7 @@ final class TableLineDragPicture {
     /// The table as it is drawn, `tableBounds` of the editing layer, taken from the rendered block's view: the layer
     /// is over the table and doesn't draw it.
     private static func picture(of tableBounds: CGRect, around anchor: TableLineDragAnchorView) -> LineImage? {
-        guard !tableBounds.isEmpty else { return nil }
+        guard !tableBounds.isEmpty, isSmallEnoughToPicture(tableBounds.size) else { return nil }
         #if canImport(UIKit)
         var block: UIView = anchor
         while let parent = block.superview, !(parent is UITextView), !(parent is UIWindow) { block = parent }

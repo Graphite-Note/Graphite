@@ -114,7 +114,8 @@ struct PDFPagesSidebar: View {
     private func pageListRow(_ place: PDFPageListRowPlace, pageListVersion: Int, placeholderSize: CGSize, isBookmarked: Bool) -> some View {
         let pageIndex = place.pageIndex
         return PDFThumbnailListRow(document: session.document, pageIndex: pageIndex, pageListVersion: pageListVersion) { page in
-            let _ = rowIdentity.record(page, at: pageIndex)
+            // Only the page that stands here now: a row out of sight keeps its old page until it appears again.
+            let _ = session.document.page(at: pageIndex) === page ? rowIdentity.record(page, at: pageIndex) : ()
             pageRow(page: page, pageIndex: pageIndex, isBookmarked: isBookmarked)
         } placeholder: {
             VStack(spacing: 6) {

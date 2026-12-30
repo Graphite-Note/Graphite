@@ -64,13 +64,24 @@ struct SidebarSearchAnswerHold: Equatable {
         if current.state != .searching { lastAnswer = current }
     }
 
-    /// The search for `query` has run long enough to say so; nil forgets that of an earlier one.
-    mutating func becomeSlow(_ query: String?) { slowQuery = query }
+    /// Whether an answer of an earlier search is there to keep showing.
+    var hasAnswer: Bool { lastAnswer != nil }
+
+    /// The wait for `query` begins, or begins again as the row that waits is replaced: what was said of another query is
+    /// forgotten, and what was said of this one stands, or the rows would swap back and forth for as long as it runs.
+    mutating func startTiming(_ query: String) {
+        if slowQuery != query { slowQuery = nil }
+    }
+
+    /// The search for `query` has run long enough to say so.
+    mutating func becomeSlow(_ query: String) { slowQuery = query }
 }
 
 /// The one row the sidebar's search list shows while it has no result.
 struct SidebarSearchEmptyRow: View {
     let state: SidebarSearchEmptyState
+    /// Whether "Searching…" stays unseen for a moment; not where the wait has already passed.
+    var waitsBeforeShowing = true
 
     var body: some View {
         HStack(spacing: 8) {
@@ -78,7 +89,7 @@ struct SidebarSearchEmptyRow: View {
             Text(state.message).wrappingInList()
         }
         // With no earlier answer to keep, the first search shows nothing for a moment.
-        .modifier(DelayedSearchingAppearance(isSearching: state == .searching))
+        .modifier(DelayedSearchingAppearance(isSearching: state == .searching && waitsBeforeShowing))
         .foregroundStyle(GraphiteChrome.explanatoryText)
     }
 }

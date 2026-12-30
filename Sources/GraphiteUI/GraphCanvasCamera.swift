@@ -79,6 +79,7 @@ extension GraphCanvas {
         glide.advance(by: min(frame.timeIntervalSince(lastGlideFrame), 0.05))
         showGlidePosition(glide)
         panGlide = glide.isMoving ? glide : nil
+        if !glide.isMoving, isTrackpadGlide { dropsTrackpadMomentum = true }
     }
 
     func magnifyGesture(in size: CGSize) -> some Gesture {
@@ -163,6 +164,9 @@ extension GraphCanvas {
     // MARK: Scrolling (the Mac)
 
     func scrolled(_ scroll: GraphMacScroll, in size: CGSize) {
+        if scroll.step == .began { dropsTrackpadMomentum = false }
+        if dropsTrackpadMomentum && (scroll.step == .coasting || scroll.step == .coastingEnded) { return }
+        isTrackpadGlide = true
         let moves = scroll.deltaX != 0 || scroll.deltaY != 0
         if moves {
             framing = .free
