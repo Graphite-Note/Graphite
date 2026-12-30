@@ -6,7 +6,7 @@
  *              the phone a field inside a rendered block such as a property's value.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 30/12/2026
  */
 
@@ -61,7 +61,8 @@ extension MarkdownTextView {
     /// UIKit's layout passes scroll to the cursor as well, once a block above or below it has taken another height: with the
     /// keyboard up, a note scrolled down went back to its cursor thousands of points above (HUNT-2131). What brings the
     /// cursor back on purpose, a letter typed or the cursor moved, ends `isScrolledFromCursor` first.
-    override func scrollRectToVisible(_ place: CGRect, animated: Bool) {
+    override func scrollRectToVisible(_ textPlace: CGRect, animated: Bool) {
+        let place = placeOfCursorBesidePictures(insteadOf: textPlace)
         if isScrolledFromCursor, isFirstResponder, isAtCursor(place) { return }
         let shownPlace = KeyboardRoom.withoutRoomBelowText(place, textBottom: contentSize.height - textContainerInset.bottom)
         let start = contentOffset.y

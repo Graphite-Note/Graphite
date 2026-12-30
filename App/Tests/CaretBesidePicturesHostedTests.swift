@@ -6,7 +6,7 @@
  *              iPhone and the iPad, and what is typed next goes there; the note itself is not changed by the tap.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 29/12/2026
  */
 #if os(iOS)
@@ -32,18 +32,19 @@ final class CaretBesidePicturesHostedTests: XCTestCase {
 
     """
 
-    func testATapToTheRightOfAPictureWritesAfterIt() async throws {
+    /// A picture alone on its line keeps showing: what is written beside it goes on the empty line below it.
+    func testATapToTheRightOfAPictureWritesBelowIt() async throws {
         let written = try await noteAfterTyping(onLineOf: "![[Red.png|150]]", pictures: 1) { frames, bounds in
             CGPoint(x: (frames[0].maxX + bounds.maxX) / 2, y: frames[0].midY)
         }
-        XCTAssertEqual(written, Self.note.replacingOccurrences(of: "![[Red.png|150]]", with: "![[Red.png|150]]typed"))
+        XCTAssertEqual(written, Self.note.replacingOccurrences(of: "![[Red.png|150]]\n\n", with: "![[Red.png|150]]\ntyped\n"))
     }
 
     func testATapBetweenTwoPicturesOfALineWritesBetweenThem() async throws {
         let written = try await noteAfterTyping(onLineOf: "![[Red.png|100]]", pictures: 2) { frames, _ in
             CGPoint(x: frames[0].maxX + 1, y: frames[0].midY)
         }
-        XCTAssertEqual(written, Self.note.replacingOccurrences(of: "![[Red.png|100]] ", with: "![[Red.png|100]]typed "))
+        XCTAssertEqual(written, Self.note.replacingOccurrences(of: "![[Red.png|100]] ", with: "![[Red.png|100]]\n\ntyped\n\n"))
     }
 
     func testATapUnderAPictureWritesOnTheEmptyLineThere() async throws {
@@ -57,7 +58,7 @@ final class CaretBesidePicturesHostedTests: XCTestCase {
         let written = try await noteAfterTyping(onLineOf: "![[Red.png|120]]", pictures: 1) { frames, _ in
             CGPoint(x: frames[0].midX, y: frames[0].maxY - 4)
         }
-        XCTAssertEqual(written, Self.note.replacingOccurrences(of: "![[Red.png|120]]\n", with: "![[Red.png|120]]typed\n"))
+        XCTAssertEqual(written, Self.note.replacingOccurrences(of: "![[Red.png|120]]\n", with: "![[Red.png|120]]\n\ntyped\n\n"))
     }
 
     /// The phone's grid is two or three tiles wide; the end of its last row belongs to the last picture.
@@ -67,9 +68,7 @@ final class CaretBesidePicturesHostedTests: XCTestCase {
         let written = try await noteAfterTyping(in: text, onLineOf: row, pictures: 5) { frames, bounds in
             CGPoint(x: bounds.maxX - 2, y: frames[4].midY)
         }
-        // The phone's row is a grid, whose gaps get a line of their own (`PictureGridCaretHostedTests`).
-        let isGrid = SettingsDevice.current == .phone
-        XCTAssertEqual(written, "Text before.\n\n\(row)\(isGrid ? "\n\n" : "")typed\n\nText after.\n")
+        XCTAssertEqual(written, "Text before.\n\n\(row)\n\ntyped\n\nText after.\n")
     }
 
     func testTheBandAtAPicturesEdgesLeavesMostOfItToOpenThePicture() {

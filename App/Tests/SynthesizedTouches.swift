@@ -90,6 +90,15 @@ final class SynthesizedTouches {
         }
     }
 
+    /// A finger's tap at `point`. The views there are asked about it with UIKit's own event, as for a touch of the screen: a note
+    /// takes the keyboard only for one.
+    func tap(at point: CGPoint) async {
+        _ = window.hitTest(point, with: UIApplication.shared.perform(NSSelectorFromString("_touchesEvent"))?.takeUnretainedValue() as? UIEvent)
+        begin(at: [point])
+        await hold(seconds: 0.05)
+        end()
+    }
+
     // MARK: Two hands
 
     /// Touches of a kind landing at `points` while the touches already down stay where they are, all sent in one

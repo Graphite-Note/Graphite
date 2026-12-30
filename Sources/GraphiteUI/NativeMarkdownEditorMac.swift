@@ -5,7 +5,7 @@
  * Description: The Mac's note editor: the NSViewRepresentable and its coordinator.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.25
+ * Version: 0.27
  * Date: 30/12/2026
  */
 
@@ -951,6 +951,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             }
             // Mid-edit, the blocks describe the text before it; the views stay until it settles.
             guard !textState.cachesDescribeOldText, !textView.hasMarkedText() else { return }
+            (textView as? MarkdownMacTextView)?.updateRoomBelowTextAfterLayout()
             let columnMinX = textView.textContainerOrigin.x + textContainer.lineFragmentPadding
             let column = RenderedBlockColumn(minX: columnMinX, textContainerTop: textView.textContainerOrigin.y, width: textView.renderedBlockColumnWidth)
             guard let placement = renderedBlocks.placeViews(of: concealedEntries(in: textView), in: textView, textLayoutManager: textLayoutManager,

@@ -256,6 +256,17 @@ final class MarkdownEditorStyling {
 
     // MARK: Styling
 
+    /// How high the letters of a line of the note's ordinary text are, the room TextKit keeps above them in the note's last
+    /// line, and how far the next line is below this one.
+    var ordinaryLine: (textHeight: CGFloat, spacing: CGFloat, height: CGFloat) {
+        let attributes = styler.typingAttributes
+        guard let font = attributes[.font] as? PlatformFont else { return (0, 0, 0) }
+        let textHeight = font.ascender - font.descender + font.leading
+        let paragraphStyle = attributes[.paragraphStyle] as? NSParagraphStyle
+        let spacing = paragraphStyle?.lineSpacing ?? 0
+        return (textHeight, spacing, textHeight + spacing + (paragraphStyle?.paragraphSpacing ?? 0))
+    }
+
     /// Takes in the text, finding its rendered blocks, or moving them past the edits since.
     /// - Parameter forcesBlockScan: Finds the blocks again, after a change in which are rendered.
     func updateTextState(of textView: any MarkdownStyledTextView, forcesBlockScan: Bool = false) {

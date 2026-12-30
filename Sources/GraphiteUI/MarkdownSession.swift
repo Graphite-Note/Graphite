@@ -5,7 +5,7 @@
  * Description: An open note: its text, saving, conflicts, drafts of what cannot be saved, and queued insertions.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.47
+ * Version: 0.48
  * Date: 29/12/2026
  */
 
@@ -203,6 +203,8 @@ final class MarkdownSession {
     /// files gives way to the keyboard's own toolbar meanwhile, also with a hardware
     /// keyboard, where the toolbar shows alone and no keyboard notification says so.
     var isTyping = false
+    /// Whether the cursor stands beside a line of photos, whose place in the text says less than where it is drawn.
+    var isCursorBesidePictures = false
     /// The find bar to open once the editor shows, with replace or without, for Obsidian's
     /// "Search current file" from the command palette.
     var findRequest: FindRequest?

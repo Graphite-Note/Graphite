@@ -7,8 +7,8 @@
  *              away last, and on the iPhone and the iPad lifts only that picture under the menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 26/12/2026
+ * Version: 0.6
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -19,6 +19,16 @@ import GraphiteCore
 @MainActor
 final class RenderedBlockPictures {
     var frames: [ZoomablePictureFrame] = []
+    /// The room each picture of a line has in it, also while it is still loading or when its file is missing, which `frames`
+    /// leaves out (`PictureRoom`).
+    var rooms: [CGRect] = []
+
+    /// Where each of the `count` pictures of a line stands: the pictures drawn, or the rooms while one of them is not drawn, as
+    /// the frames then say nothing about which picture is which; nil when neither tells.
+    func framesOfLine(pictureCount count: Int) -> [CGRect]? {
+        if frames.count == count { return frames.map(\.frame) }
+        return rooms.count == count ? rooms : nil
+    }
 
     /// The picture drawn at `point`, in the block's coordinates; the last drawn wins where
     /// two overlap, as it is the one on top.
@@ -28,6 +38,27 @@ final class RenderedBlockPictures {
 
     func pictureIndex(at point: CGPoint) -> Int? {
         frames.lastIndex { picture in picture.frame.contains(point) }
+    }
+}
+
+/// Tells the block the room a picture of a line has, whether the picture is there yet or not: the cursor beside the pictures
+/// needs a place for each of them.
+struct PictureRoom: ViewModifier {
+    @Environment(\.renderedBlockMenuContext) private var menuContext
+
+    func body(content: Content) -> some View {
+        content.background {
+            if menuContext != nil {
+                GeometryReader { geometry in
+                    Color.clear.preference(key: Key.self, value: [geometry.frame(in: .named(LivePreviewTableEditor.blockCoordinateSpaceName))])
+                }
+            }
+        }
+    }
+
+    enum Key: PreferenceKey {
+        static let defaultValue: [CGRect] = []
+        static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) { value += nextValue() }
     }
 }
 
@@ -49,6 +80,10 @@ struct RenderedBlockPictureMenu: ViewModifier {
             // times in one frame, as it does when a row's photos load together, and never runs it for the last value (HUNT-2025).
             .backgroundPreferenceValue(ZoomablePictureFrame.Key.self) { frames in
                 let _ = pictures.frames = frames
+                Color.clear
+            }
+            .backgroundPreferenceValue(PictureRoom.Key.self) { rooms in
+                let _ = pictures.rooms = rooms
                 Color.clear
             }
             .onChange(of: imageActions, initial: true) { _, newActions in install(newActions) }

@@ -84,6 +84,7 @@ struct LivePreviewImageLineView: View {
                 case .image(let embed):
                     LivePreviewEmbedView(embed: embed, environment: environment, revealSource: revealSource, resizeImage: resizeImage?(embed))
                         .onPreferenceChange(DraggedPictureWidthKey.self) { width in draggedWidths[offset] = width }
+                        .modifier(PictureRoom())
                         .layoutValue(key: ImageLinePieceSizing.self,
                                      value: .picture(width: draggedWidths[offset]
                                                         ?? environment.shownDisplaySize(of: embed).map { size in CGFloat(size.width) }))

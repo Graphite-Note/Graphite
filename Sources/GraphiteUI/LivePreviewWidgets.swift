@@ -398,6 +398,7 @@ struct LivePreviewWidgetView: View {
             } else {
                 LivePreviewEmbedView(embed: embed, environment: environment, revealSource: revealSource, resizeImage: resizeImage(of: embed),
                                      chooseBaseView: chooseBaseView(of: embed))
+                    .modifier(PictureRoom())
             }
         case .imageLine(let pieces):
             LivePreviewImageLineView(pieces: pieces, environment: environment, revealSource: revealSource,

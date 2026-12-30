@@ -8,8 +8,8 @@
  *              note's title shows.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 14/12/2026
+ * Version: 0.4
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -87,14 +87,15 @@ enum NotePicturePurpose: Hashable {
 enum NoteTitleAddPropertyOffer {
     /// Whether the note offers Add Property under its title now: it has no frontmatter, so no Properties panel with its own
     /// Add Property, and it is new (no text) or the keyboard is up with the cursor at its very start, where a tap on the
-    /// title puts it.
-    static func isOffered(noteText: String, selection: NSRange, isTyping: Bool) -> Bool {
+    /// title puts it. Not for a cursor above or before the photos a note starts with: the row pushed the photos down from under
+    /// the finger.
+    static func isOffered(noteText: String, selection: NSRange, isTyping: Bool, isBesidePictures: Bool = false) -> Bool {
         let source = noteText as NSString
         guard FrontmatterLocator.length(in: source) == 0 else { return false }
         // Looked for in place, without copying the note's text, as this runs while the note is typed in.
         let firstVisibleCharacter = source.rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted)
         if firstVisibleCharacter.location == NSNotFound { return true }
-        return isTyping && selection.length == 0 && selection.location == 0
+        return isTyping && !isBesidePictures && selection.length == 0 && selection.location == 0
     }
 
     /// Whether the note has a frontmatter, whose Properties panel offers Add Property itself.

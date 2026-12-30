@@ -5,7 +5,7 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.113
+ * Version: 0.114
  * Date: 30/12/2026
  */
 
@@ -231,8 +231,10 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             // Source and Live Preview draw the lines in another height around pictures, formulas and tables. The text
             // shown stays where it was (`NoteViewSwitchPlacement`).
             let shownBeforeRestyle = coordinator.switchSnapshot(of: textView, .lines)
+            let wasLivePreview = coordinator.isLivePreview
             coordinator.configuration = configuration
             coordinator.rebuildBlocks(in: textView, forcesBlockScan: true)
+            if !wasLivePreview { coordinator.standBesidePicturesAfterSourceMode(in: textView) }
             coordinator.restyleEverything(in: textView)
             if let shownBeforeRestyle, coordinator.pendingJump == nil { coordinator.pendingJump = .keepingShownText(shownBeforeRestyle, .lines) }
         }
@@ -371,7 +373,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// Set while an insertion moves the cursor, changes the text, and moves the cursor
         /// again: the insertion restyles the whole note and updates the suggestions once, for
         /// the final cursor, instead of for each step.
-        private var isApplyingInsertion = false
+        private(set) var isApplyingInsertion = false
         /// The text a drag from this note took, while that drag lasts: dropped back into the
         /// note, it is moved by the editor as one step of the history (`MarkdownEditorTextMove`).
         var textDraggedWithinNote: DraggedNoteText?
@@ -391,10 +393,15 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// The markup the styling shows as written; see `RevealedMarkup`.
         private var revealedMarkup: RevealedMarkup? { styling.revealedMarkup }
         /// Whether the text view has keyboard focus; markup is revealed only then.
-        private var isEditing = false {
+        private(set) var isEditing = false {
             didSet { revealMarkupWhileEditing() }
         }
-        /// The gap between the photos of the iPhone's grid the cursor stands in (`NativeMarkdownEditorPictureGridCaret.swift`).
+        /// Set from the keyboard's coming until the cursor is where the tap put it (`EditingBeginning`).
+        private(set) var editingBeginning: EditingBeginning? {
+            // Cleared with every move of the cursor, and a search shows a block's source without the note being edited.
+            didSet { if oldValue != nil || editingBeginning != nil { revealMarkupWhileEditing() } }
+        }
+        /// The gap beside the photos of a line the cursor stands in (`NativeMarkdownEditorPictureGridCaret.swift`).
         let pictureGridCaret = PictureGridCaret()
         private var blockEntries: [LivePreviewBlockEntry] { textState.blockEntries }
         private var renderedBlocks: LivePreviewRenderedBlocks { styling.renderedBlocks }
@@ -654,7 +661,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             drawOnPencilDoubleTap()
         }
 
-        private var isLivePreview: Bool { styling.rendersBlocks }
+        var isLivePreview: Bool { styling.rendersBlocks }
         /// What decides which blocks are rendered besides the configuration: plugins that
         /// register a code block language later have their blocks found again.
         var renderedBlockPolicy: [String] { styling.renderedBlockPolicy }
@@ -895,6 +902,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             }
             isApplyingInsertion = false
             if textState.cachesDescribeOldText { rebuildBlocks(in: textView) }
+            standBelowInsertedPictures(in: textView)
             restyleEverything(in: textView)
             publish(textView)
             updateCompletion(in: textView)
@@ -1071,6 +1079,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             // Text another app changed, adopted as Graphite comes back to the screen, must not
             // move the note under the reader, as an insertion does not (`apply(_:to:)`).
             let contentOffset = textView.contentOffset
+            let gapBefore = pictureGridCaret.held?.gap
             isPerformingEdit = true
             let replace = { self.replaceCharacters(in: replacedRange, with: newSource.substring(with: replacementRange), in: textView) }
             if let textView = textView as? MarkdownTextView { TouchEditorUndoSelection.recording(in: textView, replace) } else { replace() }
@@ -1082,6 +1091,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 textView.setContentOffset(CGPoint(x: contentOffset.x, y: min(max(contentOffset.y, -textView.adjustedContentInset.top), maximumOffset)), animated: false)
             }
             if textState.cachesDescribeOldText || !session.text.isExactly(textView.text) { textViewDidChange(textView) }
+            if let gapBefore { standAgain(in: gapBefore, of: textView) }
         }
 
         /// Types the letter `replacement` with a space before it right after the command a maths key wrote
@@ -1210,6 +1220,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         func run(_ command: EditorCommand, in textView: UITextView) {
             if runInEditedTableCell(command, in: textView) { return }
             if actions.mathSnippets != nil, pressMathSnippetKey(of: command, in: textView) { return }
+            if case .key = command { (textView as? MarkdownTextView)?.forgetTouchPoint() }
             switch command {
             case .undo: textView.undoManager?.undo()
             case .redo: textView.undoManager?.redo()
@@ -1348,9 +1359,14 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             let isChangedHere = session.text.isExactly(lastSynchronizedText)
             if isChangedHere { (textView as? MarkdownTextView)?.isScrolledFromCursor = false }
             holdGapOfRowPutBack(in: textView)
+            let reachesPictures = isChangedHere && holdGapOfPicturesReached(byEditIn: textView)
             settleTextChange(in: textView)
             publish(textView)
-            followTextChangeBetweenPictures(in: textView)
+            if reachesPictures, let held = pictureGridCaret.held {
+                standBetweenPictures(in: held.gap, at: held.location, of: textView)
+            } else {
+                followTextChangeBetweenPictures(in: textView)
+            }
             // Typing can carry the cursor into code, as a fence's closing line does.
             updateKeyboardForCode(in: textView)
             if isChangedHere, textView.isFirstResponder { actions.textDidChange?() }
@@ -1367,6 +1383,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             keyboardReturn.forget()
             session.blockViews.releaseTableCellCommands()
             actions.beginEditing?()
+            editingBeginning = EditingBeginning(touchPoint: (textView as? MarkdownTextView)?.recentTouchPoint)
             isEditing = true
             session.isTyping = true
             // A tap that starts editing is turned into a cursor position after this call.
@@ -1375,6 +1392,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             // once the cursor is in place.
             DispatchQueue.main.async { [weak self, weak textView] in
                 guard let self, let textView, self.isEditing else { return }
+                self.standBesidePicturesIfReached(in: textView)
+                self.editingBeginning = nil
                 self.updateRevealedMarkup(in: textView)
                 self.placeWidgetsAgain(in: textView)
             }
@@ -1382,6 +1401,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
         func textViewDidEndEditing(_ textView: UITextView) {
             leavePictureGap()
+            pictureGridCaret.sourceLine = nil
+            editingBeginning = nil
             isEditing = false
             session.isTyping = false
             formatCodeBlockLeftBehind(in: textView, editingEnded: true)
@@ -1534,6 +1555,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 if self.styling.concealedEntries(in: textView).contains(where: { entry in NSLocationInRange(range.location, entry.range) }) {
                     self.isShowingFoundTextInBlock = true
                     self.styling.revealsMarkupAtSelection = true
+                    self.showSourceOfPictures(at: range.location, in: textView)
                     textView.selectedRange = NSRange(location: range.location, length: 0)
                     self.updateRevealedMarkup(in: textView)
                     textView.layoutIfNeeded()
@@ -1545,13 +1567,16 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         func endRevealingFoundText(in textView: MarkdownTextView) {
             guard isShowingFoundTextInBlock else { return }
             isShowingFoundTextInBlock = false
+            pictureGridCaret.sourceLine = nil
             revealMarkupWhileEditing()
+            standBesidePicturesIfReached(in: textView)
             updateRevealedMarkup(in: textView)
         }
 
         /// Shows the markup at the cursor while the note is edited, but not a grid's while the cursor stands between its photos.
         func revealMarkupWhileEditing() {
-            styling.revealsMarkupAtSelection = isEditing && pictureGridCaret.held == nil
+            styling.revealsMarkupAtSelection = isEditing && editingBeginning == nil && pictureGridCaret.held == nil
+            session.isCursorBesidePictures = pictureGridCaret.held != nil
         }
 
         /// The Color, Format, Paragraph and Insert submenus; set by the editor.
@@ -1593,6 +1618,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         func textViewDidChangeSelection(_ textView: UITextView) {
             if TouchEditorUndoSelection.putBackAfterStep(in: textView) { return }
             followSelectionBetweenPictures(in: textView)
+            editingBeginning = nil
             // Folds describe the text before an edit until it settles.
             if !textState.cachesDescribeOldText, let target = locationOutsideFolds(for: textView.selectedRange, in: textView) {
                 textView.selectedRange = NSRange(location: target, length: 0)
@@ -1868,6 +1894,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             switch writingPlace {
             case .caret(let location):
                 leavePictureGap()
+                showSourceOfPictures(at: location, in: textView)
                 textView.selectedRange = NSRange(location: location, length: 0)
                 textViewDidChangeSelection(textView)
             case .gap(let gap, let location): standBetweenPictures(in: gap, at: location, of: textView)
@@ -2075,7 +2102,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             quickFontSizePinch = recognizer
         }
 
-        /// The note's own touches: a tap on a link or a checkbox, and the block handles' long
+        /// The note's own touches: a tap on a link, a checkbox or beside photos, and the block handles' long
         /// press in the margin (`TouchBlockHandles`).
         func installTouchRecognizers(on textView: UITextView) {
             let recognizer = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
@@ -2170,6 +2197,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             // A finger's tap a little outside a checkbox or a link reaches it too (`PhoneTapTargets`, `TapReach`).
             return (taskCheckboxRange(at: point, in: textView) ?? nearbyTaskCheckboxRange(at: point, in: textView)) != nil
                 || (link(at: point, in: textView) ?? nearbyLink(at: point, in: textView)) != nil
+                || placeOfTapBesideHeldPictures(at: point, in: textView) != nil
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { false }
@@ -2183,7 +2211,9 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
             guard let textView = recognizer.view as? UITextView else { return }
             let point = recognizer.location(in: textView)
-            if let checkboxRange = taskCheckboxRange(at: point, in: textView) ?? nearbyTaskCheckboxRange(at: point, in: textView) {
+            if let place = placeOfTapBesideHeldPictures(at: point, in: textView) {
+                stand(at: place, of: textView)
+            } else if let checkboxRange = taskCheckboxRange(at: point, in: textView) ?? nearbyTaskCheckboxRange(at: point, in: textView) {
                 // Measured before the edit, which lays the line out again, unless the edit moved the line.
                 var drawnCheckbox = drawnRect(of: checkboxRange, in: textView).map(PhoneTapTargets.drawnCheckbox(inMarkup:))
                 let toggledRange = toggleTask(checkboxRange, in: textView)
