@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-30 20:29
+
+- Added [iPad, iPhone]: Swipe a property to the left to remove it. A short swipe shows Remove, a long one removes it at once, and Undo brings it back.
+- Fixed [iPad, iPhone]: Undo of a property change while typing keeps the properties shown and the cursor in place, and Redo works.
+
 ### 2026-12-30 17:38
 
 - Changed [iPad, iPhone]: In a vault with very many files, search answers faster when a word is in a lot of file names.
