@@ -6,8 +6,8 @@
  *              long one removes the property, one Undo brings it back, and scrolling over the rows removes nothing.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 30/12/2026
+ * Version: 0.3
+ * Date: 31/12/2026
  */
 
 #if os(iOS)
@@ -78,7 +78,7 @@ final class PropertyRowSwipeHostedTests: SettingsHostedTestCase {
         // The room between a row's name and its value's end, where nothing else takes the tap.
         let window = try XCTUnwrap(window), row = try XCTUnwrap(name("count")).accessibilityFrame
         let touches = SynthesizedTouches(window: window)
-        touches.begin(at: [CGPoint(x: window.bounds.maxX - row.minX - 8, y: row.midY)])
+        touches.begin(at: [CGPoint(x: try rowExtent(of: "count", in: window).upperBound - 8, y: row.midY)])
         await touches.hold(seconds: 0.05)
         touches.end()
         try await waitUntil("closed by a tap on another row", timeoutSeconds: 5) { session.propertyEntry.rowsMode.swipedOpenKey == nil }
@@ -119,7 +119,33 @@ final class PropertyRowSwipeHostedTests: SettingsHostedTestCase {
         XCTAssertEqual(session.text, Self.text)
     }
 
+    /// Read while folded and then unfolded, the panel once had its heading last and as large as all its rows.
+    func testVoiceOverFindsTheHeadingBeforeTheRowsAndInItsOwnSize() async throws {
+        let (_, session) = try await openNote()
+        for isUnfolded in [false, true] {
+            let heading = try XCTUnwrap(find(in: controller, matching: Self.isHeading))
+            XCTAssertTrue(heading.accessibilityActivate())
+            try await waitUntil(isUnfolded ? "unfolded" : "folded", timeoutSeconds: 5) { (self.name("status") != nil) == isUnfolded }
+        }
+        try await expectHeadingBeforeTheRows("in the editor")
+        session.viewMode = .reading
+        try await waitUntil("the reading view", timeoutSeconds: 10) { self.editor(in: self.controller.view) == nil && self.name("source") != nil }
+        try await expectHeadingBeforeTheRows("in the reading view")
+    }
+
     // MARK: Helpers
+
+    private static func isHeading(_ object: NSObject) -> Bool { object.accessibilityLabel?.hasPrefix("Properties") == true }
+
+    private func expectHeadingBeforeTheRows(_ place: String) async throws {
+        attachWhatIsOnScreen(in: controller, named: "The heading and the rows \(place)")
+        try await waitUntil("the heading above the first row \(place)", timeoutSeconds: 5) {
+            let elements = self.accessibilityElements(in: self.controller.view)
+            guard let heading = elements.firstIndex(where: Self.isHeading),
+                  let row = elements.firstIndex(where: { element in element.accessibilityLabel == "status" }) else { return false }
+            return heading < row && elements[heading].accessibilityFrame.maxY <= elements[row].accessibilityFrame.midY
+        }
+    }
 
     private static func isRemoveButton(_ object: NSObject) -> Bool { object.accessibilityLabel == "Remove" }
 
@@ -165,10 +191,19 @@ final class PropertyRowSwipeHostedTests: SettingsHostedTestCase {
             defer { frame = self.name(key)?.accessibilityFrame ?? .null }
             return !frame.isNull && self.name(key)?.accessibilityFrame == frame
         }
-        // The rows are as wide as the page inside its margins; the heading over them is only as wide as its word.
-        let rowWidth = window.bounds.width - 2 * frame.minX
-        let start = CGPoint(x: frame.minX + rowWidth * (share < 0 ? 0.9 : 0.4), y: frame.midY)
+        let row = try rowExtent(of: key, in: window), rowWidth = row.upperBound - row.lowerBound
+        let start = CGPoint(x: row.lowerBound + rowWidth * (share < 0 ? 0.9 : 0.4), y: frame.midY)
         await SynthesizedTouches(window: window).drag(from: start, to: CGPoint(x: start.x + rowWidth * share, y: start.y + 3))
+    }
+
+    /// From where to where a closed row goes: from its symbol, which stands before the name (the iPhone's reading view has
+    /// only the name), to the same margin at the page's other side. The page ends at the window's safe area: on the closed
+    /// iPhone Duo the bar's buttons stand in a column beside it.
+    private func rowExtent(of key: String, in window: UIWindow) throws -> ClosedRange<CGFloat> {
+        let symbol = find(in: controller) { object in object.accessibilityLabel == "\(key) menu" }
+        let start = try XCTUnwrap(symbol ?? name(key)).accessibilityFrame.minX
+        let page = window.bounds.inset(by: window.safeAreaInsets)
+        return start...(page.maxX - (start - page.minX))
     }
 
     private func tapThePageUnderTheRows() async throws {

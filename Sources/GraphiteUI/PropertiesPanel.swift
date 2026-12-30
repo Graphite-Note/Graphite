@@ -5,8 +5,8 @@
  * Description: The properties of a note, shown above its text.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.23
- * Date: 30/12/2026
+ * Version: 0.24
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -98,6 +98,9 @@ struct PropertiesPanel: View {
                 if update != nil { addPropertyControl }
             }
         }
+        // A group from the start: once VoiceOver had read the folded panel, whose only element is the heading, SwiftUI kept
+        // the heading for the whole panel as it unfolded, as large as all the rows and listed after them.
+        .accessibilityElement(children: .contain)
         // A property added, removed, renamed or moved: its row fades and the others slide to their places.
         .animation(GraphiteMotion.animation(for: .control), value: shownProperties.map(\.key))
         .animation(GraphiteMotion.animation(for: .control), value: isAddingProperty)
