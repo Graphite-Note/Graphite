@@ -5,8 +5,8 @@
  * Description: What the device keeps about stickers: the keys, the folder typed in Settings and the last used names.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.11
+ * Date: 30/12/2026
  */
 
 import XCTest
@@ -125,6 +125,35 @@ final class StickerPreferencesTests: XCTestCase {
         XCTAssertTrue(readAgain.chooseFolder(typed: "Pictures", inVault: vault))
         XCTAssertEqual(readAgain.folder(inVault: otherVault).rawValue, "Pictures")
         XCTAssertEqual(StickerPreferences(defaults: defaults).folder(inVault: otherVault).rawValue, "Pictures")
+    }
+
+    /// A disk takes "assets" for "Assets", so the setting works typed so, and stopped working once the folder was renamed.
+    func testAFolderTypedInOtherCapitalsFollowsItsMove() throws {
+        let preferences = StickerPreferences(defaults: defaults)
+        let vault = UUID()
+        XCTAssertTrue(preferences.chooseFolder(typed: "assets/Stickers", inVault: vault))
+        preferences.followMove(from: try VaultPath("Assets"), to: try VaultPath("Media"), inVault: vault)
+        XCTAssertEqual(preferences.folder(inVault: vault).rawValue, "Media/Stickers")
+        preferences.followMove(from: try VaultPath("MEDIA/stickers"), to: try VaultPath("Icons"), inVault: vault)
+        XCTAssertEqual(preferences.folder(inVault: vault).rawValue, "Icons")
+        preferences.followMove(from: try VaultPath("Icon"), to: try VaultPath("Elsewhere"), inVault: vault)
+        XCTAssertEqual(preferences.folder(inVault: vault).rawValue, "Icons")
+    }
+
+    /// The folder typed is still there after the move of the other, as on a disk that tells capitals apart.
+    func testAFolderStillThereDoesNotFollowAnotherOfItsName() async throws {
+        let device = try IsolatedWorkspaceDevice.make(for: self)
+        let workspace = device.makeWorkspace()
+        let vault = try TemporaryVault.make(prefix: "StickerCapitals", files: ["Assets/Stickers/Star.md": ""], for: self)
+        try await workspace.openFolderAsVault(vault.root)
+        let vaultIdentifier = try XCTUnwrap(workspace.currentVaultIdentifier)
+        XCTAssertTrue(workspace.preferences.stickers.chooseFolder(typed: "assets/Stickers", inVault: vaultIdentifier))
+        workspace.followMoveInSettings(from: try VaultPath("Assets"), to: try VaultPath("Media"))
+        XCTAssertEqual(workspace.preferences.stickers.folder(inVault: vaultIdentifier).rawValue, "assets/Stickers")
+        // A rename asked for before the vault has been read is refused, as its links are not known yet.
+        try await waitUntil("the vault has been read") { workspace.indexScan.hasFinished }
+        await workspace.rename(try VaultPath("Assets"), to: "Media")
+        XCTAssertEqual(workspace.preferences.stickers.folder(inVault: vaultIdentifier).rawValue, "Media/Stickers")
     }
 
     func testAStoredFolderThatIsNoPathReadsAsStickers() {

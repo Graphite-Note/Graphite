@@ -5,8 +5,8 @@
  * Description: An open canvas: its file, edits, undo, autosave, conflicts and what the board shows.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.17
- * Date: 25/12/2026
+ * Version: 0.18
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -128,6 +128,18 @@ final class CanvasSession {
     /// What moves and renames changed in the file since the oldest undo step.
     @ObservationIgnored private var linkHistory = CanvasLinkHistory()
 
+    // MARK: One canvas in several windows
+
+    /// The canvases open in every window. One open in two is one board: each shows its own part of it, with its own
+    /// selection, and every edit and save is that of both.
+    @ObservationIgnored let openCanvases: OpenCanvasFiles?
+    /// The canvas's file in `openCanvases`.
+    @ObservationIgnored private(set) var fileKey: String
+    /// The key of the canvas's file while its board stands apart (`standApart(besideBoardOf:)`).
+    @ObservationIgnored var fileKeyLeft: String?
+    /// Set while typed text goes into its card, which has the other windows bring in what is typed there.
+    @ObservationIgnored private var isCommittingText = false
+
     var isSaving: Bool { activeSave != nil }
     /// Whether the file was to be looked at while a save ran.
     @ObservationIgnored private var wasFileReportedDuringSave = false
@@ -209,15 +221,97 @@ final class CanvasSession {
     @ObservationIgnored private let deviceDefaults: UserDefaults
 
     init(path: VaultPath, snapshot: FileSnapshot, store: VaultStore, clock: any ApplicationClock, deviceDefaults: UserDefaults,
-         didSave: @escaping @MainActor (VaultPath) -> Void) throws {
+         openCanvases: OpenCanvasFiles? = nil, didSave: @escaping @MainActor (VaultPath) -> Void) throws {
         self.path = path; self.store = store; self.clock = clock; self.deviceDefaults = deviceDefaults; self.didSave = didSave
         snapsToGrid = deviceDefaults.object(forKey: CanvasPreferenceKey.snapsToGrid) as? Bool ?? true
         snapsToObjects = deviceDefaults.object(forKey: CanvasPreferenceKey.snapsToObjects) as? Bool ?? true
         file = try CanvasFile(data: snapshot.data)
         savedData = snapshot.data
         revision = snapshot.revision
-        undoManager.beforeHistoryStep = { [weak self] in self?.commitTextEdit() }
+        self.openCanvases = openCanvases
+        fileKey = OpenCanvasFiles.key(for: try path.url(in: store.root))
+        undoManager.beforeHistoryStep = { [weak self] in
+            self?.commitTextEdit()
+            self?.bringInTypingOfOtherWindows()
+        }
         undoAvailability.follow(undoManager)
+        if let openSession = openCanvases?.register(self, file: fileKey) { join(openSession) }
+    }
+
+    /// The same canvas in the other windows.
+    var siblings: [CanvasSession] { openCanvases?.siblings(of: self, file: fileKey) ?? [] }
+
+    /// What is typed in a card in another window goes into the card before the canvas changes here: made in the version of
+    /// before, it would take this change back. The same card typed in here has the same text (`updateTextEdit`).
+    func bringInTypingOfOtherWindows() {
+        for sibling in siblings where !sibling.isCommittingText {
+            if let typedInIdentifier = sibling.textEdit?.nodeIdentifier, typedInIdentifier != textEdit?.nodeIdentifier { sibling.commitTextEdit() }
+            // A name typed for a group or connection without an `id` ends with the change (`releaseItemsKnownByPlace`).
+            if let namedIdentifier = sibling.nameRequest?.namedIdentifier, file.isPlaceIdentifier(namedIdentifier) { sibling.endNaming() }
+        }
+    }
+
+    /// Shows the board as an edit in another window left it. The undo steps here are byte changes to the version of before.
+    private func takeEdit(of session: CanvasSession) {
+        let hadUncommittedText = hasUncommittedText
+        releaseItemsKnownByPlace()
+        let heldIdentifiers: [String] = switch activeDrag {
+        case .moving(let originalFrames, _)?: Array(originalFrames.keys)
+        case .resizing(let nodeIdentifier, _, _)?: [nodeIdentifier]
+        case .connecting?: [pendingConnection?.fromNodeIdentifier].compactMap(\.self)
+        case .panning?, .selecting?, nil: []
+        }
+        if heldIdentifiers.contains(where: { identifier in session.file.isPlaceIdentifier(identifier) || session.file.node(withIdentifier: identifier) == nil }) {
+            putBackHeldCards()
+        }
+        revision = session.revision
+        show(session.file)
+        if !hadUncommittedText { showSavedTextInField() }
+        forgetHistory()
+        scheduleAutosave() // The window of the edit may close before it could save it.
+    }
+
+    /// Shows `session`'s board, edits not saved yet and the question about them included, as another window of it.
+    func showBoard(of session: CanvasSession) {
+        takeEdit(of: session)
+        savedData = session.savedData
+        hasExternalConflict = session.hasExternalConflict; errorMessage = session.errorMessage
+        if !session.hasUnsavedChanges {
+            savedVersion = changeVersion
+            autosave?.cancel()
+        }
+        // The one draft of both, which one edited since is older than.
+        draftChangeVersion = session.draftChangeVersion.map { draftVersion in draftVersion == session.changeVersion ? changeVersion : changeVersion - 1 }
+    }
+
+    /// The text field of the card being edited shows the card's text again.
+    private func showSavedTextInField() {
+        guard let editedIdentifier = textEdit?.nodeIdentifier, case .text(let text)? = file.node(withIdentifier: editedIdentifier)?.content else { return }
+        textEdit?.text = text
+    }
+
+    /// The other windows know what is on disk now, so their next save expects this version and nothing is left for them to
+    /// save. Edits made during the save are theirs too, and still to be saved.
+    private func shareSavedState() {
+        let isSaved = changeVersion == savedVersion
+        for sibling in siblings {
+            sibling.savedData = savedData; sibling.revision = revision
+            if isSaved {
+                sibling.savedVersion = sibling.changeVersion
+                sibling.consecutiveAutosaveFailures = 0
+            }
+            // Settled in one window, the question goes from the others, with its message.
+            if sibling.hasExternalConflict, !hasExternalConflict { sibling.hasExternalConflict = false; sibling.errorMessage = nil }
+            guard !sibling.hasExternalConflict else { continue }
+            if sibling.failedSave.end(whileShowing: sibling.errorMessage) { sibling.errorMessage = nil }
+            if sibling.failedFileCheck.end(whileShowing: sibling.errorMessage) { sibling.errorMessage = nil }
+        }
+    }
+
+    private func forgetHistory() {
+        undoManager.removeAllActions()
+        linkHistory.forgetUpdates()
+        undoAvailability.refresh()
     }
 
     // MARK: Looking things up
@@ -270,6 +364,7 @@ final class CanvasSession {
     /// - Returns: False when the change could not be made; the canvas is then as it was.
     @discardableResult
     func perform(_ changes: [CanvasChange], named actionName: String) -> Bool {
+        bringInTypingOfOtherWindows()
         do {
             let result = try file.applying(changes)
             guard !result.undoPatch.isEmpty else { return true }
@@ -331,6 +426,12 @@ final class CanvasSession {
     }
 
     private func adopt(_ newFile: CanvasFile) {
+        show(newFile)
+        scheduleAutosave()
+        for sibling in siblings { sibling.takeEdit(of: self) }
+    }
+
+    private func show(_ newFile: CanvasFile) {
         file = newFile
         changeVersion += 1
         // Cards and connections that are gone cannot stay selected.
@@ -340,7 +441,6 @@ final class CanvasSession {
         if let textEdit, newFile.node(withIdentifier: textEdit.nodeIdentifier) == nil { self.textEdit = nil }
         if let nameRequest, !nameRequest.isAnswerable(in: newFile) { self.nameRequest = nil }
         updateDetailedNodes()
-        scheduleAutosave()
     }
 
     // MARK: Text cards
@@ -353,8 +453,10 @@ final class CanvasSession {
     /// Starts editing a text card's Markdown in place.
     func beginEditingText(of nodeIdentifier: String) {
         // Begun again, as by a double click beside the words, the card showed its text from before the typing.
-        guard isWriting, textEdit?.nodeIdentifier != nodeIdentifier, case .text(let text)? = file.node(withIdentifier: nodeIdentifier)?.content else { return }
+        guard isWriting, textEdit?.nodeIdentifier != nodeIdentifier else { return }
         commitTextEdit()
+        bringInTypingOfOtherWindows()
+        guard case .text(let text)? = file.node(withIdentifier: nodeIdentifier)?.content else { return }
         selectedNodeIdentifiers = [nodeIdentifier]; selectedEdgeIdentifiers = []
         textEdit = CanvasTextEdit(nodeIdentifier: nodeIdentifier, text: text)
         updateDetailedNodes()
@@ -367,11 +469,14 @@ final class CanvasSession {
         guard textEdit != nil, textEdit?.text != text else { return }
         textEdit?.text = text
         scheduleAutosave()
+        for sibling in siblings where sibling.textEdit?.nodeIdentifier == textEdit?.nodeIdentifier { sibling.textEdit?.text = text }
     }
 
     /// Writes the text typed so far into the card, as one undo step; editing goes on.
     func commitTextEdit() {
-        guard let textEdit, hasUncommittedText else { return }
+        guard let textEdit, hasUncommittedText, !isCommittingText else { return }
+        isCommittingText = true
+        defer { isCommittingText = false }
         perform([.setText(textEdit.text, nodeIdentifier: textEdit.nodeIdentifier)], named: "Edit Text")
     }
 
@@ -414,14 +519,14 @@ final class CanvasSession {
         commitTextEdit()
         try await waitForSavesAndMoves()
         guard changeVersion != savedVersion else { return }
-        let versionToSave = changeVersion
-        let dataToSave = file.data
+        let versionToSave = changeVersion, dataToSave = file.data
         // Undoing back to what is on disk leaves nothing to write, and nothing for a draft to bring back.
         guard dataToSave != savedData else {
             savedVersion = versionToSave
             consecutiveAutosaveFailures = 0
             discardDraft()
             if !hasExternalConflict, failedSave.end(whileShowing: errorMessage) { errorMessage = nil }
+            shareSavedState()
             return
         }
         guard !hasExternalConflict else {
@@ -434,6 +539,7 @@ final class CanvasSession {
             self.revision = newRevision
             self.savedData = dataToSave
             self.savedVersion = versionToSave
+            self.shareSavedState() // Before another window's save, waiting for this one, goes on: it expects this version.
             self.didSave(path) // Before a move waiting for this save resumes, as for a note.
         }
         activeSave = saveTask
@@ -452,8 +558,11 @@ final class CanvasSession {
         }
     }
 
+    /// Another window's save of the canvas is awaited too: it sets the version this one expects.
     func waitForSavesInFlight() async {
-        while let previousSave = activeSave {
+        var awaitedSaves: Set<Task<Void, Error>> = []
+        while let previousSave = sessionsOfBoard.compactMap(\.activeSave).first(where: { save in !awaitedSaves.contains(save) }) {
+            awaitedSaves.insert(previousSave)
             _ = try? await previousSave.value // A failed save has said so.
             // Whichever waiter resumes first clears the finished save (see `MarkdownSession.save`).
             if activeSave == previousSave { activeSave = nil }
@@ -462,10 +571,9 @@ final class CanvasSession {
 
     /// Shows a draft's edits, made over `revision`, as unsaved changes to the canvas just opened.
     func takeDraft(_ draftFile: CanvasFile, madeOver revision: FileRevision) {
-        file = draftFile
-        changeVersion += 1
         self.revision = revision
-        updateDetailedNodes()
+        show(draftFile)
+        for sibling in siblings { sibling.takeEdit(of: self) }
     }
 
     private func end(_ save: Task<Void, Error>) {
@@ -478,14 +586,14 @@ final class CanvasSession {
     /// Reads the file again after another app may have changed it. Unsaved edits are
     /// kept, and the conflict is shown instead.
     func checkExternalChange() async {
-        guard moveHold == nil else { return }
-        // Looked at once the save has ended, as for a note.
-        guard !isSaving else { return wasFileReportedDuringSave = true }
+        guard moveHoldOfAnyWindow == nil else { return }
+        // Looked at once the save has ended, as for a note, whichever window saves.
+        if let savingSession = sessionsOfBoard.first(where: \.isSaving) { return savingSession.wasFileReportedDuringSave = true }
         let revisionBeforeRead = revision
         do {
             let snapshot = try await store.read(path, maximumBytes: CanvasFile.maximumSourceBytes)
             // A save made meanwhile may be newer than what was read, which would come back over it.
-            guard !isSaving, revision == revisionBeforeRead else { return }
+            guard !sessionsOfBoard.contains(where: \.isSaving), revision == revisionBeforeRead else { return }
             guard snapshot.revision != revision else {
                 // The file went back to the version these edits were made over.
                 if hasExternalConflict {
@@ -495,6 +603,7 @@ final class CanvasSession {
                 } else if failedFileCheck.end(whileShowing: errorMessage) { errorMessage = nil }
                 return
             }
+            bringInTypingOfOtherWindows()
             // Edits taken back leave nothing to ask about, saved again or not.
             if hasUnsavedChanges, hasUncommittedText || file.data != savedData {
                 showConflict()
@@ -506,20 +615,21 @@ final class CanvasSession {
     }
 
     /// What the person made of the board so far. Read before a wait and again after it, it says whether they went on
-    /// meanwhile.
-    private var editState: (changeVersion: Int, uncommittedText: String?) {
-        (changeVersion, hasUncommittedText ? textEdit?.text : nil)
+    /// meanwhile, in this window or another one.
+    private func currentEditState() -> (changeVersion: Int, uncommittedText: String?) {
+        bringInTypingOfOtherWindows()
+        return (changeVersion, hasUncommittedText ? textEdit?.text : nil)
     }
 
     /// Replaces the open canvas with the file's version, discarding the unsaved edits made until now. Edits made while
     /// the file is read are kept, and the conflict with them.
     func reload() async throws {
-        let editStateBeforeRead = editState
+        let editStateBeforeRead = currentEditState()
         guard try await store.fileExists(path) else {
             throw GraphiteError.unavailable("Another app deleted or moved this canvas, so there is no other version to use. Save a Copy keeps your edits.")
         }
         let snapshot = try await store.read(path, maximumBytes: CanvasFile.maximumSourceBytes)
-        guard editState == editStateBeforeRead else {
+        guard currentEditState() == editStateBeforeRead else {
             showConflict()
             await keepUnsavedEditsInDraft()
             throw GraphiteError.conflict
@@ -529,6 +639,12 @@ final class CanvasSession {
 
     private func adopt(_ snapshot: FileSnapshot) throws {
         let newFile = try CanvasFile(data: snapshot.data)
+        for session in sessionsOfBoard { session.show(newFile, readIn: snapshot) }
+        discardDraft()
+        goBackToFile(asReadIn: snapshot)
+    }
+
+    private func show(_ newFile: CanvasFile, readIn snapshot: FileSnapshot) {
         autosave?.cancel()
         releaseItemsKnownByPlace()
         file = newFile
@@ -546,14 +662,11 @@ final class CanvasSession {
         savedData = snapshot.data; revision = snapshot.revision
         changeVersion += 1; savedVersion = changeVersion
         // The history's steps are byte changes to the version that was open.
-        undoManager.removeAllActions()
-        linkHistory.forgetUpdates()
-        undoAvailability.refresh()
+        forgetHistory()
         selectedNodeIdentifiers = selectedNodeIdentifiers.filter { identifier in newFile.node(withIdentifier: identifier) != nil }
         selectedEdgeIdentifiers = selectedEdgeIdentifiers.filter { identifier in newFile.edge(withIdentifier: identifier) != nil }
         previewFrames = [:]; activeDrag = nil; pendingConnection = nil; selectionRectangle = nil
         hasExternalConflict = false; errorMessage = nil
-        discardDraft()
         updateDetailedNodes()
     }
 
@@ -562,12 +675,12 @@ final class CanvasSession {
     /// conflict.
     func saveSeparateCopy() async throws -> VaultPath {
         commitTextEdit()
-        let copiedEditState = editState
+        let copiedEditState = currentEditState()
         let dataToCopy = file.data
         let separatePath = try await store.separateCopyPath(of: path, fileExtension: "canvas")
         _ = try await store.save(dataToCopy, at: separatePath, expecting: .absent)
         didSave(separatePath) // Graphite's own writes are not reported back, so the index hears of the copy here.
-        guard editState == copiedEditState else {
+        guard currentEditState() == copiedEditState else {
             showConflict()
             await keepUnsavedEditsInDraft()
             return separatePath
@@ -576,11 +689,12 @@ final class CanvasSession {
             try await reload()
         } catch {
             // `reload` kept what was changed while it read the file, with the conflict.
-            guard editState == copiedEditState else { return separatePath }
+            guard currentEditState() == copiedEditState else { return separatePath }
             // The edits are in the copy; this canvas keeps showing them until it is closed.
             savedVersion = changeVersion
             hasExternalConflict = false
             discardDraft()
+            shareSavedState()
             errorMessage.report(error)
         }
         return separatePath
@@ -588,15 +702,29 @@ final class CanvasSession {
 
     // MARK: A move or rename
 
-    /// The canvas's file is now at `newPath`: the board goes on there, with its undo history and what is being typed.
-    func followFile(to newPath: VaultPath) {
+    /// `CanvasSessionOneBoard.swift` says which sessions go where.
+    func takeMovedFile(at newPath: VaultPath, fileKey newFileKey: String) {
+        openCanvases?.moveSession(self, fromFile: fileKey, toFile: newFileKey)
+        fileKey = newFileKey
+        guard newPath != path else { return }
+        fileKeyLeft = nil
         draftKeeper?.moveDraft(to: newPath)
         draftKeeper = draftKeeper?.following(to: newPath)
         path = newPath
     }
 
-    /// Shows the file as Graphite wrote it for a move, with what was changed here and not saved yet.
+    /// Shows the file as Graphite wrote it for a move, with what was changed here and not saved yet, in every window that
+    /// has the canvas open.
     func takeIn(_ update: CanvasLinkUpdate, writtenIn snapshot: FileSnapshot) {
+        bringInTypingOfOtherWindows()
+        for session in sessionsOfBoard where session === self || session.revision != snapshot.revision {
+            session.makeUpdate(update, writtenIn: snapshot)
+            // What was typed in a card is in `file` by now, and the card goes on with the links as they are there.
+            session.showSavedTextInField()
+        }
+    }
+
+    private func makeUpdate(_ update: CanvasLinkUpdate, writtenIn snapshot: FileSnapshot) {
         let hadUnsavedChanges = changeVersion != savedVersion
         if !undoManager.canUndo, !undoManager.canRedo { linkHistory.forgetUpdates() }
         file = linkHistory.makeUpdate(update, in: file)

@@ -6,8 +6,8 @@
  *              and for the editor's colors.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -77,6 +77,46 @@ enum ObsidianComments {
             isInComment.toggle()
         }
         return markers
+    }
+
+    /// `text`, as long as before in characters and in bytes, with the runs of backticks and tildes of a comment that leaves a
+    /// code fence open written over: `%%```` … ` ```%%`, whose last line is a fence to a reader that knows no comments, which
+    /// made code of the note below it. A comment with whole code blocks stays as written, and so does what only looks like a
+    /// comment: a "5%%" in the text and the first `%%` of a code block further down, whose fence is closed after it.
+    static func hidingUnclosedFences(in text: String) -> String {
+        guard containsCommentMarker(text), text.utf8.contains(where: { byte in byte == UInt8(ascii: "`") || byte == UInt8(ascii: "~") }) else {
+            return text
+        }
+        let source = text as NSString
+        var hidden: NSMutableString?
+        for comment in commentRanges(inNoteText: text) {
+            var fenceTracker = CodeFenceTracker()
+            let commentText = source.substring(with: comment)
+            var wasInsideFenceBeforeLastLine = false
+            for line in commentText.components(separatedBy: "\n") {
+                wasInsideFenceBeforeLastLine = fenceTracker.isInsideFence
+                _ = fenceTracker.isCodeLine(quotedLine: line)
+            }
+            guard fenceTracker.isInsideFence,
+                  !wasInsideFenceBeforeLastLine || !isClosed(fenceTracker, in: source, after: NSMaxRange(comment)) else { continue }
+            let writtenOver = commentText.replacingOccurrences(of: "```", with: "xxx").replacingOccurrences(of: "~~~", with: "xxx")
+            if hidden == nil { hidden = NSMutableString(string: text) }
+            hidden?.replaceCharacters(in: comment, with: writtenOver)
+        }
+        return hidden.map { hiddenText in hiddenText as String } ?? text
+    }
+
+    /// Whether the fence left open is closed in the lines below `location`.
+    private static func isClosed(_ openFence: CodeFenceTracker, in text: NSString, after location: Int) -> Bool {
+        var fenceTracker = openFence
+        var lineStart = NSMaxRange(text.lineRange(for: NSRange(location: location, length: 0)))
+        while lineStart < text.length {
+            let line = text.lineRange(for: NSRange(location: lineStart, length: 0))
+            _ = fenceTracker.isCodeLine(quotedLine: text.substring(with: line))
+            if !fenceTracker.isInsideFence { return true }
+            lineStart = NSMaxRange(line)
+        }
+        return false
     }
 
     /// The comments taken out of a note's body before it is read for headings, embeds and other blocks: the `%%` comments,

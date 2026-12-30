@@ -10,7 +10,9 @@ public enum BasePropertyEditing {
     /// changing other properties: invalid YAML, a nested list Graphite would flatten, a
     /// value that would not read back as written, a new value for a property holding a
     /// mapping, or any other property whose YAML would change after rewriting the frontmatter.
-    public static func settingProperty(_ key: String, to value: PropertyValue?, in noteText: String, declaredTypes: [String: PropertyType] = [:]) throws -> String {
+    /// - Parameter typedItemPositions: Which items of a list are numbers or checkboxes (`NoteProperty.typedItemPositions`).
+    public static func settingProperty(_ key: String, to value: PropertyValue?, typedItemPositions: Set<Int>? = nil, in noteText: String,
+                                       declaredTypes: [String: PropertyType] = [:]) throws -> String {
         let trimmedKey = key.trimmingCharacters(in: .whitespaces)
         guard !trimmedKey.isEmpty else { throw GraphiteError.invalidFile("A property needs a name.") }
         let yaml = frontmatterYAML(in: noteText) ?? ""
@@ -35,9 +37,11 @@ public enum BasePropertyEditing {
             }
         }
         switch (existingIndex, value) {
-        case (let index?, let value?): updatedProperties[index].value = value
+        case (let index?, let value?):
+            updatedProperties[index].value = value
+            updatedProperties[index].typedItemPositions = typedItemPositions
         case (let index?, nil): updatedProperties.remove(at: index)
-        case (nil, let value?): updatedProperties.append(NoteProperty(key: trimmedKey, value: value))
+        case (nil, let value?): updatedProperties.append(NoteProperty(key: trimmedKey, value: value, typedItemPositions: typedItemPositions))
         case (nil, nil): return noteText
         }
         let updatedText = NoteProperties.replacingFrontmatter(in: noteText, with: updatedProperties, declaredTypes: declaredTypes)

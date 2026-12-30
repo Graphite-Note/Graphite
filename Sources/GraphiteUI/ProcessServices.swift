@@ -6,7 +6,7 @@
  *
  * Authors: Félix Chevalier, Bahey Shalash
  * Version: 0.24
- * Date: 29/12/2026
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -75,6 +75,10 @@ public final class ProcessServices {
     #endif
     /// The notes open in every window, so a note open in two windows is one text.
     let openNotes = OpenNoteFiles()
+    /// The canvases open in every window, as the notes.
+    let openCanvases = OpenCanvasFiles()
+    /// The versions of PDFs saved in every window's tabs: one made from the version another window shows is no other app's change.
+    var savedPDFVersions = SavedPDFVersions()
     /// The turns of the PDFs whose ink is drawn, in every window: one copy of a PDF with its strokes in memory at a time.
     let pdfInkCopyTurns = PDFInkCopyTurns()
     /// The videos the players of every window have open, which no window's pass offloads.

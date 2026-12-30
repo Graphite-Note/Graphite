@@ -6,8 +6,8 @@
  *              the excerpts of matching lines.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 25/12/2026
+ * Version: 0.6
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -442,6 +442,8 @@ public struct SearchTextTokens {
         var isInWord = false, hasLettersMatchedInsideWords = false
         var tokenStart = 0
         var offset = 0
+        // The last character read outside ASCII, which a mark written after it may be part of (`composed(_:with:)`).
+        var composableCharacter: (scalar: Unicode.Scalar, end: Int, foldedByteCount: Int)?
         func finishToken() {
             guard isInWord else { return }
             tokens.append(Token(folded: String(decoding: foldedBytes, as: UTF8.self), range: NSRange(location: tokenStart, length: offset - tokenStart),
@@ -463,10 +465,19 @@ public struct SearchTextTokens {
                 offset += 1
                 continue
             }
-            if Self.isWordScalar(scalar) || (isInWord && Self.isRemovableAccent(scalar)) {
+            if let previous = composableCharacter, previous.end == offset, let character = Self.composed(previous.scalar, with: scalar) {
+                foldedBytes.removeLast(previous.foldedByteCount)
+                let foldedByteCount = foldedBytes.count
+                if let folded = Self.folded(character, foldsCase: foldsCase) { foldedBytes.append(contentsOf: folded.utf8) }
+                composableCharacter = (character, offset + scalar.utf16.count, foldedBytes.count - foldedByteCount)
+            } else if Self.isWordScalar(scalar) || (isInWord && Self.isRemovableAccent(scalar)) {
                 if !isInWord { isInWord = true; tokenStart = offset }
                 if !hasLettersMatchedInsideWords, Self.isMatchedInsideWords(scalar) { hasLettersMatchedInsideWords = true }
-                if let folded = Self.folded(scalar, foldsCase: foldsCase) { foldedBytes.append(contentsOf: folded.utf8) }
+                if let folded = Self.folded(scalar, foldsCase: foldsCase) {
+                    let foldedByteCount = foldedBytes.count
+                    foldedBytes.append(contentsOf: folded.utf8)
+                    composableCharacter = (scalar, offset + scalar.utf16.count, foldedBytes.count - foldedByteCount)
+                }
             } else {
                 finishToken()
             }
@@ -680,10 +691,21 @@ public struct SearchTextTokens {
     private func originalOffset(ofFoldedByte foldedByte: Int, in token: Token) -> Int {
         var offset = token.range.location
         var foldedByteCount = 0
+        var composableCharacter: (scalar: Unicode.Scalar, foldedByteCount: Int)?
         let start = String.Index(utf16Offset: token.range.location, in: text)
         for scalar in text.unicodeScalars[start...] {
-            guard foldedByteCount < foldedByte, offset < NSMaxRange(token.range) else { break }
-            foldedByteCount += scalar.isASCII ? 1 : Self.folded(scalar, foldsCase: foldsCase)?.utf8.count ?? 0
+            guard offset < NSMaxRange(token.range) else { break }
+            // A mark that is part of the character before it goes with that character.
+            if let previous = composableCharacter, let character = Self.composed(previous.scalar, with: scalar) {
+                let characterByteCount = Self.folded(character, foldsCase: foldsCase)?.utf8.count ?? 0
+                foldedByteCount += characterByteCount - previous.foldedByteCount
+                composableCharacter = (character, characterByteCount)
+            } else {
+                guard foldedByteCount < foldedByte else { break }
+                let scalarByteCount = scalar.isASCII ? 1 : Self.folded(scalar, foldsCase: foldsCase)?.utf8.count ?? 0
+                foldedByteCount += scalarByteCount
+                composableCharacter = scalar.isASCII || scalarByteCount == 0 ? nil : (scalar, scalarByteCount)
+            }
             offset += scalar.utf16.count
         }
         return offset
@@ -722,7 +744,8 @@ public struct SearchTextTokens {
     /// `isMatchedInsideWords` accepts, and the symbols of a term that has no words. The index
     /// selects candidates containing all of them and `SearchMatcher` decides. Empty when
     /// the index's words find the term exactly.
-    public static func literalFragments(of text: String) -> [String] {
+    public static func literalFragments(of writtenText: String) -> [String] {
+        let text = composingSeparateMarks(in: writtenText) ?? writtenText
         if let symbols = literalSymbols(of: text) { return [symbols] }
         var fragments: [String] = []
         var currentFragment = String.UnicodeScalarView()
@@ -1070,109 +1093,6 @@ struct SearchValueComparison {
     private static func startsWithAYear(_ value: String) -> Bool {
         let start = value.prefix(5)
         return start.count == 5 && start.last == "-" && start.dropLast().allSatisfy { character in character.isASCII && character.isNumber }
-    }
-}
-
-/// The lines, blocks, sections, and tasks `line:`, `block:`, `section:` and `task:` look in.
-public enum SearchContentParts {
-
-    public static func parts(of content: String, scope: SearchScope) -> [String] {
-        switch scope {
-        case .line:
-            return lines(of: content)
-        case .block:
-            return blocks(of: content)
-        case .section:
-            return sections(of: content)
-        case .task, .taskTodo, .taskDone:
-            return tasks(of: content, scope: scope)
-        default:
-            return [content]
-        }
-    }
-
-    /// The lines of `content`. A Windows line ending (`\r\n`) is one break, not two with an
-    /// empty line between them that would split every paragraph of a synced note.
-    static func lines(of content: String) -> [String] {
-        content.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
-    }
-
-    /// Paragraphs and list items, as Obsidian divides a note into blocks.
-    static func blocks(of content: String) -> [String] {
-        var blocks: [String] = []
-        var current: [String] = []
-        func finish() { if !current.isEmpty { blocks.append(current.joined(separator: "\n")); current = [] } }
-        for line in lines(of: content) {
-            let trimmedLine = line.trimmingCharacters(in: .whitespaces)
-            if trimmedLine.isEmpty { finish(); continue }
-            // A line that begins with a tag goes on with its paragraph.
-            if isListItem(trimmedLine) || MarkdownHeadingSyntax.level(of: line) != nil { finish() }
-            current.append(line)
-        }
-        finish()
-        return blocks
-    }
-
-    /// Text between headings.
-    static func sections(of content: String) -> [String] {
-        var sections: [String] = []
-        var current: [String] = []
-        var fences = CodeFenceTracker()
-        for (line, lineForFences) in zip(lines(of: content), lines(of: FormulaFences.hidden(in: content))) {
-            let isCode = fences.isCodeLine(untrimmedLine: lineForFences)
-            if !isCode, MarkdownHeadingSyntax.level(of: line) != nil, !current.isEmpty {
-                sections.append(current.joined(separator: "\n"))
-                current = []
-            }
-            current.append(line)
-        }
-        if !current.isEmpty { sections.append(current.joined(separator: "\n")) }
-        return sections
-    }
-
-    static func tasks(of content: String, scope: SearchScope) -> [String] {
-        var taskTexts: [String] = []
-        var pendingContents: [(text: String, quoteDepth: Int)] = [(content, 0)]
-        while let quotedContent = pendingContents.popLast() {
-            // The block scanner keeps a task's continuation lines together, and leaves
-            // frontmatter, fenced code, indented code and display math out of task lists.
-            let source = quotedContent.text as NSString
-            let blocks = NoteBlocks.blocks(in: quotedContent.text)
-            for (blockIndex, block) in blocks.enumerated() {
-                if block.kind == .quote, quotedContent.quoteDepth < SearchQueryParser.maximumNestingDepth {
-                    let unquotedText = lines(of: block.text).map { line in
-                        let prefixLength = MarkdownListSyntax.listLine(line)?.quotePrefix.utf16.count ?? 0
-                        return (line as NSString).substring(from: prefixLength)
-                    }.joined(separator: "\n")
-                    // Frontmatter exists only at the start of the actual note. A quoted
-                    // thematic break must not turn its following tasks into frontmatter.
-                    pendingContents.append(("\n" + unquotedText, quotedContent.quoteDepth + 1))
-                    continue
-                }
-                guard block.kind == .listItem,
-                      let firstLine = lines(of: block.text).first,
-                      let listLine = MarkdownListSyntax.listLine(firstLine), let status = listLine.taskStatus else { continue }
-                if scope == .taskTodo && status != " " { continue }
-                if scope == .taskDone && status == " " { continue }
-                var taskText = (block.text as NSString).substring(from: listLine.prefixLength)
-                var taskEnd = NSMaxRange(block.range)
-                // CommonMark allows an unindented paragraph to continue a list item
-                // lazily. Keep it with its task, but a blank line ends that continuation.
-                for continuation in blocks.dropFirst(blockIndex + 1) {
-                    guard continuation.kind == .paragraph, continuation.range.location >= taskEnd else { break }
-                    let separator = source.substring(with: NSRange(location: taskEnd, length: continuation.range.location - taskEnd))
-                    guard separator == "\n" || separator == "\r\n" || separator == "\r" else { break }
-                    taskText += separator + continuation.text
-                    taskEnd = NSMaxRange(continuation.range)
-                }
-                taskTexts.append(taskText)
-            }
-        }
-        return taskTexts
-    }
-
-    private static func isListItem(_ trimmedLine: String) -> Bool {
-        trimmedLine.range(of: "^(?:[-*+]|\\d+[.)])\\s", options: .regularExpression) != nil
     }
 }
 

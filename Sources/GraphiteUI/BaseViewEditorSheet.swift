@@ -5,8 +5,8 @@
  * Description: The sheet that edits one view of a base, with the options of a view a plugin draws.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.9
- * Date: 09/12/2026
+ * Version: 0.10
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -282,12 +282,12 @@ struct BaseViewEditorSheet: View {
             Section {
                 switch fileChange {
                 case .viewChanged:
-                    Text("This view changed in another app. Saving would undo that change, so discard your changes to edit the view as it is now.")
+                    Text("This view changed in another window or app. Saving would undo that change, so discard your changes to edit the view as it is now.")
                     if let currentView {
                         Button("Discard My Changes", role: .destructive) { editing.discardChanges(reloading: currentView) }
                     }
                 case .viewRemoved:
-                    Text("This view was removed in another app, so your changes cannot be saved.")
+                    Text("This view was removed in another window or app, so your changes cannot be saved.")
                 }
             }
             .foregroundStyle(.red)

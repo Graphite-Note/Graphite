@@ -2501,6 +2501,8 @@ struct ObsidianMarkdownText: View {
                 }
                 return .handled
             }
+            // The guide's "Open the iPad's guide" is one: every link of the scheme was taken for the reading view's own here, and did nothing.
+            if OwnLinkOpening.isFollowedInReading(location) { return OwnLinkOpening.follow(location) }
             if location.scheme == GraphiteOpenLink.scheme { return .handled }
             if location.isFileURL {
                 // Resolving symbolic links drops `/private` from a path that exists but not from

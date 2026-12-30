@@ -65,6 +65,7 @@ extension WorkspaceModel {
             }
             for folder in folders { startIndexing(.folder(folder)) }
         case .wholeVault:
+            await followCapitalsOfOpenTabs()
             await checkOpenDocumentsForExternalChanges()
             conflictVersions.check(tabDocuments.values.compactMap(\.loadedPath))
             await refreshAfterChangeNotNamed()
@@ -119,6 +120,7 @@ extension WorkspaceModel {
     /// settings read only if something says they changed. On a Mac this happens at every switch
     /// between apps, and the file presenter reports changes while the window is behind others.
     func refreshAfterComingToFront() async {
+        await followCapitalsOfOpenTabs()
         await checkOpenDocumentsForExternalChanges()
         readMathSnippetsIfChanged()
         guard let store else { return }
@@ -127,6 +129,7 @@ extension WorkspaceModel {
         await listings.listAgainAfterAbsence(wasLong: wasAwayLong)
         guard store === self.store else { return }
         if await store.settingsFilesRevision() != settingsFilesRevisionAtLastReading { await reloadVaultSettings() }
+        await communityPlugins.followEnabledListChangedElsewhere()
     }
 
     // MARK: What a change means for the documents shown

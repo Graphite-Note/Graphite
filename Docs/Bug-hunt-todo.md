@@ -5134,9 +5134,10 @@ Tests: the package suite without the classes that record, speak or play: all 8,5
 - [x] **HUNT-1607** (low, ui, traced) A video that is only in iCloud, played or downloaded without a connection, showed the spinner and then its poster again, as if the click had not been heard. `Sources/GraphiteUI/EmbeddedVideoPlayer.swift`.
   Cause: the failed download was only logged.
   Done 2026-12-23: the bar says "Couldn't download it from iCloud" until the next try. Test: `EmbeddedVideoMenuTests.testAVideoThatCouldNotBeDownloadedSaysSo`, run by itself, as the silent suite leaves out tests with "Video" in their name; it plays nothing. No real file in iCloud was used. A sound recording still says nothing, as its row stays ready for another try.
-- [ ] **HUNT-1608** (low, ui, traced) [Mac] A video Graphite cannot play (WebM, MKV) offered "Open In…", which opened the share menu and no app. `Sources/GraphiteUI/EmbeddedVideoPlayer.swift`.
+- [x] **HUNT-1608** (low, ui, traced) [Mac] A video Graphite cannot play (WebM, MKV) offered "Open In…", which opened the share menu and no app. `Sources/GraphiteUI/EmbeddedVideoPlayer.swift`.
   Cause: a share link opens other apps on the iPad and iPhone only.
   Done 2026-12-23: the button is "Open in Default App" and opens the file in the app the Mac uses for it. It has no test, as it opens another app. Seen in a Debug copy of the Mac app on 2026-12-25 for a WebM video: the button is in the file's own tab, in Live Preview and in Reading. The press was not tried.
+  Done 2026-12-30: the button's action has a test, `EmbeddedVideoPlayerMacTests.testAVideoGraphiteCannotPlayIsOpenedInTheAppTheMacHasForIt`: it passes the file on to the opener it is given, and no app is opened.
 - [x] **HUNT-1609** (high, data, measured) In the reading view, ticking a task ticked another one, or nothing, in a note with lines that each hold one link and an empty line between them, and below them tasks written `* [ ]`, `+ [ ]` or `1. [ ]`. `Sources/GraphiteCore/CompactLinkLines.swift`, `ReadingTasks.swift`.
   Cause: the empty lines between the links are taken out before the text is drawn, and a checkbox finds its task by the number of its line. Text with tasks was to be left alone, but only `- [` was looked for.
   Done 2026-12-23: text with a task of any list marker keeps its lines. Test: `CompactLinkLinesTests.testARunWithTasksOfAnyListMarkerKeepsItsLines`. The click was not tried in the app.
@@ -5867,29 +5868,36 @@ Found and left open:
 - [ ] **HUNT-1840** (medium, speed, measured) Near a table of 3,000 rows and more, each step of a scroll in Live Preview takes 0.2 to 0.3 seconds. Up to 2,000 rows it is not noticeable. `Sources/GraphiteUI/LivePreviewRenderedBlocks.swift`.
   Cause: TextKit lays out the hidden lines of the table's source again at every step.
   It took 1 second before this round. It needs another way of hiding the source.
+  Looked at 2026-12-30: measured again. Of the time one step takes, almost all comes with the hidden lines of the table's source, which TextKit keeps laying out, and little is Graphite's own work. The source has to be hidden in another way.
 - [ ] **HUNT-1841** (low, data, measured) [Mac, iPad] One file shown in two windows as a canvas or a PDF asks about another version ("This file changed outside Graphite") when it is changed in both within a second or two, though only Graphite changed it. `Sources/GraphiteUI/CanvasSession.swift`, `PDFSessionChangedElsewhere.swift`.
   Cause: each window has a document of its own, and only the file joins the two.
   Nothing is lost, but one version must be chosen or saved as a copy. Two smaller things come from the same: a change taken from the other window empties the canvas's Undo (traced), and when pages are added above in one window, the other stays at its page number and so shows the page before. One shared document per file, as notes have, would solve it; that is a decision to be made.
+  Partly done 2026-12-30: a canvas in several windows is one board now, and another window's change is no longer asked about. Another window's edit still empties the canvas's Undo, now at once. For a PDF, a window takes the pages another window saved when no page was changed in both. It is still asked about when both changed one page, changed the pages, their turn or the outline, when unsaved edits name no page (ink recordings), or when a PDF embedded in a note saved the version. Tests: `SharedNoteAcrossWindowsTests`, `PDFChangedOnAnotherDeviceTests`.
 - [ ] **HUNT-1842** (low, ui, measured) The reading view of a note still moves when text is typed above it in another place, by one section after three lines. `Sources/GraphiteUI/MarkdownPreview.swift`.
   Cause: its blocks are laid out only as they come into sight.
   Holding a block there is a larger change, shared with the iPad and the iPhone.
 - [ ] **HUNT-1843** (low, ui, traced) In the reading view of a note of more than 60 blocks with a big table or a long piece of code, the End key shows the last words now, but the height of the note may be counted wrongly once more after that. `Sources/GraphiteUI/ReadingBelowTheText.swift`.
   Cause: a longer note does not make all its blocks at once, or each of them would report its place at every step of a scroll.
   The text comes back by itself each time.
-- [ ] **HUNT-1844** (low, data, traced) [iPad] "Try Again", after the ink of a presentation could not be saved, saves it into the vault in front, also when that is another one by then. `Sources/GraphiteUI/NotePresentationLauncher.swift`, `WorkspacePresentationInk.swift`.
+- [x] **HUNT-1844** (low, data, traced) [iPad] "Try Again", after the ink of a presentation could not be saved, saves it into the vault in front, also when that is another one by then. `Sources/GraphiteUI/NotePresentationLauncher.swift`, `WorkspacePresentationInk.swift`.
   Cause: what is tried again does not know its vault.
   Rare.
-- [ ] **HUNT-1845** (low, bug, traced) A stickers folder written in Settings in other capitals than on the disk is not followed when it is renamed or moved. `Sources/GraphiteUI/StickerPreferences.swift`.
+  Done 2026-12-30: the ink goes to the vault the talk was started in, however often it is tried again. In a vault that was left, the drawings are saved but not embedded, which the message says. Test: `PresentationInkKeptHostedTests.testInkTriedAgainInAnotherVaultGoesToItsOwn` (iPad simulator, iOS 27.2).
+- [x] **HUNT-1845** (low, bug, traced) A stickers folder written in Settings in other capitals than on the disk is not followed when it is renamed or moved. `Sources/GraphiteUI/StickerPreferences.swift`.
   Cause: the two names are compared letter by letter.
   Rare.
-- [ ] **HUNT-1846** (low, ui, measured) In the reading view, HTML tags closed in the wrong order, `<b><s>x</b></s>`, can still show a mark. `Sources/GraphiteCore/ReadingInlineHTMLTags.swift`.
+  Done 2026-12-30: the folder follows in any capitals, unless a folder with the typed spelling is still there. Tests: `StickerPreferencesTests.testAFolderTypedInOtherCapitalsFollowsItsMove`, `testAFolderStillThereDoesNotFollowAnotherOfItsName`.
+- [x] **HUNT-1846** (low, ui, measured) In the reading view, HTML tags closed in the wrong order, `<b><s>x</b></s>`, can still show a mark. `Sources/GraphiteCore/ReadingInlineHTMLTags.swift`.
   That is no valid HTML.
-- [ ] **HUNT-1847** (low, bug, measured) [Mac, iPad] With one vault in two windows, a folder renamed in one and deleted there within a moment leaves a tab of the other at the folder's old name. `Sources/GraphiteUI/WorkspaceMovesAndDrops.swift`.
+  Done 2026-12-30: a tag opened inside a pair that closes first no longer marks its text, so no `**` or `~~` is left on the page. Test: `ReadingMarkupLeakTests.testTagsClosedInTheWrongOrderShowNoMarks`, which fails without the fix.
+- [x] **HUNT-1847** (low, bug, measured) [Mac, iPad] With one vault in two windows, a folder renamed in one and deleted there within a moment leaves a tab of the other at the folder's old name. `Sources/GraphiteUI/WorkspaceMovesAndDrops.swift`.
   Cause: the other window hears of the rename when the folder is already gone.
   Nothing is lost: the note is in the vault's trash. No person is likely to be that quick.
+  Done 2026-12-30: a window remembers for 10 seconds what others deleted and matches it with moves in either order. A tab with text not saved yet stays. Two real windows were not tried. Tests: `ItemsMovedOnAtOnceTests.testAFolderMovedAndDeletedByAnotherWindowLeavesNoTab`, `testTextNotSavedKeepsItsTabWhenItsNoteWasMovedAndDeletedByAnotherWindow`.
 - [ ] **HUNT-1848** (low, test, measured) The test `ReadingViewStartingPlaceTests.testALinkToAHeadingOfTheNoteScrollsThereEachTimeItIsClicked` fails now and then on a busy Mac, waiting for "the note is back at its top": 4 of 20 times with the build before the last changes and 2 of 20 with them, four at a time.
   Cause: probably the link's jump is still making sure of its heading when the test scrolls back up. That is a guess.
   No fault of the app was seen behind it.
+  Looked at 2026-12-30: waiting for the view to stand still was not enough, since the test's scroll made in code then had no effect. The test now scrolls back up with wheel events, as by hand. It passed in one run with the fixes of this round and in one without them, which does not show that it no longer fails now and then. Whether the Home key also has no effect after a link to a heading was not checked.
 
 ## 51. Mac bug hunt, rounds 20 and 21 (2026-12-24)
 
@@ -5908,14 +5916,19 @@ Tests: the package suite without the classes that record, speak or play sound ra
 - [x] **HUNT-1851** (medium, data, measured) Comment on a selected code block took the links and tags below it out of the note, and a rename left those links at the old name. `Sources/GraphiteCore/MarkdownEditingOverLines.swift`.
   Cause: the marker was written against the fence, and the closing line then opened code.
   Done 2026-12-24: beside code, and beside a formula with a line that looks like a fence, the markers stand on lines of their own, which a second press takes away again. Tests: `MarkdownEditingLoneMarkersTests.testTheTextBelowACommentedCodeBlockStaysText`, `testACommentAroundCodeIsTakenOffWithNothingLeftOrLost`, `testTheTextBelowACommentedFormulaWithAFenceStaysText`.
-- [ ] **HUNT-1852** (low, bug, measured) A formula that starts after a list marker (`1. $$`) and holds a line of `~~~` still makes code of the text below. `Sources/GraphiteCore/FormulaFences.swift`.
+- [x] **HUNT-1852** (low, bug, measured) A formula that starts after a list marker (`1. $$`) and holds a line of `~~~` still makes code of the text below. `Sources/GraphiteCore/FormulaFences.swift`.
   Cause: the readers of formulas do not see it as one formula.
-- [ ] **HUNT-1853** (low, bug, measured) "%%```" written by hand, or by the Comment command before this round, still makes code of the text below for the backlinks and the search. `Sources/GraphiteCore/MarkdownCodeRanges.swift`.
-- [ ] **HUNT-1854** (low, data, traced) When the folder of the whole vault moves, changes just made on PDFs inside notes go to a "Graphite edits" copy with a message. `Sources/GraphiteUI/WorkspaceMovesAndDrops.swift`.
+  Done 2026-12-30: for backlinks, tags and search, the formula of a list item ends where its closing line is. How the editor colours such a `~~~` line was not looked at. Test: `FormulaFencesTests.testAFenceInAFormulaThatStartsAfterAListMarkerMakesNoCodeOfTheTextBelowIt`, which fails without the fix.
+- [x] **HUNT-1853** (low, bug, measured) "%%```" written by hand, or by the Comment command before this round, still makes code of the text below for the backlinks and the search. `Sources/GraphiteCore/MarkdownCodeRanges.swift`.
+  Done 2026-12-30: a fence a `%%` comment leaves open no longer counts as code below the comment, for backlinks, tags and the `section:` and `task:` parts of a search. Test: `MarkdownCodeRangeTests.testAFenceThatACommentLeavesOpenMakesNoCodeOfTheTextBelowIt`, which fails without the fix.
+- [x] **HUNT-1854** (low, data, traced) When the folder of the whole vault moves, changes just made on PDFs inside notes go to a "Graphite edits" copy with a message. `Sources/GraphiteUI/WorkspaceMovesAndDrops.swift`.
   Nothing is lost.
-- [ ] **HUNT-1855** (low, ui, measured) In "Type `[[` for $x$, as in [[Plan]]" the formula before the link is not drawn as math. `Sources/GraphiteCore/MarkdownStyleScanner.swift`.
-- [ ] **HUNT-1856** (low, ui, measured) In a callout, a table with a row that has no `>` and starts with a comment can no longer be edited in place in Live Preview. `Sources/GraphiteCore/CalloutTables.swift`.
+  Done 2026-12-30: the changes are saved in the PDF at its new place, and go to a copy only when that PDF is another version or cannot be written. Tests: `EmbeddedPDFAnnotationsSavedTests.testAVaultFolderRenamedAsAHighlightIsMadeKeepsItInThePDF`, `testAVaultFolderRenamedWithItsPDFChangedKeepsTheHighlightInACopy`.
+- [x] **HUNT-1855** (low, ui, measured) In "Type `[[` for $x$, as in [[Plan]]" the formula before the link is not drawn as math. `Sources/GraphiteCore/MarkdownStyleScanner.swift`.
+  Done 2026-12-30: brackets that open in code open no link, and a wikilink holds no other `[[`. The cause was in `MarkdownInlineMathSyntax.swift`. Test: `InlineMathRuleTests.testAFormulaBetweenBracketsInCodeAndALinkIsMath`, which fails without the fix.
+- [x] **HUNT-1856** (low, ui, measured) In a callout, a table with a row that has no `>` and starts with a comment can no longer be edited in place in Live Preview. `Sources/GraphiteCore/CalloutTables.swift`.
   New with HUNT-1777. The edit is refused and nothing is lost. To be allowed again if such rows are met in real notes.
+  Done 2026-12-30: a comment at the start of a row without `>` stays part of the row. Test: `CalloutTablesTests.testATableWithAnUnmarkedRowStartingWithACommentIsEdited`, which fails without the fix.
 - [x] **HUNT-1857** (high, data, measured) Words typed in a table's cell went into another cell, row or column when the same note changed in another place meanwhile: a column put in or moved, a row taken out, a row put in above. The commands of the Table menu had the same fault with columns, so Delete Column could take out another one. `Sources/GraphiteCore/MarkdownTableCellFollowing.swift`, `Sources/GraphiteUI/LivePreviewTableEditing.swift`, `LivePreviewTableSelection.swift`.
   Cause: only the row was followed, and only while its other cells were the same; without a match the old numbers stayed in use.
   Done 2026-12-24: the cell is found by its row and its column, by what is in them, and the editor closes when either is gone. In 40,000 made-up tables with one change each, 2 went wrong where nothing tells two columns apart. Left: a row or column deleted and another put in at the same place in one change looks like an edit of it. Tests: `MarkdownTableTests.testACellIsFoundAgainAfterItsRowOrColumnMoved`, `testACellIsNotTakenForAnotherWhereHeadersOrRowsAreAlike`, `LivePreviewTableCommandsTests.testTypingInACellGoesWithItsColumnAndNeverIntoAnotherCell`, `testTypingRightAfterACommandReachesTheNewCell`, `testUndoOfAWholeRowKeepsItsCellOpen`, `testTypingReachesItsRowInANoteTheViewHasNotShownYet`.
@@ -5943,8 +5956,10 @@ Tests: the package suite without the classes that record, speak or play sound ra
 - [x] **HUNT-1865** (medium, data, measured) A list property edited in a base's sheet lost an item added to it in another window or on another device while the sheet was open. `Sources/GraphiteUI/BaseDocumentModelRelations.swift`, `BaseDocumentView.swift`.
   Cause: the sheet wrote its whole list.
   Done 2026-12-24: what was added or taken out meanwhile stays so. Test: `BaseDocumentModelRelationsTests.testAListEditedInTheSheetKeepsWhatWasChangedInItMeanwhile`.
-- [ ] **HUNT-1866** (low, data, traced) On an iPhone, the cell of a list edited in a base's table itself still writes its whole list, so an item added elsewhere in that moment is lost. `Sources/GraphiteUI/BaseCellInPlaceEditor.swift`.
-- [ ] **HUNT-1867** (low, ui, traced) Notes, bases and canvases say "changed in another app" also when it was another window of Graphite. `Sources/GraphiteUI/BaseDocumentModel.swift`.
+- [x] **HUNT-1866** (low, data, traced) On an iPhone, the cell of a list edited in a base's table itself still writes its whole list, so an item added elsewhere in that moment is lost. `Sources/GraphiteUI/BaseCellInPlaceEditor.swift`.
+  Done 2026-12-30: the cell passes on the list it started from, and the items are merged as the property sheet does. A property changed elsewhere from a list to a single value is still written whole. Test: `BaseRelationsHostedTests.testAListEditedInItsCellKeepsTheItemAddedElsewhereMeanwhile` (iPad simulator, iOS 27.2).
+- [x] **HUNT-1867** (low, ui, traced) Notes, bases and canvases say "changed in another app" also when it was another window of Graphite. `Sources/GraphiteUI/BaseDocumentModel.swift`.
+  Done 2026-12-30: the messages of notes, bases, canvases, PDFs and plugin views say "in another window or app". Test: `UiBasesDocumentModelTests.testABaseWrittenSinceItWasReadIsNotSaidToHaveChangedInAnotherApp`. The texts of the banners and dialogs have no test.
 
 - [x] **HUNT-1982** (medium, bug, seen) Text typed in a note while the note was being deleted was not always saved once the deletion was undone: the tab went on offering a copy, and the file held the text from before. On a crowded Mac in 8 of 60 runs of a test. On the Mac and on iOS. `Sources/GraphiteUI/WorkspaceFileUndo.swift`.
   Cause: undoing a deletion refreshed the lists and the index and told no open tab. The tab learned of its file from the folder's watch, whose report did not always come (none within 20 s). The text stayed in the tab and its draft.
@@ -5996,6 +6011,7 @@ Tests: all of the package's silent tests ran on 2026-12-25 with rounds 22 to 27 
   Done 2026-12-24: an Undo or a Redo ends the drag, with the cards back in their places. Test: `CanvasSessionTests.testUndoWhileANewCardIsDraggedEndsTheDrag`.
 - [ ] **HUNT-1874** (high, data, traced) [iPad, iPhone] With a note on both sides of a split, Undo on one side is taken back by Undo on the other, as on the Mac before HUNT-1706, and a word typed on one side is one step for each letter on the other. The text is the same on both sides after each step. `Sources/GraphiteUI/NativeMarkdownEditor.swift`.
   Cause: the other side's changes are recorded as edits of its own. The history is UIKit's, which does not tell which letters it keeps as one step. The repair is probably a history of Graphite's own for the touch editor. `App/Tests/NoteUndoOnBothSidesHostedTests.swift` holds the wanted behaviour as an expected failure.
+  Looked at 2026-12-30: a try at the Mac's way, on the undo history UIKit makes for the text view, ended the app in the hosted tests. UIKit empties that history when text changes outside an undo group (read from UIKit's disassembly, not from a backtrace). It needs an undo history of Graphite's own.
 
 ## 55. Mac bug hunt, round 23: when a save, a copy or a move fails (2026-12-25)
 
@@ -6089,8 +6105,9 @@ Tests: all of the package's silent tests ran on 2026-12-25 with rounds 22 to 27 
 - [x] **HUNT-1970** (medium, bug, measured) A setting changed in one window sometimes did not reach another window on the same vault until that window came to the front. `Sources/GraphiteApple/FolderAccess.swift`, `Sources/GraphiteUI/OpenWindows.swift`, `WorkspaceModel.swift`, `WorkspaceSettingsReading.swift`.
   Cause: the other window heard of it only from macOS's report of a changed file, and on a busy Mac that report did not come in 6 of 48 runs.
   Done 2026-12-25: the window that writes a settings file tells the other windows of the vault itself. Test: `SettingsChangedElsewhereTests.testAChangeOfSettingsReachesAnotherWindowWithoutAReportOfTheSystem`.
-- [ ] **HUNT-1957** (low, bug, traced) A community plugin turned on or off on another device follows here only when Settings › Community plugins is opened or the vault is opened again. `Sources/GraphiteUI/CommunityPluginHost.swift`.
+- [x] **HUNT-1957** (low, bug, traced) A community plugin turned on or off on another device follows here only when Settings › Community plugins is opened or the vault is opened again. `Sources/GraphiteUI/CommunityPluginHost.swift`.
   Decided: a plugin that runs is not stopped or started under the person's hands, so it should follow when Graphite comes back to the front.
+  Done 2026-12-30: the list of enabled plugins is read when Graphite comes to the front, and what differs is started or stopped. A list that is missing or cannot be read, as in the middle of a sync, changes nothing. Two devices were not tried. Tests: `CommunityPluginHostRuntimeTests.testAPluginTurnedOffOrOnElsewhereFollowsAsGraphiteComesToTheFront`, `testAMissingPluginListStopsNoPluginAndAnEmptyOneStopsThemAll`.
 - [x] **HUNT-1958** (low, data, measured) A property set changed on another device while the same set was open in the editor here: Save wrote this editor's whole set over it. `Sources/GraphiteCore/PropertySetList.swift`, `Sources/GraphiteUI/PropertySetBook.swift`, `PropertySetSettings.swift`.
   Done 2026-12-25: Save puts only what was changed in the editor into the set as the file has it now; a row changed on both sides is as it is in the editor. Test: `PropertySetTests.testSavingASetKeepsWhatAnotherDeviceChangedInItMeanwhile`.
 
@@ -6143,7 +6160,8 @@ Tests: all of the package's silent tests ran on 2026-12-25 with rounds 22 to 27 
   Done 2026-12-25: the window that renames tells the others. Test: `VaultChangesInTurnTests.testATabFollowsARenameOfCapitalsInAnotherWindow`.
 - [x] **HUNT-1976** (low, bug, measured) Community plugins did not hear of such a rename. `Sources/GraphiteUI/CommunityPluginHostVaultChanges.swift`.
   Done 2026-12-25. Test: `CommunityPluginHostRuntimeTests.testPluginsHearOfAMovedFileAsOneRenamed`.
-- [ ] **HUNT-1977** (low, bug, measured) A rename of capitals only made in the Finder or in Obsidian is not followed by an open tab, as macOS says only that both names changed. Nor is one made in a Graphite window whose vault is a folder inside this one, or around it.
+- [x] **HUNT-1977** (low, bug, measured) A rename of capitals only made in the Finder or in Obsidian is not followed by an open tab, as macOS says only that both names changed. Nor is one made in a Graphite window whose vault is a folder inside this one, or around it.
+  Done 2026-12-30: changes told by name were followed since HUNT-989. Those told without names, and those made while Graphite was away, are now followed too, by the spelling stored on the disk. Of the two cases of a window on another folder of the same files, one has a test, which also passes without the fix. Tests: `WorkspaceListingWorkTests.testAnOpenTabGoesOnUnderNewCapitalsThatWereNotReportedByName`, `VaultChangesInTurnTests.testATabFollowsARenameOfCapitalsInAWindowOnAFolderAroundItsVault`.
 
 ## 59. Mac bug hunt, round 28: properties and bases changed in random order (2026-12-25)
 
@@ -6162,8 +6180,9 @@ Tests: all of the package's silent tests ran on 2026-12-25 with rounds 22 to 27 
 - [x] **HUNT-1980** (low, data, measured) Moving a property up or down in a note that holds the value `.nan` wrote all its properties anew, without their comments. `Sources/GraphiteCore/NoteFrontmatterArrangement.swift`.
   Cause: `.nan` is not equal to itself, so the moved list did not count as the note's own.
   Done 2026-12-25. Test: `PropertyArrangementAndChoicesTests.testAPropertyThatIsNotANumberLetsTheOthersMoveAsWritten`.
-- [ ] **HUNT-1981** (low, data, measured) On a board grouped by a list that holds a number (`[true, 7, a]`), a card dropped on that column gets `- "7"`, a text, and stands in a column of its own. `Sources/GraphiteUI/BaseDocumentModel.swift`.
+- [x] **HUNT-1981** (low, data, measured) On a board grouped by a list that holds a number (`[true, 7, a]`), a card dropped on that column gets `- "7"`, a text, and stands in a column of its own. `Sources/GraphiteUI/BaseDocumentModel.swift`.
   Needs: list items that keep their kind through `PropertyValue`, its writer and everything that reads it.
+  Done 2026-12-30: a dropped card, and New in the column, write numbers and checkboxes as such, and a text such as `"8"` as text. Test: `UiBasesKanbanTests.testACardDroppedOnTheColumnOfAListKeepsItsNumbersAndCheckboxes`. New in a column has no test of its own.
 
 ## 60. Mac bug hunt, round 29: files changed by another program while they are open (2026-12-25)
 
@@ -6192,6 +6211,7 @@ Tests: all of the package's silent tests ran on 2026-12-25 with rounds 22 to 27 
   Done 2026-12-25. Test: `FolderNamedAsANoteTests.testANoteAnotherAppReplacedWithAFolderLeavesTheIndex`.
 - [ ] **HUNT-1990** (low, data, measured) A version another program writes in the 1.5 ms or so in which a save replaces the file is still lost.
   Needs: the two files to change places (`renamex_np` with `RENAME_SWAP`) and the displaced one to be looked at, with tags, dates and rights carried over, and a try with iCloud Drive.
+  Partly done 2026-12-30: for files on the device's own storage, the two files change places in one step and what came out is compared with what was read: another version goes back in its place and Graphite asks as usual, or it is kept beside the file as a "Conflicted copy". Files in iCloud Drive and other file providers are replaced as before, so there the gap of about 1.5 ms stays: what a provider makes of the exchange could not be established. The system's own replacement also stays for locked or flagged files, on volumes without clones or without the exchange, and where the clone would not keep the owner, rights or attributes. Real provider folders, exFAT and network disks were not tried. Tests: `FileExchangeTests`, `WriteAsAnotherProgramWritesTests.testAFileReplacedAtAnyMomentOfASaveIsNeverLost` (600 saves against another program's rename).
 - [x] **HUNT-1991** (low, bug, traced) A PDF another program changes while Graphite saves it goes on showing Graphite's version until the file changes again. Its next save still refuses to write over the other version. `Sources/GraphiteUI/PDFSession.swift` (`hasChangedExternally`).
   Done 2026-12-25: a file reported while a save or a move runs is looked at once it has ended, in tabs, splits and embeds. Tests: `PDFChangedDuringSaveTests` (section 61).
 
@@ -6254,10 +6274,13 @@ Tests: 2026-12-25: core and index 3364 with 1 test whose process ended without a
 - [x] **HUNT-2006** (low, data, measured) On a duplicated page the copy of a mark forgot its opacity once the original was deleted, and became opaque when it was given another colour. `PDFPageDuplication.swift`, `PDFAnnotationFileEntries.swift`.
   Cause: the copy was read through the original's page.
   Done 2026-12-25. Test: `PDFCarriedAnnotationEntriesTests.testTheCopyOfAMarkOnADuplicatedPageKnowsItsOpacityWithoutTheOriginal`.
-- [ ] **HUNT-2007** (low, data, measured) A page exported from an encrypted PDF comes without its attached files, sounds, films and formatted comments, and nothing says so. The original keeps them.
+- [x] **HUNT-2007** (low, data, measured) A page exported from an encrypted PDF comes without its attached files, sounds, films and formatted comments, and nothing says so. The original keeps them.
   Needs: each text and stream encrypted for its place in the new file, or at least a word to the person.
-- [ ] **HUNT-2008** (low, bug, measured) A new picture or stroke, or arranging objects, can lift another program's text box or shape above that program's own marks, and undoing Underline can put the mark on top of a tape that covered it.
-- [ ] **HUNT-2009** (low, data, measured) When a comment of another program is deleted without a page change, its answer still names the deleted comment.
+  Done 2026-12-30: formatted comments are kept. Attached files, sounds and films cannot be carried over from an encrypted PDF, and the PDF's banner now says, once the exported PDF is saved, which of them it lacks. Save as Template from such a page says nothing about them. Tests: `PDFCarriedAnnotationEntriesTests.testAPageExportedFromAnEncryptedPDFKeepsFormattedComments`, `PDFEncryptedPageExportTests`.
+- [x] **HUNT-2008** (low, bug, measured) A new picture or stroke, or arranging objects, can lift another program's text box or shape above that program's own marks, and undoing Underline can put the mark on top of a tape that covered it.
+  Done 2026-12-30: what lies over such a text box or shape is taken off with it and put back in its order, and Undo puts a mark back under what covered it. With more than 100 marks over the object, a new stroke leaves the object where it is and goes on top, since PDFKit needs too long for so many. Tests: four in `PDFAnnotationOrderTests` and `PDFSessionMarkupRemovalTests`.
+- [x] **HUNT-2009** (low, data, measured) When a comment of another program is deleted without a page change, its answer still names the deleted comment.
+  Done 2026-12-30: the answer becomes a comment of its own and keeps its text, author and state, as after a change of pages. Without a page change, the answer to a changed comment names the comment as it is now (on iOS 26, after a page change and in an encrypted PDF, it loses the link). In a PDF with an update at its end, PDFKit writes a second copy of the comment that its table does not name; that copy is no longer carried into the saved file, so the deleted comment leaves it. What Preview shows was not looked at. Tests: `PDFCarriedAnnotationEntriesTests.testAnAnswerToARemovedCommentAnswersNothingWithoutAPageChange`, `testAnAnswerToAChangedCommentNamesTheCommentAsItIsNow`, `PDFObjectCompactionTests.testACopyTheTableDoesNotNameIsNotKeptWithTheObjectBeforeIt`.
 
 ## 63. The iPad's toolbar background ended before the window's edge (2026-12-25)
 
@@ -6293,8 +6316,9 @@ Tests: On the Mac 3,367 tests of the core and the index passed, and 2,776 of 2,7
 - [x] **HUNT-2015** (low, data, measured for canvases, traced for notes) A rename moments after another program had written a canvas or note could leave the old name in it: 12 times in about 4500 on a busy Mac. `WorkspaceDirectoryListing.swift`.
   Cause: before a rename the index reads again what Graphite has just written, but not what others have.
   Done 2026-12-25: it reads both; none in 3000 since. Test: `WorkspaceModelCanvasEditsDuringMoveTests.testARenameReadsACanvasAnotherAppHasJustWritten`. The time of a rename right after a very large sync was not measured.
-- [ ] **HUNT-2016** (medium, rare, data, traced) When two windows both have unsaved edits of one canvas whose file another program changed, and neither question is answered before quitting, only one window's edits are kept.
+- [x] **HUNT-2016** (medium, rare, data, traced) When two windows both have unsaved edits of one canvas whose file another program changed, and neither question is answered before quitting, only one window's edits are kept.
   Needs: one shared document for each canvas in all windows, as HUNT-1841.
+  Done 2026-12-30: a canvas open in several windows of a vault is one board, so there is one set of unsaved edits and one question. Both windows' edits are kept, and an answer in one window is the answer of both. An edit made in one window clears the other's Undo of that canvas. Tests: `UnsavedDocumentDraftTests.testTheEditsOfBothWindowsAreKeptAtQuitWhenTheFileChanged`, `testAnAnswerInOneWindowIsTheAnswerOfBoth`, `SharedNoteAcrossWindowsTests`.
 
 ## 65. Mac bug hunt, round 34: the index, search and tabs (2026-12-25)
 
@@ -6317,10 +6341,12 @@ Tests: On the Mac 3,367 tests of the core and the index passed, and 2,776 of 2,7
   Done 2026-12-25. Test: `CoreSearchQueryFixTests.testALineOfTagsStaysInItsParagraphsBlock`.
 - [x] **HUNT-2021** (medium, bug, measured) A file that takes long to open, as one in iCloud, came over the note the person had meanwhile gone back to. The same after Back, which then stood one file too far back, and for a file asked for in a new tab. `Sources/GraphiteUI/DocumentsOnTheirWay.swift`, `WorkspaceModel.swift`.
   Done 2026-12-25: the note chosen last stays; a file asked for in a new tab opens behind it. Tests: `WorkspaceModelLoadingTabsTests.testTheShownNoteChosenAgainWhileAnotherFileLoadsStays`, `testTheShownNoteChosenAgainWhileBackLoadsStaysAndBackGoesToTheFileBefore`.
-- [ ] **HUNT-2022** (low, bug, measured) A relative Markdown link such as `[a](../Note.md)` whose file is gone counts as a backlink, and as a line of the graph, of another `Note.md` deeper in the vault. A click leads nowhere, which is right.
+- [x] **HUNT-2022** (low, bug, measured) A relative Markdown link such as `[a](../Note.md)` whose file is gone counts as a backlink, and as a line of the graph, of another `Note.md` deeper in the vault. A click leads nowhere, which is right.
   Needs: the index to store such a link from the vault's root (`storedLinkTarget` in `VaultIndex.swift`), and the notes with one read again once.
-- [ ] **HUNT-2023** (low, bug, measured) Korean, Japanese, Cyrillic and Greek words with their marks written as characters of their own, as text copied from a PDF can have them, are not found by a search in the usual spelling, nor the reverse. Latin letters and Thai are.
+  Done 2026-12-30: a relative Markdown link is kept in the index with a `/` in front, which only its own path answers. The notes and canvases that hold one, and notes with a fence beside `%%` or `$$`, are read once more after the update (migration `fences-and-relative-links-28`). A link written with `%2E%2E/` or `..%2F` follows when its note next changes. Tests: `CoreAreaIndexHandoffTests`, two new ones among them, which fail without the fix.
+- [x] **HUNT-2023** (low, bug, measured) Korean, Japanese, Cyrillic and Greek words with their marks written as characters of their own, as text copied from a PDF can have them, are not found by a search in the usual spelling, nor the reverse. Latin letters and Thai are.
   Needs: a search for both spellings that does not read every note's text twice for Korean and Japanese.
+  Done 2026-12-30: marks written apart are joined in the index, the query and the matching. An index from before is brought up to date from the text it holds (migration `composed-texts-29`), and no note is read for it. A search for a word without its mark may still list a note that has it with one, without an excerpt. Tests: three in `ScriptsWrittenTogetherSearchTests`, `VaultIndexMigrationsTests`.
 
 ## 66. A long press on a photo of a row took the whole line (2026-12-26)
 

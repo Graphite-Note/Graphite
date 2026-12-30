@@ -2,24 +2,24 @@
  * File: OpenNoteFiles.swift
  * -------------------------
  * Layer: UI
- * Description: The notes open in the windows of the process, by file, so one note in several windows is one text.
+ * Description: The notes and canvases open in the windows of the process, by file, so one in several windows is one document.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 30/12/2026
  */
 
 import Foundation
 import GraphiteCore
 
-/// The notes open in the windows of the process, by file. A note open in two windows, or two
-/// tabs, is one text: an edit in one shows in the other at once, and a save in either is the
-/// saved state of both, so neither save overwrites the other or is refused as another app's
-/// change (`MarkdownSession`). Sessions are held weakly and leave the list as they close.
+/// The notes, or the canvases, open in the windows of the process, by file. A note open in two windows, or two
+/// tabs, is one text, and a canvas in two windows is one board: an edit in one shows in the other at once, and a save
+/// in either is the saved state of both, so neither save overwrites the other or is refused as another app's
+/// change (`MarkdownSession`, `CanvasSession`). Sessions are held weakly and leave the list as they close.
 @MainActor
-final class OpenNoteFiles {
+final class OpenFileSessions<Session: AnyObject> {
     private struct WeakSession {
-        weak var session: MarkdownSession?
+        weak var session: Session?
     }
 
     private var sessionsByFile: [String: [WeakSession]] = [:]
@@ -29,38 +29,41 @@ final class OpenNoteFiles {
         location.resolvingSymlinksInPath().standardizedFileURL.path
     }
 
-    /// Adds `session` to its file's sessions and returns one already open, whose text and
+    /// Adds `session` to its file's sessions and returns one already open, whose edits and
     /// saved state it takes.
-    func register(_ session: MarkdownSession, file: String) -> MarkdownSession? {
+    func register(_ session: Session, file: String) -> Session? {
         let openSessions = sessionsByFile[file, default: []].filter { entry in entry.session != nil }
         sessionsByFile[file] = openSessions + [WeakSession(session: session)]
         return openSessions.first?.session
     }
 
     /// `session`'s file moved: it is found under the new key from now on.
-    func moveSession(_ session: MarkdownSession, fromFile oldFile: String, toFile newFile: String) {
+    func moveSession(_ session: Session, fromFile oldFile: String, toFile newFile: String) {
         let sessionsLeft = sessionsByFile[oldFile, default: []].filter { entry in entry.session != nil && entry.session !== session }
         sessionsByFile[oldFile] = sessionsLeft.isEmpty ? nil : sessionsLeft
         sessionsByFile[newFile, default: []].append(WeakSession(session: session))
     }
 
     /// The open sessions of the file.
-    func sessions(ofFile file: String) -> [MarkdownSession] {
+    func sessions(ofFile file: String) -> [Session] {
         sessionsByFile[file, default: []].compactMap(\.session)
     }
 
     /// The open sessions of the files inside the folder, every window's: what waits to go into a note's text is each session's own.
-    func sessions(inFolder folder: URL) -> [MarkdownSession] {
+    func sessions(inFolder folder: URL) -> [Session] {
         let folderPath = Self.key(for: folder) + "/"
         return sessionsByFile.flatMap { file, entries in file.hasPrefix(folderPath) ? entries.compactMap(\.session) : [] }
     }
 
     /// The other open sessions of the file.
-    func siblings(of session: MarkdownSession, file: String) -> [MarkdownSession] {
+    func siblings(of session: Session, file: String) -> [Session] {
         guard let entries = sessionsByFile[file] else { return [] }
         return entries.compactMap(\.session).filter { sibling in sibling !== session }
     }
 }
+
+typealias OpenNoteFiles = OpenFileSessions<MarkdownSession>
+typealias OpenCanvasFiles = OpenFileSessions<CanvasSession>
 
 extension WorkspaceModel {
     /// Saves the notes and canvases of the vault that other windows hold with changes not in their files yet. A move that

@@ -5,8 +5,8 @@
  * Description: A file that another program writes while Graphite looks at it, just before replacing it, is not written over.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 25/12/2026
+ * Version: 0.11
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -49,6 +49,32 @@ final class WriteAsAnotherProgramWritesTests: XCTestCase {
             }
             XCTAssertEqual(try String(contentsOf: note, encoding: .utf8), "Theirs")
         }
+    }
+
+    /// Another program replaces the file at any moment of the save, which HUNT-1990 is about: its version is in the file
+    /// after, whether the save came before it or was refused.
+    func testAFileReplacedAtAnyMomentOfASaveIsNeverLost() throws {
+        let vault = try TemporaryVault.make(prefix: "WrittenAnyMoment", for: self)
+        let note = vault.location(of: "Note.md"), other = vault.location(of: "Other.md")
+        let before = Data("Before".utf8), writer = AtomicFileWriter()
+        var lostCount = 0
+        for round in 0..<600 {
+            try before.write(to: note)
+            try Data("Theirs".utf8).write(to: other)
+            let finished = DispatchSemaphore(value: 0)
+            Thread.detachNewThread {
+                let moment = ContinuousClock.now + .microseconds(round % 60 * 40) // Over the 2.4 ms a save takes or so.
+                while ContinuousClock.now < moment {} // A sleep that short lasts longer.
+                rename(other.path, note.path)
+                finished.signal()
+            }
+            do {
+                try writer.write(Data("Mine".utf8), to: note, expecting: .revision(.of(before)), flushesDriveCache: false)
+            } catch GraphiteError.conflict {} // The other program was first.
+            finished.wait()
+            if try String(contentsOf: note, encoding: .utf8) != "Theirs" { lostCount += 1 }
+        }
+        XCTAssertEqual(lostCount, 0)
     }
 
     func testAFileGivenANewDateMeanwhileIsWritten() throws {

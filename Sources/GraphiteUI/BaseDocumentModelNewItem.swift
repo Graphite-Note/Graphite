@@ -7,8 +7,8 @@
  *              map reads.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 14/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -138,13 +138,28 @@ extension BaseDocumentModel {
         guard let groupKey, let groupBy else { return (nil, nil) }
         switch groupBy.property {
         case .note(let name):
-            return (propertyValue(forGroupKey: groupKey).map { value in NoteProperty(key: name, value: value) }, nil)
+            return (propertyValue(forGroupKey: groupKey).map { value in
+                NoteProperty(key: name, value: value, typedItemPositions: typedItemPositions(ofGroupKey: groupKey))
+            }, nil)
         case .file("folder"):
             guard case .value(.string(let folderText)) = groupKey else { return (nil, nil) }
             return (nil, try? VaultPath(folderText)) // A key no folder path can be: the base's folder.
         case .file, .formula:
             return (nil, nil)
         }
+    }
+
+    /// Where the numbers and checkboxes of a list's column are, which would be written as text: the card then left the
+    /// column it was dropped on for one of its own. Nil for a column without any, and without a text that looks like one.
+    nonisolated static func typedItemPositions(ofGroupKey groupKey: BaseCellValue) -> Set<Int>? {
+        guard case .value(.list(let elements)) = groupKey else { return nil }
+        var positions: Set<Int> = [], hasTextLikeOne = false
+        for (position, element) in elements.enumerated() {
+            if case .number(let number) = element, number.isFinite { positions.insert(position) }
+            if case .boolean = element { positions.insert(position) }
+            if case .string(let text) = element, NoteProperties.isNumberOrCheckbox(text) { hasTextLikeOne = true }
+        }
+        return positions.isEmpty && !hasTextLikeOne ? nil : positions
     }
 
     /// The template the base names: by its vault path as Obsidian finds it, else from the vault root the base was

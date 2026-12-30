@@ -59,4 +59,34 @@ final class MarkdownCodeRangeTests: XCTestCase {
         XCTAssertNil(LinkLocator.link(in: text, at: line.range(of: "[[").location, includesEnd: true))
         XCTAssertEqual(EmbedLocator.embed(at: line.range(of: "a.png").location, in: line)?.target, "a.png")
     }
+
+    /// "%%```", by hand or from the Comment command before, opened code that took the links and tags below the comment from the
+    /// backlinks and the search.
+    func testAFenceThatACommentLeavesOpenMakesNoCodeOfTheTextBelowIt() throws {
+        for comment in ["%%```\ncode\n```%%", "%%```\ncode\n%%", "text %%\n~~~\n%%", "> %%```\n> code\n> ```%%"] {
+            let note = comment + "\n\n# Head\n\n[[Link]] #tag\n- [ ] task"
+            let source = note as NSString
+            XCTAssertFalse(MarkdownCodeRanges.rangeSet(in: source).intersects(source.range(of: "[[Link]]")), comment)
+            let semantics = try MarkdownSemantics.parse(note)
+            XCTAssertEqual(semantics.links.map(\.target), ["Link"], comment)
+            XCTAssertEqual(semantics.tags, ["tag"], comment)
+            XCTAssertTrue(SearchContentParts.parts(of: note, scope: .section).contains { part in part.hasPrefix("# Head") }, comment)
+            XCTAssertFalse(SearchContentParts.parts(of: note, scope: .task).isEmpty, comment)
+        }
+        // "5%%" and the first cell marker of the code block below are no comment around the block's fence.
+        for block in ["```matlab\n%% Section one\nx = 1;\n```", "~~~\n%% Section one\n~~~", "> ```matlab\n> %% Section one\n> ```"] {
+            let note = "Growth was 5%% last year.\n\n\(block)\n\n# Head\n\n[[Link]] #tag\n- [ ] task"
+            let semantics = try MarkdownSemantics.parse(note)
+            XCTAssertEqual(semantics.links.map(\.target), ["Link"], block)
+            XCTAssertEqual(semantics.tags, ["tag"], block)
+            XCTAssertFalse(SearchContentParts.parts(of: note, scope: .task).isEmpty, block)
+            let source = note as NSString, codeRanges = MarkdownCodeRanges.rangeSet(in: source)
+            XCTAssertFalse(codeRanges.intersects(source.range(of: "[[Link]]")), block)
+            XCTAssertTrue(codeRanges.intersects(source.range(of: "Section one")), block)
+        }
+        let commentWithCode = "%%\n```\n[[a]]\n```\n%%\n[[b]]" as NSString
+        let codeRanges = MarkdownCodeRanges.rangeSet(in: commentWithCode)
+        XCTAssertTrue(codeRanges.intersects(commentWithCode.range(of: "[[a]]")), "Code blocks in a comment stay code.")
+        XCTAssertFalse(codeRanges.intersects(commentWithCode.range(of: "[[b]]")))
+    }
 }

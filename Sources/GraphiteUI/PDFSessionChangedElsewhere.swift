@@ -6,8 +6,8 @@
  *              whole, so the pages nobody changed, their ink and the zoom stay as they are.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -37,15 +37,25 @@ extension PDFSession {
 
     /// Whether the open session can take the pages that changed, rather than be replaced whole or kept with its own edits.
     func canTakePages(of reloaded: PDFSession, change: PDFFileChange) -> Bool {
-        guard case .annotations = change else { return false }
-        return !hasUnsavedChanges && !isSaving && !hasExternalConflict
+        guard case .annotations(let changedPageIndices) = change else { return false }
+        let hasRoomForEdits = !hasUnsavedChanges && !hasExternalConflict || keepsUnsavedEdits(besideVersionOf: reloaded, onPages: changedPageIndices)
+        return hasRoomForEdits && !isSaving
             && reloaded.document.pageCount == document.pageCount && reloaded.hasDigitalSignatures == hasDigitalSignatures
             && reloaded.isPasswordProtected == isPasswordProtected && reloaded.formFieldPageNumbers == formFieldPageNumbers
             && reloaded.structureEntriesLostByPageChanges == structureEntriesLostByPageChanges
     }
 
+    /// Whether the edits not saved yet and the version another window of Graphite saved go together: no page was changed in
+    /// both. Asked about all the same, one of the two was left out of the file, or kept in a copy beside it, though one
+    /// person had made both. What another app or device wrote is asked about, as for a note.
+    private func keepsUnsavedEdits(besideVersionOf reloaded: PDFSession, onPages changedPageIndices: [Int]) -> Bool {
+        guard hasUnsavedChanges, isSuccessorFromAnotherWindow(reloaded.shownVersion), let pagesOfUnsavedEdits else { return false }
+        return pagesOfUnsavedEdits.isDisjoint(with: changedPageIndices)
+    }
+
     /// Takes from `reloaded` the pages whose annotations changed, and its reading of the file. False when the change is
-    /// more than that, or this session has edits of its own or is saving them; `reloaded` then takes its place whole.
+    /// more than that, or this session has edits of its own that cannot stay beside it, or is saving them; `reloaded` then
+    /// takes its place whole, or both versions are kept.
     func takePagesChanged(in reloaded: PDFSession, change: PDFFileChange) -> Bool {
         guard case .annotations(let changedPageIndices) = change, canTakePages(of: reloaded, change: change) else { return false }
         var replacements: [Int: PDFPage] = [:]

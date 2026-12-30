@@ -6,8 +6,8 @@
  *              link to a heading of the note goes there.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 29/12/2026
+ * Version: 0.12
+ * Date: 30/12/2026
  */
 
 #if os(macOS)
@@ -454,6 +454,22 @@ final class ReadingViewStartingPlaceTests: XCTestCase {
         }
     }
 
+    /// Waits until the view has not scrolled for a second.
+    private func waitUntilTheViewStandsStill(in window: NSWindow, _ position: ReadingPosition, noteOffset: @escaping (CGFloat) -> Void = { _ in }) async throws {
+        var lastOffset: CGFloat = 0
+        var unchangedSince = ContinuousClock.now
+        try await waitUntil("the view stands still", timeoutSeconds: 30 * SharedRunner.waitScale) {
+            window.contentView?.layoutSubtreeIfNeeded()
+            let offset = position.shownVerticalOffset
+            noteOffset(offset)
+            if offset != lastOffset {
+                lastOffset = offset
+                unchangedSince = .now
+            }
+            return unchangedSince.duration(to: .now) >= .seconds(1)
+        }
+    }
+
     /// The jump is asked for by a value (`headingScrollRequest`), and a link clicked again after scrolling away asks for the same heading.
     func testALinkToAHeadingOfTheNoteScrollsThereEachTimeItIsClicked() async throws {
         let note = "[[#Last part]]\n\n" + Self.paragraphs + "## Last part\n\nThe end.\n\n" + Self.paragraphs
@@ -461,12 +477,14 @@ final class ReadingViewStartingPlaceTests: XCTestCase {
         let (window, _, position) = try await showReadingPane(of: note)
         let linkPlace = try await clickLink(at: 0, in: window, position)
         try await waitUntilAtTheTop(headingLocation, in: window, position)
+        // By hand, as the jump gives way to nothing else: scrolled by the test, the view went back to the heading (HUNT-1848).
         let scrollView = try readingScrollView(in: window)
-        scrollView.contentView.scroll(to: NSPoint(x: 0, y: -scrollView.contentInsets.top))
-        scrollView.reflectScrolledClipView(scrollView.contentView)
+        let wheelTurn = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 400, wheel2: 0, wheel3: 0).flatMap(NSEvent.init))
         try await waitUntil("the note is back at its top") {
             window.contentView?.layoutSubtreeIfNeeded()
-            return position.shownVerticalOffset < 1
+            if position.shownVerticalOffset < 1 { return true }
+            scrollView.scrollWheel(with: wheelTurn)
+            return false
         }
         try click(linkPlace, in: window)
         try await waitUntilAtTheTop(headingLocation, in: window, position)
@@ -494,18 +512,9 @@ final class ReadingViewStartingPlaceTests: XCTestCase {
         try await clickLink(at: source.range(of: "[[#Last part]]").location, in: window, position)
         var furthestOffset: CGFloat = 0
         var furthestWayBack: CGFloat = 0
-        var lastOffset: CGFloat = 0
-        var unchangedSince = ContinuousClock.now
-        try await waitUntil("the view stands still") {
-            window.contentView?.layoutSubtreeIfNeeded()
-            let offset = position.shownVerticalOffset
+        try await waitUntilTheViewStandsStill(in: window, position) { offset in
             furthestOffset = max(furthestOffset, offset)
             furthestWayBack = max(furthestWayBack, furthestOffset - offset)
-            if offset != lastOffset {
-                lastOffset = offset
-                unchangedSince = .now
-            }
-            return unchangedSince.duration(to: .now) >= .seconds(1)
         }
         XCTAssertLessThan(furthestWayBack, 100, "The view went back up on its way down.")
         try await waitUntilAtTheTop(source.range(of: "## Last part").location, in: window, position)

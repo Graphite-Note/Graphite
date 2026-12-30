@@ -6,8 +6,8 @@
  *              sheet, New in a view embedded in a course note, and a course page's views and rollups drawn.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 #if os(iOS)
@@ -77,6 +77,38 @@ final class BaseRelationsHostedTests: SettingsHostedTestCase {
         try await press("Save", in: controller)
         try await waitUntil("the links are saved", timeoutSeconds: 10) { !saved.isEmpty }
         XCTAssertEqual(saved.first ?? nil, .list(["[[VLSI 3]]", "[[Signals]]"]))
+    }
+
+    // MARK: A list edited in its cell
+
+    /// The iPhone's cell editor wrote the list as it had read it, so an item another window or device added while the
+    /// editor was open was gone (HUNT-1866).
+    func testAListEditedInItsCellKeepsTheItemAddedElsewhereMeanwhile() async throws {
+        try await openVault(["Tasks/Lab.md": "---\ntags:\n  - task\n  - lab\n---\n",
+                             "Tasks.base": "filters: file.inFolder(\"Tasks\")\nviews:\n  - type: table\n    name: All\n    order: [file.name, tags]\n"])
+        let basePath = try VaultPath("Tasks.base"), note = try VaultPath("Tasks/Lab.md")
+        let model = BaseDocumentModel(source: .file(basePath), contextPath: basePath, store: store, index: index)
+        await model.reload()
+        let editing = model.inPlaceEditing(controls: BaseControls(), vaultChoices: model.vaultChoices(services: nil))
+        let request = BaseEditRequest(path: note, property: .note("tags"), displayName: "tags", kind: .list,
+                                      currentValue: .list([.string("task"), .string("lab")]))
+        let controller = try host(BaseCellInPlaceEditor(request: request, editing: editing), size: isPhone ? nil : CGSize(width: 400, height: 600))
+        var field: UITextView?
+        try await waitUntil("the list's field to be typed in", timeoutSeconds: 10) {
+            field = self.scrollViews(in: controller.view).lazy.compactMap { scrollView in scrollView as? UITextView }.first { textView in textView.isFirstResponder }
+            return field?.text == "task\nlab"
+        }
+        let typedField = try XCTUnwrap(field)
+        typedField.selectedRange = NSRange(location: typedField.text.utf16.count, length: 0)
+        typedField.insertText("x")
+
+        let location = vault.root.appendingPathComponent(note.rawValue)
+        try Data("---\ntags:\n  - task\n  - lab\n  - elsewhere\n---\n".utf8).write(to: location)
+        let done = try await element(in: controller, "the Done button") { object in object.accessibilityLabel == "Done" }
+        XCTAssertTrue(done.accessibilityActivate())
+
+        try await waitUntil("the list to be saved", timeoutSeconds: 10) { try String(contentsOf: location, encoding: .utf8).contains("labx") }
+        XCTAssertEqual(try String(contentsOf: location, encoding: .utf8), "---\ntags:\n  - task\n  - labx\n  - elsewhere\n---\n")
     }
 
     // MARK: Sections 3 and 4: New in a view embedded in a course note, and the course page drawn

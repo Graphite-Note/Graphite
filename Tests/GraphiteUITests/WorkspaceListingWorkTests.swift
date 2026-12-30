@@ -5,8 +5,8 @@
  * Description: What a change in the vault costs the workspace, counted in listings done and versions moved.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 29/12/2026
+ * Version: 0.13
+ * Date: 30/12/2026
  */
 
 import XCTest
@@ -370,6 +370,25 @@ final class WorkspaceListingWorkTests: XCTestCase {
         try await session.save()
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: vault.path).filter { name in name.hasSuffix(".md") }, ["Note.md"])
         try await waitUntil { (try? await index.search("zeppelin").results.map(\.path.rawValue)) == ["Note.md"] }
+    }
+
+    /// Many names changed at once are not reported by name, and none of them while Graphite is away.
+    func testAnOpenTabGoesOnUnderNewCapitalsThatWereNotReportedByName() async throws {
+        for comesToFront in [false, true] {
+            let (workspace, vault, _) = try await opened(files: ["note.md": "text", "course/week.md": "text"])
+            await workspace.open(try VaultPath("course/week.md"))
+            await workspace.open(try VaultPath("note.md"), placement: .newTab)
+            let session = try XCTUnwrap(workspace.markdownSession)
+            for (oldName, newName) in [("note.md", "Note.md"), ("course/week.md", "course/Week.md"), ("course", "Course")] {
+                XCTAssertEqual(rename(vault.appendingPathComponent(oldName).path, vault.appendingPathComponent(newName).path), 0)
+            }
+
+            if comesToFront { await workspace.refreshAfterComingToFront() } else { await workspace.applyExternalChanges(.wholeVault) }
+
+            XCTAssertEqual(workspace.layout.allTabs.compactMap(\.path?.rawValue).sorted(), ["Course/Week.md", "Note.md"], "To front: \(comesToFront)")
+            XCTAssertTrue(workspace.markdownSession === session)
+            XCTAssertEqual(session.path.rawValue, "Note.md")
+        }
     }
 
     func testAChangeInAFolderNamesThatFolderAndNoOther() async throws {

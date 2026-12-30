@@ -5,8 +5,8 @@
  * Description: Reads a note's links, headings, tags, aliases and properties, with where each link is written.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -133,7 +133,7 @@ public enum MarkdownSemantics {
         }
         // A note nested too deeply for swift-markdown keeps its wikilinks and tags; it only
         // loses Markdown-syntax links, headings and code exclusions (see MarkdownNesting).
-        let bodyForParser = FormulaFences.hidden(in: Footnotes.textForParser(body))
+        let bodyForParser = FormulaFences.hidden(in: Footnotes.textForParser(ObsidianComments.hidingUnclosedFences(in: body)))
         let document = BoundedMarkdownParser.document(parsing: bodyForParser)
         var links: [NoteLink] = []
         var headings: [String] = []

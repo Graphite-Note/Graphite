@@ -7,8 +7,8 @@
  *              in-place editing.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -84,7 +84,7 @@ extension BaseDocumentModel {
         BaseInPlaceEditing(
             save: { [weak self] request, value in
                 guard let self else { return false }
-                controls.perform { await self.setProperty(request.property, of: request.path, to: value) }
+                controls.perform { await self.setProperty(request.property, of: request.path, to: value, editedFrom: request.editedFrom) }
                 await controls.finishPendingEdits()
                 return true
             },

@@ -6,8 +6,8 @@
  *              drag of the lasso's selection), and the ink drawn meanwhile put on the page that takes its page's place.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 25/12/2026
+ * Version: 0.6
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -107,9 +107,10 @@ extension PDFSession {
         // Ink drawn while the version waited goes on the pages taken. Where they cannot be, it is recorded as an edit here,
         // and both versions are kept.
         let inkNotYetRecorded = canTakePages(of: arrived.session, change: arrived.change) ? versionWaitingForInk.takeInkNotYetRecorded() : []
+        writePendingInkRecords()
         // Strokes, typing or page changes made meanwhile are kept, and shown as a conflict with the other version, as when
         // they were made before the change.
-        if !keepsOwnEditsAsConflict(), !takePagesChanged(in: arrived.session, change: arrived.change) { arrived.showWhole() }
+        if !takePagesChanged(in: arrived.session, change: arrived.change), !keepsOwnEditsAsConflict() { arrived.showWhole() }
         for ink in inkNotYetRecorded {
             if ink.page.document === document, ink.recordOnItsPage() { continue }
             do { try joinInk(ink) } catch { reportFailedChange(error) }
@@ -144,13 +145,13 @@ extension PDFSession {
 }
 
 extension WorkspaceModel {
-    /// Shows the version of a PDF another program wrote in the tabs that show it. Unsaved edits are kept, and the conflict is
-    /// shown instead.
+    /// Shows the version of a PDF another program, or another window, wrote in the tabs that show it. Unsaved edits are kept,
+    /// and the conflict is shown instead, but where another window saved other pages.
     /// - Parameter openChangedPDF: As in `checkOpenDocumentsForExternalChanges(limitedTo:openChangedPDF:)`.
     func checkExternalChange(of pdfSession: PDFSession, openChangedPDF: ((URL, String?) async throws -> PDFSession)? = nil) async {
         do {
             let shownVersion = pdfSession.shownVersion
-            guard try await pdfSession.hasChangedExternally(), !pdfSession.hasUnsavedChanges,
+            guard try await pdfSession.hasChangedExternally(), !pdfSession.hasUnsavedChanges || pdfSession.isOtherVersionFromAnotherWindow,
                   let document = documents(holding: pdfSession).first else { return }
             let password = document.loadedPath.flatMap { path in pdfPasswords[path] }
             let reloadedSession = try await (openChangedPDF ?? openPDFSession(at:password:))(pdfSession.location, password)

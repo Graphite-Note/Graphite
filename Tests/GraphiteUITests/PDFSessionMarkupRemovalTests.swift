@@ -8,8 +8,8 @@
  *              as opaque as it was and with its comment, its dates and its subject.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.41
+ * Date: 30/12/2026
  */
 
 import XCTest
@@ -213,6 +213,45 @@ final class PDFSessionMarkupRemovalTests: XCTestCase {
         let restored = try XCTUnwrap(markInFile(at: location).originalDetails)
         XCTAssertEqual(restored.green, 0.8, accuracy: 0.001)
         XCTAssertEqual(restored.alpha, 0.5, accuracy: 0.001)
+    }
+
+    /// Undoing Underline, or the removal of a mark, put the mark on top of the tape that covered it (HUNT-2008).
+    func testAMarkPutBackByUndoIsUnderTheTapeThatCoveredIt() async throws {
+        for savesBeforeUndo in [false, true] {
+            let session = try await openSession()
+            let page = try XCTUnwrap(session.document.page(at: 0))
+            let order = { page.annotations.filter { annotation in annotation.type != "Popup" }.map { annotation in annotation.persistentName ?? "" } }
+            try mark(.underline, "gain", onPage: 0, in: session)
+            try mark(.underline, "bandwidth", onPage: 0, in: session)
+            var tape = PDFShape(name: "tape", kind: .rectangle, start: CGPoint(x: 35, y: 490), end: CGPoint(x: 300, y: 525), borderColor: .black, lineWidth: 1)
+            tape.isTape = true
+            session.undoManager.beginUndoGrouping()
+            try session.addShape(tape, on: page)
+            session.undoManager.endUndoGrouping()
+            try await session.save()
+            let formerOrder = order()
+            XCTAssertEqual(formerOrder.count, 3)
+            XCTAssertEqual(formerOrder.last, "tape")
+
+            // The two underlines and the words between them become one mark.
+            try mark(.underline, "gain sets the bandwidth", onPage: 0, in: session)
+            XCTAssertEqual(order().count, 2)
+            if savesBeforeUndo { try await session.save() }
+            session.undoAvailability.undo()
+            XCTAssertEqual(order(), formerOrder, "Underline undone, saved before: \(savesBeforeUndo)")
+
+            try removeAsOneStep(marks(onPage: 0, in: session).map { ($0, page) }, in: session)
+            if savesBeforeUndo { try await session.save() }
+            session.undoAvailability.undo()
+            XCTAssertEqual(order(), formerOrder, "The removal undone, saved before: \(savesBeforeUndo)")
+            session.undoAvailability.redo()
+            XCTAssertEqual(order(), ["tape"])
+            session.undoAvailability.undo()
+
+            try await session.save()
+            let saved = try XCTUnwrap(PDFDocument(url: session.location)?.page(at: 0))
+            XCTAssertEqual(saved.annotations.compactMap(\.persistentName), formerOrder, "The saved file, saved before: \(savesBeforeUndo)")
+        }
     }
 
     func testNoMarksOrMarksAlreadyGoneMakeNoStep() async throws {

@@ -5,8 +5,8 @@
  * Description: Reads notes and their resolved links for copies of the vault elsewhere, such as the PostgreSQL mirror.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.4
- * Date: 04/11/2026
+ * Version: 0.5
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -128,7 +128,10 @@ extension VaultIndex {
             func add(source sourceText: String, target: String, isWiki: Bool, isEmbed: Bool, isInProperties: Bool) {
                 guard !target.isEmpty, !Self.isExternalLink(target),
                       let source = try? VaultPath(sourceText) else { return } // A note path that is not valid has no links to copy.
-                linksByNote[sourceText, default: []].append(ResolvedNoteLink(target: target, destination: destination(of: target, from: source, isWiki: isWiki),
+                // The `/` a relative Markdown link is stored after (`storedLinkTarget`) is not part of what its note writes.
+                let namedTarget = !isWiki && target.hasPrefix("/") ? String(target.dropFirst()) : target
+                let resolved = destination(of: target, from: source, isWiki: isWiki)
+                linksByNote[sourceText, default: []].append(ResolvedNoteLink(target: namedTarget, destination: resolved,
                                                                             isEmbed: isEmbed, isInProperties: isInProperties))
             }
             // Every note's links, or one chunk of notes at a time through the indexes on `source` and `path`.

@@ -297,6 +297,8 @@ public actor VaultIndex {
         Self.registerPicturesInLinksMigration(in: &migrator)
         Self.registerUnreadNotesMigration(in: &migrator)
         Self.registerRememberedBasesMigration(in: &migrator)
+        Self.registerFencesAndRelativeLinksMigration(in: &migrator)
+        ComposedTextSearch.registerMigration(in: &migrator)
         return migrator
     }
 
@@ -429,7 +431,8 @@ public actor VaultIndex {
                 // The whole text, frontmatter included: search finds property values too,
                 // and a match's position is its position in the file.
                 try searchInsertion.execute(arguments: [title, prepared.searchableText, file.path.rawValue])
-                try ScriptsWrittenTogetherSearch.replaceWords(ofFileAt: file.path, with: prepared.wordsSetApart, in: database)
+                try ScriptsWrittenTogetherSearch.replaceWords(ofFileAt: file.path, with: prepared.wordsSetApart,
+                                                              composedBody: prepared.composedBody, in: database)
                 try linkDeletion.execute(arguments: [file.path.rawValue])
                 for perFileDeletion in perFileDeletions { try perFileDeletion.execute(arguments: [file.path.rawValue]) }
                 for (position, property) in prepared.encodedProperties.enumerated() {
@@ -624,9 +627,10 @@ public actor VaultIndex {
     /// The target a link is indexed by, which `resolvedPaths` resolves from the linking note.
     /// Wikilinks keep their written target. Markdown links are percent-decoded: one that
     /// starts with `./` or `../`, or has no path (`#Heading`), can only mean one file, so it
-    /// is stored as that vault path; any other may be a path beside the note, from the vault
-    /// root or a name (Obsidian's relative, absolute and shortest formats), so it is stored
-    /// as written. Each is then among the targets `foldedLinkTargetCandidates` looks up.
+    /// is stored as that vault path, after a `/` when a path was written: while that file is
+    /// gone, the link means no other of its name. Any other may be a path beside the note,
+    /// from the vault root or a name (Obsidian's relative, absolute and shortest formats), so
+    /// it is stored as written. Each is then among the targets `foldedLinkTargetCandidates` looks up.
     static func storedLinkTarget(_ link: NoteLink, source: VaultPath) -> String {
         storedLinkTarget(link.target, isWiki: link.isWiki, source: source)
     }
@@ -641,7 +645,8 @@ public actor VaultIndex {
               let notePath = WikiLinkResolver.directCandidates(target: target, source: source, isWiki: false).first else {
             return WikiLinkResolver.comparisonKey(decodedPath)
         }
-        return WikiLinkResolver.comparisonKey(notePath.rawValue)
+        let storedPath = WikiLinkResolver.comparisonKey(notePath.rawValue)
+        return decodedPath.isEmpty ? storedPath : "/" + storedPath
     }
 
     /// A target as the index keeps it (`storedLinkTarget`), in the form `resolvedPaths` reads: a Markdown link's was decoded
@@ -1288,7 +1293,8 @@ public actor VaultIndex {
     public func removeAllEntries() throws {
         do {
             try databasePool.write { database in
-                for table in ["search", ScriptsWrittenTogetherSearch.table, "links", "files", "index_facts", Self.rememberedBasesTable] + Self.perFileTables {
+                for table in ["search", ScriptsWrittenTogetherSearch.table, ComposedTextSearch.table, "links", "files", "index_facts",
+                              Self.rememberedBasesTable] + Self.perFileTables {
                     try database.execute(sql: "DELETE FROM \(table)")
                 }
                 try Self.recordNamesOrLinksChange(in: database)

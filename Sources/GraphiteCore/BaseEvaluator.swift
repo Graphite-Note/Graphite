@@ -5,8 +5,8 @@
  * Description: Evaluates a base's formulas and filters over file records.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 23/12/2026
+ * Version: 0.9
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -550,7 +550,8 @@ public final class BaseEvaluator {
         let normalizedTarget = Self.normalizedLinkText(isWiki ? WikiLinkResolver.pathPart(target) : target)
         let destinationWithoutExtension = Self.normalizedLinkText(destination.rawValue)
         if normalizedTarget == destinationWithoutExtension { return true }
-        return !normalizedTarget.contains("/") && normalizedTarget == Self.normalizedLinkText(destination.name)
+        // A path from the vault's root, as a relative Markdown link is kept, names that file alone.
+        return !target.hasPrefix("/") && !normalizedTarget.contains("/") && normalizedTarget == Self.normalizedLinkText(destination.name)
     }
 
     /// Lowercased and Unicode-normalized, without a trailing `.md` and surrounding slashes.
@@ -1420,7 +1421,7 @@ public final class BaseEvaluator {
         default:
             // A link otherwise behaves like text, so `author.contains("Smith")` works. That text is what the link names, as in
             // Obsidian, not the label `[[Zadie Smith|Zadie]]` shows.
-            return try stringMethod(name, text: link.isWiki ? link.target : link.pathPart, arguments: arguments)
+            return try stringMethod(name, text: link.namedText, arguments: arguments)
         }
     }
 

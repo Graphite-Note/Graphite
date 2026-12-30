@@ -5,8 +5,8 @@
  * Description: The community plugins Graphite runs: its own list, apart from Obsidian's, and the plugins it does itself.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.51
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -88,13 +88,18 @@ public extension VaultStore {
     /// none, Obsidian's without the plugins Graphite does itself. None when neither file
     /// exists.
     nonisolated func communityPluginList() async throws -> CommunityPluginList {
+        try await communityPluginListIfThere() ?? CommunityPluginList()
+    }
+
+    /// The same list; nil when neither file is there, which can also mean that a sync has not brought them yet.
+    nonisolated func communityPluginListIfThere() async throws -> CommunityPluginList? {
         let graphitePath = CommunityPluginList.graphiteConfigurationPath
         let graphiteList = try await readSettingsFile(at: graphitePath, as: { graphiteData in
             try graphiteData.map { data in try CommunityPluginList(configurationData: data, configurationPath: graphitePath) }
         })
         if let graphiteList { return graphiteList }
         return try await readSettingsFile(at: CommunityPluginList.obsidianConfigurationPath, as: { obsidianData in
-            try CommunityPluginList(configurationData: obsidianData).withoutPluginsGraphiteDoesItself
+            try obsidianData.map { data in try CommunityPluginList(configurationData: data).withoutPluginsGraphiteDoesItself }
         })
     }
 

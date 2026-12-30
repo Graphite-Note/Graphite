@@ -6,8 +6,8 @@
  *              back without touching the others.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.1
- * Date: 27/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -49,10 +49,15 @@ public enum PropertyValue: Equatable, Hashable, Sendable {
 public struct NoteProperty: Equatable, Hashable, Sendable, Identifiable {
     public var key: String
     public var value: PropertyValue
+    /// Where a list's numbers and checkboxes are among its items, which `PropertyValue` holds as text: they are written
+    /// without quotes, and every other item so that it reads as text. Nil where nothing is known of it: an item is then
+    /// written as the note has it, and a new one as text.
+    public var typedItemPositions: Set<Int>?
     public var id: String { key }
-    public init(key: String, value: PropertyValue) {
+    public init(key: String, value: PropertyValue, typedItemPositions: Set<Int>? = nil) {
         self.key = key
         self.value = value
+        self.typedItemPositions = typedItemPositions
     }
 }
 
@@ -340,6 +345,24 @@ public enum NoteProperties {
 
     // MARK: Writing values
 
+    /// Whether the text would be a number or a checkbox if it were written without quotes.
+    public static func isNumberOrCheckbox(_ text: String) -> Bool {
+        switch value(ofScalarText: text, isPlain: true, declaredType: nil) {
+        case .number, .checkbox: true
+        case .empty, .text, .list, .date, .dateTime, .unsupported: false
+        }
+    }
+
+    /// Whether the numbers and checkboxes of the written list are where `property` has them, or it does not say where.
+    private static func hasTypedItems(of property: NoteProperty, _ node: Node) -> Bool {
+        guard let typedItemPositions = property.typedItemPositions else { return true }
+        guard case .sequence(let sequence) = node else { return false }
+        let writtenPositions = sequence.enumerated().compactMap { position, item -> Int? in
+            item.scalar.map { scalar in isReadByValue(scalar) && isNumberOrCheckbox(scalar.string) } == true ? position : nil
+        }
+        return Set(writtenPositions) == typedItemPositions
+    }
+
     static func serializedLines(of property: NoteProperty) -> [String] {
         let key = quotedIfNeeded(property.key)
         switch property.value {
@@ -349,7 +372,9 @@ public enum NoteProperties {
             return ["\(key): \(quotedIfNeeded(text))"]
         case .list(let items):
             if items.isEmpty { return ["\(key): []"] }
-            return ["\(key):"] + items.map { item in "  - \(quotedIfNeeded(item))" }
+            return ["\(key):"] + items.enumerated().map { position, item in
+                "  - " + (property.typedItemPositions?.contains(position) == true ? item : quotedIfNeeded(item))
+            }
         case .number(let number):
             return ["\(key): \(formatted(number))"]
         case .checkbox(let isChecked):
@@ -480,7 +505,8 @@ public enum NoteProperties {
                 continue
             }
             let originalValue = value(of: entry.value, declaredType: type(declaredFor: key, in: declaredTypes))
-            if isSameValue(property.value, originalValue) || valuesWithoutLastLineBreak[key].map({ value in isSameValue(property.value, value) }) == true {
+            if hasTypedItems(of: property, entry.value),
+               isSameValue(property.value, originalValue) || valuesWithoutLastLineBreak[key].map({ value in isSameValue(property.value, value) }) == true {
                 unchangedOriginalValues[key] = originalValue
                 splicedLines += lines[entryLines]
                 continue
@@ -544,7 +570,7 @@ public enum NoteProperties {
         let editedLines = NotePropertyListLines.lines(of: items, key: quotedIfNeeded(property.key), replacing: sequence,
                                                       writtenLines: writtenLines.map(NotePropertyYAMLLines.content), firstLineNumber: firstLineNumber)
         guard let editedList = mappingEntries(ofYAML: editedLines.joined(separator: "\n"))?.first,
-              value(of: editedList.value, declaredType: nil) == property.value else { return nil }
+              value(of: editedList.value, declaredType: nil) == property.value, hasTypedItems(of: property, editedList.value) else { return nil }
         return editedLines
     }
 

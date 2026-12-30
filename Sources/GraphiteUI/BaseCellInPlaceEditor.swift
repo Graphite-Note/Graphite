@@ -7,8 +7,8 @@
  *              list), saved with a haptic when it closes, and undone with the base's Undo.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 25/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -65,6 +65,8 @@ struct BaseCellInPlaceEditor: View {
     /// Whether the note's own text for the value was looked up. Nothing is typed or picked before: it would be saved in the
     /// form the base evaluated, a link without its `!` or a date in another form.
     @State private var isWrittenValueRead = false
+    /// The items of a list the field began with; nil for any other value.
+    @State private var loadedItems: BaseFrontmatterNode?
     @State private var listedValues: [BaseCountedChoice] = []
     @State private var isNumberInvalid = false
     @State private var isCommitted = false
@@ -185,6 +187,10 @@ struct BaseCellInPlaceEditor: View {
             draft = writtenDraft
             loadedDraft = writtenDraft
         }
+        // The draft is that of the note, or the base's where the note's items could not be read one by one.
+        if case .list(let items)?? = loadedDraft.editedValue(kind: request.kind) {
+            loadedItems = .sequence(items.map { item in .scalar(text: item, isPlain: false) })
+        }
         isWrittenValueRead = true
         // The vault's values take longer to count, and typing does not wait for them.
         if case .note(let name) = request.property, request.kind != .date, request.kind != .dateTime, request.kind != .number {
@@ -213,9 +219,10 @@ struct BaseCellInPlaceEditor: View {
     }
 
     private func save(_ value: PropertyValue?) {
-        let request = request
+        var request = request
+        request.editedFrom = loadedItems
         let editing = editing
-        Task { _ = await editing.save(request, value) }
+        Task { [request] in _ = await editing.save(request, value) }
     }
 }
 #endif

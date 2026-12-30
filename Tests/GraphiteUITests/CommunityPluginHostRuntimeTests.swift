@@ -6,8 +6,8 @@
  *              vault left while its plugins start.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 25/12/2026
+ * Version: 0.51
+ * Date: 30/12/2026
  */
 import XCTest
 import GraphiteCore
@@ -127,6 +127,54 @@ final class CommunityPluginHostRuntimeTests: XCTestCase {
         try await waitUntil("the plugin hears of the change of capitals") {
             host.commands.contains { command in command.id == "listening-plugin:heard" && command.name.contains("Renamed.md to RENAMED.md") }
         }
+    }
+
+    private static func commandPlugin(_ identifier: String) -> CommunityPluginHostTestBed.PluginSource {
+        (identifier, """
+        'use strict';
+        const { Plugin } = require('obsidian');
+        module.exports = class ListedPlugin extends Plugin {
+            onload() { this.addCommand({ id: 'say', name: 'Say', callback: () => {} }); }
+        };
+        """)
+    }
+
+    /// In the middle of a sync the list can be in no file for a while: that turns nothing off. A list there and empty does.
+    func testAMissingPluginListStopsNoPluginAndAnEmptyOneStopsThemAll() async throws {
+        let workspace = try await workspaceWithRunningPlugins([Self.commandPlugin("first"), Self.commandPlugin("second")])
+        let host = workspace.communityPlugins
+        let list = try XCTUnwrap(workspace.folderAccess?.root).appendingPathComponent(".obsidian/community-plugins.json")
+        let enabledIdentifiers = host.enabledList.enabledIdentifiers
+
+        try FileManager.default.removeItem(at: list)
+        await workspace.refreshAfterComingToFront()
+        XCTAssertEqual(host.loadStates, ["first": .loaded, "second": .loaded])
+        XCTAssertEqual(host.enabledList.enabledIdentifiers, enabledIdentifiers)
+
+        try Data("[]".utf8).write(to: list)
+        await workspace.refreshAfterComingToFront()
+        XCTAssertEqual(host.loadStates, ["first": .notStarted, "second": .notStarted])
+        XCTAssertNil(workspace.errorMessage)
+    }
+
+    /// Obsidian, or another device, wrote the list while Graphite was away.
+    func testAPluginTurnedOffOrOnElsewhereFollowsAsGraphiteComesToTheFront() async throws {
+        let workspace = try await workspaceWithRunningPlugins([Self.commandPlugin("first"), Self.commandPlugin("second")])
+        let host = workspace.communityPlugins
+        let list = try XCTUnwrap(workspace.folderAccess?.root).appendingPathComponent(".obsidian/community-plugins.json")
+        func offeredCommands() -> [String] { host.commands.map(\.id).sorted() }
+        try await waitUntil("both offer their command") { offeredCommands() == ["first:say", "second:say"] }
+
+        try Data("[\"second\"]".utf8).write(to: list)
+        XCTAssertEqual(host.loadStates["first"], .loaded, "Nothing stops under the person's hands.")
+        await workspace.refreshAfterComingToFront()
+        try await waitUntil("the first plugin has stopped") { host.loadStates["first"] == .notStarted && offeredCommands() == ["second:say"] }
+        XCTAssertEqual(host.loadStates["second"], .loaded)
+
+        try Data("[\"first\", \"second\"]".utf8).write(to: list)
+        await workspace.refreshAfterComingToFront()
+        try await waitUntil("the first plugin runs again") { host.loadStates["first"] == .loaded && offeredCommands() == ["first:say", "second:say"] }
+        XCTAssertNil(workspace.errorMessage)
     }
 
     func testPluginsHearOfHiddenFilesOnlyInTheConfigurationFolder() {

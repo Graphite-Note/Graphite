@@ -1712,7 +1712,9 @@ final class WorkspaceModel {
     func openPDFSession(at location: URL, password: String?) async throws -> PDFSession {
         let session = try await PDFSession.open(location, inVaultFolder: store?.root, password: password, writer: store?.writer ?? AtomicFileWriter(),
                                                 inkCopyTurns: processServices.pdfInkCopyTurns)
+        session.isSavedByAnotherWindow = { [processServices] in processServices.savedPDFVersions.isLatest($0, madeFrom: $1) }
         session.didSave = { [weak self, weak session] savedLocation in
+            if let self, let session, savedLocation == session.location { processServices.savedPDFVersions.recordSave(in: session) }
             guard let self, let savedPath = vaultPath(for: savedLocation) else { return }
             embeddedFileChanges.recordSave(of: savedPath)
             if let session, savedLocation == session.location { embeddedPDFSessions.showSave(of: session) }

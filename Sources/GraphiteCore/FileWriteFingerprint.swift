@@ -5,8 +5,8 @@
  * Description: What a write left at a file, to tell whether the file has been written since.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 25/12/2026
+ * Version: 0.11
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -29,14 +29,14 @@ public struct FileWriteFingerprint: Equatable, Sendable {
                                     modificationSeconds: Int(status.st_mtimespec.tv_sec), modificationNanoseconds: Int(status.st_mtimespec.tv_nsec))
     }
 
-    /// What `holdsWhatIsExpected` found once all of the file has been read, and read again if it changed meanwhile: a program
-    /// that coordinates nothing, as git, can write it then, and a large PDF takes a moment to read.
-    static func staysTheSame(at url: URL, whileReading holdsWhatIsExpected: (_ url: URL) throws -> Bool) throws -> Bool {
+    /// The file once all of it has been read, and read again if it changed meanwhile: a program that coordinates nothing, as
+    /// git, can write it then, and a large PDF takes a moment to read. Nil when it does not hold what is expected.
+    static func ofFile(at url: URL, whileReading holdsWhatIsExpected: (_ url: URL) throws -> Bool) throws -> FileWriteFingerprint? {
         var fileRead: FileWriteFingerprint?
         repeat {
             fileRead = read(url)
-            guard try holdsWhatIsExpected(url) else { return false }
+            guard try holdsWhatIsExpected(url) else { return nil }
         } while fileRead != read(url)
-        return true
+        return fileRead
     }
 }

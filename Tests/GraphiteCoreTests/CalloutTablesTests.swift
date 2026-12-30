@@ -6,8 +6,8 @@
  *              of their lines and the callout's own header, nested, lazy, escaped and with Windows line endings.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import XCTest
@@ -194,6 +194,14 @@ final class CalloutTablesTests: XCTestCase {
     func testATableInAListItemWhoseHeaderStartsWithACommentIsNotEdited() {
         let source = "> [!note] Title\n> - Item\n>\n> %%my key%%  | A | B |\n>   | - | - |\n>   | 1 | 2 |\n"
         XCTAssertNil(edited(source) { table in MarkdownTableEditing.replacingCell(row: 0, column: 0, with: "new", in: table) })
+    }
+
+    /// A row without the callout's `>` that starts with a comment made the whole table one that could not be edited.
+    func testATableWithAnUnmarkedRowStartingWithACommentIsEdited() {
+        let source = "> [!note] Title\n> a | b\n> --|--\n%%c%% 1 | 2\n"
+        XCTAssertEqual(CalloutTables.tableSource(at: 0, inCallout: source), "a | b\n--|--\n%%c%% 1 | 2")
+        XCTAssertEqual(edited(source) { table in MarkdownTableEditing.replacingCell(row: 1, column: 1, with: "two", in: table) },
+                       "> [!note] Title\n> a | b\n> --|--\n%%c%% 1 | two\n")
     }
 
     func testEditsReachOnlyTheirOwnTable() {

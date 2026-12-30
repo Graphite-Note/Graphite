@@ -5,8 +5,8 @@
  * Description: Places in the note that matched, in order. Empty when only the name matched.
  *
  * Authors: Bahey Shalash
- * Version: 0.18
- * Date: 29/12/2026
+ * Version: 0.19
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -360,7 +360,9 @@ enum SearchSQLCompiler {
 
     /// What FTS5 looks for to find a word or phrase, or nil for a term without words.
     static func fullTextPhrase(for term: SearchTerm) -> String? {
-        let words = SearchTextTokens(term.text).tokens.map { token in (term.text as NSString).substring(with: token.range) }
+        // Marks written as characters of their own are made part of their letters, as in the notes' words (`composed_texts`).
+        let text = SearchTextTokens.composingSeparateMarks(in: term.text) ?? term.text
+        let words = SearchTextTokens(text).tokens.map { token in (text as NSString).substring(with: token.range) }
         guard !words.isEmpty else { return nil }
         // The words go to FTS5 as written: its `unicode61` tokenizer folds them exactly as
         // it folded the notes, which Foundation's folding does not (it turns "ß" into "ss").
@@ -421,11 +423,13 @@ enum SearchSQLCompiler {
                 // conditions select more notes, never fewer, and the matcher decides.
                 let fragmentArguments = fragments.map { fragment in fragment as (any DatabaseValueConvertible)? }
                 let bodyCondition = fragments.map { _ in "instr(body, ?) > 0" }.joined(separator: " AND ")
-                let contentCondition = "files.rowid IN (SELECT rowid FROM search WHERE \(bodyCondition))"
-                if target != .note { return SearchSQLCondition(sql: contentCondition, arguments: fragmentArguments, isExact: false) }
+                let contentCondition = "files.rowid IN (SELECT rowid FROM search WHERE \(bodyCondition)) "
+                    + "OR files.rowid IN (SELECT rowid FROM \(ComposedTextSearch.table) WHERE \(bodyCondition))"
+                let contentArguments = fragmentArguments + fragmentArguments
+                if target != .note { return SearchSQLCondition(sql: contentCondition, arguments: contentArguments, isExact: false) }
                 let pathCondition = fragments.map { _ in "instr(files.path, ?) > 0" }.joined(separator: " AND ")
                 return SearchSQLCondition(sql: "\(contentCondition) OR \(nameCondition) OR (\(pathCondition))",
-                                          arguments: fragmentArguments + [namePattern] + fragmentArguments, isExact: false)
+                                          arguments: contentArguments + [namePattern] + fragmentArguments, isExact: false)
             }
             // A term of variation selectors alone has nothing to look for either.
             guard let phrase = fullTextPhrase(for: term) else { return SearchSQLCondition(sql: "1", arguments: [], isExact: true) }

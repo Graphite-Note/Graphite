@@ -6,15 +6,15 @@
  *              be saved first.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 25/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import Foundation
 import GraphiteCore
 
 /// A change of files that saves what is open first was not made, since a document could not be saved. It is often another
-/// one than the item changed, in a tab behind: told as that document's own failure, “This file changed outside Graphite”
+/// one than the item changed, in a tab behind: told as that document's own failure, “This file changed in another window or app”
 /// read as if the renamed file had.
 struct OpenDocumentsNotSaved: LocalizedError {
     let documentNames: [String]

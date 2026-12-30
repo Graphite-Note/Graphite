@@ -6,8 +6,8 @@
  *              editing it.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 27/12/2026
+ * Version: 0.11
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -568,10 +568,10 @@ final class BaseDocumentModel {
             let snapshot = try await store.read(path, maximumBytes: BaseDefinition.maximumSourceBytes)
             guard let sourceRevision, snapshot.revision == sourceRevision else {
                 await reload()
-                throw GraphiteError.invalidFile("This base changed in another app, so Graphite reloaded it. Make the change again.")
+                throw GraphiteError.invalidFile("This base changed in another window or app, so Graphite reloaded it. Make the change again.")
             }
             if let target, !(definition?.views.contains(where: target.matches) ?? false) {
-                throw GraphiteError.invalidFile("The view “\(target.name)” changed in another app. Make the change again.")
+                throw GraphiteError.invalidFile("The view “\(target.name)” changed in another window or app. Make the change again.")
             }
             guard let fileText = UTF8FileText(snapshot.data) else { throw NoteTextEncoding.unreadableText(of: "This base", snapshot.data) }
             let text = fileText.text
@@ -841,7 +841,8 @@ final class BaseDocumentModel {
             let noteText = noteFileText.text
             let updatedText = try await Task.detached(priority: .userInitiated) {
                 try writes(noteText).reduce(noteText) { text, write in
-                    try BasePropertyEditing.settingProperty(write.property.name, to: write.value, in: text, declaredTypes: declaredTypes)
+                    try BasePropertyEditing.settingProperty(write.property.name, to: write.value, typedItemPositions: write.typedItemPositions, in: text,
+                                                            declaredTypes: declaredTypes)
                 }
             }.value
             guard updatedText != noteText else { return .unchanged }
@@ -871,7 +872,8 @@ final class BaseDocumentModel {
     @discardableResult
     func moveToGroup(_ path: VaultPath, groupKey: BaseCellValue) async -> Bool {
         guard let groupBy = selectedView?.groupBy, canMoveToGroup(path), let value = Self.propertyValue(forGroupKey: groupKey) else { return false }
-        return await setProperty(groupBy.property, of: path, to: value)
+        let write = BasePropertyWrite(property: groupBy.property, value: value, typedItemPositions: Self.typedItemPositions(ofGroupKey: groupKey))
+        return await setProperties([write], of: path)
     }
 
     /// The property value that puts a note into the group with this key: the key itself,
@@ -925,6 +927,8 @@ final class BaseDocumentModel {
 struct BasePropertyWrite: Sendable {
     let property: BasePropertyIdentifier
     let value: PropertyValue?
+    /// Which items of a list are numbers or checkboxes (`NoteProperty.typedItemPositions`).
+    var typedItemPositions: Set<Int>?
 }
 
 /// One view of a base as the person saw it: its position in the file's `views` list and

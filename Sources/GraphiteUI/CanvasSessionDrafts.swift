@@ -5,8 +5,8 @@
  * Description: A canvas's edits kept in a draft outside the vault while they cannot reach the file.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 25/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -24,7 +24,7 @@ extension CanvasSession {
         if draftChangeVersion == changeVersion, await draftKeeper.storedDraft()?.contents == file.data { return true }
         let versionToKeep = changeVersion
         guard await draftKeeper.keep(file.data, madeOver: revision) else { return false }
-        draftChangeVersion = versionToKeep
+        markDraftKept(isComplete: changeVersion == versionToKeep)
         // Saved while the draft was written, as for a note.
         if !hasUnsavedChanges { discardDraft() }
         return true
@@ -40,14 +40,22 @@ extension CanvasSession {
         }
         let isFileNewer = draft.baseRevision != revision
         takeDraft(draftFile, madeOver: draft.baseRevision)
-        draftChangeVersion = changeVersion
+        markDraftKept(isComplete: true)
         if isFileNewer { showConflict() } else { scheduleAutosave() }
         return true
     }
 
+    /// The draft is that of every window that has the canvas open, as their edits are the same: the last one to save them
+    /// removes it, also once the window that kept them is closed.
+    /// - Parameter isComplete: False when an edit came while the draft was written.
+    private func markDraftKept(isComplete: Bool) {
+        for session in sessionsOfBoard { session.draftChangeVersion = isComplete ? session.changeVersion : session.changeVersion - 1 }
+    }
+
     func discardDraft() {
-        guard draftChangeVersion != nil else { return }
-        draftKeeper?.remove()
-        draftChangeVersion = nil
+        for session in sessionsOfBoard where session.draftChangeVersion != nil {
+            session.draftKeeper?.remove()
+            session.draftChangeVersion = nil
+        }
     }
 }

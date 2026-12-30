@@ -7,8 +7,8 @@
  *              tells what an ended app left, and what a vault taken off the list would lose.
  *
  * Authors: Bahey Shalash
- * Version: 0.14
- * Date: 29/12/2026
+ * Version: 0.15
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -16,7 +16,7 @@ import GraphiteApple
 import GraphiteCore
 
 extension WorkspaceModel {
-    private func draftKeeper(for path: VaultPath) -> DocumentDraftKeeper? {
+    func draftKeeper(for path: VaultPath) -> DocumentDraftKeeper? {
         currentVaultIdentifier.map { vaultIdentifier in
             DocumentDraftKeeper(store: processServices.unsavedDrafts, vaultIdentifier: vaultIdentifier, path: path)
         }

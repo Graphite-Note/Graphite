@@ -3,11 +3,12 @@
  * ----------------------------------------
  * Layer: Index
  * Description: The words of notes that write Latin words or numbers against Chinese, Japanese, Korean, Thai and the like, as
- *              in 我用Python写程序, set apart so that search finds them.
+ *              in 我用Python写程序, set apart so that search finds them, and those of notes that write marks as characters of
+ *              their own, in their usual spelling.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -15,9 +16,9 @@ import GRDB
 import GraphiteCore
 
 /// `unicode61` reads letters of two scripts written together as one word, so the full-text table does not find the second.
-/// `mixed_script_search` holds those files' words once more, set apart (`WordsOfTwoScripts`), and
-/// a search for words asks both tables. It keeps no text: what a note says, and where, comes from `search` as for any note.
-/// A vault without such files has an empty table.
+/// `mixed_script_search` holds those files' words once more, set apart (`WordsOfTwoScripts`) or with their marks made part of
+/// their letters (`SearchTextTokens.composingSeparateMarks`), and a search for words asks both tables. It keeps no text: what
+/// a note says, and where, comes from `search` as for any note. A vault without such files has an empty table.
 enum ScriptsWrittenTogetherSearch {
     static let table = "mixed_script_search"
     /// The rows of the files whose words match a `MATCH` query, which is given once for each of the two tables.
@@ -59,8 +60,10 @@ enum ScriptsWrittenTogetherSearch {
     }
 
     /// Writes the words of a file that `files` has, in place of those it had. Most files have none.
-    static func replaceWords(ofFileAt path: VaultPath, with words: (path: String, body: String), in database: Database) throws {
+    static func replaceWords(ofFileAt path: VaultPath, with words: (path: String, body: String), composedBody: String?,
+                             in database: Database) throws {
         try deleteWords(ofFileAt: path.rawValue, in: database)
+        if let composedBody { try ComposedTextSearch.insert(composedBody, ofFileAt: path.rawValue, in: database) }
         guard !words.path.isEmpty || !words.body.isEmpty else { return }
         try database.cachedStatement(sql: "INSERT INTO \(table)(rowid, path, body) SELECT rowid, ?, ? FROM files WHERE path = ?")
             .execute(arguments: [words.path, words.body, path.rawValue])
@@ -69,11 +72,19 @@ enum ScriptsWrittenTogetherSearch {
     /// To be called while the file still has its row in `files`.
     static func deleteWords(ofFileAt path: String, in database: Database) throws {
         try database.cachedStatement(sql: "DELETE FROM \(table) WHERE rowid = (SELECT rowid FROM files WHERE path = ?)").execute(arguments: [path])
+        try ComposedTextSearch.delete(ofFileAt: path, in: database)
     }
 
     /// The words of `text` set apart, or no text when none is written in two scripts.
     static func setApart(_ text: String?) -> String {
         text.flatMap(WordsOfTwoScripts.setApart(in:)) ?? ""
+    }
+
+    /// What this table holds of a file's path or text: its words set apart, and, where marks are written as characters of
+    /// their own, the words with them made part of their letters. `composed` is the text so made.
+    static func words(of text: String) -> (words: String, composed: String?) {
+        guard let composed = SearchTextTokens.composingSeparateMarks(in: text) else { return (setApart(text), nil) }
+        return (WordsOfTwoScripts.setApart(in: composed) ?? composed, composed)
     }
 
     /// The files whose words match `phrase`, an FTS5 phrase as `search` takes it, as a condition on `files`.

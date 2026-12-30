@@ -1,13 +1,14 @@
 import Foundation
 import GraphiteCore
 
-/// Puts right in a file PDFKit wrote the texts it writes as names, and the rich text of a `/FreeText` it does not write.
+/// Puts right in a file PDFKit wrote the texts it writes as names, and the rich text it does not write.
 ///
 /// - PDFKit neither reads nor writes `/RC`, so Graphite's text box keeps its rich text under
 ///   `PDFPageManager.textBoxRichTextKey`; that key's name is replaced by `/RC`. A stale
 ///   `/RC` the box still had is left out, and so is Apple's markup copy of the annotation
 ///   (`/AAPL:AKExtras`), from which Apple's markup tools would rebuild the box with PDFKit's
-///   default font instead of reading its keys.
+///   default font instead of reading its keys. The formatted comments of another application go
+///   the same way into an encrypted file (`PDFCarriedAnnotationEntries`).
 /// - In a document read from a file, PDFKit takes text that starts with a slash for a name and
 ///   writes it as one, where the standard has a string: always `/DA`, and the `/Contents` of a
 ///   note, text box or marked text that starts with a path or a command (`/home/user/notes`).
@@ -30,10 +31,10 @@ enum TextBoxRichTextPromotion {
     /// The value and the default value, which are text in a text or choice field; a button's are names.
     private static let fieldValueKeys = ["V", "DV"]
 
-    /// Whether the dictionary is one this repair changes: a `/FreeText` with rich text, an annotation, a form field or an
+    /// Whether the dictionary is one this repair changes: an annotation with rich text, an annotation, a form field or an
     /// outline entry whose text is a name, or an annotation set aside for the write.
     static func needsRepair(_ dictionary: PDFSyntaxDictionary) -> Bool {
-        isAnnotation(dictionary) && dictionary.entries["Subtype"] == .name(PDFTextBox.annotationTypeName) && holdsRichText(dictionary)
+        isAnnotation(dictionary) && holdsRichText(dictionary)
             || hasTextWrittenAsName(dictionary) || PDFAnnotationsSetAside.standardKind(of: dictionary) != nil
     }
 

@@ -347,6 +347,43 @@ final class PDFObjectCompactionTests: XCTestCase {
         XCTAssertTrue(text.contains("0000000006 00001 f\r\n"), "A removed number leads to the next one, with its generation raised.")
     }
 
+    /// Of a file with an update at its end PDFKit writes some objects twice, and names one of the two in the table. The other
+    /// was copied with the header or with the object before it, and with it what had been removed (HUNT-2009).
+    func testACopyTheTableDoesNotNameIsNotKeptWithTheObjectBeforeIt() throws {
+        // The stream's data holds what looks like the end of an object, as an attached PDF does.
+        let streamData = "endstream\nendobj\n9 0 obj\n(data)"
+        let objects: [(number: Int, body: String, isInTable: Bool)] = [
+            (3, "<< /Stale (after the header) >>", false),
+            (1, "<< /Type /Catalog /Pages 2 0 R >>", true),
+            (3, "<< /Stale (after a dictionary) >>", false),
+            (4, "<< /Length 5 0 R >>\nstream\n\(streamData)\nendstream", true),
+            (3, "<< /Stale (after a stream) >>", false),
+            (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", true),
+            (3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R >>", true),
+            (5, "\(streamData.utf8.count)", true),
+            (6, "<< /Unused true >>", true)
+        ]
+        var text = "%PDF-1.7\n% a comment\n"
+        var offsets: [Int: Int] = [:]
+        for object in objects {
+            if object.isInTable { offsets[object.number] = text.utf8.count }
+            text += "\(object.number) 0 obj\n\(object.body)\nendobj\n"
+        }
+        let crossReferenceOffset = text.utf8.count
+        text += "xref\n0 7\n0000000000 65535 f \n"
+        for number in 1...6 { text += String(format: "%010d 00000 n \n", try XCTUnwrap(offsets[number])) }
+        text += "trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n\(crossReferenceOffset)\n%%EOF\n"
+
+        let compacted = try XCTUnwrap(PDFObjectCompaction.compacted(Data(text.utf8)))
+
+        let compactedText = String(decoding: compacted.data, as: UTF8.self)
+        XCTAssertFalse(compactedText.contains("Stale"), compactedText)
+        XCTAssertTrue(compactedText.hasPrefix("%PDF-1.7\n% a comment\n1 0 obj\n"))
+        XCTAssertTrue(compactedText.contains("stream\n\(streamData)\nendstream\nendobj\n"), "The stream is whole.")
+        let document = try XCTUnwrap(CGPDFDocument(try XCTUnwrap(CGDataProvider(data: compacted.data as CFData))))
+        XCTAssertEqual(document.numberOfPages, 1)
+    }
+
     // MARK: Pictures as JPEG
 
     /// Two merged handouts of one program: each page and the form it draws name the handout's own copy of one colour

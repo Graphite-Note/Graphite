@@ -4,6 +4,16 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-30.
 
+## Bug fixes of the Mac hunt, and a guide that opens: 2026-12-30
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md), [Guide-vault-todo.md](Guide-vault-todo.md) section 12 and [iPhone-Duo-layout-todo.md](iPhone-Duo-layout-todo.md) section 3. Each entry there says what its fix covers.
+
+- **Built:** one board for a canvas in several windows; a PDF takes another window's pages when no page was changed in both; a save on the device's own storage keeps a version another program writes as the file is replaced; search finds words with their marks written apart; relative links to a file that is gone are no backlinks; plugins turned on or off elsewhere follow as Graphite comes to the front; tabs follow more renames and deletions; `graphite://` links in notes open in the reading view; further fixes in PDF annotations and page export, bases, callout tables, formulas, comments, the reading view and the ink of a presentation.
+- **Automated:** package tests on the Mac and hosted tests on an iPad simulator (iOS 27.2), named in the entries.
+- **Seen:** the guide's front page on the iPhone's and the iPad's simulators and in pictures of the Mac's window; a notice banner beside the fold on the iPhone Duo's.
+- **Still open:** undo on two sides of a split on the iPad and the iPhone (HUNT-1874), the cost of a scroll near a very big table (HUNT-1840), the height of a long note after End (HUNT-1843), a reading view that moves when text is added above it (HUNT-1842), the rest of HUNT-1841 and 1990, and the test of HUNT-1848.
+- **Not established:** a real device, two devices, two real windows, files of iCloud Drive or another file provider, a volume that tells capitals apart, what Preview shows of an answer to a deleted comment, and two installed copies on a Mac.
+
 ## Scrolling a note full of pictures: 2026-12-30
 
 [Editor-scrolling-todo.md](Editor-scrolling-todo.md) ([#57](https://github.com/Graphite-Note/Graphite/issues/57), what is left: [#269](https://github.com/Graphite-Note/Graphite/issues/269)).
@@ -260,7 +270,7 @@ The README's table for the Mac, of main 5387b288 but for the app's size, in Rele
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) section 64: six faults fixed, one open (HUNT-2016).
 
-- **Built:** each window keeps its own unsaved edits of a canvas; typing survives a second double click and a drag; distant cards and crossing connections keep their order; Delete during a drag; a rename reads what another program has just written.
+- **Built:** each window keeps its own unsaved edits of a canvas (since 2026-12-30 a canvas in several windows is one board, `OpenCanvasFiles`); typing survives a second double click and a drag; distant cards and crossing connections keep their order; Delete during a drag; a rename reads what another program has just written.
 - **Automated tests:** On the Mac 3,367 tests of the core and the index passed, and 2,776 of 2,779 of the interface in the areas touched. Of the three others one was wrong: on a slow Mac a canvas saved itself before the step it was meant to test; corrected, its class passes, and the test 60 of 60 times. Two of `VaultMonitorOwnWriteTests`, which this work does not touch, waited longer than three minutes for macOS to report a write, and passed 6 of 6 times alone. In simulators 69 hosted tests passed on an iPad and 13 on an iPhone, where 4 for the iPad only are skipped. Tests with sound were not run.
 - **Run on made-up canvases:** about 3000 random sequences, in one window and in two.
 - **Not established:** anything by hand in the running app, a connection's label after a drag, the time of a frame near 200 changes of color, a rename right after a very large sync.

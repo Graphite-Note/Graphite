@@ -6,8 +6,8 @@
  *              the slide by one edit of the note.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 29/12/2026
+ * Version: 0.31
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -15,12 +15,24 @@ import GraphiteCore
 import GraphiteApple
 
 extension WorkspaceModel {
-    /// Keeps a talk's ink in its note; nil on the Mac, where no Pencil writes on slides.
+    /// The vault a talk is of.
+    struct PresentedVault {
+        let identifier: UUID
+        /// Keeps the folder open for writing once the window has left the vault.
+        let access: FolderAccess
+        let store: VaultStore
+    }
+
+    /// Keeps a talk's ink in its note, in the vault open now, whichever the window shows by then (HUNT-1844); nil on the Mac,
+    /// where no Pencil writes on slides.
     var presentationInkKeeper: (@MainActor (KeptPresentationInk) async -> UnkeptPresentationInk?)? {
         #if canImport(UIKit)
-        { [weak self] ink in await self?.keepPresentationInk(ink) }
+        let presentedVault = currentVaultIdentifier.flatMap { identifier in
+            folderAccess.flatMap { access in store.map { store in PresentedVault(identifier: identifier, access: access, store: store) } }
+        }
+        return { [weak self] ink in await self?.keepPresentationInk(ink, of: presentedVault) }
         #else
-        nil
+        return nil
         #endif
     }
 
@@ -28,10 +40,13 @@ extension WorkspaceModel {
     /// Saves the ink of each slide as a drawing where the note's attachments go, then embeds the drawings under their
     /// slides. A note presented from the file list opens for it, so the person sees where the ink went. When the note
     /// cannot take the embeds, the files stay and the message names them.
+    /// - Parameter presentedVault: The vault of the note, which may have been left since; nil for the one open now.
     /// - Returns: The slides whose ink could not be saved; nil when all of it is.
-    func keepPresentationInk(_ ink: KeptPresentationInk) async -> UnkeptPresentationInk? {
+    func keepPresentationInk(_ ink: KeptPresentationInk, of presentedVault: PresentedVault? = nil) async -> UnkeptPresentationInk? {
         guard !ink.slides.isEmpty else { return nil }
-        guard let store, let root = folderAccess?.root else {
+        // Open still, or again: at the place its folder has now.
+        let isOpen = presentedVault == nil || presentedVault?.identifier == currentVaultIdentifier
+        guard let store = isOpen ? store : presentedVault?.store, let root = isOpen ? folderAccess?.root : presentedVault?.access.root else {
             return UnkeptPresentationInk(ink: ink, message: "The vault of “\(ink.notePath.stem)” is closed. Open it and try again.")
         }
         do {

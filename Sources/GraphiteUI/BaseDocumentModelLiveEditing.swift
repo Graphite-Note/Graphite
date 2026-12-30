@@ -6,8 +6,8 @@
  *              filters, columns and sorts, what a new base shows, the file as text, and Undo.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -177,7 +177,7 @@ enum BaseUndoRefusal: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .fileChangedSinceEdit(let fileName): "“\(fileName)” changed in another app since this edit, so it was left as it is."
+        case .fileChangedSinceEdit(let fileName): "“\(fileName)” changed in another window or app since this edit, so it was left as it is."
         }
     }
 }

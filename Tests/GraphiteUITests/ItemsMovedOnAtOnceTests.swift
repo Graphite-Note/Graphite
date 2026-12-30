@@ -6,8 +6,8 @@
  *              that is kept by its path, and nothing is asked (HUNT-1773).
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.31
+ * Date: 30/12/2026
  */
 
 import XCTest
@@ -85,6 +85,37 @@ final class ItemsMovedOnAtOnceTests: XCTestCase {
         XCTAssertEqual(first.path, try path("Archive/Intro.md"))
         XCTAssertEqual(second.path, try path("Archive/B.md"))
         XCTAssertNil(workspace.errorMessage)
+    }
+
+    /// Another window renames the folder and deletes it at once. macOS can report the rename before or after the deletion is
+    /// told: the tab stayed at a name nothing had any more.
+    func testAFolderMovedAndDeletedByAnotherWindowLeavesNoTab() async throws {
+        for hearsOfTheMoveFirst in [true, false] {
+            let (workspace, vault) = try await testBed.openedWorkspace(files: ["Week/A.md": "a", "Other.md": ""])
+            try await testBed.open("Other.md", in: workspace)
+            try await testBed.open("Week/A.md", in: workspace, placement: .newTab)
+            let oldLocation = vault.appendingPathComponent("Week"), newLocation = vault.appendingPathComponent("Course")
+            try move("Week", to: "Course", in: vault)
+            try FileManager.default.removeItem(at: newLocation)
+            if hearsOfTheMoveFirst { await workspace.followExternalMove(from: oldLocation, to: newLocation) }
+            workspace.closeTabsOfItemDeletedInAnotherWindow(at: newLocation)
+            if !hearsOfTheMoveFirst { await workspace.followExternalMove(from: oldLocation, to: newLocation) }
+            XCTAssertEqual(workspace.layout.allTabs.compactMap(\.path), [try path("Other.md")], "Move first: \(hearsOfTheMoveFirst)")
+            XCTAssertNil(workspace.errorMessage)
+        }
+    }
+
+    func testTextNotSavedKeepsItsTabWhenItsNoteWasMovedAndDeletedByAnotherWindow() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Lecture.md": "saved", "Other.md": ""])
+        try await testBed.open("Lecture.md", in: workspace)
+        let note = try XCTUnwrap(workspace.markdownSession)
+        note.text = "typed"
+        try move("Lecture.md", to: "Second.md", in: vault)
+        try FileManager.default.removeItem(at: vault.appendingPathComponent("Second.md"))
+        workspace.closeTabsOfItemDeletedInAnotherWindow(at: vault.appendingPathComponent("Second.md"))
+        await workspace.followExternalMove(from: vault.appendingPathComponent("Lecture.md"), to: vault.appendingPathComponent("Second.md"))
+        XCTAssertTrue(workspace.markdownSession === note)
+        XCTAssertEqual(note.text, "typed")
     }
 
     func testAnItemRenamedAndPutBackStaysWhereItIs() async throws {

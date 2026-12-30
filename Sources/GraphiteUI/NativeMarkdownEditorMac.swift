@@ -5,7 +5,7 @@
  * Description: The Mac's note editor: the NSViewRepresentable and its coordinator.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.27
+ * Version: 0.28
  * Date: 30/12/2026
  */
 
@@ -1282,7 +1282,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                     follow(target, isWiki)
                 }
             case .web(let location):
-                NSWorkspace.shared.open(location)
+                NSWorkspace.shared.followLink(location)
             }
             return true
         }

@@ -2,11 +2,12 @@
  * File: ReadingLinkFollowingTests.swift
  * -------------------------------------
  * Layer: Tests
- * Description: A tap on a link in the hosted reading view follows it, and a tap on a tag searches for it.
+ * Description: A tap on a link in the hosted reading view follows it, one to Graphite itself included, and a tap on a tag
+ *              searches for it.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.3
- * Date: 29/12/2026
+ * Version: 0.31
+ * Date: 30/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -111,6 +112,42 @@ final class ReadingLinkFollowingTests: XCTestCase {
         try await waitUntil("the tap searches for the tag", timeoutSeconds: 5) { workspace.sidebarSearch.query == "tag:#project/alpha" }
         XCTAssertGreaterThan(workspace.searchFocusRequest, searchFocusRequestBefore, "The sidebar's search comes forward")
         XCTAssertEqual(workspace.markdownSession?.path.rawValue, "Lecture.md", "The tap opens no note")
+    }
+
+    /// The guide's Start here ends with "Open the iPad's guide", a `graphite://guide` link: a tap on it did nothing, as every
+    /// link of that scheme was taken for one the reading view makes itself (2026-12-30).
+    func testATapOnALinkToGraphiteItselfIsGivenToTheSystem() async throws {
+        if let reason = SynthesizedTouches.unavailableReason {
+            XCTFail(reason)
+            return
+        }
+        var openedLinks: [String] = []
+        let selector = NSSelectorFromString("openURL:options:completionHandler:")
+        for openingClass in [UIApplication.self, UIScene.self] as [AnyClass] {
+            let opens = try XCTUnwrap(class_getInstanceMethod(openingClass, selector))
+            let records: @convention(block) (NSObject, NSURL, AnyObject?, AnyObject?) -> Void = { _, link, _, _ in openedLinks.append((link as URL).absoluteString) }
+            let systemsOpening = method_setImplementation(opens, imp_implementationWithBlock(records))
+            addTeardownBlock { @MainActor in method_setImplementation(opens, systemsOpening) }
+        }
+        let workspace = try await makeWorkspace(notes: ["Start.md": "[Find Lausanne](graphite://search?query=Lausanne)\n\nMore text.\n"])
+        await workspace.open(try VaultPath("Start.md"))
+        let session = try XCTUnwrap(workspace.markdownSession)
+        session.viewMode = .reading
+        let controller = try host(workspace)
+        let link = try await element(in: controller) { element in
+            element.accessibilityLabel == "Find Lausanne" && element.accessibilityTraits.contains(.staticText)
+        }
+        let window = try XCTUnwrap(window)
+        let linkPoint = CGPoint(x: link.accessibilityFrame.minX + 12, y: link.accessibilityFrame.midY)
+        try await waitUntil("the text selection overlay covers the link") {
+            window.hitTest(linkPoint, with: nil).map(Self.isTextSelectionView) ?? false
+        }
+        let touches = SynthesizedTouches(window: window)
+        touches.begin(at: [linkPoint])
+        touches.end()
+        try await waitUntil("the link is given to the system", timeoutSeconds: 5) { !openedLinks.isEmpty }
+        XCTAssertEqual(openedLinks, ["graphite://search?query=Lausanne"])
+        XCTAssertEqual(session.path.rawValue, "Start.md")
     }
 
     // MARK: Helpers

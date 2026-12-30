@@ -5,8 +5,8 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 1.16
- * Date: 29/12/2026
+ * Version: 1.17
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -226,7 +226,7 @@ struct MarkdownPane: View {
         .onChange(of: document.headingScrollRequest?.token) {
             if let request = document.headingScrollRequest { session.unfold(toShow: request) }
         }
-        .confirmationDialog("Replace your unsaved text with the version saved by the other app?", isPresented: $noteState.showsReloadConfirmation, titleVisibility: .visible) {
+        .confirmationDialog("Replace your unsaved text with the version in the file?", isPresented: $noteState.showsReloadConfirmation, titleVisibility: .visible) {
             Button("Use Other Version", role: .destructive) { Task { do { try await session.reload() } catch { workspace.errorMessage.report(error) } } }
         }
         .modifier(attachmentImport)
@@ -273,7 +273,7 @@ struct MarkdownPane: View {
     /// Link and tag suggestions just below the cursor, or above it near the bottom.
     @ViewBuilder private var banner: some View {
         if session.hasExternalConflict {
-            ExternalChangeBanner(message: "This note changed in another app. Your edits are still here.",
+            ExternalChangeBanner(message: "This note changed in another window or app. Your edits are still here.",
                                  saveCopy: { Task { await saveCopy() } }, useOtherVersion: { noteState.showsReloadConfirmation = true })
         } else if let errorMessage = session.errorMessage {
             Label(errorMessage, systemImage: "exclamationmark.circle")

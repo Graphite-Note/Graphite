@@ -2,17 +2,17 @@
  * File: ExternalChangeBanner.swift
  * --------------------------------
  * Layer: UI
- * Description: The banner a note, a PDF or a canvas shows when its file changed in another app: the sentence and the
+ * Description: The banner a note, a PDF or a canvas shows when its file changed elsewhere: the sentence and the
  *              two choices, side by side where they fit and stacked where they do not.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/11/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import SwiftUI
 
-/// "This note changed in another app", with Save a Copy and Use Other Version. On a phone the two buttons took about
+/// "This note changed in another window or app", with Save a Copy and Use Other Version. On a phone the two buttons took about
 /// 215 of 390 points and left the sentence a column of 80 (HUNT-290), so where they do not fit beside it the buttons
 /// go under the sentence.
 struct ExternalChangeBanner: View {

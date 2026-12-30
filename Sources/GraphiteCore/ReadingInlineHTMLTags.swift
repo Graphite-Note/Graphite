@@ -5,8 +5,8 @@
  * Description: The simple tags of a note's text made the Markdown marks or markers the reading view draws, in pairs only.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -81,9 +81,18 @@ struct ReadingInlineHTMLTags {
                 openTags[tag.name, default: []].append((index, shownTextCount))
             } else if let openTag = openTags[tag.name]?.popLast(), !delimiterTagNames.contains(tag.name) || shownTextCount > openTag.shownTextCount {
                 pairs[index] = openTag.index
+                if delimiterTagNames.contains(tag.name) { discardDelimiterTags(openedAfter: openTag.index, from: &openTags) }
             }
         }
         return pairs
+    }
+
+    /// A tag opened inside a pair that closes first, the `<s>` of `<b><s>x</b></s>`, is left without its closing tag: Markdown's
+    /// delimiters cannot cross, and one of the two marks stayed on the page. Each tag is discarded once at most.
+    private static func discardDelimiterTags(openedAfter openingIndex: Int, from openTags: inout [String: [(index: Int, shownTextCount: Int)]]) {
+        for name in delimiterTagNames {
+            while let lastIndex = openTags[name]?.last?.index, lastIndex > openingIndex { openTags[name]?.removeLast() }
+        }
     }
 
     /// Nil for a line break and for raised or lowered text, which are replaced whole.
