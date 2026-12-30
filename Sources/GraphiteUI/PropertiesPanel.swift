@@ -5,8 +5,8 @@
  * Description: The properties of a note, shown above its text.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.22
- * Date: 29/12/2026
+ * Version: 0.23
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -54,6 +54,10 @@ struct PropertiesPanel: View {
     /// so a phone keeps its choice.
     @AppStorage(PropertiesPanel.expandedOnPhoneKey) private var isExpandedOnPhone = false
     @State private var panelWidth: CGFloat = 0
+    /// The row swiped open in a panel without `entry` (the reading view); with one, its `rowsMode` says.
+    @Environment(\.readingSwipedProperty) private var readingSwipedProperty
+    /// Tells a swiped row that came back before it had faded to return to its place (`PropertyRowSwipeState`).
+    @State private var removalCount = 0
     @FocusState private var isNewPropertyNameFocused: Bool
 
     /// The names take up to 210 points, and less in a narrow pane (a split, or beside the
@@ -112,6 +116,7 @@ struct PropertiesPanel: View {
         .datePickerStyle(.compact)
         #endif
         .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.width } action: { width in panelWidth = width }
+        .modifier(SwipedRowClosing(entry: entry))
         .onChange(of: properties) { editing.parsedPropertiesChanged(to: properties) }
         .onChange(of: entry?.nameRequest, initial: true) { _, nameRequest in
             guard nameRequest != nil, update != nil, let request = entry?.takeNameRequest() else { return }
@@ -130,14 +135,20 @@ struct PropertiesPanel: View {
         ForEach(shownProperties) { property in
             PropertyRow(property: property, declaredType: declaredType(forKey: property.key), isEditable: update != nil,
                         keyColumnWidth: keyColumnWidth, follow: follow, suggestions: suggestions,
-                        controls: controls(for: property), usesPhoneEditing: isPhone) { newValue in
+                        controls: controls(for: property), swipe: swipe(of: property.key), usesPhoneEditing: isPhone) { newValue in
                 commit(editing.replacing(property.key, with: newValue, parsedProperties: properties))
             } remove: {
+                removalCount += 1
                 commit(editing.removing(property.key, parsedProperties: properties))
             } moveHere: { movedKey in
                 move(movedKey, toPositionOf: property.key)
             }
         }
+    }
+
+    /// The swipe that removes the property of `key`; nil while the panel only shows the note.
+    private func swipe(of key: String) -> PropertyRowSwipeState? {
+        update == nil ? nil : .ofRow(key, entry: entry, readingPage: readingSwipedProperty, removalCount: removalCount)
     }
 
     private var addSheet: some View {

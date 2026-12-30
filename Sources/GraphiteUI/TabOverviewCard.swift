@@ -6,16 +6,13 @@
  *              the side closes it, as in Safari.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.2
- * Date: 28/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import SwiftUI
 import GraphiteCore
 import GraphiteApple
-#if canImport(UIKit)
-import UIKit
-#endif
 
 /// Whether a card swiped sideways closes: from where the finger would have taken it, not from where it stopped, so a
 /// quick flick closes as surely as a long drag, and a slow drag back keeps the tab.
@@ -233,36 +230,3 @@ private struct SwipeToClose: ViewModifier {
         #endif
     }
 }
-
-#if canImport(UIKit)
-private struct SidewaysPanGesture: UIGestureRecognizerRepresentable {
-    let changed: (CGFloat) -> Void
-    let ended: (_ translation: CGFloat, _ velocity: CGFloat) -> Void
-
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
-
-    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-        let recognizer = UIPanGestureRecognizer()
-        recognizer.delegate = context.coordinator
-        return recognizer
-    }
-
-    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
-        let translation = recognizer.translation(in: recognizer.view).x
-        switch recognizer.state {
-        case .began, .changed: changed(translation)
-        case .ended: ended(translation, recognizer.velocity(in: recognizer.view).x)
-        case .cancelled, .failed: ended(0, 0)
-        default: break
-        }
-    }
-
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
-            let velocity = pan.velocity(in: pan.view)
-            return abs(velocity.x) > abs(velocity.y) * 1.2
-        }
-    }
-}
-#endif

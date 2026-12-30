@@ -112,3 +112,19 @@ Decisions (2026-12-29):
   Done 2026-12-29: found while a real drag was tried. The text took the file, with the green plus beside it, and inserted nothing, also before this work: UIKit was left to insert an item it cannot read (`MarkdownTextView.transformPastedItem`). It is linked where it is let go, a picture shown. Test: `NoteDroppedPicturesHostedTests.testFilesOfTheFileListAreLinkedWhereLetGo`.
 - [ ] A real drag tried on the iPad simulator and on the Mac.
   Done 2026-12-29 on the iPad simulator, with XCUITest's touches: files of the file list onto a cover, a list, a text and a number, which refuses them, beside the rows and into the note's text, a picture of the note onto a list, and properties moved by their names; on the iPhone a picture of the note onto cover. A drag taken out at the panel's side left the row tinted, which is put right. Not tried: the Mac.
+
+## 6. Swiping a property away on the iPhone and the iPad (2026-12-30)
+
+Issue: [#635](https://github.com/Graphite-Note/Graphite/issues/635)
+
+Requested 2026-12-30: "a swipe left to delete a property on a note, especially like an iPhone and iPad". A property was removed only from its icon's menu.
+
+Decisions (2026-12-30):
+
+- As in a system list: a short swipe to the left shows a red Remove beside the row, a swipe across most of the row removes the property at once, with a tick where letting go begins to remove. A flick only shows the button, however fast it is. It acts without asking, as Remove in the menu does, and Undo brings the property back.
+- One row is open at a time. A tap in the panel, a touch on the note's text, a field taking the keyboard, a swipe on another row or leaving the editor closes it.
+- The swipe is off while a field of the row has the keyboard, where a finger moving sideways moves the cursor, and Apple Pencil never swipes, as it writes in the fields. VoiceOver has Remove among the actions of the property's name.
+- The iPhone's reading view only shows properties, so nothing is swiped there.
+
+- [x] A short and a long swipe remove a property on the iPhone and the iPad, and Undo brings it back. Done 2026-12-30: `PropertyRowSwipe`, on the sideways pan it shares with the tab overview's cards (`SidewaysPanGesture`). `PropertyRowSwipeTests` check when letting go opens, closes or removes; `PropertyRowSwipeHostedTests` swipe with synthesized touches on the iPhone (iOS 26.5 and 27.2) and the iPad (27.2).
+- [x] Looked at with real touches on the iPhone and the iPad. Done 2026-12-30 in the simulators, on made-up notes; the list is in [Coverage.md](Coverage.md). A device and a real Apple Pencil were not tried.
