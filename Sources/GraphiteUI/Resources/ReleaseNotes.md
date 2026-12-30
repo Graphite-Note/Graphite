@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-30 16:00
+
+- Changed [iPad, iPhone]: On iOS 26 and iPadOS 26, community plugins that need every note in the vault are ready sooner.
+- Fixed: One note that cannot be read no longer keeps community plugins waiting for all the others.
+
 ### 2026-12-30 13:20
 
 - Fixed [iPhone]: Swiping from the left edge of a note now brings you Home with the file list ready to tap almost at once.
