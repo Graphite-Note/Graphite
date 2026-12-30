@@ -7,8 +7,8 @@
  *              On the Mac they are shorter and never bounce, and commands don't animate.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 29/12/2026
+ * Version: 0.5
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -43,6 +43,7 @@ enum GraphiteMotion {
     private static let thrownSettleSeconds = 0.45
     private static let thrownBounce = 0.2
     #endif
+    private static let thrownAwaySettleSeconds = 0.25
 
     static var isReduced: Bool {
         #if canImport(UIKit)
@@ -73,6 +74,12 @@ enum GraphiteMotion {
     static func thrown(relativeVelocity: Double) -> Animation? {
         isReduced ? nil : .interpolatingSpring(Spring(duration: thrownSettleSeconds, bounce: thrownBounce),
                                                initialVelocity: relativeVelocity)
+    }
+
+    /// A thrown spring for what leaves the screen: shorter and with no bounce, as nothing is there to be seen settling and
+    /// what comes after waits for its end. None under Reduce Motion.
+    static func thrownAway(relativeVelocity: Double) -> Animation? {
+        isReduced ? nil : .interpolatingSpring(Spring(duration: thrownAwaySettleSeconds, bounce: 0), initialVelocity: relativeVelocity)
     }
 
     /// A slide in from an edge, or a fade when Reduce Motion is on.

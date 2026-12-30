@@ -7,8 +7,8 @@
  *              file list is brought back to the front when asked for.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 29/12/2026
+ * Version: 0.9
+ * Date: 30/12/2026
  */
 
 #if os(iOS)
@@ -259,7 +259,8 @@ struct CompactFileListReveal: UIViewControllerRepresentable {
                     fileListComesIntoFront(whileAsked: isFileListAsked, then: fileListInFront)
                     return
                 }
-                if stack.viewControllers.count > 1 { stack.popToRootViewController(animated: true) }
+                // Under the swipe's picture of the list the pop is not seen, and the list would wait for its animation.
+                if stack.viewControllers.count > 1 { stack.popToRootViewController(animated: !PhoneBackSlide.covers(stack)) }
                 if let transition = stack.transitionCoordinator {
                     transition.animate(alongsideTransition: nil) { context in if !context.isCancelled { fileListInFront() } }
                 } else if stack.viewControllers.count == 1 {

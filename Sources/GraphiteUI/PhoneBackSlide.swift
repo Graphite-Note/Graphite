@@ -6,8 +6,8 @@
  *              the finger over a picture of the file list taken when a note was opened from it.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 #if canImport(UIKit)
@@ -43,6 +43,9 @@ final class PhoneFileListSnapshot {
     }
 }
 
+/// The view a slide draws in, told apart from the stack's own views (`PhoneBackSlide.covers`).
+private final class PhoneBackSlideCover: UIView {}
+
 /// The slide of one swipe, laid over the navigation stack below its bar: the page under (the picture of the file list,
 /// or a plain page without one), its dimming, and a picture of the note on top, which follows the finger. The column
 /// itself does not move; the slide stays over the stack while the column changes under it, and is taken away once the
@@ -51,7 +54,7 @@ final class PhoneFileListSnapshot {
 final class PhoneBackSlide {
     /// The file list's picture, given back to the snapshot when the swipe stays.
     private(set) var underContent: UIView?
-    private let container = UIView()
+    private let container = PhoneBackSlideCover()
     private let under = UIView()
     private let dimming = UIView()
     private let top: UIView
@@ -96,6 +99,8 @@ final class PhoneBackSlide {
     }
 
     private var width: CGFloat { container.bounds.width }
+    /// Everything the slide draws, over the stack; for tests.
+    var view: UIView { container }
 
     /// Where the note on top is, as it was last placed.
     var topOffset: CGFloat { top.transform.tx }
@@ -131,7 +136,8 @@ final class PhoneBackSlide {
         let end = goesBack ? width : 0
         let relativeVelocity = GestureMotion.relativeVelocity(velocity: CGVector(dx: velocity, dy: 0), from: CGPoint(x: start, y: 0),
                                                               to: CGPoint(x: end, y: 0))
-        guard let animation = GraphiteMotion.thrown(relativeVelocity: relativeVelocity) else {
+        let spring = goesBack ? GraphiteMotion.thrownAway(relativeVelocity: relativeVelocity) : GraphiteMotion.thrown(relativeVelocity: relativeVelocity)
+        guard let animation = spring else {
             place(topOffset: end)
             completion()
             return
@@ -153,6 +159,8 @@ final class PhoneBackSlide {
             completion()
             return
         }
+        // The list under the picture is ready: touches go to it while the picture fades.
+        container.isUserInteractionEnabled = false
         UIView.animate(animation, changes: {
             self.container.alpha = 0
             self.navigationBar?.alpha = 1
@@ -160,6 +168,11 @@ final class PhoneBackSlide {
             self.remove()
             completion()
         })
+    }
+
+    /// Whether a slide lies over `navigation`'s stack, so that what the stack does under it is not seen.
+    static func covers(_ navigation: UINavigationController) -> Bool {
+        navigation.view.subviews.contains { view in view is PhoneBackSlideCover }
     }
 
     func remove() {

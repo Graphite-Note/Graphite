@@ -7,8 +7,8 @@
  *              goes back to the note left.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 29/12/2026
+ * Version: 0.9
+ * Date: 30/12/2026
  */
 
 #if os(iOS)
@@ -140,6 +140,34 @@ final class PhoneBackAndHomeHostedTests: SettingsHostedTestCase {
         XCTAssertEqual(workspace.history.current?.name, second, "The swipe went Home, not back to First.")
         XCTAssertEqual(workspace.layout.closedPaths.map(\.name), [second])
         XCTAssertEqual(workspace.sidebarSearch.query, "", "The list shows the vault's root, not a search.")
+    }
+
+    /// How long after the finger lifts the file list takes touches again: until then the slide's pictures cover it.
+    func testTheListAnswersSoonAfterTheSwipeIsLetGo() async throws {
+        guard isPhone else { return }
+        let workspace = try await openVault()
+        await workspace.open(try VaultPath(first))
+        let controller = try host(GraphiteRootView(workspace: workspace))
+        _ = try await homeButton(in: controller)
+        let window = try XCTUnwrap(window)
+        let anchor = try XCTUnwrap(swipeAnchors(in: window).first)
+        let width = window.bounds.width
+        anchor.follow(state: .began, translation: 0, velocity: 0)
+        let slide = try XCTUnwrap(anchor.slideView)
+        anchor.follow(state: .changed, translation: width * 0.6, velocity: 600)
+        let letGo = ContinuousClock.now
+        anchor.follow(state: .ended, translation: width * 0.6, velocity: 600)
+        var tappableAfter: Duration?, closedAfter: Duration?, shownAfter: Duration?
+        try await waitUntil("the slide gone and the note closed", timeoutSeconds: 10) {
+            if tappableAfter == nil, slide.superview == nil || !slide.isUserInteractionEnabled { tappableAfter = ContinuousClock.now - letGo }
+            if closedAfter == nil, workspace.selection == nil { closedAfter = ContinuousClock.now - letGo }
+            if shownAfter == nil, slide.superview == nil { shownAfter = ContinuousClock.now - letGo }
+            return shownAfter != nil && closedAfter != nil
+        }
+        // Measured on 2026-12-30: 1.53 s to both before the slide, the stack's way back and the fade were shortened.
+        XCTAssertLessThan(try XCTUnwrap(tappableAfter), .milliseconds(800), "The list takes touches.")
+        XCTAssertLessThan(try XCTUnwrap(shownAfter), .milliseconds(1200), "The slide's pictures are gone.")
+        print("SWIPETIMING tappable=\(String(describing: tappableAfter)) closed=\(String(describing: closedAfter)) uncovered=\(String(describing: shownAfter))")
     }
 
     /// The note let go past the middle runs home by itself; a finger that catches it on the way decides again.

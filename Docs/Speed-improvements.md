@@ -18,6 +18,7 @@ How to read the figures:
 | --- | --- | --- |
 | Starting Graphite until the last note is there, iPhone ([section 5](Snappiness-iPhone-and-iPad-todo.md)) | 1,607 ms | 1,236 ms |
 | The same, iPad | 2,092 ms | 1,670 ms |
+| Swiping Home from a note, from the finger lifting until the file list takes touches, iPhone simulator ([coverage](Coverage.md)) | 1.53 s | 0.55 to 0.66 s |
 | Starting with a hardware keyboard attached, from the app's first step to the first menu bar, iPhone ([section 14](Snappiness-iPhone-and-iPad-todo.md)) | 128 ms | 86 ms |
 | The same, iPad | 126 ms | 84 ms |
 | Starting with a hardware keyboard attached, processor instructions up to the first frame, iPhone | 12.2 billion | 11.4 billion |

@@ -6,8 +6,8 @@
  *              finger, over a picture of the file list, which then comes to the front at the vault's root.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 30/12/2026
  */
 
 import CoreGraphics
@@ -100,6 +100,8 @@ final class PhoneBackSwipeAnchorView: UIView, UIGestureRecognizerDelegate {
     private var slide: PhoneBackSlide?
     /// Whether the note is held or still on its way; for tests.
     var isSliding: Bool { slide != nil }
+    /// The view laid over the stack while the note slides; for tests.
+    var slideView: UIView? { slide?.view }
     /// Where the note was as a finger caught it while it settled, until that finger lifts.
     private var caughtOffset: CGFloat?
     /// Whether the touch the swipe follows came down in the edge region (`PhoneBackSwipeMotion.beginsInEdgeRegion`).
