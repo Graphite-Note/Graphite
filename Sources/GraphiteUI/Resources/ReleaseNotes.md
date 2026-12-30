@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-30 17:38
+
+- Changed [iPad, iPhone]: In a vault with very many files, search answers faster when a word is in a lot of file names.
+- Fixed [iPhone]: While you type in a note, the space below the text is exactly the keyboard's: the last lines stay in sight, and the note no longer jumps up a little.
+
 ### 2026-12-30 16:00
 
 - Changed [iPad, iPhone]: On iOS 26 and iPadOS 26, community plugins that need every note in the vault are ready sooner.
