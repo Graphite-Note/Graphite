@@ -4,6 +4,15 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-30.
 
+## Undo of a property while the note has the keyboard: 2026-12-30
+
+[Property-editing-todo.md](Property-editing-todo.md) section 7 ([#636](https://github.com/Graphite-Note/Graphite/issues/636)).
+
+- **Built:** on the iPhone and the iPad, Undo and Redo of a property change leave the cursor where it was in the note's text, so the properties stay drawn instead of turning into YAML (`TouchEditorUndoSelection`). A change made without the keyboard can be redone after it was undone with it.
+- **Automated:** `PropertyFrontmatterEditHostedTests.testUndoOfAPropertyWithTheKeyboardUpLeavesTheCursorInTheText`: Undo and Redo twice, for a change made with and without the keyboard. It ran with the editor's other Undo suites on an iPhone with iOS 26.5 and 27.2 and an iPad with 27.2.
+- **Seen in the simulators:** iPhone and iPad with 27.2: a property removed with the cursor in the text, Undo and Redo with the bar's buttons (on the iPad also Undo from the keyboard), and typing afterwards, which went where the cursor was.
+- **Not established:** a real iPhone or iPad, and Undo by shaking or with three fingers.
+
 ## A property swiped away: 2026-12-30
 
 [Property-editing-todo.md](Property-editing-todo.md) section 6 ([#635](https://github.com/Graphite-Note/Graphite/issues/635)).

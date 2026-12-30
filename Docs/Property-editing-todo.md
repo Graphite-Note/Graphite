@@ -128,3 +128,11 @@ Decisions (2026-12-30):
 
 - [x] A short and a long swipe remove a property on the iPhone and the iPad, and Undo brings it back. Done 2026-12-30: `PropertyRowSwipe`, on the sideways pan it shares with the tab overview's cards (`SidewaysPanGesture`). `PropertyRowSwipeTests` check when letting go opens, closes or removes; `PropertyRowSwipeHostedTests` swipe with synthesized touches on the iPhone (iOS 26.5 and 27.2) and the iPad (27.2).
 - [x] Looked at with real touches on the iPhone and the iPad. Done 2026-12-30 in the simulators, on made-up notes; the list is in [Coverage.md](Coverage.md). A device and a real Apple Pencil were not tried.
+
+## 7. Undo of a property while the note has the keyboard (2026-12-30)
+
+Issue: [#636](https://github.com/Graphite-Note/Graphite/issues/636)
+
+Found 2026-12-30 while the swipe of section 6 was tried on the iPhone. With the cursor in the note's text, Undo of a property change put the cursor in the frontmatter, so the properties turned into YAML under the reader. And a change made without the keyboard and taken back with it could not be redone.
+
+- [x] On the iPhone and the iPad, Undo and Redo of a property change leave the cursor in the note's text instead of putting it in the properties, which then show as YAML; Redo works whether or not the keyboard was up for the change. Done 2026-12-30: `TouchEditorUndoSelection` notes the cursor as a step begins and puts it back once UIKit has selected the restored text. `PropertyFrontmatterEditHostedTests` undo and redo a change twice, made with and without the keyboard; looked at in the simulators on both, not on a device.

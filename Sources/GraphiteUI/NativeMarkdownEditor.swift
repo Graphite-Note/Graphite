@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.111
- * Date: 29/12/2026
+ * Version: 0.112
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -1017,7 +1017,10 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// of a table turned every `---` of its delimiter row, and of the frontmatter, into `—`.
         func replaceCharacters(in range: NSRange, with replacement: String, in textView: UITextView) {
             guard NSMaxRange(range) <= textView.textStorage.length else { return }
-            if textView.isFirstResponder,
+            // An Undo of a change made in the storage goes there too: through the text view, with the keyboard up by then,
+            // UIKit took its own step for the redo, and Redo changed nothing.
+            let takesUndoStep = textView.undoManager.map { undoManager in undoManager.isUndoing || undoManager.isRedoing } ?? false
+            if textView.isFirstResponder, !takesUndoStep,
                let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
                let end = textView.position(from: start, offset: range.length),
                let textRange = textView.textRange(from: start, to: end) {
@@ -1041,7 +1044,11 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             let attributes = textView.textStorage.length > 0
                 ? textView.textStorage.attributes(at: min(range.location, textView.textStorage.length - 1), effectiveRange: nil)
                 : textView.typingAttributes
+            // The keyboard keeps its own idea of the text around the cursor.
+            let inputDelegate = textView.isFirstResponder ? textView.inputDelegate : nil
+            inputDelegate?.textWillChange(textView)
             textView.textStorage.replaceCharacters(in: range, with: NSAttributedString(string: replacement, attributes: attributes))
+            inputDelegate?.textDidChange(textView)
         }
 
         /// Puts a new text in place by replacing only what differs, through the text view,
@@ -1060,7 +1067,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             // move the note under the reader, as an insertion does not (`apply(_:to:)`).
             let contentOffset = textView.contentOffset
             isPerformingEdit = true
-            replaceCharacters(in: replacedRange, with: newSource.substring(with: replacementRange), in: textView)
+            let replace = { self.replaceCharacters(in: replacedRange, with: newSource.substring(with: replacementRange), in: textView) }
+            if let textView = textView as? MarkdownTextView { TouchEditorUndoSelection.recording(in: textView, replace) } else { replace() }
             isPerformingEdit = false
             if NSMaxRange(selection) <= textView.textStorage.length { textView.selectedRange = selection }
             if let textLayoutManager = textView.textLayoutManager {
@@ -1578,6 +1586,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         }
 
         func textViewDidChangeSelection(_ textView: UITextView) {
+            if TouchEditorUndoSelection.putBackAfterStep(in: textView) { return }
             followSelectionBetweenPictures(in: textView)
             // Folds describe the text before an edit until it settles.
             if !textState.cachesDescribeOldText, let target = locationOutsideFolds(for: textView.selectedRange, in: textView) {
