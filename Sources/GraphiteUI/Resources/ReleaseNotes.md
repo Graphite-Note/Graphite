@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-30 13:20
+
+- Fixed [iPhone]: Swiping from the left edge of a note now brings you Home with the file list ready to tap almost at once.
+
 ### 2026-12-30 01:48
 
 - Added: Photo Library in a note offers videos too, not only photos. Each video is copied into the vault and shown in the note.
