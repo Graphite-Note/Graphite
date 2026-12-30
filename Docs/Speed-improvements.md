@@ -143,6 +143,7 @@ Measured on the Mac. The iPhone and the iPad run the same code.
 | `line:` with two words | 34.4 to 34.6 ms | 10.1 to 10.5 ms |
 | A regular expression with a fixed run of letters, such as `/Lecture 9\d+/` | 721 ms | 102 ms |
 | Quick switcher in 100,000 notes, one letter | 29.3 ms | 12.9 ms |
+| The names above the results of the phone's search, a word in 30,000 names ([section 5](Vault-index-speed-todo.md)) | 10 to 15 ms, with accents 37 to 78 ms | 0.1 ms |
 | Links into a note, 32,000 notes ([section 1](Vault-index-speed-todo.md)) | 17 and 24 ms | 0.2 ms |
 | Every nested tag with its count | 108 and 127 ms | 25 and 27 ms |
 | The graph's links read ([sections 1 and 3](Vault-index-speed-todo.md)) | 1,632 and 2,010 ms | 280 and 330 ms |

@@ -108,6 +108,8 @@ Issue: [#521](https://github.com/Graphite-Note/Graphite/issues/521)
 
 - [x] A regular expression was tried at every character of every note by ICU, the slowest search left.
   Done 2026-12-23: the longest run of ASCII characters that every match holds, such as `Lecture 9` in `/Lecture 9\d+/`, is looked for in the note's bytes first (`RegularExpressionRequiredText`), and only a note that holds it goes to ICU; `line:`, `block:`, `section:` and `task:` with a pattern leave out the same notes. `/Lecture 9\d+/`, which a tenth of the notes hold in part, took 23 ms instead of 226 in 30,000 notes and 102 ms instead of 721 in 100,000 (medians of 10, Release, both builds at the same moment on a busy Mac). A pattern without such a run (`/\d+/`), with a choice at its top level (`/cat|dog/`) or with inline options takes as long as before. A note with a character that folds to ASCII letters (`ß`, `ﬁ`, the Kelvin sign) always goes to ICU. Tests: `RegularExpressionRequiredTextTests` (4,000 made-up patterns against ICU's answers), `IndexSearchFixTests`; all index tests. Not timed on an iPhone or iPad.
+- [x] The names above the results of the phone's search were folded again, each match of them, whenever the list was drawn, on the main thread, to put those that start with the word first.
+  Done 2026-12-30: they are compared with the names folded once for the filter (`FileTreeNameFilterResult.matchedEntries`). With a word in 30,000 names that starts few of them the list takes 0.1 ms instead of 10 to 15, and 0.1 instead of 37 to 78 where the names have accents; with 3,000 names 0.02 ms or less instead of 1 and 4 (a small optimised program on the Mac under load, medians of 21, two runs of each build in turns; both builds give the same lists). A word that many names start with was quick before. Not timed on an iPhone. Test: `FileTreeNameFilterTests.testNamesThatStartWithTheTextAreFoundAsByFoldingEachOne`.
 
 `GraphiteBenchmarks 100000`, Release, on the Mac, medians of 10 in milliseconds, both builds at the same moment so that they share the Mac. The first pair ran on a quiet Mac and before the search for a word in every name was added to the benchmark; the other column is the range of two later pairs on a busy one:
 
@@ -128,6 +130,8 @@ Issue: [#521](https://github.com/Graphite-Note/Graphite/issues/521)
 | Quick switcher, a name no file has | 12.8 | 5.9 | 18 to 23 | 10 to 11 |
 
 The table compares with 960c6723, before round 10 made `lec 4242` look into the folders too. Only the `OR` is slower: it now reads the names, which it did not need to fill its first page. Not timed on an iPhone or iPad.
+
+Looked at on 2026-12-30 and left as they are, since nobody would notice the gain: the files inside a folder (`VaultIndex.paths(inside:)`) take 3 ms among 32,000 files and 0.2 among 3,000, a tenth of that by a range of the index on paths; the files of one extension 8 ms and 0.7; the tags that hold the typed letters 7 ms and 0.5, on a reader beside the main thread (SQLite alone on the Mac, medians of 41).
 
 ## 6. The settings files read as a vault opens
 

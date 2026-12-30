@@ -6,8 +6,8 @@
  *              search's folder: share, and the vault's tree of names the filter narrows at each keystroke.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -124,8 +124,7 @@ public struct FileTreeNameIndex: Sendable {
     /// The folders and files whose name contains `text`; nil when the text, without its spaces at either end, is empty.
     public func filter(_ text: String) -> FileTreeNameFilterResult? {
         let trimmedText = text.trimmingCharacters(in: .whitespaces)
-        // A zero byte ends each name in the run, so the text must hold none.
-        let pattern = Array(VaultNameMatching.folded(trimmedText).utf8.filter { byte in byte != 0 })
+        let pattern = Self.foldedPattern(for: trimmedText)
         guard !pattern.isEmpty else { return nil }
         var isMatched = [Bool](repeating: false, count: entries.count)
         var matchedPositions: [Int] = []
@@ -156,6 +155,11 @@ public struct FileTreeNameIndex: Sendable {
         }
         return FileTreeNameFilterResult(text: trimmedText, index: self, isMatched: isMatched, hasMatchInside: hasMatchInside,
                                         folderPositionsAboveMatches: folderPositionsAboveMatches, matchCount: matchedPositions.count)
+    }
+
+    /// The bytes looked for in `foldedNames`. A zero byte ends each name in the run, so the text must hold none.
+    static func foldedPattern(for text: String) -> [UInt8] {
+        VaultNameMatching.folded(text).utf8.filter { byte in byte != 0 }
     }
 
     /// The entry whose name holds the byte at `offset` of `foldedNames`.
@@ -245,15 +249,15 @@ public struct FileTreeNameFilterResult: Sendable, Equatable {
     /// each group in the tree's order. A list of names, as the phone's search lists them above the text of notes.
     public func matchedEntries(limit: Int) -> [VaultEntry] {
         guard limit > 0 else { return [] }
-        let foldedText = VaultNameMatching.folded(text)
+        let foldedText = FileTreeNameIndex.foldedPattern(for: text)
         var leading: [VaultEntry] = [], others: [VaultEntry] = []
         for position in index.entries.indices where isMatched[position] {
-            let entry = index.entries[position]
-            if VaultNameMatching.folded(VaultNameMatching.filteredName(of: entry)).hasPrefix(foldedText) {
-                leading.append(entry)
+            // The names folded as the index was built: folding each match again took 11 ms and more for 30,000 of them.
+            if index.foldedNames[index.foldedNameStarts[position]...].starts(with: foldedText) {
+                leading.append(index.entries[position])
                 if leading.count == limit { break }
             } else if leading.count + others.count < limit {
-                others.append(entry)
+                others.append(index.entries[position])
             }
         }
         return Array((leading + others).prefix(limit))
