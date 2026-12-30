@@ -71,8 +71,9 @@ final class PDFPageRowIdentity {
     /// With no page of the window known, as when the whole document was read again, every row keeps its place.
     static func reconciled(previous: [Int], pageCount: Int, window: Range<Int>, known: [Int: Int], nextIdentifier: inout Int) -> [Int] {
         var taken = Set(known.values)
+        var given = Set<Int>()
         return (0..<pageCount).map { pageIndex in
-            if let identifier = known[pageIndex] { return identifier }
+            if let identifier = known[pageIndex], given.insert(identifier).inserted { return identifier }
             if !(window.contains(pageIndex) && !known.isEmpty), previous.indices.contains(pageIndex), taken.insert(previous[pageIndex]).inserted {
                 return previous[pageIndex]
             }

@@ -92,6 +92,7 @@ extension CanvasSession {
     /// Stops the glide where the board is drawn, as when a pinch or a command takes the board elsewhere.
     func stopPanGlide() {
         panGlide = nil
+        dropsTrackpadMomentum = false
         if isTrackpadPanReturning { isTrackpadPanReturning = false }
     }
 

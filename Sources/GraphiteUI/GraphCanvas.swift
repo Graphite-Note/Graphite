@@ -62,6 +62,9 @@ struct GraphCanvas: View {
     @State var panGlideStartPosition = SIMD2<Double>.zero
     /// When the glide was last moved on, to measure the time between frames.
     @State var lastGlideFrame: Date?
+    /// Whether the glide is a trackpad's scroll, and whether it has sprung back, so that its momentum is dropped.
+    @State var isTrackpadGlide = false
+    @State var dropsTrackpadMomentum = false
     @State private var draggedIdentifier: String?
     /// What the view keeps in sight while the layout settles. Once the person moves or
     /// zooms, the view no longer follows the layout.

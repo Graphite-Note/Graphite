@@ -21,6 +21,11 @@ enum PeriodSwipe {
     static let turningShare: Double = 0.5
     static let minimumTranslation: Double = 20
 
+    /// The period drawn at rest once a slide to `incomingPosition`, if one runs, has been ended.
+    static func shownPosition(_ shownPosition: Int, finishingSlideTo incomingPosition: Int?) -> Int {
+        incomingPosition ?? shownPosition
+    }
+
     /// 1 to the later period (a swipe to the left), -1 to the earlier one, 0 to stay: decided from where the finger was
     /// going, so a flick turns as surely as a long drag.
     static func step(translation: Double, velocity: Double, width: Double) -> Int {
@@ -116,10 +121,7 @@ struct SlidingPeriods<Page: View>: View {
 
     private func slide(to newPosition: Int) {
         // A slide under way ends where it was going, and the next starts from there.
-        if let incomingPosition {
-            shownPosition = incomingPosition
-            offset.points = 0
-        }
+        finishSlideUnderWay()
         guard newPosition != shownPosition, widthPoints > 0 else {
             shownPosition = newPosition
             incomingPosition = nil
@@ -144,8 +146,19 @@ struct SlidingPeriods<Page: View>: View {
         }
     }
 
+    private func finishSlideUnderWay() {
+        guard let incomingPosition else { return }
+        shownPosition = PeriodSwipe.shownPosition(shownPosition, finishingSlideTo: incomingPosition)
+        self.incomingPosition = nil
+        offset.points = 0
+        // Its completion comes late, and must not undo what follows.
+        slideCount += 1
+    }
+
     private var swipe: some UIGestureRecognizerRepresentable {
         HorizontalSwipeGesture(changed: { translation in
+            // Else the old period would be drawn again under the finger of a second quick swipe.
+            finishSlideUnderWay()
             isSwiping = true
             offset.points = min(max(translation, -widthPoints), widthPoints)
         }, ended: finishSwipe)

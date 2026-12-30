@@ -47,7 +47,7 @@ struct CanvasPane: View {
             banner
             if let cardEnvironment = cardEnvironment(keepingBuildsIn: renderCache) { board(cardEnvironment) }
         }
-        .makesRoomForWarningStrips([session.hasExternalConflict, session.errorMessage != nil])
+        .makesRoomForWarningStrips([session.hasExternalConflict, session.errorMessage != nil], of: ObjectIdentifier(session))
         #if canImport(UIKit)
         .safeAreaInset(edge: .top, spacing: 0) {
             if usesDocumentControlRow, !showsDocumentControlsInTabBar, isActiveInItsSide {

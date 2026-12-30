@@ -321,7 +321,7 @@ struct GraphiteRootView: View {
             } removeDraft: {
                 workspace.processServices.drawingDrafts.removeDraft(withIdentifier: request.id)
             }
-            .zoomsOutOfDrawing(workspace.drawingBeingEdited.sourceFrame != nil, in: drawingZoomNamespace)
+            .zoomsOutOfDrawing(workspace.drawingBeingEdited.zoomsFromSource, in: drawingZoomNamespace)
         }
         // At first too: the window's first frame may show its vault already (`LastVaultReading`).
         .onChange(of: workspace.currentVaultIdentifier, initial: true) { _, vaultIdentifier in

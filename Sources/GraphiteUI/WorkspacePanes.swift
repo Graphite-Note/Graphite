@@ -281,7 +281,8 @@ private struct TabGroupPane: View {
                     }
                     .onChange(of: TabLoadKey(tabID: tab.id, path: tab.path), initial: true) { captureThumbnailOnceSettled(tab) }
                 }
-                .makesRoomForWarningStrips(tab.path.map { path in workspace.conflictVersions.conflictedPaths.contains(path) } ?? false)
+                .makesRoomForWarningStrips(tab.path.map { path in workspace.conflictVersions.conflictedPaths.contains(path) } ?? false,
+                                           of: TabLoadKey(tabID: tab.id, path: tab.path))
             }
         }
         // The commands on the file in front leave a document under the library alone. The second side, which the library

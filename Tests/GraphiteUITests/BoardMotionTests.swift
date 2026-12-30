@@ -209,6 +209,23 @@ final class CanvasSessionMotionTests: XCTestCase {
         XCTAssertEqual(session.viewport.boardPoint(forViewPoint: CGPoint(x: 200, y: 150)).x, 100, accuracy: 0.001)
     }
 
+    func testMomentumArrivingAfterTheSpringBackMovesNothing() async throws {
+        let session = try await openSession()
+        session.scrollByTrackpad(by: CGSize(width: 900, height: 0), step: .began, seconds: 0)
+        session.scrollByTrackpad(by: .zero, step: .lifted, seconds: 0)
+        var frame = Date(timeIntervalSinceReferenceDate: 0)
+        for _ in 0..<600 where session.isTrackpadPanReturning {
+            frame += 1.0 / 60
+            session.advanceFrame(to: frame)
+        }
+        let settled = session.viewport.origin
+        session.scrollByTrackpad(by: CGSize(width: 40, height: 0), step: .coasting, seconds: 1.0 / 60)
+        XCTAssertEqual(session.viewport.origin, settled)
+        // The next touch moves the board again.
+        session.scrollByTrackpad(by: CGSize(width: -20, height: 0), step: .began, seconds: 0)
+        XCTAssertNotEqual(session.viewport.origin, settled)
+    }
+
     func testThePointerShowsWhatADragWouldTakeHoldOf() async throws {
         let session = try await openSession()
         let middle = CGPoint(x: 200, y: 150), beside = CGPoint(x: 700, y: 500)

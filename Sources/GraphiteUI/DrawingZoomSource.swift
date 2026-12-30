@@ -61,9 +61,10 @@ struct DrawingZoomSourceMarker: View {
 }
 
 extension View {
-    /// The zoom out of the drawing's place, when it has one; the cover's own slide otherwise and under Reduce Motion.
-    @ViewBuilder func zoomsOutOfDrawing(_ hasSource: Bool, in namespace: Namespace.ID) -> some View {
-        if hasSource && !GraphiteMotion.isReduced {
+    /// The zoom out of the drawing's place, or the cover's own slide. `zooms` must stay as it is while the editor is open
+    /// (`DrawingBeingEdited.zoomsFromSource`).
+    @ViewBuilder func zoomsOutOfDrawing(_ zooms: Bool, in namespace: Namespace.ID) -> some View {
+        if zooms {
             navigationTransition(.zoom(sourceID: DrawingZoom.sourceIdentifier, in: namespace))
         } else {
             self

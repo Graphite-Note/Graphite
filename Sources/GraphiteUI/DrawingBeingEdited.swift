@@ -16,7 +16,15 @@ import Observation
 @MainActor @Observable
 final class DrawingBeingEdited {
     /// What the editor on screen was opened with; nil while none is.
-    var request: DrawingEditorRequest?
+    var request: DrawingEditorRequest? {
+        didSet {
+            guard let request, request.id != oldValue?.id else { return }
+            zoomsFromSource = sourceFrame != nil && !GraphiteMotion.isReduced
+        }
+    }
+    /// Whether the editor on screen grew out of the drawing's place. Set once as it opens and left alone while it is
+    /// open: a change of Reduce Motion must not give the editor another identity, which would lose its new strokes.
+    @ObservationIgnored private(set) var zoomsFromSource = false
     /// Where the drawing is drawn in its note, in the window, for the editor to grow out of and return into. It stays
     /// after the editor closes, as the way back needs it; nil for a drawing with no place on screen.
     var sourceFrame: CGRect?

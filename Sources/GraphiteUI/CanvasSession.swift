@@ -165,6 +165,8 @@ final class CanvasSession {
     @ObservationIgnored var pinchZoom: PinchZoom?
     /// On the Mac, a trackpad's pan coming back from past the cards, and the frame it was last moved on at.
     var isTrackpadPanReturning = false
+    /// A trackpad's scroll has sprung back: its momentum is dropped until the fingers touch again.
+    @ObservationIgnored var dropsTrackpadMomentum = false
     @ObservationIgnored var lastReturnFrame: Date?
     /// The phone's pans hold the board by a rubber band and carry it on when the finger lets go (`CanvasSessionPanGlide`).
     @ObservationIgnored var glidesPans = false
