@@ -6,7 +6,7 @@
  *              the finger over a picture of the file list taken when a note was opened from it.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
+ * Version: 0.5
  * Date: 30/12/2026
  */
 
@@ -22,17 +22,24 @@ import UIKit
 final class PhoneFileListSnapshot {
     /// The file list as it was last left. Taken by a swipe, and put back when the swipe stays.
     private(set) var picture: UIView?
+    /// The list's top bar as it was then, with the bar's frame in the stack's view. The slide covers the column only,
+    /// below the bar, so without it the top stayed empty from the note's bar fading out until the list itself came.
+    private(set) var barPicture: UIView?
     /// What the picture was taken in: light or dark, and the text's size. The list looks another way in any other.
     private var userInterfaceStyle = UIUserInterfaceStyle.unspecified
     private var textSize = UIContentSizeCategory.unspecified
 
-    func keep(_ picture: UIView, takenIn traits: UITraitCollection) {
+    func keep(_ picture: UIView, bar: UIView? = nil, takenIn traits: UITraitCollection) {
         self.picture = picture
+        barPicture = bar
         userInterfaceStyle = traits.userInterfaceStyle
         textSize = traits.preferredContentSizeCategory
     }
 
-    func drop() { picture = nil }
+    func drop() {
+        picture = nil
+        barPicture = nil
+    }
 
     /// The picture for a page of `size`, nil when the list would look another way by now: the phone was turned, or its
     /// appearance or text size changed while the note was open. The page under the note is plain then.
@@ -54,6 +61,8 @@ private final class PhoneBackSlideCover: UIView {}
 final class PhoneBackSlide {
     /// The file list's picture, given back to the snapshot when the swipe stays.
     private(set) var underContent: UIView?
+    /// The file list's bar, over the stack's bar, which it fades in over as the note slides away.
+    let barPicture: UIView?
     private let container = PhoneBackSlideCover()
     private let under = UIView()
     private let dimming = UIView()
@@ -65,8 +74,10 @@ final class PhoneBackSlide {
     private var settleCount = 0
     private var isSettling = false
 
-    init(over column: UIView, in navigation: UINavigationController, under underContent: UIView?) {
+    init(over column: UIView, in navigation: UINavigationController, under underContent: UIView?,
+         bar barPicture: UIView?) {
         self.underContent = underContent
+        self.barPicture = barPicture
         top = column.snapshotView(afterScreenUpdates: false) ?? UIView()
         container.frame = column.convert(column.bounds, to: navigation.view)
         container.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -96,6 +107,12 @@ final class PhoneBackSlide {
         container.addSubview(top)
         navigation.view.insertSubview(container, belowSubview: navigation.navigationBar)
         navigationBar = navigation.navigationBar
+        if let barPicture {
+            barPicture.alpha = 0
+            barPicture.isUserInteractionEnabled = false
+            barPicture.accessibilityElementsHidden = true
+            navigation.view.insertSubview(barPicture, aboveSubview: navigation.navigationBar)
+        }
     }
 
     private var width: CGFloat { container.bounds.width }
@@ -115,6 +132,7 @@ final class PhoneBackSlide {
         settleCount += 1
         let shownOffset = top.layer.presentation().map { shown in shown.affineTransform().tx } ?? topOffset
         for view in [top, under, dimming] { view.layer.removeAllAnimations() }
+        barPicture?.layer.removeAllAnimations()
         navigationBar?.layer.removeAllAnimations()
         place(topOffset: shownOffset)
         return shownOffset
@@ -126,7 +144,9 @@ final class PhoneBackSlide {
         top.transform = CGAffineTransform(translationX: topOffset, y: 0)
         under.transform = CGAffineTransform(translationX: PhoneBackSwipeMotion.underOffset(topOffset: topOffset, width: width), y: 0)
         dimming.alpha = PhoneBackSwipeMotion.dimming(topOffset: topOffset, width: width)
-        navigationBar?.alpha = PhoneBackSwipeMotion.barOpacity(topOffset: topOffset, width: width)
+        let barOpacity = PhoneBackSwipeMotion.barOpacity(topOffset: topOffset, width: width)
+        navigationBar?.alpha = barOpacity
+        barPicture?.alpha = 1 - barOpacity
     }
 
     /// Slides the note away (`goesBack`) or back into place with the finger's speed, then calls `completion`, unless a
@@ -161,8 +181,11 @@ final class PhoneBackSlide {
         }
         // The list under the picture is ready: touches go to it while the picture fades.
         container.isUserInteractionEnabled = false
+        // With the list's bar pictured over it, the stack's bar comes back underneath unseen, and the picture fades off it.
+        if barPicture != nil { navigationBar?.alpha = 1 }
         UIView.animate(animation, changes: {
             self.container.alpha = 0
+            self.barPicture?.alpha = 0
             self.navigationBar?.alpha = 1
         }, completion: {
             self.remove()
@@ -178,6 +201,7 @@ final class PhoneBackSlide {
     func remove() {
         navigationBar?.alpha = 1
         underContent?.removeFromSuperview()
+        barPicture?.removeFromSuperview()
         container.removeFromSuperview()
     }
 }
@@ -208,17 +232,30 @@ struct PhoneFileListPicture: UIViewRepresentable {
         func update(openFile: VaultPath?, isListInFront: Bool, snapshot: PhoneFileListSnapshot) {
             defer { lastOpenFile = openFile; wasListInFront = isListInFront }
             let isLeaving = (isListInFront && openFile != lastOpenFile && openFile != nil) || (wasListInFront && !isListInFront)
-            guard isLeaving, let list = listView(), list.window != nil, let picture = list.snapshotView(afterScreenUpdates: false) else { return }
-            snapshot.keep(picture, takenIn: list.traitCollection)
+            guard isLeaving, let (list, navigation) = listInStack(), list.window != nil,
+                  let picture = list.snapshotView(afterScreenUpdates: false) else { return }
+            snapshot.keep(picture, bar: barPicture(of: navigation), takenIn: list.traitCollection)
         }
 
-        /// The view of the controller at the bottom of the collapsed split view's stack: the file list's column.
-        private func listView() -> UIView? {
+        /// The stack's bar as it is on screen, placed where it is in the stack's view; nil without a bar.
+        private func barPicture(of navigation: UINavigationController) -> UIView? {
+            let frame = navigation.navigationBar.frame
+            guard !navigation.isNavigationBarHidden, frame.height > 0,
+                  let picture = navigation.view.resizableSnapshotView(from: frame, afterScreenUpdates: false, withCapInsets: .zero) else { return nil }
+            picture.frame = frame
+            return picture
+        }
+
+        /// The view of the controller at the bottom of the collapsed split view's stack, the file list's column, with
+        /// that stack.
+        private func listInStack() -> (UIView, UINavigationController)? {
             var responder: UIResponder? = self
             while let next = responder?.next, !(next is UIViewController) { responder = next }
             var controller = responder?.next as? UIViewController
             while let current = controller {
-                if let navigation = current.parent as? UINavigationController, navigation.viewControllers.first === current { return current.view }
+                if let navigation = current.parent as? UINavigationController, navigation.viewControllers.first === current {
+                    return (current.view, navigation)
+                }
                 controller = current.parent
             }
             return nil

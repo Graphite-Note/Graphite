@@ -6,7 +6,7 @@
  *              finger, over a picture of the file list, which then comes to the front at the vault's root.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 30/12/2026
  */
 
@@ -102,6 +102,8 @@ final class PhoneBackSwipeAnchorView: UIView, UIGestureRecognizerDelegate {
     var isSliding: Bool { slide != nil }
     /// The view laid over the stack while the note slides; for tests.
     var slideView: UIView? { slide?.view }
+    /// The file list's bar pictured over the stack's while the note slides; for tests.
+    var barPictureView: UIView? { slide?.barPicture }
     /// Where the note was as a finger caught it while it settled, until that finger lifts.
     private var caughtOffset: CGFloat?
     /// Whether the touch the swipe follows came down in the edge region (`PhoneBackSwipeMotion.beginsInEdgeRegion`).
@@ -224,8 +226,9 @@ final class PhoneBackSwipeAnchorView: UIView, UIGestureRecognizerDelegate {
     private func beginSlide(over columnView: UIView) -> PhoneBackSlide? {
         guard let navigation else { return nil }
         let picture = fileListSnapshot.picture(forPageOf: columnView.bounds.size, in: columnView.traitCollection)
+        let bar = picture == nil ? nil : fileListSnapshot.barPicture
         fileListSnapshot.drop()
-        let slide = PhoneBackSlide(over: columnView, in: navigation, under: picture)
+        let slide = PhoneBackSlide(over: columnView, in: navigation, under: picture, bar: bar)
         slide.add(UIPanGestureRecognizer(target: self, action: #selector(settlingNotePanned(_:))))
         return slide
     }
@@ -235,7 +238,7 @@ final class PhoneBackSwipeAnchorView: UIView, UIGestureRecognizerDelegate {
         slide.settle(goesBack: goesHome, velocity: velocity) { [weak self] in
             guard let self else { return }
             guard goesHome, let goHome else {
-                if let picture = slide.underContent { fileListSnapshot.keep(picture, takenIn: traitCollection) }
+                if let picture = slide.underContent { fileListSnapshot.keep(picture, bar: slide.barPicture, takenIn: traitCollection) }
                 slide.remove()
                 self.slide = nil
                 return

@@ -186,7 +186,7 @@ final class FileListPageBackSwipeView: UIView, UIGestureRecognizerDelegate {
         let kept = pictures.picture(atDepth: depthBehind)
         let picture = kept.picture(forPageOf: screenView.bounds.size, in: screenView.traitCollection)
         kept.drop()
-        return PhoneBackSlide(over: screenView, in: navigation, under: picture)
+        return PhoneBackSlide(over: screenView, in: navigation, under: picture, bar: nil)
     }
 
     private func settle(goesBack: Bool, velocity: CGFloat) {
