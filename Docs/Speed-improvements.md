@@ -93,6 +93,8 @@ How to read the figures:
 | The same with PDFs, iPhone and iPad, iOS 26.5 | 1,264 and 372 ms | 72 and 72 ms |
 | 1,000 notes in Graphite's own folder read in the background for a plugin that needs the whole vault, from the plugins' start, iPhone, iOS 26.5, load 64 ([section 29](Snappiness-iPhone-and-iPad-todo.md)) | 19.8 to 28.2 s | 16.2 to 17.9 s |
 | The same, iPad, iOS 26.5, load 60 | 20.1 to 22.4 s | 16.2 to 16.8 s |
+| The same reading alone, from its first to its last note, with a note scrolled beside it, iPhone and iPad, iOS 26.5, load 92 ([section 35](Snappiness-iPhone-and-iPad-todo.md)) | 16.3 to 16.4 s | 7.6 to 13.5 s |
+| The same, iOS 27.2, load 346 to 367 | 16.2 to 17.7 s | 8.4 to 9.0 s |
 | A save's longest wait while 5,000 notes that arrived from iCloud together are read, iPhone and iPad, iOS 26.5 and 27.2, load 92 to 367 before and 56 to 267 now ([section 30](Snappiness-iPhone-and-iPad-todo.md)) | 14.0 to 17.9 s | 0.34 to 0.45 s |
 | The Backlinks panel of a note with 200 links to it, main thread, iPhone and iPad, iOS 27.2, load 346 to 367 ([section 31](Snappiness-iPhone-and-iPad-todo.md)) | 536 to 550 ms | 149 to 153 ms |
 | Every folder for Move to…, 340 folders with 32,000 files, iPhone and iPad, iOS 26.5 and 27.2, load 92 to 367 ([section 32](Snappiness-iPhone-and-iPad-todo.md)) | 160 to 185 ms | 41 to 58 ms |
