@@ -88,7 +88,8 @@ MODULE_ROWS = {
         "modules": {"GraphiteCore", "GraphiteIndex", "GraphiteApple", "GraphitePostgreSQLMirror"},
         "frameworks": {"SwiftUI", "UIKit", "AppKit", "Textual", "PDFKit", "PencilKit", "WebKit", "MapKit", "AVFoundation", "MediaPlayer",
                        "VisionKit", "PhotosUI", "UniformTypeIdentifiers", "IOSurface", "GameController",
-                       "TipKit"},  # TipKit: the getting-started tour's popovers (GettingStartedTour.swift).
+                       "TipKit",  # TipKit: the getting-started tour's popovers (GettingStartedTour.swift).
+                       "Accessibility"},  # Accessibility: whether text cursors blink, for the one Graphite draws (NativeMarkdownEditorPictureGridCaret.swift).
         "allows_runtime": True,
     },
     "GraphiteBenchmarks": {

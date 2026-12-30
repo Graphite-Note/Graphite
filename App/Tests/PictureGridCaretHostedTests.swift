@@ -6,7 +6,7 @@
  *              pasted text and Undo do there, and what ends it.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 29/12/2026
  */
 #if os(iOS)
@@ -92,10 +92,10 @@ final class PictureGridCaretHostedTests: XCTestCase {
         grid.editor.undoManager?.undo()
         XCTAssertEqual(grid.session.text, Self.note)
         // Held before the row is styled: it was drawn as its Markdown and photos as wide as the column for a moment.
-        XCTAssertEqual(grid.held?.gap, PictureGap(index: 2, isShownAfterPicture: true))
+        XCTAssertEqual(grid.held?.gap, PictureGap(index: 2, cursorPlace: .afterPicture))
         XCTAssertFalse(grid.showsMarkupAtCursor)
         try await waitUntil("the photos a grid again") { grid.isDrawn }
-        try await waitUntil("the cursor between the photos again") { grid.held?.gap == PictureGap(index: 2, isShownAfterPicture: true) }
+        try await waitUntil("the cursor between the photos again") { grid.held?.gap == PictureGap(index: 2, cursorPlace: .afterPicture) }
         while grid.editor.undoManager?.canRedo == true { grid.editor.undoManager?.redo() }
         XCTAssertEqual(grid.session.text, Self.split(around: "Hey"))
         let textEnd = NSMaxRange((Self.split(around: "Hey") as NSString).range(of: "Hey"))
@@ -157,12 +157,12 @@ final class PictureGridCaretHostedTests: XCTestCase {
         XCTAssertEqual(grid.held?.isPictureMarked, true)
         grid.pressBackspace()
         XCTAssertEqual(grid.session.text, Self.note.replacingOccurrences(of: " ![[Two.png]]", with: ""))
-        XCTAssertEqual(grid.held?.gap, PictureGap(index: 1, isShownAfterPicture: true))
+        XCTAssertEqual(grid.held?.gap, PictureGap(index: 1, cursorPlace: .afterPicture))
         try await waitUntil("four photos in the grid") { grid.isDrawn(pictures: 4) }
         XCTAssertEqual(grid.held?.isPictureMarked, false, "The photo before is not marked by the same key.")
         grid.editor.undoManager?.undo()
         try await waitUntil("the photo back in the grid, and the cursor after it") {
-            grid.session.text == Self.note && grid.isDrawn && grid.held?.gap == PictureGap(index: 2, isShownAfterPicture: true)
+            grid.session.text == Self.note && grid.isDrawn && grid.held?.gap == PictureGap(index: 2, cursorPlace: .afterPicture)
         }
     }
 
@@ -238,10 +238,10 @@ final class PictureGridCaretHostedTests: XCTestCase {
         let grid = try await openGrid()
         grid.tapAfter(1)
         grid.coordinator.run(.key(.moveCursor(.right)), in: grid.editor)
-        XCTAssertEqual(grid.held?.gap, PictureGap(index: 3, isShownAfterPicture: true))
+        XCTAssertEqual(grid.held?.gap, PictureGap(index: 3, cursorPlace: .afterPicture))
         grid.coordinator.run(.key(.moveCursor(.left)), in: grid.editor)
         grid.coordinator.run(.key(.moveCursor(.left)), in: grid.editor)
-        XCTAssertEqual(grid.held?.gap, PictureGap(index: 1, isShownAfterPicture: true))
+        XCTAssertEqual(grid.held?.gap, PictureGap(index: 1, cursorPlace: .afterPicture))
         try await letTheEditorSettle(grid)
         XCTAssertTrue(grid.isDrawn)
         for _ in 0..<2 { grid.coordinator.run(.key(.moveCursor(.left)), in: grid.editor) }

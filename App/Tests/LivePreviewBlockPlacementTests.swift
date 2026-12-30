@@ -5,8 +5,8 @@
  * Description: Live Preview's rendered blocks stay over the space their text reserves for them.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.12
- * Date: 24/12/2026
+ * Version: 0.13
+ * Date: 30/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -206,11 +206,13 @@ final class LivePreviewBlockPlacementTests: XCTestCase {
         try await waitUntil { self.blockViews(in: editor).first.map { view in view.frame.height > 100 } ?? false }
         let source = editor.text as NSString
 
+        // The cursor in a picture's line leaves the picture drawn; Edit Source shows its Markdown (Docs/Inline-images-todo.md section 6).
         editor.beginEditing()
         XCTAssertTrue(editor.isFirstResponder)
-        editor.selectedRange = NSRange(location: source.range(of: "Diagram").location, length: 0)
+        let drawing = try XCTUnwrap(blockViews(in: editor).first)
+        try XCTUnwrap(RenderedBlockEditSourceMenu.installed(on: drawing)?.context.revealSource)()
         try await waitForPlacementToSettle(in: editor)
-        XCTAssertTrue(blockViews(in: editor).isEmpty, "The drawing still covers its source with the cursor in it.")
+        XCTAssertTrue(blockViews(in: editor).isEmpty, "The drawing still covers its source after Edit Source.")
 
         editor.selectedRange = NSRange(location: source.range(of: "Text after").location, length: 0)
         editor.layoutIfNeeded()

@@ -6,8 +6,8 @@
  *              MarkdownTextViewDrops.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.15
- * Date: 29/12/2026
+ * Version: 0.16
+ * Date: 30/12/2026
  */
 
 #if canImport(UIKit)
@@ -107,6 +107,7 @@ final class MarkdownTextView: UITextView {
     /// the keyboard and scroll to the cursor; the note starts editing only when touched
     /// or when Graphite asks.
     private var lastTouchUptime: TimeInterval = -.infinity
+    private var lastTouchPoint: CGPoint?
     private var isEditingRequested = false
     /// When typing last ended, for a note whose window changes displays (`TypingAcrossDisplays.swift`).
     var typingBeforeAMove = TypingBeforeAMove()
@@ -138,6 +139,7 @@ final class MarkdownTextView: UITextView {
         // focus system hand the note the keyboard a moment later, its cursor in the YAML.
         if let hitView, event?.type == .touches, !isOverlay(hitView) {
             lastTouchUptime = Self.currentUptime
+            lastTouchPoint = point
             didTouchText?()
         }
         return hitView
@@ -173,9 +175,20 @@ final class MarkdownTextView: UITextView {
         return false
     }
 
+    private var wasRecentlyTouched: Bool { Self.currentUptime - lastTouchUptime < 1 }
+    /// Where the touch on the text was that has just moved the cursor; nil for a cursor a key or the app moved.
+    var recentTouchPoint: CGPoint? { wasRecentlyTouched ? lastTouchPoint : nil }
+
+    /// A key is pressed: the cursor moves by it from now on, not by the touch before it.
+    func forgetTouchPoint() { lastTouchPoint = nil }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        forgetTouchPoint()
+        super.pressesBegan(presses, with: event)
+    }
+
     override var canBecomeFirstResponder: Bool {
-        let wasRecentlyTouched = Self.currentUptime - lastTouchUptime < 1
-        return super.canBecomeFirstResponder && (isFirstResponder || (!refusesFocus && (isEditingRequested || wasRecentlyTouched)))
+        super.canBecomeFirstResponder && (isFirstResponder || (!refusesFocus && (isEditingRequested || wasRecentlyTouched)))
     }
 
     @discardableResult
@@ -218,6 +231,7 @@ final class MarkdownTextView: UITextView {
         // Room below the last line, so the end of a note scrolls up to the middle (EditorRoomBelowText).
         // The phone's view runs on under the bars and the keyboard, which leave less of it in sight.
         let bottomInset = EditorRoomBelowText.height(forVisibleHeight: bounds.height - contentInset.bottom) + roomAddedForShownText
+            + EditorRoomBelowText.heightOfBlock(atEndOf: textStorage)
         let insets = UIEdgeInsets(top: topInset, left: horizontalInset, bottom: bottomInset, right: horizontalInset)
         // Setting equal insets would still invalidate the layout.
         if textContainerInset != insets { textContainerInset = insets }

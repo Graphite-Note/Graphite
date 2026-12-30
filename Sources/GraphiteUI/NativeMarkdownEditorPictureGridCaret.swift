@@ -2,19 +2,20 @@
  * File: NativeMarkdownEditorPictureGridCaret.swift
  * ------------------------------------------------
  * Layer: UI
- * Description: The iPhone's cursor between the photos of a grid: the grid stays drawn while the cursor stands in one of its gaps,
- *              as high as a photo, and what is typed there gets a line of its own between the photos.
+ * Description: The cursor beside the photos of a line on the iPhone and the iPad: the photos stay drawn while it stands between,
+ *              above or below them, and what is typed there gets a line of its own.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 29/12/2026
+ * Version: 0.5
+ * Date: 30/12/2026
  */
 
 #if canImport(UIKit)
+import Accessibility
 import UIKit
 import GraphiteCore
 
-/// The gap of a grid of photos the cursor stands in (Docs/Inline-images-todo.md section 4). The note's real selection is at the
+/// The gap of a line of photos the cursor stands in (Docs/Inline-images-todo.md sections 4 and 6). The note's real selection is at the
 /// gap's place in the text, so everything that reads it reads the truth; only the row's Markdown, which a cursor in it shows
 /// otherwise, stays concealed meanwhile.
 @MainActor
@@ -30,6 +31,8 @@ final class PictureGridCaret {
     }
 
     fileprivate(set) var held: Held?
+    /// Where the line of photos starts whose Markdown shows, as after Edit Source or while it is typed, until the cursor leaves it.
+    var sourceLine: Int?
     /// A row that was changed in a gap.
     fileprivate struct ChangedRow {
         let line: String
@@ -43,8 +46,9 @@ final class PictureGridCaret {
     /// The row changed last, to stand in its gap again once Undo puts it back.
     fileprivate var changedRow: ChangedRow?
     /// Set from an Undo that put the row back until the cursor stands in its gap again, one turn later.
-    fileprivate var awaitsCursorInGap = false
+    fileprivate(set) var awaitsCursorInGap = false
     fileprivate let mark = UIView()
+    fileprivate let lyingCursor = LyingPictureCursor()
     /// Where the cursor was last drawn, as the text view draws it again only when the selection changes.
     fileprivate var shownFrame: CGRect?
 
@@ -55,9 +59,10 @@ extension NativeMarkdownEditor.Coordinator {
     // MARK: Standing in a gap
 
     /// Puts the cursor in a gap of the grid whose place in the text is `location`. The text view has the keyboard already.
-    func standBetweenPictures(in gap: PictureGap, at location: Int, of textView: UITextView) {
-        pictureGridCaret.held = PictureGridCaret.Held(gap: gap, location: location, textLength: textView.textStorage.length)
-        revealMarkupWhileEditing()
+    func standBetweenPictures(in gap: PictureGap, at location: Int, of textView: UITextView, keepsCursorInSight: Bool = true) {
+        // Photos the cursor stands beside are not shown as their Markdown, nor is another line whose Markdown it has left.
+        pictureGridCaret.sourceLine = nil
+        holdPictureGap(gap, at: location, textLength: textView.textStorage.length)
         if textView.selectedRange != NSRange(location: location, length: 0) {
             textView.selectedRange = NSRange(location: location, length: 0)
         } else {
@@ -67,7 +72,13 @@ extension NativeMarkdownEditor.Coordinator {
         }
         textViewDidChangeSelection(textView)
         showPictureGridCaret(in: textView)
-        keepSelectionVisible(in: textView)
+        if keepsCursorInSight { keepSelectionVisible(in: textView) }
+    }
+
+    /// Conceals the row's Markdown for a cursor that is about to stand in `gap`.
+    func holdPictureGap(_ gap: PictureGap, at location: Int, textLength: Int) {
+        pictureGridCaret.held = PictureGridCaret.Held(gap: gap, location: location, textLength: textLength)
+        revealMarkupWhileEditing()
     }
 
     /// Ends standing in a gap; the markup at the cursor shows again from the next restyle, which the change that ended it brings.
@@ -76,21 +87,33 @@ extension NativeMarkdownEditor.Coordinator {
         pictureGridCaret.held = nil
         pictureGridCaret.shownFrame = nil
         pictureGridCaret.mark.removeFromSuperview()
+        pictureGridCaret.lyingCursor.hide()
         revealMarkupWhileEditing()
     }
 
     /// Keeps, moves or ends the hold for a selection that changed: one step in the text to either side, as an arrow key makes, is
-    /// the next gap, and any other place is outside the grid.
+    /// the next gap, and a selection that comes to a line of photos stands beside them (`standBesidePicturesIfReached`).
     func followSelectionBetweenPictures(in textView: UITextView) {
         // Mid-edit the selection is the edit's.
-        guard let held = pictureGridCaret.held, !isPerformingEdit, !textState.cachesDescribeOldText, !pictureGridCaret.awaitsCursorInGap else { return }
+        guard !isPerformingEdit, !isApplyingInsertion, !textState.cachesDescribeOldText, !pictureGridCaret.awaitsCursorInGap else { return }
+        guard let held = pictureGridCaret.held else { return standBesidePicturesIfReached(in: textView) }
         let selection = textView.selectedRange
         guard selection != NSRange(location: held.location, length: 0) else { return }
         let step = selection.location - held.location
-        guard selection.length == 0, abs(step) == 1, let locations = PictureGap.locations(onLineAt: held.location, in: currentSource(of: textView)),
-              locations.indices.contains(held.gap.index + step) else { return leavePictureGap() }
-        let nextIndex = held.gap.index + step
-        standBetweenPictures(in: PictureGap(index: nextIndex, isShownAfterPicture: nextIndex > 0), at: locations[nextIndex], of: textView)
+        if selection.length == 0, abs(step) == 1, let locations = PictureGap.locations(onLineAt: held.location, in: currentSource(of: textView)),
+           locations.indices.contains(held.gap.index + step) {
+            let nextGap = PictureGap(index: held.gap.index + step, pictureCount: locations.count - 1)
+            return standBetweenPictures(in: nextGap, at: locations[nextGap.index], of: textView)
+        }
+        leavePictureGap()
+        // Shift and an arrow key select a part of the hidden line, which is never selected: from beside the photos they select them all.
+        if selection.length > 0, selection.location == held.location || NSMaxRange(selection) == held.location,
+           let line = lineOfPictures(at: held.location, in: currentSource(of: textView)),
+           selection.location >= line.content.location, NSMaxRange(selection) <= NSMaxRange(line.content), selection.length < line.content.length {
+            textView.selectedRange = line.content
+            return
+        }
+        standBesidePicturesIfReached(in: textView)
     }
 
     // MARK: Typing
@@ -147,16 +170,19 @@ extension NativeMarkdownEditor.Coordinator {
         let result = source.replacingCharacters(in: edit.range, with: edit.replacement) as NSString
         pictureGridCaret.changedRow = PictureGridCaret.ChangedRow(line: Self.line(at: held.location, in: source),
                                                                    start: Self.lineStart(at: held.location, in: source), gap: held.gap)
-        let gap = PictureGap(index: held.gap.index - 1, isShownAfterPicture: held.gap.index > 1)
-        guard PictureGap.locations(onLineAt: edit.range.location, in: result) != nil else {
-            // One photo is no grid; the empty line beside it keeps it drawn.
+        guard let locations = PictureGap.locations(onLineAt: edit.range.location, in: result) else {
             leavePictureGap()
-            let side = PictureCaretPlace(pictureIndex: 0, side: gap.index == 0 ? .above : .below)
-            let selection = NSRange(location: side.caretLocation(onLineAt: edit.range.location, in: result), length: 0)
+            return perform(edit, in: textView)
+        }
+        let gap = PictureGap(index: held.gap.index - 1, pictureCount: locations.count - 1)
+        // The empty line above or below a photo left alone is where to write on.
+        guard case .gap(_, let location) = NoteWritingPlace(gap, among: locations, besideLineAt: edit.range.location, in: result) else {
+            leavePictureGap()
+            let selection = NSRange(location: gap.emptyLineLocation(besideLineAt: edit.range.location, in: result) ?? edit.selectionAfter.location, length: 0)
             return perform(MarkdownTextEdit(range: edit.range, replacement: edit.replacement, selectionAfter: selection), in: textView)
         }
-        pictureGridCaret.held = PictureGridCaret.Held(gap: gap, location: edit.selectionAfter.location, textLength: result.length)
-        perform(edit, in: textView)
+        pictureGridCaret.held = PictureGridCaret.Held(gap: gap, location: location, textLength: result.length)
+        perform(MarkdownTextEdit(range: edit.range, replacement: edit.replacement, selectionAfter: NSRange(location: location, length: 0)), in: textView)
         showPictureGridCaret(in: textView)
     }
 
@@ -176,7 +202,12 @@ extension NativeMarkdownEditor.Coordinator {
     /// row an Undo put back has the cursor in its gap again, and any other change ends the hold.
     func followTextChangeBetweenPictures(in textView: UITextView) {
         let isHistoryChange = isChangingHistory(of: textView)
-        if isHistoryChange { followHistoryChangeOfRow(in: textView) }
+        if isHistoryChange {
+            followHistoryChangeOfRow(in: textView)
+        } else if pictureGridCaret.held == nil {
+            // A line of photos being typed shows its Markdown until the cursor leaves it.
+            showSourceOfPictures(at: textView.selectedRange.location, in: textView)
+        }
         guard let held = pictureGridCaret.held, !pictureGridCaret.awaitsCursorInGap else { return }
         let source = currentSource(of: textView)
         let selection = textView.selectedRange
@@ -243,19 +274,30 @@ extension NativeMarkdownEditor.Coordinator {
     /// Where the cursor in a gap is drawn, in the text view; nil when `position` is not the gap's, or its grid is off the screen.
     func pictureGridCaretFrame(for position: UITextPosition, in textView: UITextView) -> CGRect? {
         guard let held = pictureGridCaret.held, textView.offset(from: textView.beginningOfDocument, to: position) == held.location else { return nil }
-        return held.gap.cursorFrame(among: pictureTileFrames(ofGridAt: held.location, in: textView), width: PictureGridCaret.width,
-                                    spacing: PictureGridLayout.spacing, runsFromRightToLeft: environment?.runsFromRightToLeft ?? false)
+        return cursorFrame(of: held, among: pictureFrames(ofLineAt: held.location, in: textView), in: textView)
+    }
+
+    private func cursorFrame(of held: PictureGridCaret.Held, among frames: [CGRect], in textView: UITextView) -> CGRect? {
+        // Nothing is written below the last line of a note, so a cursor of the text's height has room there.
+        let endsNote = held.gap.cursorPlace == .below && held.location == textView.textStorage.length
+        let line = styling.ordinaryLine
+        let photosBottom = frames.map(\.maxY).max() ?? 0
+        let blockBottom = pictureBlock(ofLineAt: held.location, in: textView)?.view.frame.maxY ?? photosBottom
+        // What is typed there has an empty line above it (`PictureLineSplitting`).
+        let lineAfterNote = PictureGap.LineAfterNote(distance: blockBottom - photosBottom + line.height + line.spacing, height: line.textHeight)
+        return held.gap.cursorFrame(among: frames, width: PictureGridCaret.width, spacing: PictureGridLayout.spacing,
+                                    runsFromRightToLeft: environment?.runsFromRightToLeft ?? false, lineAfterNote: endsNote ? lineAfterNote : nil)
     }
 
     /// Draws the cursor and the marked photo where the grid is now, as after a layout pass that moved it.
     func showPictureGridCaret(in textView: UITextView) {
         guard let held = pictureGridCaret.held else { return }
-        let frames = pictureTileFrames(ofGridAt: held.location, in: textView)
-        let cursorFrame = held.gap.cursorFrame(among: frames, width: PictureGridCaret.width, spacing: PictureGridLayout.spacing,
-                                               runsFromRightToLeft: environment?.runsFromRightToLeft ?? false)
+        let frames = pictureFrames(ofLineAt: held.location, in: textView)
+        let cursorFrame = cursorFrame(of: held, among: frames, in: textView)
         if cursorFrame != pictureGridCaret.shownFrame {
             pictureGridCaret.shownFrame = cursorFrame
             for interaction in textView.interactions { (interaction as? UITextSelectionDisplayInteraction)?.setNeedsSelectionUpdate() }
+            pictureGridCaret.lyingCursor.show(at: cursorFrame, in: textView)
         }
         let mark = pictureGridCaret.mark
         guard held.isPictureMarked, frames.indices.contains(held.gap.index - 1) else { return mark.removeFromSuperview() }
@@ -268,16 +310,28 @@ extension NativeMarkdownEditor.Coordinator {
         if mark.superview !== textView { textView.addSubview(mark) }
     }
 
-    /// The tiles of the grid on the line at `location`, in the text view: as they told the block's menu, or, while one is still
-    /// looked up, as the grid lays them out.
-    private func pictureTileFrames(ofGridAt location: Int, in textView: UITextView) -> [CGRect] {
+    /// The photos of the line at `location`, in the text view: as they told the block's menu, or, while one is still looked up,
+    /// as a grid lays them out. A line that tells of neither counts as one picture, so the cursor never goes without a place.
+    func pictureFrames(ofLineAt location: Int, in textView: UITextView) -> [CGRect] {
         guard let locations = PictureGap.locations(onLineAt: location, in: currentSource(of: textView)),
-              let entry = textState.blockEntries.first(where: { entry in NSLocationInRange(location, entry.range) || NSMaxRange(entry.range) == location }),
-              let view = styling.renderedBlocks.placedView(ofBlockWithKey: entry.key), view.superview === textView else { return [] }
-        let drawnFrames = RenderedBlockEditSourceMenu.installed(on: view)?.context.drawnPictures?.frames.map(\.frame) ?? []
+              let (entry, view) = pictureBlock(ofLineAt: location, in: textView) else { return [] }
         let pictureCount = locations.count - 1
-        let frames = drawnFrames.count == pictureCount ? drawnFrames : PictureGridView.tileFrames(count: pictureCount, inBlockOfWidth: view.bounds.width)
+        let frames: [CGRect]
+        if let framesOfLine = RenderedBlockEditSourceMenu.installed(on: view)?.context.drawnPictures?.framesOfLine(pictureCount: pictureCount) {
+            frames = framesOfLine
+        } else if SettingsDevice.current == .phone, case .imageLine(let pieces) = entry.block.kind, PictureRows.pictures(in: pieces) != nil {
+            frames = PictureGridView.tileFrames(count: pictureCount, inBlockOfWidth: view.bounds.width)
+        } else {
+            frames = Array(repeating: view.bounds, count: pictureCount)
+        }
         return frames.map { frame in textView.convert(frame, from: view) }
+    }
+
+    /// The block of the photos of the line at `location` and its view, which covers the room the text keeps for it.
+    private func pictureBlock(ofLineAt location: Int, in textView: UITextView) -> (entry: LivePreviewBlockEntry, view: UIView)? {
+        guard let entry = textState.blockEntries.first(where: { entry in NSLocationInRange(location, entry.range) || NSMaxRange(entry.range) == location }),
+              let view = styling.renderedBlocks.placedView(ofBlockWithKey: entry.key), view.superview === textView else { return nil }
+        return (entry, view)
     }
 }
 
@@ -343,9 +397,76 @@ extension MarkdownTextView {
         coordinator.deleteBackwardBetweenPictures(in: self)
     }
 
-    /// The system's cursor as high as a photo while it stands in a gap.
+    /// The system's cursor as high as a photo while it stands in a gap, and of no width where the cursor lies flat, which
+    /// Graphite draws itself (`LyingPictureCursor`).
     override func caretRect(for position: UITextPosition) -> CGRect {
-        (delegate as? NativeMarkdownEditor.Coordinator)?.pictureGridCaretFrame(for: position, in: self) ?? super.caretRect(for: position)
+        guard let frame = (delegate as? NativeMarkdownEditor.Coordinator)?.pictureGridCaretFrame(for: position, in: self) else {
+            return super.caretRect(for: position)
+        }
+        return LyingPictureCursor.draws(frame) ? CGRect(x: frame.minX, y: frame.minY, width: 0, height: frame.height) : frame
+    }
+
+    /// The system adds its cursor only once the text view has the keyboard, which may be after the flat one is shown.
+    override func didAddSubview(_ subview: UIView) {
+        super.didAddSubview(subview)
+        if subview is any UITextCursorView { gridCaretCoordinator?.pictureGridCaret.lyingCursor.hideSystemCursor() }
+    }
+
+    /// Where the cursor beside photos is drawn, when the system scrolls to its place in the text, which is hidden at the top of
+    /// the photos: below a photo higher than the room above the keyboard, that brought the cursor behind the keyboard again.
+    ///
+    /// The room around it is the one `showEditedPlace` keeps. The system asks for 40 points above and below a cursor, so the photos
+    /// went further up than the keyboard needed whenever the system scrolled first.
+    func placeOfCursorBesidePictures(insteadOf place: CGRect) -> CGRect {
+        guard let position = selectedTextRange?.end,
+              let cursor = (delegate as? NativeMarkdownEditor.Coordinator)?.pictureGridCaretFrame(for: position, in: self) else { return place }
+        let isAroundCursor = abs(place.midY - cursor.midY) < 1 && place.height >= cursor.height
+        let isAtPlaceInText = !place.intersects(cursor) && place.insetBy(dx: -2, dy: -2).intersects(super.caretRect(for: position))
+        return isAroundCursor || isAtPlaceInText ? cursor.insetBy(dx: 0, dy: -KeyboardRoom.margin) : place
+    }
+}
+
+/// The cursor above or below a line of photos, where no line is yet for it to stand on. The system draws a cursor wider than it
+/// is high as a small lens.
+final class LyingPictureCursor: UIView {
+    private static let blinkSeconds = 1.0
+
+    static func draws(_ frame: CGRect) -> Bool { frame.width > frame.height }
+
+    /// Shows the cursor at `frame` in the color of the system's, blinking from now on as that does; hides it for a frame that stands.
+    func show(at frame: CGRect?, in textView: UITextView) {
+        guard let frame, Self.draws(frame) else { return hide() }
+        isUserInteractionEnabled = false
+        backgroundColor = textView.tintColor
+        layer.cornerRadius = frame.height / 2
+        self.frame = frame
+        if superview !== textView { textView.addSubview(self) }
+        hideSystemCursor()
+        layer.removeAllAnimations()
+        guard !AccessibilitySettings.prefersNonBlinkingTextInsertionIndicator else { return }
+        let blink = CAKeyframeAnimation(keyPath: "opacity")
+        blink.values = [1, 1, 0, 0, 1]
+        blink.keyTimes = [0, 0.5, 0.65, 0.85, 1]
+        blink.duration = Self.blinkSeconds
+        blink.repeatCount = .infinity
+        layer.add(blink, forKey: nil)
+    }
+
+    func hide() {
+        setSystemCursorHidden(false)
+        removeFromSuperview()
+    }
+
+    /// The system draws a stub even of a cursor without a width, which blinked beside this one out of step.
+    func hideSystemCursor() {
+        if superview != nil { setSystemCursorHidden(true) }
+    }
+
+    /// By a mask without a size, as the system sets its cursor's opacity again each time it places it.
+    private func setSystemCursorHidden(_ isHidden: Bool) {
+        for view in superview?.subviews ?? [] where view is any UITextCursorView && (view.mask != nil) != isHidden {
+            view.mask = isHidden ? UIView() : nil
+        }
     }
 }
 #endif

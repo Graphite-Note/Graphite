@@ -6,8 +6,8 @@
  *              the note has no Properties panel of its own. The icon and the cover are kinds of the Add Property sheet.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 29/12/2026
  */
 
 import SwiftUI
@@ -49,7 +49,8 @@ struct NoteTitleAddProperty: View {
         let hasFrontmatter = NoteTitleAddPropertyOffer.hasFrontmatter(noteText)
         let invites = !hasFrontmatter && (hasInvited || isOfferedUnderEveryTitle
             || NoteTitleAddPropertyOffer.isOffered(noteText: noteText, selection: session?.selection ?? NSRange(location: 0, length: 0),
-                                                   isTyping: session?.isTyping ?? false))
+                                                   isTyping: session?.isTyping ?? false,
+                                                   isBesidePictures: session?.isCursorBesidePictures ?? false))
         // A view of no height stays while the button is hidden, so its height is reported as zero.
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(height: 0)

@@ -7,8 +7,8 @@
  *              delete or turn one into another kind, as Markdown only.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 25/12/2026
+ * Version: 0.8
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -390,7 +390,7 @@ public enum BlockHandleEditing {
         text.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    static func contentEnd(of lineRange: NSRange, in text: NSString) -> Int {
+    package static func contentEnd(of lineRange: NSRange, in text: NSString) -> Int {
         var end = NSMaxRange(lineRange)
         while end > lineRange.location, [0x0A, 0x0D].contains(text.character(at: end - 1)) { end -= 1 }
         return end
