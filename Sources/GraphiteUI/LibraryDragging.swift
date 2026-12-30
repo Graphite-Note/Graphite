@@ -39,6 +39,9 @@ struct LibraryGridDragContainer: ViewModifier {
                 return draggedPaths.map(entries.draggedItem(forRawPath:))
             }
             .dragContainerSelection(chosenRawPaths)
+            .onDragSessionUpdated { session in
+                if case .ended = session.phase { noteDragged([]) }
+            }
     }
 }
 #endif

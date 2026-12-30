@@ -27,7 +27,27 @@ final class DrawingBeingEdited {
     @ObservationIgnored private(set) var zoomsFromSource = false
     /// Where the drawing is drawn in its note, in the window, for the editor to grow out of and return into. It stays
     /// after the editor closes, as the way back needs it; nil for a drawing with no place on screen.
-    var sourceFrame: CGRect?
+    var sourceFrame: CGRect? {
+        didSet { if sourceFrame == nil { sourceWindowSize = nil } }
+    }
+    /// The size of the window `sourceFrame` was measured in; a frame measured in another size is no place any more.
+    @ObservationIgnored var sourceWindowSize: CGSize?
+
+    /// Where the editor grows out of and returns into, in a window of `windowSize`: the drawing's place, or the same room in
+    /// the middle once the window was turned or resized.
+    func sourcePlace(inWindowOfSize windowSize: CGSize) -> CGRect {
+        guard let sourceFrame else { return .zero }
+        guard let sourceWindowSize, abs(sourceWindowSize.width - windowSize.width) > 1 || abs(sourceWindowSize.height - windowSize.height) > 1
+        else { return sourceFrame }
+        return CGRect(x: (windowSize.width - sourceFrame.width) / 2, y: (windowSize.height - sourceFrame.height) / 2,
+                      width: sourceFrame.width, height: sourceFrame.height)
+    }
+
+    /// Takes the place of a picture on screen.
+    func takeSource(_ place: (frame: CGRect, windowSize: CGSize)?) {
+        sourceFrame = place?.frame
+        sourceWindowSize = place?.windowSize
+    }
     /// The note's text when the new drawing's editor opened, for placing its embed.
     @ObservationIgnored private var newDrawingsNote: (requestIdentifier: UUID, text: String)?
 

@@ -1650,6 +1650,7 @@ struct MarkdownPreview: View {
             .overlay { if let imageActions { ReadingPictureHoverLayer(hover: pictureHover, actions: imageActions) } }
             .coordinateSpace(.named(ReadingCoordinateSpace.name))
             .modifier(ReadingPropertySwipePage())
+            .onChange(of: path) { earlierNote, note in titleInBar?.renameReading(from: earlierNote, to: note) }
             .onScrollGeometryChange(for: ReadingViewport.self) { geometry in
                 // The container's size leaves out the insets already: counted again, the bars of the iPhone put the end 208
                 // points below the last place the view can scroll to.

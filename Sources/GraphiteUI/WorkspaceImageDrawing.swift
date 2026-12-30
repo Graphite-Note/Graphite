@@ -42,7 +42,7 @@ extension WorkspaceModel {
             let picture = try await Task.detached(priority: .userInitiated) {
                 try DrawingPictures.picture(from: snapshot.data, canvasWidth: canvasWidth)
             }.value
-            drawingBeingEdited.sourceFrame = DrawingZoom.frameOnScreen(ofPictureAt: imagePath)
+            drawingBeingEdited.takeSource(DrawingZoom.placeOnScreen(ofPictureAt: imagePath))
             drawingBeingEdited.request = DrawingEditorRequest(
                 target: .drawingOnImage(imagePath: imagePath, notePath: notePath), title: imagePath.name, initialStrokeData: Data(),
                 canvasWidth: canvasWidth, background: .white, format: preferences.drawingFormat, backgroundImage: picture)

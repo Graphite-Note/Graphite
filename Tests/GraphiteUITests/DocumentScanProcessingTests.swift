@@ -16,12 +16,18 @@ final class DocumentScanProcessingTests: XCTestCase {
 
     private let recognizerWithNoWords = ScannedPageWordRecognizer { _ in [] }
 
+    func testAScanThatWasNotSavedIsNotCounted() async throws {
+        let processing = DocumentScanProcessing(wordRecognizer: .onDevice)
+        await processing.process(pageImages: [try pageImage()], save: { _, _ in false }, report: { _ in })?.value
+        XCTAssertEqual(processing.savedScanCount, 0)
+    }
+
     func testAFinishedScanIsHandedToSaveOnceAndProcessingEnds() async throws {
         let processing = DocumentScanProcessing(wordRecognizer: recognizerWithNoWords)
         var savedPageCounts: [Int] = []
         var reportedMessages: [String] = []
         let task = processing.process(pageImages: [try pageImage(), try pageImage()],
-                                      save: { scan, _ in savedPageCounts.append(scan.pageCount) },
+                                      save: { scan, _ in savedPageCounts.append(scan.pageCount); return true },
                                       report: { error in reportedMessages.append(DocumentScanProcessing.message(for: error)) })
         XCTAssertTrue(processing.isProcessing)
         await task?.value
@@ -34,7 +40,7 @@ final class DocumentScanProcessingTests: XCTestCase {
         let processing = DocumentScanProcessing(wordRecognizer: recognizerWithNoWords)
         var saveCount = 0
         var reportedErrors: [ScannedDocumentError] = []
-        await processing.process(pageImages: [], save: { _, _ in saveCount += 1 },
+        await processing.process(pageImages: [], save: { _, _ in saveCount += 1; return true },
                                  report: { error in reportedErrors.append(error as? ScannedDocumentError ?? .pdfWritingFailed) })?.value
         XCTAssertEqual(saveCount, 0)
         XCTAssertEqual(reportedErrors, [.noPages])
@@ -53,7 +59,7 @@ final class DocumentScanProcessingTests: XCTestCase {
         let processing = DocumentScanProcessing(wordRecognizer: recognizerThatWaitsForCancellation)
         var saveCount = 0
         var reportCount = 0
-        let task = processing.process(pageImages: [try pageImage()], save: { _, _ in saveCount += 1 }, report: { _ in reportCount += 1 })
+        let task = processing.process(pageImages: [try pageImage()], save: { _, _ in saveCount += 1; return true }, report: { _ in reportCount += 1 })
         await fulfillment(of: [recognitionStarted], timeout: 20)
 
         processing.cancel()
@@ -66,8 +72,8 @@ final class DocumentScanProcessingTests: XCTestCase {
     func testAScanCanStartAgainAfterTheLastOneEnded() async throws {
         let processing = DocumentScanProcessing(wordRecognizer: recognizerWithNoWords)
         var saveCount = 0
-        await processing.process(pageImages: [try pageImage()], save: { _, _ in saveCount += 1 }, report: { _ in })?.value
-        await processing.process(pageImages: [try pageImage()], save: { _, _ in saveCount += 1 }, report: { _ in })?.value
+        await processing.process(pageImages: [try pageImage()], save: { _, _ in saveCount += 1; return true }, report: { _ in })?.value
+        await processing.process(pageImages: [try pageImage()], save: { _, _ in saveCount += 1; return true }, report: { _ in })?.value
         XCTAssertEqual(saveCount, 2)
     }
 

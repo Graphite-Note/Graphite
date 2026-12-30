@@ -1304,6 +1304,8 @@ struct GraphiteRootView: View {
             if case .newDrawing(let notePath, _) = request.target, workspace.openMarkdownSession(at: notePath) == nil {
                 _ = await workspace.open(notePath)
             }
+            // A recovered draft was not opened from a picture on screen.
+            workspace.drawingBeingEdited.sourceFrame = nil
             workspace.drawingBeingEdited.request = request
         } catch {
             drafts.removeDraft(withIdentifier: recoveredDraft.draft.requestIdentifier)
