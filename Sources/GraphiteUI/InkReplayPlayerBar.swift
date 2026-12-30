@@ -5,8 +5,8 @@
  * Description: The floating bar of a replayed recording: play, the place in it, speed, the choice of recording, following and closing.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -78,6 +78,7 @@ struct InkReplayPlayerBar: View {
 
     private var playButton: some View {
         barButton(replay.isPlaying ? "Pause" : "Play", systemImage: replay.isPlaying ? "pause.fill" : "play.fill") { replay.togglePlayback() }
+            .animation(GraphiteMotion.animation(for: .control), value: replay.isPlaying)
             .accessibilityIdentifier("inkReplayPlayPause")
     }
 
@@ -102,6 +103,7 @@ struct InkReplayPlayerBar: View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.system(size: 18, weight: .semibold))
+                .contentTransition(.symbolEffect(.replace))
                 .frame(width: Self.touchSide, height: Self.touchSide)
                 .contentShape(Rectangle())
         }

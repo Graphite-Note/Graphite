@@ -5,8 +5,8 @@
  * Description: An open canvas: its file, edits, undo, autosave, conflicts and what the board shows.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.17
- * Date: 25/12/2026
+ * Version: 0.18
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -159,7 +159,13 @@ final class CanvasSession {
     /// every card shows its content at once.
     @ObservationIgnored var cardsWait: (() -> Bool)?
     @ObservationIgnored var areCardsWaiting = false
-    @ObservationIgnored private var viewportAnimation: Task<Void, Never>?
+    /// The view on its way somewhere (`CanvasSessionCamera`), and whether the board is to give it frames.
+    @ObservationIgnored var camera: CameraSpring?
+    var isCameraMoving = false
+    @ObservationIgnored var pinchZoom: PinchZoom?
+    /// On the Mac, a trackpad's pan coming back from past the cards, and the frame it was last moved on at.
+    var isTrackpadPanReturning = false
+    @ObservationIgnored var lastReturnFrame: Date?
     /// The phone's pans hold the board by a rubber band and carry it on when the finger lets go (`CanvasSessionPanGlide`).
     @ObservationIgnored var glidesPans = false
     @ObservationIgnored var panGlide: PanGlide?
@@ -609,44 +615,6 @@ final class CanvasSession {
 
     // MARK: Viewport
 
-    /// Sets the part of the board on screen, at once or over a short animation. The
-    /// animation moves the viewport itself, so cards, connections and the grid stay together.
-    func setViewport(_ newViewport: CanvasViewport, animated: Bool) {
-        viewportAnimation?.cancel()
-        panGlide = nil
-        guard animated, viewSize.width > 0 else {
-            viewport = newViewport
-            return
-        }
-        let startViewport = viewport
-        let startCenter = startViewport.boardPoint(forViewPoint: CGPoint(x: viewSize.width / 2, y: viewSize.height / 2))
-        let endCenter = newViewport.boardPoint(forViewPoint: CGPoint(x: viewSize.width / 2, y: viewSize.height / 2))
-        viewportAnimation = Task { [weak self] in
-            let clock = ContinuousClock()
-            let start = clock.now
-            let duration = Duration.milliseconds(260)
-            while !Task.isCancelled {
-                let progress = min(max((clock.now - start) / duration, 0), 1)
-                // Ease out: fast at first, settling at the end.
-                let eased = 1 - pow(1 - progress, 3)
-                guard let self else { return }
-                // Magnification changes evenly to the eye when its logarithm does.
-                let scale = exp(log(startViewport.scale) + (log(newViewport.scale) - log(startViewport.scale)) * eased)
-                let center = CGPoint(x: startCenter.x + (endCenter.x - startCenter.x) * eased, y: startCenter.y + (endCenter.y - startCenter.y) * eased)
-                self.viewport = CanvasViewport(scale: scale, origin: CGPoint(x: center.x - self.viewSize.width / scale / 2, y: center.y - self.viewSize.height / scale / 2))
-                if progress >= 1 { break }
-                do { try await Task.sleep(for: .milliseconds(8)) } catch { return }
-            }
-            if !Task.isCancelled { self?.viewport = newViewport }
-        }
-    }
-
-    /// Stops an animated move, as when a finger takes hold of the board.
-    func stopViewportAnimation() {
-        viewportAnimation?.cancel()
-        viewportAnimation = nil
-    }
-
     /// How a canvas opens: all of it; on a phone, a board too large to read whole opens at `phoneOpeningScale` from its
     /// top-left corner. Fitted to a phone, the Guide's course map was six blank boxes (persona review, 2026-12-04).
     private func showOpeningView() {
@@ -673,13 +641,13 @@ final class CanvasSession {
 
     /// Magnifies around the middle of the view, for the zoom buttons.
     func zoom(by factor: CGFloat, animated: Bool = true) {
-        var zoomedViewport = viewport
+        var zoomedViewport = restingViewport
         zoomedViewport.zoom(by: factor, around: CGPoint(x: viewSize.width / 2, y: viewSize.height / 2))
         setViewport(zoomedViewport, animated: animated)
     }
 
     func resetZoom(animated: Bool = true) {
-        zoom(by: 1 / viewport.scale, animated: animated)
+        zoom(by: 1 / restingViewport.scale, animated: animated)
     }
 
     /// Brings a card wholly into the part of the view nothing covers, as when the keyboard

@@ -85,8 +85,13 @@ public struct GraphViewport: Equatable, Sendable {
     /// Zooms to `newScale`, kept between the minimum and the maximum, with the layout point
     /// under `anchor` staying under it, as under the fingers of a pinch.
     public mutating func zoom(to newScale: Double, keepingInPlace anchor: CGPoint, in size: CGSize) {
+        stretch(to: min(max(newScale, Self.minimumScale), Self.maximumScale), keepingInPlace: anchor, in: size)
+    }
+
+    /// `zoom(to:)` without the limits: a pinch is drawn a little past them, and springs back.
+    public mutating func stretch(to newScale: Double, keepingInPlace anchor: CGPoint, in size: CGSize) {
         let anchorPosition = graphPosition(anchor, in: size)
-        scale = min(max(newScale, Self.minimumScale), Self.maximumScale)
+        scale = newScale
         let anchorAfter = screenPoint(anchorPosition, in: size)
         offset += SIMD2(anchor.x - anchorAfter.x, anchor.y - anchorAfter.y)
     }

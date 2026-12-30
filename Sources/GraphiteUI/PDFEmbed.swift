@@ -6,8 +6,8 @@
  *              of that part of the page, which opens the PDF there.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 25/12/2026
+ * Version: 0.5
+ * Date: 30/12/2026
  */
 
 import GraphiteApple
@@ -97,7 +97,7 @@ struct PDFEmbed: View {
     }
 
     private static let placeholderHeight: CGFloat = 60
-    private static let cornerRadius: CGFloat = 8
+    private static let cornerRadius = GraphiteChrome.blockCornerRadius
 
     @ViewBuilder private func regionPicture(of place: PDFLinkPlace) -> some View {
         if let picture {

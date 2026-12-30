@@ -6,8 +6,8 @@
  *              and their connections.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -64,8 +64,13 @@ public struct CanvasViewport: Equatable, Sendable {
     /// Magnifies by `factor`, keeping the board point under `viewPoint` where it is, as a
     /// pinch keeps what is between the fingers.
     public mutating func zoom(by factor: CGFloat, around viewPoint: CGPoint) {
+        stretch(to: Self.clampedScale(scale * factor), around: viewPoint)
+    }
+
+    /// `zoom(by:)` to a given scale without the limits: a pinch is drawn a little past them, and springs back.
+    public mutating func stretch(to newScale: CGFloat, around viewPoint: CGPoint) {
         let anchoredBoardPoint = boardPoint(forViewPoint: viewPoint)
-        scale = Self.clampedScale(scale * factor)
+        scale = newScale
         origin = CGPoint(x: anchoredBoardPoint.x - viewPoint.x / scale, y: anchoredBoardPoint.y - viewPoint.y / scale)
     }
 

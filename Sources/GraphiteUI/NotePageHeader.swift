@@ -9,8 +9,8 @@
  *              or VoiceOver, written where the cover plugins read it.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 22/12/2026
+ * Version: 0.8
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -157,6 +157,9 @@ struct NotePageCover: View {
     /// The focus shown while repositioning; nil otherwise.
     @State private var repositionedFocus: Double?
     @State private var focusAtDragStart = DragStartValue<Double>()
+    /// How far a finger holds the picture past its top or bottom while repositioning.
+    @State private var pullPoints: Double = 0
+    @GestureState private var isDraggingCover = false
     @State private var savedCount = 0
     /// The Mac's Change Cover and Reposition, shown while the pointer is over the cover.
     @State private var showsCoverButtons = false
@@ -186,6 +189,12 @@ struct NotePageCover: View {
         .contextMenu { if repositionedFocus == nil { coverMenuItems } }
         #endif
         .sensoryFeedback(HapticMoment.commit.sensoryFeedback, trigger: savedCount)
+        .onChange(of: isDraggingCover) {
+            guard !isDraggingCover, pullPoints != 0 else { return }
+            focusAtDragStart.end()
+            withAnimation(GraphiteMotion.thrown(relativeVelocity: 0)) { pullPoints = 0 }
+        }
+        .sensoryFeedback(HapticMoment.snap.sensoryFeedback, trigger: pullPoints != 0) { _, isPast in isPast }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Cover")
         .task(id: banner.source) { await load() }
@@ -199,7 +208,7 @@ struct NotePageCover: View {
                 .resizable()
                 .scaledToFill()
                 .frame(width: size.width, height: drawnHeight)
-                .offset(y: -(drawnHeight - size.height) * focus)
+                .offset(y: -(drawnHeight - size.height) * focus + pullPoints)
                 .transition(.opacity)
         } else {
             Rectangle().fill(.quaternary)
@@ -217,12 +226,19 @@ struct NotePageCover: View {
     /// Dragging down shows more of the picture's top, as the finger pulls the picture.
     private func repositionDrag(hiddenHeight: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 1)
+            .updating($isDraggingCover) { _, isDraggingCover, _ in isDraggingCover = true }
             .onChanged { drag in
                 let start = focusAtDragStart.value(ofDragFrom: drag.startLocation, shownValue: repositionedFocus ?? banner.verticalFocus)
                 guard hiddenHeight > 0 else { return }
                 repositionedFocus = CoverPosition.position(start, movedDownBy: drag.translation.height, hiddenHeight: hiddenHeight)
+                #if !os(macOS)
+                pullPoints = CoverPosition.pullPoints(start, movedDownBy: drag.translation.height, hiddenHeight: hiddenHeight)
+                #endif
             }
-            .onEnded { _ in focusAtDragStart.end() }
+            .onEnded { _ in
+                focusAtDragStart.end()
+                withAnimation(GraphiteMotion.thrown(relativeVelocity: 0)) { pullPoints = 0 }
+            }
     }
 
     #if os(macOS)
@@ -321,6 +337,7 @@ struct NotePageCover: View {
     }
 
     private func finishRepositioning(saving: Bool) {
+        pullPoints = 0
         // The controls take a key or a click until they have faded out.
         guard repositionedFocus != nil else { return }
         if saving, let repositionedFocus, abs(repositionedFocus - banner.verticalFocus) > 0.005 {

@@ -7,8 +7,8 @@
  *              at once, in rows of a menu's height.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -149,8 +149,8 @@ struct CompletionPopup: View {
             }
         }
         .frame(width: width, height: height)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: GraphiteChrome.menuCornerRadius))
+        .overlay(RoundedRectangle(cornerRadius: GraphiteChrome.menuCornerRadius).strokeBorder(.separator))
         .shadow(color: .black.opacity(0.2), radius: 16, y: 6)
     }
 

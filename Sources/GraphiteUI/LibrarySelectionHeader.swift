@@ -71,6 +71,8 @@ struct LibrarySelectionHeader: View {
         Text(title)
             .font(.title2.weight(.bold))
             .lineLimit(lineLimit)
+            .contentTransition(.numericText(value: Double(content.chosenCount)))
+            .animation(GraphiteMotion.animation(for: .control), value: content.chosenCount)
             .accessibilityAddTraits(.isHeader)
     }
 

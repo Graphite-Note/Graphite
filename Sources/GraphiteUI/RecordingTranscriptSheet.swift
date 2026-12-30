@@ -5,8 +5,8 @@
  * Description: The Transcribe Recording sheet, and the card that shows a transcript being written.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -157,9 +157,12 @@ struct RecordingTranscriptCardOfWindow: View {
     let transcripts: RecordingTranscripts?
     let openNote: @MainActor (VaultPath) -> Void
 
+    var isShown: Bool { transcripts?.current != nil }
+
     var body: some View {
         if let transcripts, let transcript = transcripts.current {
             RecordingTranscriptCard(transcripts: transcripts, transcript: transcript, openNote: openNote)
+                .transition(GraphiteMotion.slide(from: .top).combined(with: .opacity))
         }
     }
 }

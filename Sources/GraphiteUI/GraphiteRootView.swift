@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.110
- * Date: 29/12/2026
+ * Version: 0.111
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -39,6 +39,10 @@ struct GraphiteRootView: View {
     @State private var creation: CreationRequest?
     @State private var library = LibraryModel()
     @State private var tabOverview = TabOverviewModel(clock: LiveApplicationClock())
+    /// What the drawing editor's zoom out of a note is matched in (`DrawingZoomSourceMarker`).
+    @Namespace private var drawingZoomNamespace
+    /// The note whose title has scrolled away, for the iPhone's bar to name it (`NoteTitleInBar`).
+    @State private var titleInBar = NoteTitleInBar()
     /// The person's own paper templates, which the New Notebook sheets of the window read from the environment.
     @State private var templateLibrary = TemplateLibraryModel()
     @State private var showsInspector = false
@@ -297,6 +301,7 @@ struct GraphiteRootView: View {
                 .closesSheetWithCommandW()
         }
         #if canImport(UIKit)
+        .overlay { DrawingZoomSourceMarker(drawing: workspace.drawingBeingEdited, namespace: drawingZoomNamespace) }
         .fullScreenCover(item: Bindable(workspace.drawingBeingEdited).request) { request in
             DrawingEditor(request: request, noteDestination: workspace.lassoNoteDestination(for: request), clock: workspace.clock,
                           replaySurroundings: DrawingReplaySurroundings(vaultRoot: workspace.folderAccess?.root) { workspace.isRecordingInAnyWindow }) { content, format in
@@ -316,6 +321,7 @@ struct GraphiteRootView: View {
             } removeDraft: {
                 workspace.processServices.drawingDrafts.removeDraft(withIdentifier: request.id)
             }
+            .zoomsOutOfDrawing(workspace.drawingBeingEdited.sourceFrame != nil, in: drawingZoomNamespace)
         }
         // At first too: the window's first frame may show its vault already (`LastVaultReading`).
         .onChange(of: workspace.currentVaultIdentifier, initial: true) { _, vaultIdentifier in
@@ -463,6 +469,8 @@ struct GraphiteRootView: View {
             .modifier(DocumentTitle(title: titleBinding, isCompactWidth: isCompactWidth,
                                     noteNamedInItsText: workspace.showsInlineTitle ? workspace.markdownSession?.path : nil, openFile: workspace.selection,
                                     isNamedByTabs: showsRowOfTabsBesideSideBars))
+            // Outside the views that report to it and the title that reads it.
+            .environment(\.noteTitleInBar, SettingsDevice.current == .phone ? titleInBar : nil)
             .modifier(WindowSubtitle())
             #if canImport(UIKit)
             // The app switcher names each window after its document, as it does Files' and Preview's.
@@ -682,6 +690,7 @@ struct GraphiteRootView: View {
     @ViewBuilder private var phoneBottomBar: some View {
         if usesPhoneBottomBar && sideBarsEdge == nil {
             PhoneBottomBar(tabCount: workspace.openTabCount, isShown: !isTypingOnPhone && !documentNeedsPhoneBottomEdge,
+                           isCoveredByPalette: activePalette != nil,
                            documentIdentity: workspace.selection?.rawValue, accent: workspace.accentColor,
                            actions: phoneBottomBarActions)
                 .modifier(ShownOnceNoteIsAtRest(isWaitingForFile: isWaitingForFrontFile))
@@ -1301,23 +1310,3 @@ struct GraphiteRootView: View {
     }
     #endif
 }
-
-#if canImport(UIKit)
-/// Keeps the app running in the background until `end()`, or until the system's time runs out.
-@MainActor
-private final class BackgroundTaskAssertion {
-    private var identifier = UIBackgroundTaskIdentifier.invalid
-
-    init(name: String) {
-        identifier = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
-            MainActor.assumeIsolated { self?.end() }
-        }
-    }
-
-    func end() {
-        guard identifier != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(identifier)
-        identifier = .invalid
-    }
-}
-#endif

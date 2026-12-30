@@ -5,8 +5,8 @@
  * Description: A base in its tab or inside a note: the toolbar, the banners and the selected view.
  *
  * Authors: Bahey Shalash
- * Version: 0.33
- * Date: 27/12/2026
+ * Version: 0.34
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -829,24 +829,22 @@ struct BaseToolbar: View {
         }
     }
 
-    /// A narrow toolbar (a base inside a note on iPhone) drops the noun rather than cut it. The first count is written as
-    /// it is; only a count that changes rolls.
+    /// A narrow toolbar (a base inside a note on iPhone) folds the noun away rather than cut it. The first count is written
+    /// as it is; only a count that changes rolls.
     @ViewBuilder private var countLabel: some View {
-        if model.result != nil {
-            ViewThatFits(in: .horizontal) { Text(countText(showsNoun: true)); Text(countText(showsNoun: false)) }
-                .font(.subheadline).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+        if let result = model.result {
+            let matchingCount = result.matchingCount
+            let shownCount = result.displayedCount < matchingCount ? "\(result.displayedCount.formatted()) of " : ""
+            let numberText = shownCount + matchingCount.formatted()
+            let noun = matchingCount == 1 ? " result" : " results"
+            StretchingWording(words: noun) {
                 // The digits roll to the new count, as another view or a filter changes it.
-                .contentTransition(.numericText())
-                .animation(GraphiteMotion.animation(for: .control), value: countText(showsNoun: true))
-                .accessibilityLabel(countText(showsNoun: true))
+                Text(numberText).contentTransition(.numericText())
+            }
+            .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+            .animation(GraphiteMotion.animation(for: .control), value: numberText)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(numberText + noun)
         }
-    }
-
-    private func countText(showsNoun: Bool) -> String {
-        guard let result = model.result else { return "" }
-        let matchingCount = result.matchingCount
-        let noun = showsNoun ? (matchingCount == 1 ? " result" : " results") : ""
-        let shownCount = result.displayedCount < matchingCount ? "\(result.displayedCount.formatted()) of " : ""
-        return shownCount + matchingCount.formatted() + noun
     }
 }

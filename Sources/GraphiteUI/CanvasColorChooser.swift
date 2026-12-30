@@ -6,8 +6,8 @@
  *              a card's own color, any color through the rainbow swatch (kept with the favorite colors), and No Color.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -105,10 +105,17 @@ struct CanvasColorChooser: View {
         return Button { choose(color) } label: {
             Circle().fill(CanvasPalette.color(color, colorScheme: colorScheme))
                 .frame(width: Self.swatchDiameter, height: Self.swatchDiameter)
-                .overlay { if isCurrent { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(.white) } }
+                // The check grows onto the color chosen and the ring thickens around it.
+                .overlay {
+                    Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(.white)
+                        .scaleEffect(isCurrent ? 1 : 0.5)
+                        .opacity(isCurrent ? 1 : 0)
+                }
                 .overlay { Circle().strokeBorder(.primary.opacity(isCurrent ? 0.9 : 0.15), lineWidth: isCurrent ? 3 : 1) }
+                .animation(GraphiteMotion.animation(for: .control), value: isCurrent)
         }
         .buttonStyle(.plain)
+        .pointerHoverHighlight(in: Circle())
         .accessibilityLabel(name)
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }

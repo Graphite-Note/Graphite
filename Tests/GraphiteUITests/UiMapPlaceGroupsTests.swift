@@ -8,8 +8,8 @@
  *              grouped with the notes at its place only.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 27/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 #if os(macOS)
@@ -78,7 +78,9 @@ final class UiMapPlaceGroupsTests: XCTestCase {
 
         _ = NSHostingView(rootView: pager.frame(width: 300)).fittingSize
 
-        XCTAssertEqual(Set(askedPages), [1])
+        // The last page, and the one before it once the card has measured itself.
+        XCTAssertTrue(askedPages.contains(1))
+        XCTAssertTrue(askedPages.allSatisfy { number in (0..<2).contains(number) }, "\(askedPages)")
     }
 
     func testATiledMapsPinIsSelectedForAnyOfItsNotesAndStaysOnePin() async throws {

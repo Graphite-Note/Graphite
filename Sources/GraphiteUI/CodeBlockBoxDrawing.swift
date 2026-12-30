@@ -1,3 +1,4 @@
+import SwiftUI
 #if canImport(UIKit)
 import UIKit
 private typealias DrawingPath = UIBezierPath
@@ -23,13 +24,7 @@ enum CodeBlockBoxDrawing {
         // Each slice reaches half a point into the next, so no seam shows between lines.
         let box = CGRect(x: point.x - indentationFromColumn, y: point.y, width: columnWidth + indentationFromColumn,
                          height: height + (decoration.isLastLine ? 0 : 0.5))
-        decoration.background.setFill()
-        path(box, cornerRadius: decoration.cornerRadius, roundsTop: decoration.isFirstLine, roundsBottom: decoration.isLastLine).fill()
-        decoration.border.setStroke()
-        let border = borderPath(box.insetBy(dx: 0.5, dy: 0), cornerRadius: decoration.cornerRadius,
-                                isFirstLine: decoration.isFirstLine, isLastLine: decoration.isLastLine)
-        border.lineWidth = 1
-        border.stroke()
+        drawBox(box, of: decoration)
         if let firstLine { drawIndentationGuides(of: decoration, at: point, height: height, firstLine: firstLine) }
         if let label = decoration.languageLabel { drawLanguageLabel(label, of: decoration, at: point, columnWidth: columnWidth, height: height) }
     }
@@ -51,45 +46,47 @@ enum CodeBlockBoxDrawing {
         (label as NSString).draw(at: origin, withAttributes: attributes)
     }
 
-    /// This slice's part of the box's border: its two sides, and the top with its rounded
-    /// corners on the first line, the bottom with its corners on the last. The line is drawn
-    /// half a point inside the box, so it stays crisp and within the slice.
-    private static func borderPath(_ rect: CGRect, cornerRadius: CGFloat, isFirstLine: Bool, isLastLine: Bool) -> DrawingPath {
-        let radius = min(cornerRadius, rect.height / 2, rect.width / 2)
-        let top = isFirstLine ? rect.minY + 0.5 : rect.minY
-        let bottom = isLastLine ? rect.maxY - 0.5 : rect.maxY
-        let path = CGMutablePath()
-        // Down the left side, along the bottom on the last line, and up the right side.
-        if isFirstLine {
-            path.move(to: CGPoint(x: rect.maxX, y: top + radius))
-            path.addArc(tangent1End: CGPoint(x: rect.maxX, y: top), tangent2End: CGPoint(x: rect.maxX - radius, y: top), radius: radius)
-            path.addArc(tangent1End: CGPoint(x: rect.minX, y: top), tangent2End: CGPoint(x: rect.minX, y: top + radius), radius: radius)
-        } else {
-            path.move(to: CGPoint(x: rect.minX, y: top))
-        }
-        if isLastLine {
-            path.addArc(tangent1End: CGPoint(x: rect.minX, y: bottom), tangent2End: CGPoint(x: rect.minX + radius, y: bottom), radius: radius)
-            path.addArc(tangent1End: CGPoint(x: rect.maxX, y: bottom), tangent2End: CGPoint(x: rect.maxX, y: bottom - radius), radius: radius)
-            path.addLine(to: CGPoint(x: rect.maxX, y: isFirstLine ? top + radius : top))
-        } else {
-            path.addLine(to: CGPoint(x: rect.minX, y: bottom))
-            path.move(to: CGPoint(x: rect.maxX, y: bottom))
-            path.addLine(to: CGPoint(x: rect.maxX, y: isFirstLine ? top + radius : top))
-        }
-        return DrawingPath(cgPath: path)
+    /// This slice's part of the box: the fill and the border of the whole box's outline, cut to the slice. The corners
+    /// are the system's continuous ones, as the reading view's block has them.
+    private static func drawBox(_ box: CGRect, of decoration: CodeBlockLineDecoration) {
+        #if canImport(UIKit)
+        guard let context = UIGraphicsGetCurrentContext() else { return }
+        #else
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        #endif
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.clip(to: box)
+        let outline = CodeBlockBoxOutline(slice: box, cornerRadius: decoration.cornerRadius,
+                                          isFirstLine: decoration.isFirstLine, isLastLine: decoration.isLastLine)
+        decoration.background.setFill()
+        DrawingPath(cgPath: outline.fillPath).fill()
+        decoration.border.setStroke()
+        let border = DrawingPath(cgPath: outline.borderPath)
+        border.lineWidth = 1
+        border.stroke()
+    }
+}
+
+/// The outline of a code block's box as one line's slice draws it: the whole rounded rectangle, reaching far past every
+/// edge of the slice where the box goes on, so only the slice's own sides, and its corners on the first and last line,
+/// are left once it is cut to the slice.
+struct CodeBlockBoxOutline {
+    let fillRect: CGRect
+    /// Half a point inside the box, so the one point line stays crisp and within the slice.
+    let borderRect: CGRect
+    let radius: CGFloat
+
+    init(slice: CGRect, cornerRadius: CGFloat, isFirstLine: Bool, isLastLine: Bool) {
+        // A continuous corner's curve reaches about one and a half radii along each side.
+        let reach = 3 * cornerRadius + 2
+        let top = isFirstLine ? slice.minY : slice.minY - reach
+        let bottom = isLastLine ? slice.maxY : slice.maxY + reach
+        fillRect = CGRect(x: slice.minX, y: top, width: slice.width, height: bottom - top)
+        borderRect = fillRect.insetBy(dx: 0.5, dy: 0.5)
+        radius = max(0, min(cornerRadius, fillRect.height / 2, fillRect.width / 2))
     }
 
-    /// `rect` with its top corners, its bottom corners, both or neither rounded.
-    private static func path(_ rect: CGRect, cornerRadius: CGFloat, roundsTop: Bool, roundsBottom: Bool) -> DrawingPath {
-        let topRadius = roundsTop ? min(cornerRadius, rect.height / 2, rect.width / 2) : 0
-        let bottomRadius = roundsBottom ? min(cornerRadius, rect.height / 2, rect.width / 2) : 0
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: rect.minX, y: rect.minY + topRadius))
-        path.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.minY), tangent2End: CGPoint(x: rect.minX + topRadius, y: rect.minY), radius: topRadius)
-        path.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.minY), tangent2End: CGPoint(x: rect.maxX, y: rect.minY + topRadius), radius: topRadius)
-        path.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.maxY), tangent2End: CGPoint(x: rect.maxX - bottomRadius, y: rect.maxY), radius: bottomRadius)
-        path.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.maxY), tangent2End: CGPoint(x: rect.minX, y: rect.maxY - bottomRadius), radius: bottomRadius)
-        path.closeSubpath()
-        return DrawingPath(cgPath: path)
-    }
+    var fillPath: CGPath { RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: fillRect).cgPath }
+    var borderPath: CGPath { RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: borderRect).cgPath }
 }

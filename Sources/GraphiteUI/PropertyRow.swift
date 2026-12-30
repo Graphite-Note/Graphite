@@ -490,15 +490,12 @@ struct PropertyRow: View {
     }
 
     private func checkbox(isChecked: Bool) -> some View {
-        Button { commit(.checkbox(!isChecked)) } label: {
-            Image(systemName: isChecked ? "checkmark.square.fill" : "square")
-                .font(.title3)
-                .foregroundStyle(isChecked ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-        }
-        .buttonStyle(.plain)
-        .disabled(!isEditable)
-        .accessibilityLabel(property.key)
-        .accessibilityValue(isChecked ? "Checked" : "Unchecked")
+        TickingCheckboxButton(isChecked: isChecked) { commit(.checkbox(!isChecked)) }
+            .font(.title3)
+            .buttonStyle(.plain)
+            .disabled(!isEditable)
+            .accessibilityLabel(property.key)
+            .accessibilityValue(isChecked ? "Checked" : "Unchecked")
     }
 
     /// A list's items, which wrap like text, the field for a new item after the last one, and its suggestions.

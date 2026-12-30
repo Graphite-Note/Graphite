@@ -5,8 +5,8 @@
  * Description: Drawing on an image: the drawing is a new file beside it, which the note's embeds of the image then show.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 29/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -42,6 +42,7 @@ extension WorkspaceModel {
             let picture = try await Task.detached(priority: .userInitiated) {
                 try DrawingPictures.picture(from: snapshot.data, canvasWidth: canvasWidth)
             }.value
+            drawingBeingEdited.sourceFrame = DrawingZoom.frameOnScreen(ofPictureAt: imagePath)
             drawingBeingEdited.request = DrawingEditorRequest(
                 target: .drawingOnImage(imagePath: imagePath, notePath: notePath), title: imagePath.name, initialStrokeData: Data(),
                 canvasWidth: canvasWidth, background: .white, format: preferences.drawingFormat, backgroundImage: picture)

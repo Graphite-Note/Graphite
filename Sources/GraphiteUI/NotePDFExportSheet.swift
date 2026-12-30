@@ -7,8 +7,8 @@
  *              that saves the PDF where the person picks.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 25/12/2026
+ * Version: 0.5
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -192,6 +192,6 @@ private struct NotePDFExportProgress: View {
         }
         .padding(24)
         .frame(maxWidth: 320)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: GraphiteChrome.menuCornerRadius))
     }
 }

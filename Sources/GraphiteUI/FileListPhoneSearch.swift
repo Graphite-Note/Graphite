@@ -7,8 +7,8 @@
  *              stood above the list reads the field's words. On iPhone Duo a list chosen before the field is up waits for it.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 27/12/2026
+ * Version: 0.6
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -170,6 +170,8 @@ final class PhoneSearchOpening {
     /// A search that neither returned nor ended counts as up after this: twice as long as the field took at the most. At 1.2
     /// seconds a list was shown before the field was up on a busy device, and the field stayed open (HUNT-1196).
     static let longestOpening = Duration.milliseconds(3200)
+    /// The system's keyboard takes this long to go down.
+    static let keyboardLeaveDuration = Duration.milliseconds(300)
     /// Far longer than the search is away when the field comes up, and shorter than anyone takes to search again.
     static let longestAbsence = Duration.milliseconds(100)
     /// The field is let be for this long after the search's return. 20 milliseconds were enough in the simulator.
@@ -240,6 +242,19 @@ final class PhoneSearchOpening {
             let choice = waitingChoice
             waitingChoice = nil
             choice?()
+        }
+    }
+}
+
+extension WorkspaceModel {
+    /// A list chosen in the search: the keyboard leaves first, the field riding down with it, and the list then takes the
+    /// search's place. Changed in one step, the field stayed at the keyboard's height over the new list (film audit, F3).
+    /// The caller gives up the field's focus right after asking.
+    func showSidebarPanel(_ panel: SidebarPanel, onceKeyboardLeaves hasKeyboard: Bool) {
+        guard hasKeyboard else { return showSidebarPanel(panel) }
+        Task {
+            do { try await clock.sleep(for: PhoneSearchOpening.keyboardLeaveDuration) } catch { return }
+            showSidebarPanel(panel)
         }
     }
 }

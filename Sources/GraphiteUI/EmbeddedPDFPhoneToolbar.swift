@@ -7,8 +7,8 @@
  *              44 points wide. The wide bar's two zoom buttons and the file's name do not fit a note's column.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 #if canImport(UIKit)
@@ -43,6 +43,8 @@ struct EmbeddedPDFPhoneToolbar<PageField: View, ImageMenu: View>: View {
             Spacer(minLength: 4)
             if let statusText {
                 Text(statusText).font(.caption2).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                    .contentTransition(.opacity)
+                    .transition(.opacity)
             }
             button(isAnnotating ? "Stop Annotating" : "Annotate", systemImage: isAnnotating ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle",
                    isActive: isAnnotating, action: toggleAnnotating)
@@ -60,6 +62,7 @@ struct EmbeddedPDFPhoneToolbar<PageField: View, ImageMenu: View>: View {
         }
         .buttonStyle(.borderless)
         .padding(.horizontal, 4)
+        .animation(GraphiteMotion.animation(for: .control), value: statusText)
         .frame(height: Self.height)
         // A bar stops growing at the largest standard text size, as the system's bars do.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)

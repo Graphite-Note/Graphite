@@ -95,9 +95,9 @@ enum CodeSyntaxColors {
     /// system color given another opacity is drawn for the wrong appearance outside text.
     private static let indentationGuideColor = PlatformColor.primaryText(opacity: 0.14, increasedContrastOpacity: 0.3)
 
-    /// The corner radius of a code block: the theme's, else 4 points.
+    /// The corner radius of a code block: the theme's, else a block's in a note.
     static func blockCornerRadius(theme: NoteThemeStyle?) -> CGFloat {
-        theme?.codeBlockRadius.map { radius in CGFloat(min(radius, 24)) } ?? 4
+        theme?.codeBlockRadius.map { radius in CGFloat(min(radius, 24)) } ?? GraphiteChrome.blockCornerRadius
     }
 
     private static let graphiteBlockBorder = PlatformColor.appearanceDependent(AppearanceVariants(

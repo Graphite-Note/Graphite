@@ -6,8 +6,8 @@
  *              the Notion importer as a plugin, the progress card while it is imported, and the summary when it ends.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 24/12/2026
+ * Version: 0.9
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -177,9 +177,14 @@ struct NoteAppImportSummarySheet: View {
 struct NoteAppImportCard: View {
     let session: NoteAppImportSession?
 
+    var isShown: Bool {
+        if case .importing? = session?.state { true } else { false }
+    }
+
     var body: some View {
         if let session, case .importing(let progress, let isPaused, let isCancelling) = session.state {
             NoteAppImportProgressCard(progress: progress, isPaused: isPaused, isCancelling: isCancelling, session: session)
+                .transition(GraphiteMotion.slide(from: .top).combined(with: .opacity))
         }
     }
 }

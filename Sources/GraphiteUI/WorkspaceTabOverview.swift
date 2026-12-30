@@ -14,6 +14,7 @@ extension WorkspaceModel {
 
     /// Covers the window with every open tab as a card, the sides on screen captured first.
     func presentTabOverview(_ overview: TabOverviewModel) {
+        overview.currentLayout = { [weak self] in self?.layout }
         overview.present(layout: layout, vaultIdentifier: currentVaultIdentifier, previewLoader: libraryPreviewLoader)
     }
 

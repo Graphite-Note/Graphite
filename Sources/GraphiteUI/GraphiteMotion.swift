@@ -53,6 +53,15 @@ enum GraphiteMotion {
         #endif
     }
 
+    /// How long a role's spring takes to settle, for what steps a spring of its own frame by frame (`CameraSpring`).
+    static func settleSeconds(for role: MotionRole) -> Double {
+        switch role {
+        case .control: controlSettleSeconds
+        case .surface: surfaceSettleSeconds
+        case .thrown: thrownSettleSeconds
+        }
+    }
+
     /// The spring for a role, or none when Reduce Motion is on.
     static func animation(for role: MotionRole) -> Animation? {
         isReduced ? nil : spring(for: role)

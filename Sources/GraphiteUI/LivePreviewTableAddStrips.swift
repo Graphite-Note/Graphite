@@ -6,8 +6,8 @@
  *              Obsidian.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 17/11/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -121,28 +121,35 @@ private struct AddStrip: View {
     let add: () -> Void
     @Environment(\.accent) private var accent
     @State private var isHighlighted = false
+    /// Whether a finger is down on the strip's "+".
+    @State private var isPressed = false
 
     #if canImport(UIKit)
     private static let touchTargetSide: CGFloat = 44
     #endif
 
     var body: some View {
-        ZStack {
+        let isLit = isHighlighted || isPressed
+        return ZStack {
             RoundedRectangle(cornerRadius: 3)
-                .fill(isHighlighted ? AnyShapeStyle(accent.opacity(0.22)) : AnyShapeStyle(.secondary.opacity(0.14)))
+                .fill(isLit ? AnyShapeStyle(accent.opacity(0.22)) : AnyShapeStyle(.secondary.opacity(0.14)))
             Image(systemName: "plus")
                 .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(isHighlighted ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary))
+                .foregroundStyle(isLit ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary))
         }
+        // Lit at touch-down and eased back, as a Notes table's handle.
+        .animation(isPressed ? nil : GraphiteMotion.animation(for: .control), value: isPressed)
         .frame(width: frame.width, height: frame.height)
         .contentShape(Rectangle())
         #if canImport(UIKit)
         .allowsHitTesting(false)
         .overlay {
-            Color.clear
-                .frame(width: Self.touchTargetSide, height: Self.touchTargetSide)
-                .contentShape(Rectangle())
-                .onTapGesture(perform: add)
+            Button(action: add) {
+                Color.clear
+                    .frame(width: Self.touchTargetSide, height: Self.touchTargetSide)
+                    .contentShape(Rectangle())
+            }
+                .buttonStyle(AddStripPressStyle(isPressed: $isPressed))
                 // Outside the table, the text selection's overlay took the tap (HUNT-328): only
                 // the table layer itself was left out of it.
                 .modifier(TableControlOutsideTextSelection())
@@ -163,3 +170,14 @@ private struct AddStrip: View {
         .offset(x: frame.minX, y: frame.minY)
     }
 }
+
+#if canImport(UIKit)
+/// Tells the strip while a finger is down on its "+", which is clear and draws nothing of its own.
+private struct AddStripPressStyle: ButtonStyle {
+    @Binding var isPressed: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.onChange(of: configuration.isPressed) { _, pressed in isPressed = pressed }
+    }
+}
+#endif

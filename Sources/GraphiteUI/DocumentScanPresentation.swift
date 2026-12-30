@@ -73,7 +73,7 @@ struct DocumentScanProgressOverlay: View {
                 }
                 .padding(24)
                 .frame(maxWidth: 320)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: GraphiteChrome.paletteCornerRadius, style: .continuous))
             }
             .ignoresSafeArea()
             .accessibilityElement(children: .contain)

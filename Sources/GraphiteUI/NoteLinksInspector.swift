@@ -6,8 +6,8 @@
  *              and map.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.21
- * Date: 27/12/2026
+ * Version: 0.22
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -194,10 +194,25 @@ struct NoteLinksInspector: View {
             if showsMentions { Task { await loadUnlinkedMentions() } }
         }
         // Another note's outline, links and mentions are not shown under this one while
-        // its own are read.
-        .onChange(of: session.path) {
-            outline = []; outgoing = []; tags = []; footnotes = []
-            linkedMentions = []; linkingNoteCount = 0; unlinkedMentions = []; unlinkedMentionsAreCut = false
+        // its own are read. The same note under another name keeps what was read of it.
+        .onChange(of: PanelNote(session: ObjectIdentifier(session), path: session.path)) { earlier, shown in
+            if shown.isRenamed(from: earlier) {
+                keepNoteParts(of: earlier.path, under: shown.path)
+            } else if shown.path != earlier.path {
+                outline = []; outgoing = []; tags = []; footnotes = []
+                linkedMentions = []; linkingNoteCount = 0; unlinkedMentions = []; unlinkedMentionsAreCut = false
+            }
+        }
+    }
+
+    /// A renamed or moved note: its text is the same, so the panels stay as they are. Taken for another note, the outline
+    /// was gone for the frames it took to read it again (film audit, F6).
+    private func keepNoteParts(of earlierPath: VaultPath, under path: VaultPath) {
+        if notePartsReadPath == earlierPath { notePartsReadPath = path }
+        if linkedMentionsReadPath == earlierPath { linkedMentionsReadPath = path }
+        if unlinkedMentionsReadPath == earlierPath { unlinkedMentionsReadPath = path }
+        if let folded = workspace.sidePanels.foldedOutline, folded.path == earlierPath {
+            workspace.sidePanels.foldedOutline = WindowSidePanels.FoldedOutline(path: path, headings: folded.headings)
         }
     }
 
@@ -409,4 +424,12 @@ struct NoteLinksInspector: View {
             EmptyView()
         }
     }
+}
+
+/// The note a side panel shows: the session that holds it, which a rename keeps, and the path it has now.
+struct PanelNote: Equatable {
+    let session: ObjectIdentifier
+    let path: VaultPath
+
+    func isRenamed(from earlier: PanelNote) -> Bool { session == earlier.session && path != earlier.path }
 }

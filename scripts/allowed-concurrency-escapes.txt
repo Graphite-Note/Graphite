@@ -53,7 +53,7 @@ Sources/GraphiteUI/PDFAnnotationCoordinator.swift      assumeIsolated x2  # seed
 Sources/GraphiteUI/SidePencilToolboxes.swift           assumeIsolated  # moved here from PDFAnnotationCoordinator.swift: the toolbox posts on the main actor
 Sources/GraphiteUI/PDFManualScrollObservation.swift    assumeIsolated     # moved from PDFViewPageObserver: a local event monitor is called on the main thread
 Sources/GraphiteUI/PDFViewPageObserver.swift           assumeIsolated x5  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)
-Sources/GraphiteUI/GraphiteRootView.swift              assumeIsolated x1  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)
+Sources/GraphiteUI/BackgroundTaskAssertion.swift       assumeIsolated x1  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)
 Sources/GraphiteUI/HistoryCanvasView.swift             assumeIsolated x4  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)
 Sources/GraphiteUI/InkSelection.swift                  assumeIsolated x1  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)
 Sources/GraphiteUI/MarkdownEditorRetention.swift       assumeIsolated x1  # seeded from the snapshot (architecture.md 8.4); state the thread at the site (CC 28)

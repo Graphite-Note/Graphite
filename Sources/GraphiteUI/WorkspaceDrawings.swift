@@ -5,8 +5,8 @@
  * Description: Opens the drawing editor for a new or an existing drawing, and saves what is drawn.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 29/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 #if canImport(UIKit)
@@ -32,6 +32,7 @@ extension WorkspaceModel {
         do {
             let location = try path.url(in: root)
             let drawing = try await DrawingFileService(writer: store.writer).openForEditing(location)
+            drawingBeingEdited.sourceFrame = DrawingZoom.frameOnScreen(ofPictureAt: path)
             drawingBeingEdited.request = DrawingEditorRequest(
                 target: .existingDrawing(path: path, location: location, revision: drawing.revision),
                 title: path.name, initialStrokeData: drawing.payload.strokes, canvasWidth: drawing.payload.width,

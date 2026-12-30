@@ -91,30 +91,12 @@ extension CanvasSession {
             return
         }
         stopPanGlide()
-        if let node = nodeWithHandles {
-            let viewFrame = viewport.viewFrame(forBoardFrame: frame(of: node))
-            var nearest: (drag: CanvasDrag, distance: CGFloat, connectionSide: CanvasSide?)?
-            func consider(_ drag: CanvasDrag, at position: CGPoint, connectionSide: CanvasSide? = nil) {
-                let distance = hypot(viewPoint.x - position.x, viewPoint.y - position.y)
-                guard distance <= TouchMetrics.handleReach, nearest.map({ nearest in distance < nearest.distance }) ?? true else { return }
-                nearest = (drag, distance, connectionSide)
+        if let node = nodeWithHandles, let grabbed = grabbedHandle(atViewPoint: viewPoint) {
+            activeDrag = grabbed.drag
+            if let connectionSide = grabbed.connectionSide {
+                pendingConnection = CanvasPendingConnection(fromNodeIdentifier: node.id, fromSide: connectionSide, endPoint: viewport.boardPoint(forViewPoint: viewPoint))
             }
-            let middle = viewFrame.insetBy(dx: min(TouchMetrics.handleReach, viewFrame.width * TouchMetrics.handleReachShareOfSide),
-                                           dy: min(TouchMetrics.handleReach, viewFrame.height * TouchMetrics.handleReachShareOfSide))
-            for handle in CanvasResizeHandle.allCases where !middle.contains(viewPoint) {
-                consider(.resizing(nodeIdentifier: node.id, handle: handle, originalFrame: frame(of: node)), at: handle.position(on: viewFrame))
-            }
-            // A card that shares its `id` with another cannot be named by a connection.
-            if node.id == node.identifierInFile {
-                for side in CanvasSide.allCases { consider(.connecting, at: connectionDotPosition(for: side, ofViewFrame: viewFrame), connectionSide: side) }
-            }
-            if let nearest {
-                activeDrag = nearest.drag
-                if let connectionSide = nearest.connectionSide {
-                    pendingConnection = CanvasPendingConnection(fromNodeIdentifier: node.id, fromSide: connectionSide, endPoint: viewport.boardPoint(forViewPoint: viewPoint))
-                }
-                return
-            }
+            return
         }
         if case .node(let identifier)? = target(atViewPoint: viewPoint, includesEdges: false) {
             if !selectedNodeIdentifiers.contains(identifier) {

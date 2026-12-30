@@ -6,8 +6,8 @@
  *              Delete for all of them on the iPad, and plugins' actions on them; Done ends picking.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -40,6 +40,8 @@ struct SidebarPickingBar: View {
             Text(Self.countText(pickedFiles.count))
                 .font(.callout).foregroundStyle(.secondary)
                 .lineLimit(1)
+                .contentTransition(.numericText(value: Double(pickedFiles.count)))
+                .animation(GraphiteMotion.animation(for: .control), value: pickedFiles.count)
                 .accessibilityIdentifier("sidebarPickedCount")
             Spacer(minLength: 8)
             if offersFileActions { fileActions }
@@ -96,6 +98,32 @@ struct SidebarPickingBar: View {
     }
 }
 
+/// The picking bar under the sidebar's list, risen from the bottom edge while files are picked and gone otherwise. A
+/// modifier that is always there, so the list above it is the same list either way.
+struct SidebarPickingBarPlacement: ViewModifier {
+    let bar: SidebarPickingBar?
+
+    func body(content: Content) -> some View {
+        content
+            #if os(macOS)
+            .safeAreaBar(edge: .bottom, spacing: 0) { placedBar }
+            #else
+            .safeAreaInset(edge: .bottom, spacing: 0) { placedBar }
+            #endif
+            .animation(GraphiteMotion.commandAnimation(for: .control), value: bar != nil)
+    }
+
+    @ViewBuilder private var placedBar: some View {
+        if let bar {
+            bar
+                #if !os(macOS)
+                .background(.bar)
+                #endif
+                .transition(GraphiteMotion.slide(from: .bottom).combined(with: .opacity))
+        }
+    }
+}
+
 extension VaultSidebar {
     /// The bar of the sidebar's list: Done ends picking, Move asks for a folder, Delete goes through the policy and gives one
     /// Undo (`WorkspaceModel.delete(_:)`), plugins' actions show when asked for or, with Select, when there are some.
@@ -103,11 +131,11 @@ extension VaultSidebar {
         SidebarPickingBar(pickedFiles: pickedFiles, offersFileActions: offersFileActions,
                           offersPluginActions: !offersFileActions || workspace.communityPlugins.offersFileActions,
                           deletionMethod: workspace.vaultSettings.deletionMethod, deletionAsksFirst: workspace.deletionAsksFirst(undoIsVisible: true),
-                          done: { [workspace] in workspace.pickedSidebarFiles = nil }, move: { [workspace] paths in workspace.fileSheet = .moveItems(paths) },
+                          done: { [workspace] in workspace.endPickingFiles() }, move: { [workspace] paths in workspace.fileSheet = .moveItems(paths) },
                           delete: { [workspace] paths in
                               Task {
                                   await workspace.delete(paths)
-                                  workspace.pickedSidebarFiles = nil
+                                  workspace.endPickingFiles()
                               }
                           },
                           showPluginActions: { [workspace] paths in Task { await workspace.pluginsActingHere().showFileActions(for: paths) } })
@@ -117,4 +145,17 @@ extension VaultSidebar {
 private extension CommunityPluginHost {
     /// Whether any plugin has an action on files.
     var offersFileActions: Bool { isRuntimeRunning && hasFileMenuItems }
+}
+
+extension WorkspaceModel {
+    /// Begins picking several files in the sidebar's list, which search results give way to.
+    func beginPickingFiles() {
+        sidebarSearch.query = ""
+        withAnimation(GraphiteMotion.commandAnimation(for: .control)) { pickedSidebarFiles = [] }
+    }
+
+    func endPickingFiles() {
+        guard pickedSidebarFiles != nil else { return }
+        withAnimation(GraphiteMotion.commandAnimation(for: .control)) { pickedSidebarFiles = nil }
+    }
 }

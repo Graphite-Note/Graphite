@@ -6,8 +6,8 @@
  *              palette.
  *
  * Authors: Bahey Shalash
- * Version: 0.13
- * Date: 22/12/2026
+ * Version: 0.14
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -25,6 +25,8 @@ struct PencilToolButtons {
     let toolbox: PencilToolbox
     let rowHeight: CGFloat
     var density: PencilToolRowLayout.Density = .regular
+    /// False where the row draws one fill that slides between its buttons (`PencilSelectionPill`).
+    var drawsSelectionFill = true
 
     private var selectedFill: AnyShapeStyle { PencilToolbarMetrics.selectedFill }
 
@@ -35,7 +37,7 @@ struct PencilToolButtons {
             if isInUse { tapOnPresetInUse() } else { toolbox.usePreset(at: presetIndex) }
         } label: {
             glyphLabel(PencilToolGlyph(tool: .ink(preset.ink), inkHex: preset.colorHex, inkOpacity: preset.opacity, isInUse: isInUse,
-                                       side: density.toolSide))
+                                       side: density.toolSide, drawsFill: drawsSelectionFill))
         }
         .buttonStyle(.plain)
         .pointerHoverHighlight(in: toolHoverShape)
@@ -50,7 +52,8 @@ struct PencilToolButtons {
         return Button {
             if isInUse, let tapOnToolInUse { tapOnToolInUse() } else { toolbox.use(kind) }
         } label: {
-            glyphLabel(PencilToolGlyph(tool: PencilToolGlyph.Tool(kind: kind), isInUse: isInUse, side: density.toolSide))
+            glyphLabel(PencilToolGlyph(tool: PencilToolGlyph.Tool(kind: kind), isInUse: isInUse, side: density.toolSide,
+                                       drawsFill: drawsSelectionFill))
         }
         .buttonStyle(.plain)
         .pointerHoverHighlight(in: toolHoverShape)
@@ -79,7 +82,8 @@ struct PencilToolButtons {
                 .fill(.primary)
                 .frame(width: diameter, height: diameter)
                 .frame(width: side, height: side)
-                .background(isChosen ? selectedFill : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: GraphiteChrome.cornerRadius, style: .continuous))
+                .background(isChosen && drawsSelectionFill ? selectedFill : AnyShapeStyle(.clear),
+                            in: RoundedRectangle(cornerRadius: GraphiteChrome.cornerRadius, style: .continuous))
                 .frame(width: density.sizePitch, height: rowHeight)
                 .contentShape(Rectangle())
         }
@@ -119,9 +123,12 @@ struct PencilToolButtons {
             // the physical iPad measured 2.65 to 1.
             .overlay { Circle().strokeBorder(Color.primary.opacity(0.6), lineWidth: 1) }
             .frame(width: density.swatchDiameter, height: density.swatchDiameter)
-            // A ring, so the color in use is marked by shape as well.
+            // A ring, so the color in use is marked by shape as well. It grows into place on the color chosen.
             .overlay {
-                if isInUse { Circle().strokeBorder(.primary, lineWidth: 2).frame(width: density.swatchRingDiameter, height: density.swatchRingDiameter) }
+                Circle().strokeBorder(.primary, lineWidth: 2).frame(width: density.swatchRingDiameter, height: density.swatchRingDiameter)
+                    .scaleEffect(isInUse ? 1 : 0.7)
+                    .opacity(isInUse ? 1 : 0)
+                    .animation(GraphiteMotion.animation(for: .control), value: isInUse)
             }
             .frame(width: density.swatchPitch, height: rowHeight)
             .contentShape(Rectangle())
@@ -179,6 +186,7 @@ struct PencilToolGlyph: View {
     let isInUse: Bool
     /// The side of the faint fill of the tool in use: smaller on a narrow bar (`PencilToolRowLayout.Density.toolSide`).
     var side: Double = PencilToolbarMetrics.buttonSide
+    var drawsFill = true
 
     private var symbolName: String {
         switch tool {
@@ -210,13 +218,17 @@ struct PencilToolGlyph: View {
                 }
             }
             .frame(height: 22)
+            // The tool in use stands a little higher than the others.
+            .offset(y: isInUse ? -1 : 0)
+            .scaleEffect(isInUse ? 1.08 : 1)
+            .animation(GraphiteMotion.animation(for: .control), value: isInUse)
             Capsule()
                 .fill(inkColor ?? .clear)
                 .overlay { if inkColor != nil { Capsule().strokeBorder(Color.primary.opacity(0.4), lineWidth: 0.5) } }
                 .frame(width: 16, height: 3)
         }
         .frame(width: side, height: side)
-        .background(isInUse ? PencilToolbarMetrics.selectedFill : AnyShapeStyle(.clear),
+        .background(isInUse && drawsFill ? PencilToolbarMetrics.selectedFill : AnyShapeStyle(.clear),
                     in: RoundedRectangle(cornerRadius: GraphiteChrome.cornerRadius, style: .continuous))
         .accessibilityHidden(true)
     }

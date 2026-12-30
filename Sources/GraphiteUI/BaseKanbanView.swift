@@ -5,8 +5,8 @@
  * Description: The Kanban view of a base.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 26/11/2026
+ * Version: 0.6
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -65,6 +65,10 @@ struct BaseKanbanColumnMetrics {
 struct BaseKanbanView: View {
     /// Obsidian's title for the column of files without a value.
     static let emptyColumnTitle = "None"
+    private static let columnPadding: CGFloat = 10
+    private static let cardCornerRadius: CGFloat = 10
+    /// The cards' corners and their column's share a centre, so the gap between them is even round the corner.
+    private static let columnCornerRadius = cardCornerRadius + columnPadding
 
     let result: BaseQueryResult
     let actions: BaseViewActions
@@ -74,6 +78,8 @@ struct BaseKanbanView: View {
     @State private var targetedGroupID: Int?
     /// The board's visible width, nil until it is first laid out.
     @State private var availableWidth: CGFloat?
+    /// A card moved to another column travels there.
+    @Namespace private var cardMotion
 
     var body: some View {
         if result.view.groupBy == nil {
@@ -82,14 +88,17 @@ struct BaseKanbanView: View {
             } description: {
                 Text("A board has a column for each value of one property. Choose it under Group By in Edit View.")
             }
+            .modifier(EmptyStateBounce(isEnabled: scrollsVertically))
         } else {
             let metrics = BaseKanbanColumnMetrics(availableWidth: availableWidth)
+            let visibleGroups = result.visibleGroups(rowLimit: rowLimit)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: metrics.spacing) {
-                    ForEach(result.visibleGroups(rowLimit: rowLimit)) { visibleGroup in column(visibleGroup, width: metrics.columnWidth) }
+                    ForEach(BaseRowMotion.identified(visibleGroups)) { identifiedGroup in column(identifiedGroup.visibleGroup, width: metrics.columnWidth) }
                 }
                 .scrollTargetLayout()
                 .padding(.vertical, metrics.margin)
+                .animation(GraphiteMotion.animation(for: .control), forArrangement: BaseRowMotion.arrangement(of: visibleGroups))
             }
             // A swipe comes to rest with a column at the leading margin, never cut in half.
             .scrollTargetBehavior(.viewAligned)
@@ -111,12 +120,12 @@ struct BaseKanbanView: View {
                 cardStack(visibleGroup)
             }
         }
-        .padding(10)
+        .padding(Self.columnPadding)
         .frame(width: width, alignment: .topLeading)
         .frame(maxHeight: scrollsVertically ? .infinity : nil, alignment: .top)
-        .background(Color.secondary.opacity(isTargeted ? 0.2 : 0.08), in: RoundedRectangle(cornerRadius: 12))
+        .background(Color.secondary.opacity(isTargeted ? 0.2 : 0.08), in: RoundedRectangle(cornerRadius: Self.columnCornerRadius))
         .overlay {
-            if isTargeted { RoundedRectangle(cornerRadius: 12).strokeBorder(.tint, lineWidth: 2) }
+            if isTargeted { RoundedRectangle(cornerRadius: Self.columnCornerRadius).strokeBorder(.tint, lineWidth: 2) }
         }
         .dropDestination(for: String.self) { droppedPaths, _ in
             drop(droppedPaths, on: group)
@@ -185,11 +194,13 @@ struct BaseKanbanView: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background, in: RoundedRectangle(cornerRadius: 10))
-        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Color.secondary.opacity(0.2)) }
+        .background(.background, in: RoundedRectangle(cornerRadius: Self.cardCornerRadius))
+        .overlay { RoundedRectangle(cornerRadius: Self.cardCornerRadius).strokeBorder(Color.secondary.opacity(0.2)) }
         .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
-        .contentShape(RoundedRectangle(cornerRadius: 10))
+        .contentShape(RoundedRectangle(cornerRadius: Self.cardCornerRadius))
         .onTapGesture { actions.openPath(row.path) }
+        .answersPress(.card, in: RoundedRectangle(cornerRadius: Self.cardCornerRadius))
+        .matchedGeometryEffect(id: row.path, in: cardMotion)
         .modifier(DraggableCard(path: row.path, vaultRoot: actions.vaultRoot, isDraggable: isMovable))
         .contextMenu {
             Button("Open", systemImage: "arrow.up.forward.square") { actions.openPath(row.path) }

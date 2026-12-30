@@ -24,7 +24,7 @@ struct NotebookImportProgressCard: View {
                 .frame(minHeight: GraphiteChrome.minimumTarget)
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: GraphiteChrome.menuCornerRadius, style: .continuous))
         .frame(maxWidth: 480)
         .padding(16)
         .accessibilityElement(children: .contain)

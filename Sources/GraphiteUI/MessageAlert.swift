@@ -6,8 +6,8 @@
  *              the top of the document.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 24/12/2026
+ * Version: 0.8
+ * Date: 30/12/2026
  */
 
 import GraphiteCore
@@ -150,9 +150,10 @@ struct NoticeBanner: View {
                     .frame(minWidth: GraphiteChrome.minimumTarget, minHeight: GraphiteChrome.minimumTarget)
             }
             .padding(.leading, 14).padding(.trailing, 4)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: GraphiteChrome.menuCornerRadius, style: .continuous))
             .frame(maxWidth: 560)
             .padding(12)
+            .swipeToDismiss(toward: .top, contentIdentity: notice) { if self.notice == notice { self.notice = nil } }
             .onHover { isInside in isPointerOver = isInside }
             .accessibilityElement(children: .contain)
             .transition(GraphiteMotion.slide(from: .top))

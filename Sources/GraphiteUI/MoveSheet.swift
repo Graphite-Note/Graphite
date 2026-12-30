@@ -7,8 +7,8 @@
  *              folder it makes. A tap on a folder moves at once.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 14/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -147,7 +147,7 @@ struct MoveSheet: View {
         // One Undo for all of them, and the sidebar's Select, if it picked them, is over.
         Task {
             await workspace.move(paths, into: folder)
-            if workspace.pickedSidebarFiles != nil { workspace.pickedSidebarFiles = nil }
+            workspace.endPickingFiles()
         }
     }
 
@@ -172,7 +172,7 @@ struct MoveSheet: View {
         dismiss()
         Task {
             await workspace.move(paths, intoNewFolderNamed: name, in: parent)
-            if workspace.pickedSidebarFiles != nil { workspace.pickedSidebarFiles = nil }
+            workspace.endPickingFiles()
         }
     }
 

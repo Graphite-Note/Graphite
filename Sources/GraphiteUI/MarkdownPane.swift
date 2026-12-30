@@ -5,8 +5,8 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 1.16
- * Date: 29/12/2026
+ * Version: 1.17
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -169,6 +169,7 @@ struct MarkdownPane: View {
             banner
             noteViews
         }
+        .makesRoomForWarningStrips([session.hasExternalConflict, session.errorMessage != nil])
         .safeAreaInset(edge: .top, spacing: 0) {
             // A note keeps its three-way view control in the window's bar: the row holds Undo and Redo while the note
             // is written, and is not shown while it is read.
@@ -275,12 +276,14 @@ struct MarkdownPane: View {
         if session.hasExternalConflict {
             ExternalChangeBanner(message: "This note changed in another app. Your edits are still here.",
                                  saveCopy: { Task { await saveCopy() } }, useOtherVersion: { noteState.showsReloadConfirmation = true })
+                .arrivesAsWarningStrip()
         } else if let errorMessage = session.errorMessage {
             Label(errorMessage, systemImage: "exclamationmark.circle")
                 .font(.callout).foregroundStyle(.red)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 20).padding(.vertical, 10)
                 .background(.red.opacity(0.08))
+                .arrivesAsWarningStrip()
         }
     }
 

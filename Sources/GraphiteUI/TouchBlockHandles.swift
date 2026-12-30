@@ -6,8 +6,8 @@
  *              lifts the block beside it, a drag moves it, and lifting without moving opens the block's menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 30/12/2026
  */
 
 #if canImport(UIKit)
@@ -32,6 +32,9 @@ final class TouchBlockHandles: NSObject, UIGestureRecognizerDelegate, @preconcur
     private weak var textView: UITextView?
     private(set) var pressRecognizer: UILongPressGestureRecognizer?
     private var handleView: TouchBlockHandleView?
+    /// The tint on the held block.
+    private let blockLift = TouchBlockLift()
+    private var haptics: HapticPlayer?
     private var insertionLine: UIView?
     private var insertionRing: UIView?
     private static let ringDiameter: CGFloat = 9
@@ -58,6 +61,7 @@ final class TouchBlockHandles: NSObject, UIGestureRecognizerDelegate, @preconcur
     func attach(to textView: UITextView) {
         guard pressRecognizer == nil else { return }
         self.textView = textView
+        haptics = HapticPlayer(view: textView, currentSeconds: { CACurrentMediaTime() })
         pressRecognizer = watchPresses(on: textView)
     }
 
@@ -75,6 +79,7 @@ final class TouchBlockHandles: NSObject, UIGestureRecognizerDelegate, @preconcur
 
     /// Hides the handle, as typing does.
     func hide() {
+        blockLift.removeTint(animated: true)
         handleView?.isHidden = true
         hideInsertionMark()
         liftedBlock = nil
@@ -120,8 +125,11 @@ final class TouchBlockHandles: NSObject, UIGestureRecognizerDelegate, @preconcur
             self.handleView = view
             return view
         }()
+        handleView.transform = .identity
         handleView.frame = frame
         handleView.isHidden = false
+        blockLift.pickUp(block.range, handle: handleView, in: textView)
+        haptics?.play(.snap, at: point)
         liftedBlock = block
         cancelTextViewPresses(in: textView)
         pressStart = point
@@ -147,6 +155,8 @@ final class TouchBlockHandles: NSObject, UIGestureRecognizerDelegate, @preconcur
         guard let nearest = BlockHandleDrop.nearest(destinations, to: point.y, heightOf: { destination in
             destinationHeight(destination, source: state.source, in: textView)
         }) else { return }
+        // A tick at each new place the block would go.
+        if dragDestination != nearest.destination { haptics?.play(.selection, at: point) }
         dragDestination = nearest.destination
         showInsertionLine(at: nearest.height, in: textView)
         handleView?.center.y = point.y
@@ -155,8 +165,11 @@ final class TouchBlockHandles: NSObject, UIGestureRecognizerDelegate, @preconcur
     private func drop(in textView: UITextView) {
         guard let block = liftedBlock, let state = noteState() else { return hide() }
         if let destination = dragDestination {
-            if let edit = BlockHandleEditing.moving(block, to: destination, in: state.source) { performOnWholeBlock(edit) }
+            guard let edit = BlockHandleEditing.moving(block, to: destination, in: state.source) else { return hide() }
+            performOnWholeBlock(edit)
             hide()
+            haptics?.play(.snap, at: handleView?.center ?? .zero)
+            blockLift.settle(on: NSRange(location: edit.selectionAfter.location, length: block.range.length), in: textView)
             return
         }
         hideInsertionMark()

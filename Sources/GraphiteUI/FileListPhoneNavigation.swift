@@ -6,8 +6,8 @@
  *              ••• menu, and the bar of a list opened over the files, which goes back one level at a time.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 27/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -25,6 +25,20 @@ struct FileListPhonePage: Equatable {
     /// The name of the list the back button returns to.
     let backTitle: String
     let backStep: BackStep
+
+    /// How deep the page is: the files are at 0, a list at 1, one property's values at 2, a search from either at 3.
+    var depth: Int {
+        switch backStep {
+        case .showFiles: 1
+        case .closeProperty: 2
+        case .endSearch: 3
+        }
+    }
+
+    /// The depth of the page the swipe back slides away to; nil from a search, which is presented over the list.
+    var depthSwipedBackTo: Int? {
+        backStep == .endSearch ? nil : depth - 1
+    }
 
     /// The size of the bar's names, the system's for its titles at every text size.
     static let barNameSize: CGFloat = 17
@@ -149,6 +163,9 @@ struct FileListPhonePageFollowing: ViewModifier {
     /// A search ended while a note was in front, whose field leaves once the list is: out of the window, the field's presentation
     /// is not to be touched (HUNT-183).
     @State private var endsSearchWhenInFront = false
+    #if canImport(UIKit)
+    @State private var pagePictures = FileListPagePictures()
+    #endif
 
     private struct Requests: Equatable {
         let searchEnd: PhoneSearchEnd
@@ -158,7 +175,10 @@ struct FileListPhonePageFollowing: ViewModifier {
     func body(content: Content) -> some View {
         scrubbingBack(content)
             #if canImport(UIKit)
-            .background { if page != nil { FileListPageBackSwipe(goBack: goBack) } }
+            .background { if PencilToolbarStyle.isPhone { FileListPagePictureTaker(depth: page?.depth ?? 0, pictures: pagePictures) } }
+            .background {
+                if let page { FileListPageBackSwipe(depthBehind: page.depthSwipedBackTo, pictures: pagePictures, goBack: goBack) }
+            }
             #endif
             .onChange(of: isSearching) { _, isSearching in
                 searchOpening.searchingChanged(to: isSearching, clock: clock, reopen: reopenSearch)

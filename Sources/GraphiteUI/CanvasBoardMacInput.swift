@@ -8,8 +8,8 @@
  *              zooms; Delete, ⌘A, Escape and Edit › Undo act on the board's own history.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 23/12/2026
+ * Version: 0.6
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -56,35 +56,26 @@ struct CanvasBoardHost: View {
     @State private var clicks = CanvasBoardMacClicks()
     @State private var isDragging = false
     @State private var lastMagnification: CGFloat = 1
+    /// Goes back to false however the pinch ends, cancelled ones included.
+    @GestureState private var isPinching = false
+    @State private var pointer = CanvasPointer()
 
     var body: some View {
         CanvasBoardView(session: session, environment: environment)
             .background { CanvasBoardMacKeyView(session: session, keys: keys) }
-            .dragThatAlwaysEnds(minimumDistance: 4, changed: { drag in
-                if !isDragging {
-                    isDragging = true
-                    session.beginDrag(atViewPoint: drag.startLocation)
-                    claimKeyboardWhileWriting()
-                }
-                session.continueDrag(translation: drag.translation, atViewPoint: drag.location)
-            }, ended: { drag in
-                isDragging = false
-                // A board let go with the mouse stops where it is: the trackpad's scrolling coasts by itself.
-                session.endDrag(isCancelled: drag == nil)
-            })
+            .dragThatAlwaysEnds(minimumDistance: 4, changed: continueDrag, ended: endDrag)
+            .onContinuousHover(perform: hover)
+            .modifier(CanvasPointerShape(pointer: pointer))
             // Another tab shown in the middle of a drag: the board comes back as it was before it.
             .onDisappear {
                 isDragging = false
                 session.endDrag(isCancelled: true)
+                endPinch()
             }
-            .simultaneousGesture(MagnifyGesture()
-                .onChanged { magnify in
-                    var viewport = session.viewport
-                    viewport.zoom(by: magnify.magnification / lastMagnification, around: magnify.startLocation)
-                    session.viewport = viewport
-                    lastMagnification = magnify.magnification
-                }
-                .onEnded { _ in lastMagnification = 1 })
+            .simultaneousGesture(magnifyGesture)
+            .onChange(of: isPinching) { _, isPinching in
+                if !isPinching { endPinch() }
+            }
             // A label named or a card typed in gives the keyboard back to the board, so ⌘Z and Delete act on it again.
             .onChange(of: session.textEdit == nil && session.nameRequest == nil) { _, isNothingTyped in
                 guard isNothingTyped, session.isWriting else { return }
@@ -100,6 +91,50 @@ struct CanvasBoardHost: View {
                 clicks.take(clickNumber: NSApp.currentEvent?.clickCount ?? 1, at: location,
                             modifiers: NSEvent.modifierFlags, in: session, claimKeyboard: claimKeyboardWhileWriting)
             }
+    }
+
+    private func continueDrag(_ drag: DragGesture.Value) {
+        if !isDragging {
+            isDragging = true
+            session.beginDrag(atViewPoint: drag.startLocation)
+            claimKeyboardWhileWriting()
+        }
+        session.continueDrag(translation: drag.translation, atViewPoint: drag.location)
+        pointer.show(session.draggingCursor)
+    }
+
+    /// A board let go with the mouse stops where it is: the trackpad's scrolling coasts by itself. Nil for a drag the
+    /// system took away.
+    private func endDrag(_ drag: DragGesture.Value?) {
+        isDragging = false
+        session.endDrag(isCancelled: drag == nil)
+        pointer.show(drag.flatMap { drag in session.pointerCursor(atViewPoint: drag.location) })
+    }
+
+    private func hover(_ phase: HoverPhase) {
+        guard !isDragging else { return }
+        switch phase {
+        case .active(let location): pointer.show(session.pointerCursor(atViewPoint: location))
+        case .ended: pointer.show(nil)
+        }
+    }
+
+    private var magnifyGesture: some Gesture {
+        MagnifyGesture()
+            .updating($isPinching) { _, isPinching, _ in isPinching = true }
+            .onChanged { magnify in
+                if session.pinchZoom == nil {
+                    lastMagnification = 1
+                    session.beginPinch()
+                }
+                session.continuePinch(by: magnify.magnification / lastMagnification, around: magnify.startLocation)
+                lastMagnification = magnify.magnification
+            }
+    }
+
+    private func endPinch() {
+        lastMagnification = 1
+        session.endPinch()
     }
 
     private func claimKeyboardWhileWriting() {
@@ -188,6 +223,8 @@ final class CanvasBoardMacKeyNSView: NSView, NSUserInterfaceValidations {
     private var scrollMonitor: Any?
     private var menuMonitor: Any?
     private var scrollGesture = MacScrollGesture()
+    /// When the last scroll arrived, to tell a momentum's speed.
+    private var lastScrollSeconds: TimeInterval = 0
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { session?.isWriting ?? false }
@@ -269,8 +306,17 @@ final class CanvasBoardMacKeyNSView: NSView, NSUserInterfaceValidations {
         }
         guard isTaken, let session, !isHiddenOrHasHiddenAncestor else { return false }
         let deltaX = event.scrollingDeltaX, deltaY = event.scrollingDeltaY, hasPreciseDeltas = event.hasPreciseScrollingDeltas
+        let seconds = event.timestamp - lastScrollSeconds
+        lastScrollSeconds = event.timestamp
+        if hasPreciseDeltas, !scrollGesture.holdsCommand, let step = TrackpadScrollStep(phase: event.phase, momentumPhase: event.momentumPhase) {
+            session.scrollByTrackpad(by: CanvasBoardScroll.panTranslation(deltaX: deltaX, deltaY: deltaY, hasPreciseDeltas: true),
+                                     step: step, seconds: seconds)
+            return true
+        }
         // Fingers put on the trackpad or lifted from it are told as scrolls of nothing.
         guard deltaX != 0 || deltaY != 0 else { return true }
+        session.stopViewportAnimation()
+        session.stopPanGlide()
         var viewport = session.viewport
         if scrollGesture.holdsCommand {
             viewport.zoom(by: CanvasBoardScroll.zoomFactor(deltaY: deltaY, hasPreciseDeltas: hasPreciseDeltas),

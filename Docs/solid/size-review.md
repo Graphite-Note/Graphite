@@ -241,6 +241,7 @@ These rows review every item that had no row at the first 70. They were measured
 | `Sources/GraphiteUI/CommunityPluginHost.swift` | `CommunityPluginHost.load` | 44 | one concept | It loads one plugin: its package, the page's answer, and the state each outcome leaves. |
 | `Sources/GraphiteUI/GraphCanvas.swift` | `GraphCanvas.body` | 45 | one concept | One canvas with its gestures and what it follows, each a call to a named function. |
 | `Sources/GraphiteUI/WorkspacePanes.swift` | `TabBar.body` | 64 | one concept | It lays out one tab strip with its tools and controls; its drop closures call workspace intents. |
+| `Sources/GraphiteUI/WorkspacePanes.swift` | `TabGroupPane.body` | 43 | one concept | It stacks one side's tab bar, banner and document, or the library home over them; each part is its own view. |
 | `Sources/GraphiteCore/BaseDateSupport.swift` | `BaseDateFormatting.text` | 63 | one concept | It is a mapping switch with one case per moment.js token (`CC-BASES-01` records it as a table written as code). |
 | `Sources/GraphiteCore/NoteProperties.swift` | `NoteProperties.splicedYAML` | 63 | one concept | It splices changed properties into the original YAML lines and checks that the result reads back the same, one operation with its own safety check. |
 | `Sources/GraphiteUI/AppIconSettingsSection.swift` | `AppIconSettingsSection.body` | 63 | one concept | It lays out the app icon choices and the failure alert; the icon change itself is `changeIcon`. |

@@ -7,8 +7,8 @@
  *              its button.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -30,10 +30,10 @@ struct BaseControlRow: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                pieceButton("Filter", systemImage: "line.3.horizontal.decrease", count: filterCount, piece: .filter)
-                pieceButton("Sort", systemImage: "arrow.up.arrow.down", count: model.selectedView?.sort.count ?? 0, piece: .sort)
-                pieceButton("Group", systemImage: "rectangle.3.group", count: model.selectedView?.groupBy == nil ? 0 : 1, piece: .group)
-                pieceButton(model.selectedView?.type == .table ? "Columns" : "Properties", systemImage: "tablecells", count: 0, piece: .columns)
+                pieceButton("Filter", count: filterCount, piece: .filter)
+                pieceButton("Sort", count: model.selectedView?.sort.count ?? 0, piece: .sort)
+                pieceButton("Group", count: model.selectedView?.groupBy == nil ? 0 : 1, piece: .group)
+                pieceButton(model.selectedView?.type == .table ? "Columns" : "Properties", count: 0, piece: .columns)
                 Button("Undo", systemImage: "arrow.uturn.backward") { controls.perform { [model] in await model.undoNewestEdit() } }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.bordered)
@@ -52,14 +52,24 @@ struct BaseControlRow: View {
         (model.filterGroup(scope: .thisView)?.conditionCount ?? 0) + (model.filterGroup(scope: .everyView)?.conditionCount ?? 0)
     }
 
-    private func pieceButton(_ title: String, systemImage: String, count: Int, piece: BaseControlSheet) -> some View {
+    private func pieceButton(_ title: String, count: Int, piece: BaseControlSheet) -> some View {
         Button { controls.openSheet = piece } label: {
             // The text is the label colour either way, as grey text on the grey fill was about 2.8:1; a piece with something
             // set shows it by an accent fill and the count in its name.
-            Label(count > 0 ? "\(title) \(count)" : title, systemImage: systemImage)
-                .labelStyle(.titleOnly)
-                .foregroundStyle(Color.primary)
+            // The count is a word of its own, so the capsule stretches to take it and its digits roll.
+            HStack(spacing: 4) {
+                Text(title)
+                if count > 0 {
+                    Text(count, format: .number)
+                        .monospacedDigit()
+                        .contentTransition(.numericText(value: Double(count)))
+                        .transition(.opacity)
+                }
+            }
+            .foregroundStyle(Color.primary)
         }
+        .animation(GraphiteMotion.animation(for: .control), value: count)
+        .accessibilityLabel(count > 0 ? "\(title) \(count)" : title)
         .font(.subheadline)
         .buttonStyle(.bordered)
         .buttonBorderShape(.capsule)

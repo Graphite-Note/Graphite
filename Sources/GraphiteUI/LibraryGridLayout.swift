@@ -6,8 +6,8 @@
  *              highest tile, its names measured shortly before the row scrolls on screen.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 26/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 #if os(iOS)
@@ -32,6 +32,12 @@ final class LibraryGridLayout: UICollectionViewLayout {
     private(set) var rows = LibraryGridRows(rowCount: 0, estimatedHeight: 0)
     private var itemCount = 0
     private var needsMeasuring = true
+    /// Where the tiles on screen stood before the listing changed.
+    var leavingFrames: [IndexPath: CGRect] = [:]
+    private var arrivingItems: Set<IndexPath> = []
+    private var leavingItems: Set<IndexPath> = []
+    /// The scale a tile that comes grows from, and one that goes shrinks to.
+    private static let absentTileScale: CGFloat = 0.8
 
     /// Forgets every row's height, after the tiles, their names or the text size changed.
     func measureAgain() {
@@ -40,6 +46,12 @@ final class LibraryGridLayout: UICollectionViewLayout {
     }
 
     // MARK: Layout
+
+    /// Tiles that come, go or change places change what each row holds, however many tiles there are after it.
+    override func invalidateLayout(with context: UICollectionViewLayoutInvalidationContext) {
+        if context.invalidateDataSourceCounts { needsMeasuring = true }
+        super.invalidateLayout(with: context)
+    }
 
     override func prepare() {
         super.prepare()
@@ -110,6 +122,45 @@ final class LibraryGridLayout: UICollectionViewLayout {
     func firstItem(below height: CGFloat) -> Int? {
         guard rows.count > 0 else { return nil }
         return min(rows.rows(from: height, to: .greatestFiniteMagnitude).lowerBound, rows.count - 1) * columns.count
+    }
+
+    // MARK: Tiles coming and going
+
+    override func prepare(forCollectionViewUpdates updateItems: [UICollectionViewUpdateItem]) {
+        super.prepare(forCollectionViewUpdates: updateItems)
+        for update in updateItems {
+            if update.updateAction == .insert, let indexPath = update.indexPathAfterUpdate { arrivingItems.insert(indexPath) }
+            if update.updateAction == .delete, let indexPath = update.indexPathBeforeUpdate { leavingItems.insert(indexPath) }
+        }
+    }
+
+    override func finalizeCollectionViewUpdates() {
+        super.finalizeCollectionViewUpdates()
+        arrivingItems = []
+        leavingItems = []
+        leavingFrames = [:]
+    }
+
+    override func initialLayoutAttributesForAppearingItem(at itemIndexPath: IndexPath) -> UICollectionViewLayoutAttributes? {
+        guard arrivingItems.contains(itemIndexPath), itemIndexPath.item < itemCount else {
+            return super.initialLayoutAttributesForAppearingItem(at: itemIndexPath)
+        }
+        return absent(attributes(ofItemAt: itemIndexPath.item))
+    }
+
+    override func finalLayoutAttributesForDisappearingItem(at itemIndexPath: IndexPath) -> UICollectionViewLayoutAttributes? {
+        guard leavingItems.contains(itemIndexPath), let frame = leavingFrames[itemIndexPath] else {
+            return super.finalLayoutAttributesForDisappearingItem(at: itemIndexPath)
+        }
+        let attributes = UICollectionViewLayoutAttributes(forCellWith: itemIndexPath)
+        attributes.frame = frame
+        return absent(attributes)
+    }
+
+    private func absent(_ attributes: UICollectionViewLayoutAttributes) -> UICollectionViewLayoutAttributes {
+        attributes.alpha = 0
+        attributes.transform = CGAffineTransform(scaleX: Self.absentTileScale, y: Self.absentTileScale)
+        return attributes
     }
 
     // MARK: Measuring while scrolling

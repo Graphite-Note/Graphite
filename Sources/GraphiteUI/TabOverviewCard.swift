@@ -48,6 +48,10 @@ struct TabOverviewCard: View {
     let isActive: Bool
     /// Whether a swipe sideways closes the card (the iPhone).
     var swipesToClose = false
+    /// The card's picture is the one flying to or from the page, so the card leaves its place empty meanwhile.
+    var isPreviewInFlight = false
+    /// Told where the card's picture is drawn, in the window's coordinates, where a flight starts or lands.
+    var notePreviewFrame: (CGRect) -> Void = { _ in }
     let show: () -> Void
     let close: () -> Void
     /// The close a swipe makes, which returns once the tab is closed or its file could not be saved.
@@ -73,6 +77,8 @@ struct TabOverviewCard: View {
             Button(action: show) {
                 VStack(spacing: 8) {
                     preview
+                        .opacity(isPreviewInFlight ? 0 : 1)
+                        .onGeometryChange(for: CGRect.self) { geometry in geometry.frame(in: .global) } action: { frame in notePreviewFrame(frame) }
                     HStack(spacing: 5) {
                         if let noteIcon = tab.path.flatMap({ path in noteIcons?.icon(of: path) }) {
                             NoteIconImage(icon: noteIcon, pointSize: 12)

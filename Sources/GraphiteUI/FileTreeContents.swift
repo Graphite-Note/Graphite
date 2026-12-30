@@ -6,8 +6,8 @@
  *              a folder's listing arriving does not rebuild the whole tree.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 24/12/2026
+ * Version: 0.8
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -128,6 +128,8 @@ struct FlattenedFileTree {
     /// Counts the times a phone's list came to rest in front, the slide from the note over, with its bars over it.
     private(set) var listArrivalCount = 0
     @ObservationIgnored private var tree = FlattenedFileTree()
+    /// The iPad's and the iPhone's list's sections, kept from one drawing of the list to the next (`FileTreeRowBlockCutter`).
+    @ObservationIgnored var rowBlocks = FileTreeRowBlockCutter()
 
     /// Rows made so far, which a test counts.
     var rowsBuiltCount: Int { tree.rowsBuiltCount }
@@ -162,7 +164,7 @@ struct FlattenedFileTree {
 
     func setChildren(_ children: [VaultEntry], of folder: VaultPath) {
         tree.setChildren(children, of: folder)
-        publishRows(animated: true)
+        publishRows(rootChanged: false)
     }
 
     /// Follows the workspace's root listing and open folders for as long as the tree shows.
@@ -188,15 +190,31 @@ struct FlattenedFileTree {
         if rootEntries.isEmpty, rootChanged { tree = FlattenedFileTree() }
         tree.setExpandedFolders(expandedFolders)
         tree.setRootEntries(rootEntries)
-        publishRows(animated: !rootChanged)
+        publishRows(rootChanged: rootChanged)
     }
 
-    private func publishRows(animated: Bool) {
+    private func publishRows(rootChanged: Bool) {
         guard tree.rows != rows else { return }
-        if animated {
+        if FileTreeRowMotion.animates(from: rows.count, to: tree.rows.count, rootChanged: rootChanged) {
             withAnimation(GraphiteMotion.animation(for: .control)) { rows = tree.rows }
         } else {
             rows = tree.rows
         }
+    }
+}
+
+/// Whether the list's rows travel to their new places or are there at once: a few rows of a list move, and thousands, which
+/// no one could follow, do not.
+enum FileTreeRowMotion {
+    /// The most rows that open or close at once.
+    static let mostRowsMoved = 500
+    /// The longest list whose new root listing, which can move any row, is animated.
+    static let longestListAnimatedAtItsRoot = 3_000
+
+    static func animates(from rowCount: Int, to newRowCount: Int, rootChanged: Bool) -> Bool {
+        guard abs(newRowCount - rowCount) <= mostRowsMoved else { return false }
+        guard rootChanged else { return true }
+        // The first listing is not a change to watch, nor is the last row leaving with its vault.
+        return rowCount > 0 && newRowCount > 0 && max(rowCount, newRowCount) <= longestListAnimatedAtItsRoot
     }
 }

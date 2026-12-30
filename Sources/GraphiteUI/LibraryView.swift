@@ -6,8 +6,8 @@
  *              shows them, with whole columns on either side of a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.26
- * Date: 24/12/2026
+ * Version: 0.27
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -50,7 +50,7 @@ struct LibraryView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            barOverGrid
+            topRow
             // A folder's tiles fade in as they are listed; the ones before it are gone at once, so none can be tapped by mistake.
             content.animation(GraphiteMotion.spring(for: .control), value: library.hasListedFolder).environment(\.vaultSide, vault.side)
         }
@@ -98,13 +98,19 @@ struct LibraryView: View {
 
     // MARK: Header
 
+    /// Choosing's bar and the folder's row fade one into the other, where they both stand.
+    private var topRow: some View {
+        ZStack(alignment: .top) { barOverGrid }
+            .animation(GraphiteMotion.commandAnimation(for: .control), value: selection.isSelecting)
+    }
+
     /// The choosing bar while tiles are chosen, otherwise the folder's own row; the Mac's folder row is the window's toolbar.
     @ViewBuilder private var barOverGrid: some View {
         if selection.isSelecting {
-            selectionHeader
+            selectionHeader.transition(.opacity)
         } else {
             #if !os(macOS)
-            header
+            header.transition(.opacity)
             #endif
         }
     }
@@ -253,17 +259,18 @@ struct LibraryView: View {
                                    systemImage: "square.grid.2x2",
                                    description: Text(emptyFolderExplanation))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .modifier(EmptyStateBounce())
                 .contentShape(Rectangle())
                 .modifier(LibraryDropDestination(folder: library.folder, actions: dropActions, isTargeted: $isDropTargeted))
                 .modifier(LibraryDropRing(isTargeted: isDropTargeted))
                 .modifier(emptySpaceMenu)
-                .transition(Self.listedContentTransition)
+                .transition(listedContentTransition)
         } else {
-            grid.transition(Self.listedContentTransition)
+            grid.transition(listedContentTransition)
         }
     }
 
-    private static var listedContentTransition: AnyTransition { .asymmetric(insertion: .opacity, removal: .identity) }
+    private var listedContentTransition: AnyTransition { .asymmetric(insertion: library.folderDirection.insertion, removal: .identity) }
 
     /// What a right-click beside the tiles offers.
     var emptySpaceMenu: LibraryEmptySpaceMenu {

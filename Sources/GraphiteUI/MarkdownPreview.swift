@@ -1540,6 +1540,8 @@ struct MarkdownPreview: View {
     @State private var blocks: [RenderedBlock] = []
     /// Room above and below the note's column; a cover reaches up through it to the view's top.
     static let verticalPaddingPoints: CGFloat = 32
+    /// Where the inline title's end is measured, from the content's top.
+    private static let titleCoordinateSpace = "readingContent"
     @State private var pageLook = ReadingPageLook()
     @State private var foldKeys = ReadingFoldKeys()
     /// Where the note's own top-level blocks start in its text, by block, for dragging headings (`ReadingSectionDrags`).
@@ -1571,6 +1573,7 @@ struct MarkdownPreview: View {
     @State private var selectionFormatting = ReadingSelectionFormatting()
     /// The note's players, which Live Preview shares (`MarkdownSession.mediaPlayers`); the view's own where none is given.
     @Environment(\.readingMediaPlayers) private var notePlayers
+    @Environment(\.noteTitleInBar) private var titleInBar
     @State private var ownPlayers = ReadingMediaPlayers()
     private var mediaPlayers: ReadingMediaPlayers { notePlayers ?? ownPlayers }
     /// Which of the note's web frames hold their page, the few nearest the screen.
@@ -1604,6 +1607,9 @@ struct MarkdownPreview: View {
                             .accessibilityAddTraits(.isHeader)
                             .padding(.bottom, 6)
                             .startingFromTheSide(ofFirstLetterIn: inlineTitle)
+                            .onGeometryChange(for: CGFloat.self) { geometry in
+                                geometry.frame(in: .named(Self.titleCoordinateSpace)).maxY
+                            } action: { bottom in titleInBar?.recordReadingTitle(bottom: bottom, of: path) }
                     }
                     // The jump holds the note's request alone, not this view (`ReadingBlockActions`). Asked for as the Outline's, it unfolds
                     // the section the heading is in, and a newer jump ends an older one.
@@ -1626,6 +1632,7 @@ struct MarkdownPreview: View {
                 .padding(.horizontal, ReadingConfiguration.minimumHorizontalMargin).padding(.vertical, Self.verticalPaddingPoints)
                 .padding(.bottom, roomBelowShownText)
                 .frame(maxWidth: .infinity)
+                .coordinateSpace(.named(Self.titleCoordinateSpace))
                 // Where the content's top is, for where the visible part of the view begins (`ReadingPosition.visibleTop`).
                 .onGeometryChange(for: CGFloat.self) { geometry in
                     geometry.frame(in: .named(ReadingCoordinateSpace.name)).minY
@@ -1654,6 +1661,7 @@ struct MarkdownPreview: View {
                 if savedPosition?.comeback != nil { comebackLayoutCount += 1 }
                 savedPosition?.visibleHeight = viewport.height - viewport.topInset
                 savedPosition?.recordShownVerticalOffset(viewport.verticalOffset, topInset: viewport.topInset)
+                titleInBar?.followReading(note: path, visibleTop: viewport.verticalOffset)
                 // Until a saved position is restored, the view's first offsets must not
                 // replace it. With nothing saved, they are kept aside, and recorded once the
                 // view knows it has nothing to restore. An offset recorded straight away, such
@@ -2350,7 +2358,7 @@ struct ReadingBlocksView: View {
             case .missingEmbed(_, let target):
                 MissingEmbedLabel(target: target)
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
+                    .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: GraphiteChrome.blockCornerRadius))
             case .pluginCodeBlock(_, let language, let source, let note, let firstLine, let lineCount):
                 if let codeBlocks = pluginCodeBlocks {
                     CommunityPluginCodeBlockView(host: codeBlocks, request: CommunityPluginReadingBlockRequest(kind: .codeBlock(language: language), source: source, note: note,
@@ -2371,7 +2379,7 @@ struct ReadingBlocksView: View {
                     Label(NoteBlocks.missingSectionMessage(subpath: subpath, noteName: path.stem), systemImage: "questionmark.square.dashed")
                         .font(.callout).foregroundStyle(.secondary)
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
+                        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: GraphiteChrome.blockCornerRadius))
                 }
                 .buttonStyle(.pressedFeedback)
             }
@@ -3623,7 +3631,9 @@ struct CalloutView<Body: View>: View {
         markdown.contains("[[") || markdown.contains("](") || markdown.contains("://")
     }
     /// Graphite's 8 points, or the theme's corner radius.
-    private var calloutRadius: CGFloat { theme?.calloutRadius.map { radius in NoteThemeStyle.scaled(radius, textSize: textSize) } ?? 8 }
+    private var calloutRadius: CGFloat {
+        theme?.calloutRadius.map { radius in NoteThemeStyle.scaled(radius, textSize: textSize) } ?? GraphiteChrome.blockCornerRadius
+    }
 
     init(type: String, title: String, folding: CalloutFolding, root: URL, textSize: Double, navigate: @escaping (String, Bool) -> Void,
          scrollToHeading: ((String) -> Void)? = nil,

@@ -6,8 +6,8 @@
  *              matches, drawn over the document and beside a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.27
- * Date: 24/12/2026
+ * Version: 0.28
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -73,6 +73,7 @@ struct QuickPalette: View {
     @State private var hasResultsAbove = false
     /// How far a swipe down has taken the panel.
     @State private var swipeOffset: CGFloat = 0
+    @State private var panelHeight: CGFloat = 0
     /// Whether the touch on the list is a swipe, which opens no row.
     @State private var isSwipingRows = false
     @FocusState private var isFieldFocused: Bool
@@ -137,9 +138,10 @@ struct QuickPalette: View {
             if isCompactWidth { Divider(); searchRow }
         }
         .frame(maxWidth: 620)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.separator))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: GraphiteChrome.paletteCornerRadius))
+        .overlay(RoundedRectangle(cornerRadius: GraphiteChrome.paletteCornerRadius).strokeBorder(.separator))
         .shadow(color: .black.opacity(0.25), radius: 30, y: 12)
+        .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.height } action: { height in panelHeight = height }
         .offset(y: swipeOffset)
         .opacity(1 - min(swipeOffset / (PaletteSwipeToClose.closingDistance * 3), 0.3))
         #if os(macOS)
@@ -217,7 +219,7 @@ struct QuickPalette: View {
         .dynamicTypeSize(...(isCompactWidth ? DynamicTypeSize.xxxLarge : DynamicTypeSize.accessibility5))
         // Kept at one size past that, so a long press on the row shows what it is large, as the bottom bar's buttons do.
         .accessibilityShowsLargeContentViewer { Label(prompt, systemImage: "magnifyingglass") }
-        .modifier(PaletteSwipeHandle(isEnabled: isCompactWidth, offset: $swipeOffset, close: close))
+        .modifier(PaletteSwipeHandle(isEnabled: isCompactWidth, offset: $swipeOffset, panelHeight: panelHeight, close: close))
         .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.height } action: { height in searchRowHeight = height }
     }
 
@@ -260,7 +262,7 @@ struct QuickPalette: View {
             }
             .modifier(PaletteTopEdgeFade(hasRowsAbove: isCompactWidth && hasResultsAbove))
             .modifier(PaletteSwipeHandle(isEnabled: resultsFitTheirRoom || (isCompactWidth && isResultsAtTop), offset: $swipeOffset,
-                                         isSwiping: $isSwipingRows, close: close))
+                                         isSwiping: $isSwipingRows, panelHeight: panelHeight, close: close))
             .onChange(of: selectedIndex) { _, newIndex in
                 guard rows.indices.contains(newIndex) else { return }
                 scrollProxy.scrollTo(rows[newIndex].id)

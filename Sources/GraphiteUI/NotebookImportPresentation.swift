@@ -5,8 +5,8 @@
  * Description: A notebook import's progress card while it runs, and its report when it ends.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -16,9 +16,14 @@ import GraphiteCore
 struct NotebookImportCard: View {
     let session: NotebookImportSession?
 
+    var isShown: Bool {
+        if case .importing? = session?.state { true } else { false }
+    }
+
     var body: some View {
         if case .importing(let progress, let isCancelling)? = session?.state {
             NotebookImportProgressCard(progress: progress, isCancelling: isCancelling) { session?.cancelImport() }
+                .transition(GraphiteMotion.slide(from: .top).combined(with: .opacity))
         }
     }
 }

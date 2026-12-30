@@ -6,8 +6,8 @@
  *              clicked, it opens the block's menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 #if os(macOS)
@@ -30,10 +30,14 @@ final class MacBlockHandles {
     /// watches the pointer for them only then.
     var isInLivePreview: () -> Bool = { false }
     var watchesPointer: Bool { isInLivePreview() }
+    /// The page's colour behind the dragged block's picture: the theme's, or the system's; set by the coordinator.
+    var pageColor: () -> NSColor = { .textBackgroundColor }
 
     private weak var textView: NSTextView?
     private var handleView: MacBlockHandleView?
     private var insertionLine: NSView?
+    /// The picture of the dragged block under the pointer.
+    let dragPicture = MacBlockDragPicture()
     /// The note's blocks, found once per text revision while the pointer moves over the note.
     private var blocks: (revision: Int, blocks: [HandleBlock])?
     /// The block the handle shows for.
@@ -152,7 +156,11 @@ final class MacBlockHandles {
         guard let textView, let block = shownBlock, let state = noteState() else { return }
         let point = textView.convert(windowPoint, from: nil)
         guard dragDestination != nil || hypot(point.x - pressStart.x, point.y - pressStart.y) >= Self.dragThreshold else { return }
-        if escapeMonitor == nil { startWatchingEscape() }
+        if escapeMonitor == nil {
+            startWatchingEscape()
+            if let frame = blockFrame(of: block, source: state.source, in: textView) { dragPicture.pickUp(frame, in: textView, pageColor: pageColor()) }
+        }
+        dragPicture.follow(CGSize(width: point.x - pressStart.x, height: point.y - pressStart.y))
         let destinations = BlockHandleEditing.destinations(for: block, in: currentBlocks(for: state), textLength: state.source.length)
         guard let nearest = BlockHandleDrop.nearest(destinations, to: point.y, heightOf: { destination in
             destinationHeight(destination, source: state.source, in: textView)
@@ -166,7 +174,10 @@ final class MacBlockHandles {
         defer { endDrag() }
         guard let block = shownBlock, let state = noteState() else { return }
         if let destination = dragDestination {
-            if let edit = BlockHandleEditing.moving(block, to: destination, in: state.source) { performOnWholeBlock(edit) }
+            if let edit = BlockHandleEditing.moving(block, to: destination, in: state.source) {
+                settleDragPicture(of: block, at: destination, source: state.source)
+                performOnWholeBlock(edit)
+            }
             hide()
             return
         }
@@ -184,6 +195,8 @@ final class MacBlockHandles {
     }
 
     private func endDrag() {
+        // A drag that moved nothing: the picture goes back. One that settled is already on its way.
+        if dragPicture.isShown { dragPicture.slideBack() }
         dragDestination = nil
         insertionLine?.isHidden = true
         if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
@@ -200,6 +213,27 @@ final class MacBlockHandles {
     }
 
     private static let escapeKeyCode: UInt16 = 53
+
+    /// The block's lines across the text column.
+    private func blockFrame(of block: HandleBlock, source: NSString, in textView: NSTextView) -> CGRect? {
+        guard block.range.length > 0, NSMaxRange(block.range) <= source.length,
+              let firstLine = lineRect(at: block.range.location, in: textView),
+              let textLayoutManager = textView.textLayoutManager, let contentManager = textLayoutManager.textContentManager,
+              let last = contentManager.location(contentManager.documentRange.location, offsetBy: NSMaxRange(block.range) - 1) else { return nil }
+        textLayoutManager.ensureLayout(for: NSTextRange(location: last))
+        guard let lastFragment = textLayoutManager.textLayoutFragment(for: last) else { return nil }
+        let origin = textView.textContainerOrigin
+        let width = textView.textContainer?.size.width ?? textView.bounds.width
+        return CGRect(x: origin.x, y: firstLine.minY, width: min(width, textView.bounds.width - origin.x),
+                      height: origin.y + lastFragment.layoutFragmentFrame.maxY - firstLine.minY)
+    }
+
+    /// Sends the picture to where the block's top will be once it has moved: a block that goes down leaves its own
+    /// room above its new place.
+    private func settleDragPicture(of block: HandleBlock, at destination: Int, source: NSString) {
+        guard dragPicture.isShown, let textView, let height = destinationHeight(destination, source: source, in: textView) else { return }
+        dragPicture.settle(atTop: destination > block.range.location ? height - dragPicture.height : height)
+    }
 
     private func showInsertionLine(at height: CGFloat, in textView: NSTextView) {
         let line = insertionLine ?? {

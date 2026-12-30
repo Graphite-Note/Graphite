@@ -7,8 +7,8 @@
  *              Escape closes it.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 29/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -124,6 +124,9 @@ struct PropertySuggestionList: View {
 enum PropertySuggestionListHeight {
     /// The room between the list's edge and its rows.
     static let edgePadding: CGFloat = 4
+    static let rowCornerRadius = GraphiteChrome.menuCornerRadius - edgePadding
+    /// The list's corners and its rows' share a centre.
+    static let cornerRadius = rowCornerRadius + edgePadding
     /// The rows shown at once on a screen with room for more: the note stays in sight under them.
     static let maximumShownRows: CGFloat = 6
 
@@ -170,9 +173,9 @@ private struct PropertySuggestionRows: View {
             .onChange(of: state.listedQuery) { scrolling.scrollTo(0, anchor: .top) }
         }
         .frame(height: height)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: PropertySuggestionListHeight.cornerRadius))
+        .clipShape(RoundedRectangle(cornerRadius: PropertySuggestionListHeight.cornerRadius))
+        .overlay(RoundedRectangle(cornerRadius: PropertySuggestionListHeight.cornerRadius).strokeBorder(.separator))
     }
 
     @ViewBuilder private func row(at position: Int) -> some View {
@@ -182,7 +185,7 @@ private struct PropertySuggestionRows: View {
             Button { choose(suggestion) } label: {
                 PropertySuggestionRow(suggestion: suggestion, query: query)
                     .frame(maxWidth: .infinity, minHeight: rowHeight, maxHeight: rowHeight, alignment: .leading)
-                    .background(position == state.highlightedIndex ? accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .background(position == state.highlightedIndex ? accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: PropertySuggestionListHeight.rowCornerRadius))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

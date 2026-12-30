@@ -6,8 +6,8 @@
  *              titles and thumbnails for it and for a bare address's menu.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import CoreGraphics
@@ -74,7 +74,7 @@ struct WebVideoCard: View {
     @State private var fetchedTitle: String?
     @State private var thumbnail: CGImage?
 
-    private static let cornerRadius: CGFloat = 10
+    private static let cornerRadius = GraphiteChrome.blockCornerRadius
     /// A card as wide as a laptop's video player, not the whole column on a large screen.
     nonisolated static let maximumWidth: CGFloat = 560
 

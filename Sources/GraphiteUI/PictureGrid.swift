@@ -6,8 +6,8 @@
  *              Photos app shows them, each opening the picture when tapped, in the reading view and in Live Preview.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 29/12/2026
+ * Version: 0.10
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -140,7 +140,7 @@ struct PictureGapShape: Shape {
 /// Square tiles in rows, as wide as the column, `spacing` apart.
 struct PictureGridLayout: Layout {
     nonisolated static let spacing: CGFloat = 4
-    nonisolated static let tileCornerRadius: CGFloat = 6
+    nonisolated static let tileCornerRadius = GraphiteChrome.blockCornerRadius
 
     /// Two columns for two or four pictures (two by two), three for three and more.
     nonisolated static func columnCount(forPictureCount count: Int) -> Int {

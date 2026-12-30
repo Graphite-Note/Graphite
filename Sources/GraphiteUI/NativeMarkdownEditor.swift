@@ -40,6 +40,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
     /// The phone's editable inline title, which renames the note; nil keeps the title a label (`renamingInTitle`).
     var inlineTitleRenaming: InlineTitleRenaming?
     @Environment(\.linkPreviews) private var linkPreviews
+    @Environment(\.noteTitleInBar) private var titleInBar
 
     init(session: MarkdownSession, configuration: EditorConfiguration, environment: LivePreviewEnvironment? = nil,
          headingScrollRequest: HeadingScrollRequest?, actions: EditorActions = EditorActions(),
@@ -205,6 +206,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
     private func update(_ textView: MarkdownTextView, coordinator: Coordinator) {
         coordinator.session = session
+        coordinator.titleInBar = titleInBar
         textView.keyCommandTable = keyCommandTable
         if coordinator.linkPreviews.use(linkPreviews, sourceNote: session.path) { coordinator.watchPointerForLinks(in: textView) }
         coordinator.contextMenu = contextMenu
@@ -253,6 +255,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         coordinator.selectIfRequested(in: textView)
         if let headingScrollRequest, headingScrollRequest.token != session.handledHeadingScrollToken {
             session.handledHeadingScrollToken = headingScrollRequest.token
+            coordinator.glideNextJumpIfOnScreen(textView)
             // A jump replaces the return to where the note was left.
             if let textRange = headingScrollRequest.textRange {
                 coordinator.pendingJump = .textRange(textRange)
@@ -271,6 +274,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate, NSTextLayoutManagerDelegate, RetainableMarkdownEditor,
                              UIPencilInteractionDelegate {
         var session: MarkdownSession
+        /// Told where the inline title is, for the iPhone's bar to name the note once it has scrolled away.
+        var titleInBar: NoteTitleInBar?
         /// The text view this coordinator styles and edits through. It lives as long as the
         /// coordinator, which a hidden note's retention can keep beyond its SwiftUI view.
         var textView: MarkdownTextView?
@@ -395,6 +400,10 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         }
         /// The gap between the photos of the iPhone's grid the cursor stands in (`NativeMarkdownEditorPictureGridCaret.swift`).
         let pictureGridCaret = PictureGridCaret()
+        private let foldSlide = FoldSlide()
+        private var headingGlide = HeadingJumpGlide()
+        /// Whether the pending jump was asked for in a note already on screen (`HeadingJumpGlide`).
+        private var glidesPendingJump = false
         private var blockEntries: [LivePreviewBlockEntry] { textState.blockEntries }
         private var renderedBlocks: LivePreviewRenderedBlocks { styling.renderedBlocks }
         private var memoryWarningObserver: NSObjectProtocol?
@@ -764,6 +773,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// What waited for the editor to be on screen: the cursor, the title's naming, the find bar, a plugin's selection,
         /// the reading view's place and a filled empty note's top.
         func textViewDidMoveIntoWindow(_ textView: MarkdownTextView) {
+            headingGlide.noteCameOnScreen(atUptime: currentUptime)
             startEditingIfRequested(in: textView)
             startNamingIfRequested(in: textView)
             presentFindIfRequested(in: textView)
@@ -1222,7 +1232,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             // A table cell's editor inside the note gives up the keyboard too.
             case .dismissKeyboard: _ = textView.endEditing(true)
             case .key(let keyAction): run(keyAction, in: textView)
-            case .toggleFold: if session.toggleFold(atLine: textView.selectedRange.location) { applyFolds(in: textView) }
+            case .toggleFold: toggleFoldAtCursor(in: textView)
             case .moveLinesUp, .moveLinesDown:
                 // A folded section moves and is moved past as one unit, its fold with it.
                 let foldedSections = NoteFolding.foldedSections(foldedRegions)
@@ -1678,8 +1688,13 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             placeWidgetsAgain(in: textView)
         }
 
+        func glideNextJumpIfOnScreen(_ textView: UITextView) {
+            glidesPendingJump = textView.window != nil && headingGlide.allowsGlide(atUptime: currentUptime)
+        }
+
         func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
             guard let textView = scrollView as? UITextView else { return }
+            headingGlide.end()
             placeWidgetsAgain(in: textView)
         }
 
@@ -1754,6 +1769,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
             guard let textView = scrollView as? MarkdownTextView else { return }
+            titleInBar?.follow(note: session.path, visibleTop: scrollView.contentOffset.y + scrollView.adjustedContentInset.top,
+                               titleBottom: textView.inlineTitleView?.frame.maxY ?? .infinity)
             // The blocks and fold buttons are placed by the layout pass UIKit runs on every
             // frame of a scroll (`didLayout`); placing them here as well did it twice a frame.
             if session.completion.context != nil { updateCompletion(in: textView) }
@@ -1774,6 +1791,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// The person scrolls: nothing keeps the text where it was put any more.
         private func letGoOfHeldPlace() {
             lookahead.stop()
+            foldSlide.end()
+            headingGlide.end()
             pinnedHeading = nil
             topLineBeforeWidthChange = nil
             topLineSinceWidthChange = nil
@@ -1977,8 +1996,26 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         }
 
         func toggleFold(_ key: String, in textView: UITextView) {
-            if session.foldedKeys.contains(key) { session.foldedKeys.remove(key) } else { session.foldedKeys.insert(key) }
-            applyFolds(in: textView)
+            slideFold(foldTracking.regions.first { region in region.key == key }, in: textView) {
+                if session.foldedKeys.contains(key) { session.foldedKeys.remove(key) } else { session.foldedKeys.insert(key) }
+                applyFolds(in: textView)
+            }
+        }
+
+        private func toggleFoldAtCursor(in textView: UITextView) {
+            let location = textView.selectedRange.location
+            let region = NoteFolding.region(atLine: location, in: foldTracking.regions, text: currentSource(of: textView))
+            slideFold(region, in: textView) {
+                if session.toggleFold(atLine: location) { applyFolds(in: textView) }
+            }
+        }
+
+        /// Makes a fold of one section with what follows its line sliding to its new place (`FoldSlide`).
+        private func slideFold(_ region: FoldableRegion?, in textView: UITextView, change: () -> Void) {
+            guard let region else { return change() }
+            foldSlide.run(headerLocation: region.headerRange.location, followingLocation: region.endLocation,
+                          isFolding: !session.foldedKeys.contains(region.key), in: textView,
+                          pageColor: environment?.theme?.background ?? .systemBackground, change: change)
         }
 
         /// A folded heading or list item whose line was edited has a new key; see `EditorFoldTracking`.
@@ -2303,14 +2340,16 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             defer { tellNoteTextIsPlaced(in: textView) }
             guard let jump = pendingJump, textView.window != nil, textView.bounds.width > 0 else { return }
             pendingJump = nil
+            let glides = glidesPendingJump
+            glidesPendingJump = false
             switch jump {
             case .heading(let anchor, let occurrence):
                 // The person went to another place to read it: the keyboard would cover half of it, at the old cursor.
                 keyboardReturn.forget()
-                scroll(to: anchor, occurrence: occurrence, in: textView)
+                scroll(to: anchor, occurrence: occurrence, in: textView, glides: glides)
             case .textRange(let range):
                 keyboardReturn.forget()
-                reveal(range, in: textView)
+                reveal(range, in: textView, glides: glides)
             case .topOfCharacter(let characterLocation, let distanceIntoLine):
                 scrollToTop(of: min(characterLocation, textView.textStorage.length), distanceIntoLine: distanceIntoLine, in: textView)
             case .keepingShownText(let snapshot, let granularity):
@@ -2323,22 +2362,26 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// moves there only while editing, so a jump never raises the keyboard.
         /// - Parameter occurrence: Which of the headings with this anchor, from zero, for
         ///   notes where several headings read the same.
-        func scroll(to anchor: String, occurrence: Int = 0, in textView: UITextView) {
+        func scroll(to anchor: String, occurrence: Int = 0, in textView: UITextView, glides: Bool = false) {
             guard let lineLocation = HeadingLocator.lineLocation(ofHeadingWithAnchor: anchor, occurrence: occurrence, in: currentSource(of: textView)) else { return }
             unfoldSections(hiding: lineLocation, in: textView)
+            // Placing the cursor can scroll to it at once; a glide starts from where the note was.
+            let startOffset = glides ? textView.contentOffset.y : nil
             if textView.isFirstResponder { textView.selectedRange = NSRange(location: lineLocation, length: 0) }
-            scrollToTop(of: lineLocation, in: textView)
+            scrollToTop(of: lineLocation, in: textView, glidingFrom: startOffset)
         }
 
         /// Shows a range, such as a search match or a linked block, near the top and marks it
         /// briefly. The mark is drawn by Graphite: the system's find highlight asserts when
         /// the text view is not yet in a window, as happens right after a note opens.
-        func reveal(_ range: NSRange, in textView: UITextView) {
+        func reveal(_ range: NSRange, in textView: UITextView, glides: Bool = false) {
             let source = currentSource(of: textView)
             guard NSMaxRange(range) <= source.length else { return }
             unfoldSections(hiding: range.location, in: textView)
-            scrollToTop(of: source.lineRange(for: NSRange(location: range.location, length: 0)).location, in: textView)
+            let startOffset = glides ? textView.contentOffset.y : nil
             if textView.isFirstResponder { textView.selectedRange = NSRange(location: range.location, length: 0) }
+            scrollToTop(of: source.lineRange(for: NSRange(location: range.location, length: 0)).location, in: textView,
+                        glidingFrom: startOffset)
             // On the next turn, once the viewport is laid out where the jump went; the mark then follows the text while the
             // blocks above it settle.
             DispatchQueue.main.async { [weak self, weak textView] in
@@ -2356,7 +2399,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         /// last moved or such a block reported. A heading near the end of the note stops where the note ends, as the
         /// jump itself does.
         private func keepPinnedHeadingAtTop(in textView: UITextView) {
-            guard var pinnedHeading else { return }
+            // A glide is on its way to the line; it is put right once it arrives.
+            guard var pinnedHeading, !headingGlide.isUnderWay(atUptime: currentUptime) else { return }
             let uptime = currentUptime
             let isBlockAboveAwaitingHeight = renderedBlocks.hasPlacedBlockAwaitingHeight(before: pinnedHeading.location, in: blockEntries)
             let holds = pinnedHeading.holds(atUptime: uptime, isBlockAboveAwaitingHeight: isBlockAboveAwaitingHeight)
@@ -2430,7 +2474,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             return (location, distance > Self.scrollAlignmentAllowance ? distance : 0)
         }
 
-        func scrollToTop(of characterLocation: Int, distanceIntoLine: CGFloat = 0, in textView: UITextView) {
+        func scrollToTop(of characterLocation: Int, distanceIntoLine: CGFloat = 0, in textView: UITextView, glidingFrom startOffset: CGFloat? = nil) {
             pinnedHeading = HeadingJumpPin(location: characterLocation, pinnedAtUptime: currentUptime, distanceIntoLine: distanceIntoLine)
             topLineSinceWidthChange = nil
             guard let textLayoutManager = textView.textLayoutManager,
@@ -2444,8 +2488,23 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                                                           distanceIntoLine: distanceIntoLine, textTopInset: textView.textContainerInset.top,
                                                           coveredTop: textView.adjustedContentInset.top)
             let maximumOffset = maximumContentOffset(of: textView, layoutManager: textLayoutManager)
-            textView.setContentOffset(CGPoint(x: textView.contentOffset.x, y: min(max(-textView.adjustedContentInset.top, targetOffset), maximumOffset)), animated: false)
+            let target = CGPoint(x: textView.contentOffset.x, y: min(max(-textView.adjustedContentInset.top, targetOffset), maximumOffset))
+            if let startOffset, !GraphiteMotion.isReduced, abs(target.y - startOffset) > 1 {
+                glide(textView, from: startOffset, to: target)
+            } else {
+                textView.setContentOffset(target, animated: false)
+            }
             textView.setNeedsLayout()
+        }
+
+        /// The system's scroll animation lays out each frame's lines and places their rendered blocks as it goes, which
+        /// one animation block to the target would not: TextKit would lay out only where it ends.
+        private func glide(_ textView: UITextView, from startOffset: CGFloat, to target: CGPoint) {
+            headingGlide.begin(atUptime: currentUptime)
+            let approach = HeadingJumpGlide.approachOffset(from: startOffset, to: target.y, viewportHeight: textView.bounds.height)
+            textView.setContentOffset(CGPoint(x: target.x, y: approach ?? startOffset), animated: false)
+            textView.layoutIfNeeded()
+            textView.setContentOffset(target, animated: true)
         }
     }
 }

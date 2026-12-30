@@ -5,8 +5,8 @@
  * Description: The library of one window: the folder shown as a grid, its listing, the filter, the
  *
  * Authors: Bahey Shalash
- * Version: 0.13
- * Date: 26/12/2026
+ * Version: 0.14
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -51,6 +51,12 @@ final class LibraryModel {
     /// Goodnotes shows its library until a document tab is chosen.
     private(set) var isShownAsHome = true
     private(set) var folder: VaultPath = .root
+    /// Which way the folder shown was reached, for its tiles to arrive from that side.
+    private(set) var folderDirection = LibraryFolderDirection.neither
+    /// The library or a document that just came in front and has not been drawn arriving (`LibraryArrival`).
+    @ObservationIgnored private(set) var pendingArrival: LibraryArrivalSide?
+    /// Where the tile of the file being opened stands in the window.
+    @ObservationIgnored var openingTileFrame: CGRect?
     private(set) var items: [VaultEntry] = []
     /// Whether the folder shown has been listed: false from the moment it is chosen until its listing arrives (or fails),
     /// so a folder being listed is not shown as an empty one.
@@ -110,6 +116,7 @@ final class LibraryModel {
             folderItemCounts.cancelAll()
             folderItemCounts = Self.makeFolderItemCounts(for: newSource)
             folder = .root
+            folderDirection = .neither
             scrollPlaces = LibraryScrollPlaces()
             // The filter is kept from folder to folder; another vault starts with everything shown.
             filter = .all
@@ -129,12 +136,21 @@ final class LibraryModel {
 
     /// The library in front at the folder it was showing.
     func comeBackHome() {
-        if !isShownAsHome { isShownAsHome = true }
+        guard !isShownAsHome else { return }
+        pendingArrival = .home
+        isShownAsHome = true
     }
 
     /// A document tab was chosen or a file opened: the library steps back.
     func leaveHome() {
-        if isShownAsHome { isShownAsHome = false }
+        guard isShownAsHome else { return }
+        pendingArrival = .document
+        isShownAsHome = false
+    }
+
+    func arrivalWasDrawn() {
+        pendingArrival = nil
+        openingTileFrame = nil
     }
 
     /// Shows another folder: one around the folder shown as it was left, any other, and with `fromItsTop` that one too, from its top.
@@ -142,6 +158,7 @@ final class LibraryModel {
         guard shownFolder != folder else { return }
         cancelPreviews()
         scrollPlaces.prepare(toShow: shownFolder, after: folder, fromItsTop: fromItsTop)
+        folderDirection = .from(folder, to: shownFolder)
         folder = shownFolder
         startListing()
         await listFolder()
@@ -182,6 +199,7 @@ final class LibraryModel {
             guard visit == folderVisit, listingNumber > shownListingNumber else { return }
             shownListingNumber = listingNumber
             if isGone {
+                folderDirection = .outward
                 folder = listedFolder.parent
                 startListing()
                 await listFolder()

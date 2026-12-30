@@ -6,8 +6,8 @@
  *              three-finger tap redoes in the drawing's history (`TouchUndoTaps`).
  *
  * Authors: Bahey Shalash
- * Version: 0.33
- * Date: 27/12/2026
+ * Version: 0.34
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -204,7 +204,7 @@ struct DrawingEditor: View {
                 .overlay {
                     if isSaving {
                         // Most drawings are written before the wait shows; the card is for the ones that are not.
-                        ProgressView("Saving drawing…").padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                        ProgressView("Saving drawing…").padding(24).background(.regularMaterial, in: .rect(cornerRadius: GraphiteChrome.menuCornerRadius))
                             .appearsAfterDelay()
                     }
                 }
@@ -256,7 +256,9 @@ struct DrawingEditor: View {
         }
         // A crash or a forced end gives no notice, so strokes also go to the draft once they pause.
         .background { DrawingDraftTimer(controller: canvasController, recordedWriting: request.recordedWriting, clock: clock) { if let content = currentContent { preserveDraft(content) } } }
-        .interactiveDismissDisabled(isSaving || canvasController.hasChanges)
+        // Only Cancel and Done close the editor: the zoom out of a note would also close it by a drag down or a pinch,
+        // which on the canvas are a stroke and the page's own zoom.
+        .interactiveDismissDisabled()
         // The page is white paper in every appearance, so its controls use light styling.
         .preferredColorScheme(.light)
     }

@@ -7,8 +7,8 @@
  *              pointer is over the block; on the iPhone and the iPad it is always there, beside the name.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -124,6 +124,9 @@ struct ReadingCodeCopyButton: View {
             Image(systemName: didCopy ? "checkmark" : "doc.on.doc")
                 .font(.caption)
                 .foregroundStyle(quietText)
+                // The copy symbol turns into the tick and back.
+                .contentTransition(.symbolEffect(.replace))
+                .animation(GraphiteMotion.animation(for: .control), value: didCopy)
                 .frame(width: Self.drawnSide, height: Self.drawnSide)
                 .background(background.opacity(0.9), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                 // Small, so the code reads first; a finger's room reaches past it.

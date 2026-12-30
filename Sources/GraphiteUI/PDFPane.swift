@@ -6,8 +6,8 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.54
- * Date: 28/12/2026
+ * Version: 0.55
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -194,6 +194,7 @@ private struct PDFPaneContent: View {
             .modifier(InkReplayPresentation(replay: replay, session: session, isMarkingUp: annotationInput.isMarkingUp, isRecording: isRecording,
                                             choose: replayRecording))
         }
+        .makesRoomForWarningStrips([session.isProtected, session.isPasswordProtected, session.hasExternalConflict, session.errorMessage != nil])
         #if os(macOS)
         .modifier(PDFMarkupControls(session: session, toolbar: markupToolbar, style: $markupStyle, inkStyle: $markupInkStyle,
                                      shapeStyle: $markupShapeStyle, isFocused: isFocused))
@@ -257,9 +258,15 @@ private struct PDFPaneContent: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // A selected picture's commands float beside it (`PDFPictureToolbar`).
-            if session.isWriting, session.selectedPicture == nil, session.textBoxActivity != .idle {
-                PDFTextBoxArrangementBar(session: session)
+            let showsTextBoxBar = session.isWriting && session.selectedPicture == nil && session.textBoxActivity != .idle
+            VStack(spacing: 0) {
+                if showsTextBoxBar {
+                    PDFTextBoxArrangementBar(session: session)
+                        .transition(GraphiteMotion.slide(from: .bottom).combined(with: .opacity))
+                }
             }
+            // The pages reach under this edge (`ignoresSafeArea`), so the bar coming does not zoom them again.
+            .animation(GraphiteMotion.animation(for: .control), value: showsTextBoxBar)
         }
         // A phone's palette docks at the bottom of the screen, over the bar that moves
         // between files; the bar comes back when the palette goes.

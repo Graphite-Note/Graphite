@@ -6,8 +6,8 @@
  *              Obsidian's 30 points, reach the view's edge, and name each file in the text colour after its kind's symbol.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 25/12/2026
+ * Version: 0.10
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -113,7 +113,7 @@ struct BaseTableView: View {
         }
         guard let columnResize, let position = result.columns.firstIndex(where: { column in column.property == columnResize.property }) else { return configuredColumnWidths }
         var widths = configuredColumnWidths
-        widths[position] = columnResize.width
+        widths[position] = columnResize.shownWidth
         return widths
     }
 
@@ -156,10 +156,12 @@ struct BaseTableView: View {
         let columnWidths = columnWidths
         let totalWidth = Self.rowWidth(columnsWidth: columnWidths.reduce(0, +), viewWidth: viewWidth, isPrinted: isPrinted)
         let pinsFirstColumn = columnWidths.first.map { width in BaseTableLayout.pinsFirstColumn(firstColumnWidth: width, viewWidth: viewWidth) } ?? false
+        let visibleGroups = result.visibleGroups(rowLimit: rowLimit)
         return scrolled {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders, .sectionFooters]) {
                 Section {
-                    ForEach(result.visibleGroups(rowLimit: rowLimit)) { visibleGroup in
+                    ForEach(BaseRowMotion.identified(visibleGroups)) { identifiedGroup in
+                        let visibleGroup = identifiedGroup.visibleGroup
                         if isGrouped {
                             groupHeader(visibleGroup.group, totalWidth: totalWidth)
                             if !visibleGroup.group.summaries.isEmpty {
@@ -180,15 +182,19 @@ struct BaseTableView: View {
             .frame(width: totalWidth, alignment: .leading)
             // Room under the last row for a finger's scroll on the phone; the Mac and the iPad end at the last row.
             .padding(.bottom, SettingsDevice.current == .phone ? 12 : 0)
+            // Sorting and filtering are commands: at once on the Mac.
+            .animation(GraphiteMotion.commandAnimation(for: .control), forArrangement: BaseRowMotion.arrangement(of: visibleGroups))
         }
         // Rows must not show below the pinned summary row, in the safe area under it.
         .clipped()
         .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.width } action: { width in viewWidth = width }
+        // Felt as the edge reaches the narrowest or the widest a column goes.
+        .sensoryFeedback(trigger: columnResize?.isPastLimit == true) { _, isPastLimit in isPastLimit ? HapticMoment.snap.sensoryFeedback : nil }
         // The saved width has arrived with a new result, or the view changed under the drag.
         .onChange(of: result.view.columnWidths) { columnResize = nil }
         // A drag that was cancelled saves nothing, so the column returns to its width.
         .onChange(of: dragStartWidth == nil) { _, dragEnded in
-            if dragEnded, columnResize?.isBeingSaved == false { columnResize = nil }
+            if dragEnded, columnResize?.isBeingSaved == false { settle(on: nil) }
         }
     }
 
@@ -291,7 +297,7 @@ struct BaseTableView: View {
                 .onEnded { _ in
                     guard let columnResize, columnResize.property == column.property else { return }
                     // A touch that did not move the edge is not a resize.
-                    guard columnResize.width != columnResize.startWidth else { self.columnResize = nil; return }
+                    guard columnResize.width != columnResize.startWidth else { settle(on: nil); return }
                     saveColumnWidth(Double(columnResize.width), of: column.property, shownWidth: columnResize.startWidth)
                 })
             .accessibilityElement()
@@ -303,11 +309,16 @@ struct BaseTableView: View {
             }
     }
 
+    /// Puts the column at a width it can keep, springing back from past a limit.
+    private func settle(on resize: BaseColumnResize?) {
+        withAnimation(columnResize?.isPastLimit == true ? GraphiteMotion.animation(for: .thrown) : nil) { columnResize = resize }
+    }
+
     /// Shows the column at its new width while the base is saved. A save that fails puts
     /// the column back; the base says why.
     private func saveColumnWidth(_ width: Double?, of property: BasePropertyIdentifier, shownWidth: CGFloat) {
         guard let resizeColumn else { return }
-        if let width { columnResize = BaseColumnResize(property: property, startWidth: shownWidth, width: CGFloat(width), isBeingSaved: true) }
+        if let width { settle(on: BaseColumnResize(property: property, startWidth: shownWidth, width: CGFloat(width), isBeingSaved: true)) }
         Task {
             let isSaved = await resizeColumn(property, width)
             if !isSaved, columnResize?.property == property { columnResize = nil }
@@ -429,6 +440,11 @@ struct BaseColumnResize: Equatable {
     let startWidth: CGFloat
     /// The width under the finger: whole points within Obsidian's column limits.
     let width: CGFloat
+    /// The width drawn: past a limit, on a touch screen, the edge follows the finger a little further and less and less.
+    let shownWidth: CGFloat
+    let isPastLimit: Bool
+    /// The most the edge gives past a limit, in points.
+    static let maximumGive: CGFloat = 32
     /// Whether the drag ended and the width is on its way into the `.base` file.
     let isBeingSaved: Bool
 
@@ -437,6 +453,15 @@ struct BaseColumnResize: Equatable {
         self.startWidth = startWidth
         self.width = Self.clampedWidth(width)
         self.isBeingSaved = isBeingSaved
+        isPastLimit = width.isFinite && (width.rounded() < CGFloat(BaseView.minimumColumnWidth) || width.rounded() > CGFloat(BaseView.maximumColumnWidth))
+        #if os(macOS)
+        shownWidth = self.width
+        #else
+        shownWidth = isPastLimit
+            ? CGFloat(GestureMotion.rubberBanded(Double(width), lower: BaseView.minimumColumnWidth, upper: BaseView.maximumColumnWidth,
+                                                 ceiling: Double(Self.maximumGive)))
+            : self.width
+        #endif
     }
 
     /// - Parameter translation: How far the finger moved sideways since the drag began.

@@ -6,8 +6,8 @@
  *              between the pages.
  *
  * Authors: Bahey Shalash
- * Version: 0.18
- * Date: 29/12/2026
+ * Version: 0.19
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -215,15 +215,20 @@ struct PDFPagesSidebar: View {
                                               isBookmarked: selectedPageIndices.count == 1 && selectedPageIndices.first.map(session.bookmarkedPageIndices.contains) == true)
                 } label: {
                     Label("\(selectedPageIndices.count) Selected", systemImage: "ellipsis.circle")
+                        .contentTransition(.numericText(value: Double(selectedPageIndices.count)))
+                        .animation(GraphiteMotion.animation(for: .control), value: selectedPageIndices.count)
                 }
                 .disabled(selectedPageIndices.isEmpty)
+                .transition(.opacity)
                 Spacer()
                 Button("Done") { isSelecting = false; selectedPages.removeAll() }.bold()
+                    .transition(GraphiteMotion.isReduced ? AnyTransition.opacity : .scale(scale: 0.8).combined(with: .opacity))
             } else if !session.isProtected {
                 Button("Select") {
                     isSelecting = true
                     selectedPages = PDFPageSelection(pages: [session.document.page(at: shownPageIndex)].compactMap { page in page })
                 }
+                .transition(.opacity)
                 Spacer()
                 Text(Self.pageCountText(session.pageCount)).font(.caption).foregroundStyle(.secondary)
             } else {
@@ -233,6 +238,7 @@ struct PDFPagesSidebar: View {
         }
         .font(.callout)
         .padding(.horizontal, 12).padding(.vertical, 10)
+        .animation(GraphiteMotion.commandAnimation(for: .control), value: isSelecting)
     }
 
     // MARK: Outline

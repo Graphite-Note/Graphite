@@ -8,8 +8,8 @@
  *              on a card.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 1.10
- * Date: 28/12/2026
+ * Version: 1.11
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -56,8 +56,14 @@ struct DocumentModeToggle: View {
                         .font(.system(size: 16, weight: isWriting ? .semibold : .regular))
                         .foregroundStyle(isWriting ? accent : Color.secondary)
                         .frame(width: 36, height: 36)
-                        .background(isWriting ? accent.opacity(0.14) : Color.clear,
-                                    in: RoundedRectangle(cornerRadius: GraphiteChrome.cornerRadius, style: .continuous))
+                        .background {
+                            // Grows in under the symbol as writing begins.
+                            RoundedRectangle(cornerRadius: GraphiteChrome.cornerRadius, style: .continuous)
+                                .fill(accent.opacity(0.14))
+                                .scaleEffect(isWriting ? 1 : 0.7)
+                                .opacity(isWriting ? 1 : 0)
+                        }
+                        .animation(GraphiteMotion.commandAnimation(for: .control), value: isWriting)
                         .contentShape(Rectangle().inset(by: -4))
                 }
                 .buttonStyle(.plain)

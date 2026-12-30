@@ -5,8 +5,8 @@
  * Description: The cards and list views of a base.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 11/12/2026
+ * Version: 0.10
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -86,8 +86,10 @@ struct BaseCardsView: View {
     private var cards: some View {
         let metrics = metrics
         let showsCovers = showsCovers
+        let visibleGroups = result.visibleGroups(rowLimit: rowLimit)
         return LazyVStack(alignment: .leading, spacing: metrics?.isCompact == true ? 14 : 18) {
-            ForEach(result.visibleGroups(rowLimit: rowLimit)) { visibleGroup in
+            ForEach(BaseRowMotion.identified(visibleGroups)) { identifiedGroup in
+                let visibleGroup = identifiedGroup.visibleGroup
                 if result.view.groupBy != nil { BaseGroupHeader(group: visibleGroup.group, result: result, actions: actions) }
                 LazyVGrid(columns: gridColumns(metrics), alignment: .leading, spacing: metrics?.spacing ?? 16) {
                     ForEach(visibleGroup.rows) { row in card(for: row, isCompact: metrics?.isCompact ?? false, showsCover: showsCovers) }
@@ -96,6 +98,8 @@ struct BaseCardsView: View {
         }
         .padding(metrics?.padding ?? 16)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // Sorting and filtering are commands: at once on the Mac.
+        .animation(GraphiteMotion.commandAnimation(for: .control), forArrangement: BaseRowMotion.arrangement(of: visibleGroups))
         .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.width } action: { width in availableWidth = width }
     }
 
@@ -167,6 +171,7 @@ struct BaseCardsView: View {
         .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
         .contentShape(RoundedRectangle(cornerRadius: 12))
         .onTapGesture { actions.openPath(row.path) }
+        .answersPress(.card, in: RoundedRectangle(cornerRadius: 12))
         .contextMenu { Button("Open", systemImage: "arrow.up.forward.square") { actions.openPath(row.path) } }
         // The card's checkboxes and links stay separate elements, so VoiceOver and Switch
         // Control can reach them; the title opens the note, as a tap on the card does.
@@ -212,8 +217,10 @@ struct BaseListView: View {
     }
 
     private var items: some View {
-        LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(result.visibleGroups(rowLimit: rowLimit)) { visibleGroup in
+        let visibleGroups = result.visibleGroups(rowLimit: rowLimit)
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(BaseRowMotion.identified(visibleGroups)) { identifiedGroup in
+                let visibleGroup = identifiedGroup.visibleGroup
                 if result.view.groupBy != nil { BaseGroupHeader(group: visibleGroup.group, result: result, actions: actions).padding(.top, 8) }
                 ForEach(Array(visibleGroup.rows.enumerated()), id: \.element.id) { position, row in
                     item(row, number: visibleGroup.group.leftOutRows.before + position + 1)
@@ -225,6 +232,7 @@ struct BaseListView: View {
         .padding(.vertical, 12)
         .frame(maxWidth: 900, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(GraphiteMotion.commandAnimation(for: .control), forArrangement: BaseRowMotion.arrangement(of: visibleGroups))
     }
 
     private func item(_ row: BaseResultRow, number: Int) -> some View {
@@ -258,6 +266,7 @@ struct BaseListView: View {
         .padding(.vertical, 6)
         .contentShape(Rectangle())
         .onTapGesture { actions.openPath(row.path) }
+        .answersPress(.row, in: RoundedRectangle(cornerRadius: GraphiteChrome.cornerRadius))
         .contextMenu { Button("Open", systemImage: "arrow.up.forward.square") { actions.openPath(row.path) } }
         // A tap on the item gives VoiceOver on the Mac nothing to press.
         .accessibilityElement(children: .contain)

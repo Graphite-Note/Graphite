@@ -8,8 +8,8 @@
  *              opens its color picker.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 30/12/2026
  */
 
 #if canImport(UIKit)
@@ -69,15 +69,33 @@ struct PencilColorSwatchRow: View {
     }
 
     var body: some View {
-        let dragDestination = drag.map { drag in destinationIndex(of: drag) }
+        let dragDestination: Int? = drag.map { drag in destinationIndex(of: drag) }
+        let draggedColorIdentifier: PaletteColor.ID? = drag?.colorIdentifier
+        swatches(destinationIndex: dragDestination)
+            .background { PencilColorPickerAnchor(presenter: pickerPresenter) }
+            .overlay { PencilColorRowTouchSurface(touches: touches) }
+            .scrollTargetLayout()
+            // A tap in the hand as a color lifts, and a tick at each place it passes, as on the Home Screen.
+            .sensoryFeedback(trigger: draggedColorIdentifier, liftFeedback)
+            .sensoryFeedback(trigger: dragDestination, passFeedback)
+    }
+
+    private func liftFeedback(_ previousColor: PaletteColor.ID?, _ liftedColor: PaletteColor.ID?) -> SensoryFeedback? {
+        guard previousColor == nil, liftedColor != nil else { return nil }
+        return HapticMoment.snap.sensoryFeedback
+    }
+
+    private func passFeedback(_ previousDestination: Int?, _ destination: Int?) -> SensoryFeedback? {
+        guard previousDestination != nil, destination != nil else { return nil }
+        return HapticMoment.selection.sensoryFeedback
+    }
+
+    private func swatches(destinationIndex: Int?) -> some View {
         HStack(spacing: 0) {
             ForEach(Array(colors.enumerated()), id: \.element.id) { index, color in
-                arrangeableSwatch(color, at: index, destinationIndex: dragDestination)
+                arrangeableSwatch(color, at: index, destinationIndex: destinationIndex)
             }
         }
-        .background { PencilColorPickerAnchor(presenter: pickerPresenter) }
-        .overlay { PencilColorRowTouchSurface(touches: touches) }
-        .scrollTargetLayout()
     }
 
     /// The row's touches by place, the first color's being 0.
@@ -110,6 +128,8 @@ struct PencilColorSwatchRow: View {
         return buttons.colorSwatch(hex: color.hex, isInUse: isInUse)
             .scaleEffect(isDragged ? 1.25 : 1)
             .shadow(color: .black.opacity(isDragged ? 0.25 : 0), radius: 4, y: 2)
+            // The color rises and lands with a spring; before the offset, which follows the finger at once.
+            .animation(GraphiteMotion.animation(for: .control), value: isDragged)
             .offset(x: isDragged ? draggedOffset : slide)
             .animation(isDragged ? nil : GraphiteMotion.animation(for: .control), value: slide)
             .zIndex(isDragged ? 1 : 0)

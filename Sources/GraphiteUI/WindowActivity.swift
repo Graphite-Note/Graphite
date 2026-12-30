@@ -6,8 +6,8 @@
  *              written), at the top of the column in front, and the sheets of the imports and transcripts, at the window's root.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 24/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import GraphiteCore
@@ -28,12 +28,17 @@ struct WindowActivityCards: View {
     private static let cardMargin: CGFloat = 16
 
     var body: some View {
+        let notebookCard = NotebookImportCard(session: notebookImport)
+        let noteAppCard = NoteAppImportCard(session: noteAppImport)
+        let transcriptCard = RecordingTranscriptCardOfWindow(transcripts: transcripts, openNote: openNote)
         VStack(spacing: -Self.cardMargin) {
-            NotebookImportCard(session: notebookImport)
-            NoteAppImportCard(session: noteAppImport)
-            RecordingTranscriptCardOfWindow(transcripts: transcripts, openNote: openNote)
+            notebookCard
+            noteAppCard
+            transcriptCard
             NoticeBanner(notice: $notice)
         }
+        // A card drops in from the top and leaves the same way. Keyed on which cards show, so their progress moves as before.
+        .animation(GraphiteMotion.animation(for: .control), value: [notebookCard.isShown, noteAppCard.isShown, transcriptCard.isShown])
         .placedBesideDisplayFold(alignment: .top)
     }
 }

@@ -3,12 +3,12 @@
  * -----------------------
  * Layer: UI
  * Description: The bar at the bottom of the phone's file list and of the iPad's sidebar that says what was just deleted, moved or renamed and
- *              offers Undo. It leaves after a few seconds or when the list is scrolled, as Mail's Undo does, and stays
+ *              offers Undo. It leaves after a few seconds, when the list is scrolled or when it is pushed down, as Mail's Undo does, and stays
  *              while VoiceOver's focus is on it.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 29/12/2026
+ * Version: 0.8
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -22,10 +22,22 @@ struct FileUndoBar: View {
     var isOverNote = false
     let undo: () -> Void
     @AccessibilityFocusState private var isAccessibilityFocused: Bool
+    @State private var isSwipingBar = false
 
     private var shownOffer: FileUndoOffer? {
         guard let offer = model.offer, shows(offer) else { return nil }
         return offer
+    }
+
+    private var undoButton: some View {
+        // The fingertip-sized area is the button's own, so a finger anywhere in it takes the change back.
+        Button { if !isSwipingBar { undo() } } label: {
+            Text("Undo")
+                .fontWeight(.semibold)
+                .frame(minWidth: GraphiteChrome.minimumTarget, minHeight: GraphiteChrome.minimumTarget)
+                .contentShape(Rectangle())
+        }
+        .accessibilityHint("Takes the last change back")
     }
 
     var body: some View {
@@ -36,19 +48,13 @@ struct FileUndoBar: View {
                         .font(.subheadline)
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    // The fingertip-sized area is the button's own, so a finger anywhere in it takes the change back.
-                    Button(action: undo) {
-                        Text("Undo")
-                            .fontWeight(.semibold)
-                            .frame(minWidth: GraphiteChrome.minimumTarget, minHeight: GraphiteChrome.minimumTarget)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityHint("Takes the last change back")
+                    undoButton
                 }
                 .padding(.horizontal, 16)
                 .modifier(FileUndoBarCapsule(isShown: isOverNote))
                 .accessibilityElement(children: .contain)
                 .accessibilityFocused($isAccessibilityFocused)
+                .swipeToDismiss(toward: .bottom, contentIdentity: offer.id, isSwiping: $isSwipingBar) { model.leaveBecauseSwipedAway(offer.id) }
                 .id(offer.id)
                 .transition(GraphiteMotion.slide(from: .bottom).combined(with: .opacity))
                 .onAppear {
