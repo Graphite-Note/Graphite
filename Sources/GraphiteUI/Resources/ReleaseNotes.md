@@ -2,6 +2,22 @@
 
 ## 1.0.3
 
+### 2026-12-31 01:11
+
+- Changed: Folders open and close, files appear, leave and move, and library tiles slide into place instead of jumping.
+- Changed: Folding a heading or a list slides, and a jump to a heading glides while you edit too.
+- Changed [iPad, iPhone]: Pinching a canvas or the graph past its limit gives a little and springs back, and the zoom commands travel there.
+- Changed [iPad, iPhone]: A tab shrinks into its card, and a drawing or an embedded PDF grows into its full view.
+- Changed [iPad, iPhone]: Cards, checkboxes, tools and buttons answer a press, and dragged blocks, table rows and panels move with your finger.
+- Added [iPad, iPhone]: Flick a banner or the Undo bar away, swipe a bookmark to remove it, and swipe between the months of a calendar.
+- Added [iPhone]: In landscape, the note's name appears in the bar once its title has scrolled away.
+- Changed: Words stretch into their long form, symbols morph and numbers roll.
+- Changed [iPad, iPhone]: The sidebar's search keeps its last results while it looks, typing suggestions stay where they opened, and the slides of a presentation follow your finger.
+- Fixed [iPhone]: After swiping Home from a note, the buttons at the top of the file list are there at once instead of appearing a moment later.
+- Fixed [iPad]: In a window as narrow as an iPhone, a PDF's last page no longer slides under an Apple Pencil that starts to write.
+- Fixed [iPad, iPhone]: VoiceOver finds the Properties heading above the rows after you unfold them.
+- Changed [iPad, iPhone]: Scrolling up through a note full of photos in Live Preview is smoother.
+
 ### 2026-12-30 23:42
 
 - Changed: Large PDFs open sooner.
