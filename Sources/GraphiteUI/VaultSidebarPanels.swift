@@ -5,8 +5,8 @@
  * Description: What the left sidebar lists, as the tabs of Obsidian's left sidebar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.18
- * Date: 29/12/2026
+ * Version: 0.19
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -259,6 +259,9 @@ struct VaultPropertiesList: View {
         Section {
             ForEach(sortOrder.sorted(overview.properties, name: \.key, count: \.fileCount)) { property in
                 VaultPropertyRow(property: property, opensValues: opensValues) { choose(property) }
+                    #if os(macOS)
+                    .macSidebarRow()
+                    #endif
                     .contextMenu { menu(for: property) }
             }
             if !overview.hasLoadedProperties {

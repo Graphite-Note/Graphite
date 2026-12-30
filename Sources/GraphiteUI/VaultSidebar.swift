@@ -6,8 +6,8 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.84
- * Date: 29/12/2026
+ * Version: 0.85
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -84,6 +84,10 @@ struct VaultSidebar: View {
     @State private var vaultSearchSuggestions: [PropertySuggestions.Suggestion] = []
     /// The file "Reveal Current File" scrolls to once the folders above it have listed their contents.
     @State private var fileToReveal: FileToReveal?
+    #if os(macOS)
+    /// The file tree while another panel takes its place.
+    @State private var keptFileTree = KeptFileTree()
+    #endif
     /// The phone's reveal of the open note scrolls only when its row is off screen, so the list stays where it was left.
     @State private var revealsOnlyOffScreenRow = false
     /// When a phone's files last came back from a note or from a list shown in their place, for the tap on Settings that was
@@ -577,25 +581,24 @@ struct VaultSidebar: View {
         Group {
             #if os(macOS)
             if showsNativeFileTree {
-                MacFileTree(workspace: workspace, typography: typography, fileToReveal: $fileToReveal) { kind, directory in
-                    creation = workspace.creationSheet(kind, in: directory)
-                }
+                MacFileTree(workspace: workspace, typography: typography, fileToReveal: $fileToReveal, keptTree: keptFileTree, requestCreation: requestCreation)
             } else if workspace.isFileTreeOnItsWay(in: panel, isReopening: vaultNameBeingRestored != nil) {
                 SidebarWaitingForFiles(isVaultOpen: workspace.store != nil).modifier(workspace.rootDropDestination(isTargeted: $isRootDropTargeted))
+            } else if showsRowsWithoutList {
+                movingDropsToRoot(MacSidebarRows { listContent })
             } else {
-                swiftUIList
+                movingDropsToRoot(swiftUIList)
             }
             #else
             if let library, showsLibrary {
-                let requestCreation = { (kind: CreationKind, directory: VaultPath?) in creation = workspace.creationSheet(kind, in: directory) }
                 // The document shows once the file is open, as from the list, so a phone does not slide in the note it
                 // had before and swap it for the new one after the slide.
                 LibraryView(library: library, vault: workspace.libraryVault,
                             actions: workspace.libraryActions(openFile: { path in Task { await workspace.open(path); showDocument() } },
                                                               requestCreation: requestCreation),
-                            entries: workspace.libraryEntryPresentation { kind, directory in requestCreation(kind, directory) })
+                            entries: workspace.libraryEntryPresentation { kind, directory in requestCreation(kind, in: directory) })
             } else {
-                swiftUIList
+                movingDropsToRoot(swiftUIList)
             }
             #endif
         }
@@ -630,6 +633,11 @@ struct VaultSidebar: View {
         workspace.store != nil && workspace.sidebarSearch.query.isEmpty && panel == .files
             && workspace.pickedSidebarFiles == nil && !workspace.listings.rootEntries.isEmpty
     }
+
+    /// Tags and Properties, whose rows are buttons without a selection and can be thousands.
+    private var showsRowsWithoutList: Bool {
+        workspace.store != nil && workspace.sidebarSearch.query.isEmpty && (panel == .tags || panel == .properties)
+    }
     #endif
 
     private var swiftUIList: some View {
@@ -655,11 +663,15 @@ struct VaultSidebar: View {
         // Denser than the system's sidebar on a touch screen, as Obsidian's file explorer, with room for a finger; the Mac takes
         // the system's sidebar row size, as its AppKit file tree does.
         .environment(\.defaultMinListRowHeight, FileTreeMetrics.rowHeight(for: horizontalSizeClass))
-        // Dropping on the list outside any folder or file moves the item to the vault's root;
-        // a file from another app (Files, Photos, Safari, Mail) is copied there.
-        .modifier(workspace.rootDropDestination(isTargeted: $isRootDropTargeted))
-        .overlay { FileListRootDropRing(isListTargeted: isRootDropTargeted, contents: workspace.fileTreeContents) }
     }
+
+    /// Dropping on a list outside any folder or file moves the item to the vault's root; a file from another app is copied there.
+    private func movingDropsToRoot(_ list: some View) -> some View {
+        list.modifier(workspace.rootDropDestination(isTargeted: $isRootDropTargeted))
+            .overlay { FileListRootDropRing(isListTargeted: isRootDropTargeted, contents: workspace.fileTreeContents) }
+    }
+
+    private func requestCreation(_ kind: CreationKind, in directory: VaultPath?) { creation = workspace.creationSheet(kind, in: directory) }
 
     /// The file list as it usually is: picking a file opens it.
     private var openingList: some View {
@@ -726,7 +738,7 @@ struct VaultSidebar: View {
                         BookmarkRows(bookmarks: bookmarks, fileListDepth: 1, workspace: workspace, overview: overview, expandedGroups: expandedGroups)
                     }
                 }
-                FileTreeRows(workspace: workspace) { kind, directory in creation = workspace.creationSheet(kind, in: directory) }
+                FileTreeRows(workspace: workspace, requestCreation: requestCreation)
             }
     }
 
@@ -773,7 +785,7 @@ struct VaultSidebar: View {
             workspace.revealFolder(folder)
         } menu: {
             VaultEntryMenu(entry: VaultEntry(path: folder, isDirectory: true, size: 0, modified: .distantPast), workspace: workspace,
-                           requestCreation: { kind, directory in creation = workspace.creationSheet(kind, in: directory) },
+                           requestCreation: requestCreation,
                            actionWillRun: workspace.takeKeyboardFromNote(forUndoOf:))
         }
     }

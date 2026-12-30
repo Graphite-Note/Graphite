@@ -126,6 +126,8 @@ The start is counted from the app's own first step. The loading of the system's 
 | Starting with a note in front, processor instructions up to the first window ([section 12](Snappiness-Mac-todo.md)) | 5.19 billion | 4.83 billion |
 | Starting with a note in front until its text is there, a small and a large vault ([section 13](Snappiness-Mac-todo.md)) | 714 and 708 ms | 661 and 640 ms |
 | The same start until the text is there, the toolbar's buttons after it, on a loaded Mac ([section 14](Snappiness-Mac-todo.md)) | 993 and 1,190 ms | 812 and 1,019 ms |
+| From Files to Tags in the sidebar, 3,174 tags, on a loaded Mac ([section 16](Snappiness-Mac-todo.md)) | 243 ms | 84 ms |
+| Back from Tags to Files, three folders open with 1,194 rows | 261 ms | 50 ms |
 | Starting with a small and a large vault, memory once the start has settled ([section 13](Snappiness-Mac-todo.md)) | 83 and 86 MB | 80 and 82 MB |
 | Starting with a note in front until everything rests, the main thread's processor time | 803 ms | 757 ms |
 | Asking whether 1,000 files outside iCloud are on the disk, as a first scan does, load about 130 ([section 26](Snappiness-iPhone-and-iPad-todo.md)) | 52 to 69 ms | 4 to 6 ms |
