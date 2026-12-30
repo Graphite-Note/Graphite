@@ -6,7 +6,7 @@
  *              cursor is in it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
+ * Version: 0.2
  * Date: 29/12/2026
  */
 
@@ -129,17 +129,42 @@ final class PictureLineSplittingTests: XCTestCase {
     func testARowHasAGapOnEachSideOfEveryPhoto() {
         let row = PictureGap.locations(onLineAt: 0, in: "![[1.jpg]] ![[2.jpg]]\n" as NSString)
         XCTAssertEqual(row, [0, 10, 21])
-        XCTAssertNil(PictureGap.locations(onLineAt: 0, in: "![[1.jpg]]" as NSString), "One photo is no grid.")
-        XCTAssertNil(PictureGap.locations(onLineAt: 0, in: "![[1.jpg|200]] ![[2.jpg|200]]" as NSString), "Photos with a size are no grid.")
-        XCTAssertNil(PictureGap.locations(onLineAt: 0, in: "![[1.jpg]] text ![[2.jpg]]" as NSString))
+        XCTAssertEqual(PictureGap.locations(onLineAt: 0, in: "![[1.jpg]]" as NSString), [0, 10], "A photo alone on its line")
+        XCTAssertEqual(PictureGap.locations(onLineAt: 0, in: "![[1.jpg|200]] ![[2.jpg|200]]" as NSString), [0, 14, 29], "Photos with a size")
+        for line in ["![[1.jpg]] text ![[2.jpg]]", "- ![[1.jpg]]", "> ![[1.jpg]]", "![[Note]]", "![[Paper.pdf]]", "Text", ""] {
+            XCTAssertNil(PictureGap.locations(onLineAt: 0, in: line as NSString), line)
+        }
     }
 
     func testATapNamesItsGap() {
-        XCTAssertEqual(PictureGap(at: PictureCaretPlace(pictureIndex: 1, side: .after), pictureCount: 5), PictureGap(index: 2, isShownAfterPicture: true))
-        XCTAssertEqual(PictureGap(at: PictureCaretPlace(pictureIndex: 3, side: .before), pictureCount: 5), PictureGap(index: 3, isShownAfterPicture: false))
-        XCTAssertEqual(PictureGap(at: PictureCaretPlace(pictureIndex: 1, side: .above), pictureCount: 5), PictureGap(index: 0, isShownAfterPicture: false))
-        XCTAssertEqual(PictureGap(at: PictureCaretPlace(pictureIndex: 3, side: .below), pictureCount: 5), PictureGap(index: 5, isShownAfterPicture: true))
-        XCTAssertEqual(PictureGap(at: .endOfLine, pictureCount: 5), PictureGap(index: 5, isShownAfterPicture: true))
+        XCTAssertEqual(PictureGap(at: PictureCaretPlace(pictureIndex: 1, side: .after), pictureCount: 5), PictureGap(index: 2, cursorPlace: .afterPicture))
+        XCTAssertEqual(PictureGap(at: PictureCaretPlace(pictureIndex: 3, side: .before), pictureCount: 5), PictureGap(index: 3, cursorPlace: .beforePicture))
+        XCTAssertEqual(PictureGap(at: PictureCaretPlace(pictureIndex: 1, side: .above), pictureCount: 5), PictureGap(index: 0, cursorPlace: .above))
+        XCTAssertEqual(PictureGap(at: PictureCaretPlace(pictureIndex: 3, side: .below), pictureCount: 5), PictureGap(index: 5, cursorPlace: .below))
+        XCTAssertEqual(PictureGap(at: .endOfLine, pictureCount: 5), PictureGap(index: 5, cursorPlace: .afterPicture))
+    }
+
+    /// A photo alone on its line is as wide as the column, and what is written beside it goes above or below it.
+    func testBesideAPhotoAloneOnItsLineIsAboveOrBelowIt() {
+        XCTAssertEqual(PictureGap(at: PictureCaretPlace(pictureIndex: 0, side: .before), pictureCount: 1), PictureGap(index: 0, cursorPlace: .above))
+        XCTAssertEqual(PictureGap(at: PictureCaretPlace(pictureIndex: 0, side: .after), pictureCount: 1), PictureGap(index: 1, cursorPlace: .below))
+        XCTAssertEqual(PictureGap(at: .endOfLine, pictureCount: 1), PictureGap(index: 1, cursorPlace: .below))
+    }
+
+    func testACursorNoTapPutThereStandsInTheNearestGap() {
+        XCTAssertEqual(PictureGap(nearest: 2, among: [0, 10, 21]), PictureGap(index: 0, cursorPlace: .beforePicture))
+        XCTAssertEqual(PictureGap(nearest: 11, among: [0, 10, 21]), PictureGap(index: 1, cursorPlace: .afterPicture))
+        XCTAssertEqual(PictureGap(nearest: 22, among: [0, 10, 21]), PictureGap(index: 2, cursorPlace: .afterPicture))
+        XCTAssertEqual(PictureGap(nearest: 9, among: [0, 10]), PictureGap(index: 1, cursorPlace: .below))
+    }
+
+    func testTheEmptyLineBesideThePhotosIsOnlyAboveOrBelowThem() {
+        let text = "Text\n\n![[1.jpg]] ![[2.jpg]]\n\nText" as NSString
+        func emptyLine(_ cursorPlace: PictureGap.CursorPlace) -> Int? { PictureGap(index: 0, cursorPlace: cursorPlace).emptyLineLocation(besideLineAt: 6, in: text) }
+        XCTAssertEqual(emptyLine(.above), 5)
+        XCTAssertEqual(emptyLine(.below), 28)
+        XCTAssertNil(emptyLine(.beforePicture))
+        XCTAssertNil(emptyLine(.afterPicture))
     }
 
     func testTakingThePhotoBeforeAGapOutLeavesTheCursorWhereItWas() throws {
@@ -159,7 +184,7 @@ final class PictureLineSplittingTests: XCTestCase {
     func testTheCursorStandsInTheMiddleOfTheGap() {
         let frames = [CGRect(x: 0, y: 10, width: 100, height: 100), CGRect(x: 104, y: 10, width: 100, height: 100), CGRect(x: 0, y: 114, width: 100, height: 100)]
         func cursor(_ index: Int, after: Bool, fromTheRight: Bool = false) -> CGRect? {
-            PictureGap(index: index, isShownAfterPicture: after).cursorFrame(among: frames, width: 2, spacing: 4, runsFromRightToLeft: fromTheRight)
+            PictureGap(index: index, cursorPlace: after ? .afterPicture : .beforePicture).cursorFrame(among: frames, width: 2, spacing: 4, runsFromRightToLeft: fromTheRight)
         }
         XCTAssertEqual(cursor(1, after: true), CGRect(x: 101, y: 10, width: 2, height: 100))
         XCTAssertEqual(cursor(1, after: false), CGRect(x: 101, y: 10, width: 2, height: 100))
@@ -167,6 +192,20 @@ final class PictureLineSplittingTests: XCTestCase {
         XCTAssertEqual(cursor(2, after: true), CGRect(x: 205, y: 10, width: 2, height: 100), "After the last photo of the first row.")
         XCTAssertEqual(cursor(1, after: true, fromTheRight: true), CGRect(x: -3, y: 10, width: 2, height: 100))
         XCTAssertNil(cursor(4, after: true))
+    }
+
+    /// Between two lines there is no line yet for the cursor to stand on, and below a note's last line there is room for one.
+    func testAboveAndBelowThePhotosTheCursorLiesFlatAndStandsWhereTheNoteEnds() {
+        let frames = [CGRect(x: 10, y: 20, width: 100, height: 100), CGRect(x: 114, y: 20, width: 100, height: 100), CGRect(x: 10, y: 124, width: 100, height: 100)]
+        func cursor(_ cursorPlace: PictureGap.CursorPlace, fromTheRight: Bool = false, line: PictureGap.LineAfterNote? = nil) -> CGRect? {
+            PictureGap(index: 0, cursorPlace: cursorPlace).cursorFrame(among: frames, width: 2, spacing: 4, runsFromRightToLeft: fromTheRight, lineAfterNote: line)
+        }
+        XCTAssertEqual(cursor(.above), CGRect(x: 10, y: 13, width: 44, height: 2))
+        XCTAssertEqual(cursor(.below), CGRect(x: 10, y: 229, width: 44, height: 2))
+        XCTAssertEqual(cursor(.below, fromTheRight: true), CGRect(x: 170, y: 229, width: 44, height: 2))
+        let line = PictureGap.LineAfterNote(distance: 30, height: 20)
+        XCTAssertEqual(cursor(.below, line: line), CGRect(x: 10, y: 254, width: 2, height: 20))
+        XCTAssertNil(PictureGap(index: 0, cursorPlace: .above).cursorFrame(among: [], width: 2, spacing: 4, runsFromRightToLeft: false))
     }
 
     /// Text put at a gap by a way of typing the editor is not asked about moves to a line of its own.

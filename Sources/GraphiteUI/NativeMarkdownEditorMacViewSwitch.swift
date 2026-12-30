@@ -6,8 +6,8 @@
  *              text the reading view or its own other mode showed where it was.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 #if os(macOS)
@@ -63,10 +63,13 @@ extension NativeMarkdownEditor.Coordinator {
             if let topLocation = snapshot.topLocation { scrollToTop(of: topLocation, in: textView) }
             return
         }
-        // The other view showed the note's end higher than this one scrolls: room is added below the last line.
-        let maximumOffset = textView.frame.maxY - clipView.bounds.height
-        if clipView.bounds.minY + distance > maximumOffset + 0.5, let markdownTextView = textView as? MarkdownMacTextView {
-            markdownTextView.roomAddedForShownText += clipView.bounds.minY + distance - maximumOffset
+        // The other view showed the note's end higher than this one scrolls: room is added below the last line, as much as is
+        // missing once a block the note ends with has the height it measured.
+        if let markdownTextView = textView as? MarkdownMacTextView {
+            markdownTextView.updateRoomBelowTextForVisibleHeight()
+            let maximumOffset = textView.frame.maxY - clipView.bounds.height
+            let roomNeeded = max(0, markdownTextView.roomAddedForShownText + clipView.bounds.minY + distance - maximumOffset)
+            if abs(roomNeeded - markdownTextView.roomAddedForShownText) > 0.5 { markdownTextView.roomAddedForShownText = roomNeeded }
         }
         let destination = clipView.constrainBoundsRect(NSRect(origin: NSPoint(x: clipView.bounds.minX, y: clipView.bounds.minY + distance),
                                                              size: clipView.bounds.size)).origin

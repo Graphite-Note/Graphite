@@ -8,8 +8,8 @@
  *              Return on the icon's or the cover's name in the Mac's and the iPad's Add Property field.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 18/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 import XCTest
@@ -33,6 +33,8 @@ final class NoteAdditionsTests: XCTestCase {
                        "a note opened with its cursor at the start does not")
         XCTAssertTrue(NoteTitleAddPropertyOffer.isOffered(noteText: note, selection: NSRange(location: 0, length: 0), isTyping: true))
         XCTAssertFalse(NoteTitleAddPropertyOffer.isOffered(noteText: note, selection: NSRange(location: 3, length: 0), isTyping: true))
+        XCTAssertFalse(NoteTitleAddPropertyOffer.isOffered(noteText: note, selection: NSRange(location: 0, length: 0), isTyping: true, isBesidePictures: true),
+                       "A tap above the note's first photos leaves them where they are.")
         XCTAssertFalse(NoteTitleAddPropertyOffer.isOffered(noteText: note, selection: NSRange(location: 0, length: 3), isTyping: true))
     }
 

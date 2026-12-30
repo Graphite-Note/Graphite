@@ -6,7 +6,7 @@
  *              the picture nearest the tap, on the side tapped, or on the empty line above or below them.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 29/12/2026
  */
 
@@ -36,8 +36,22 @@ public struct PictureCaretPlace: Equatable, Sendable {
 
     /// The nearest picture to `point` and the edge of it the point is at or past; nil without pictures. The pictures of the
     /// row at the point's height come first, so the empty end of a row belongs to its last picture. A point on a picture, as
-    /// one at its very edge, counts for the edge it is closest to.
+    /// one at its very edge, counts for the edge it is closest to. Higher or lower than every picture is above or below them
+    /// all, however far to the side: under the empty end of a last row, the nearest picture can be one of the row before.
     public init?(nearest point: CGPoint, pictureFrames: [CGRect], runsFromRightToLeft: Bool = false) {
+        guard let top = pictureFrames.map(\.minY).min(), let bottom = pictureFrames.map(\.maxY).max() else { return nil }
+        if point.y < top || point.y > bottom {
+            let isAbove = point.y < top
+            let outerIndices = pictureFrames.indices.filter { index in
+                isAbove ? pictureFrames[index].minY == top : pictureFrames[index].maxY == bottom
+            }
+            let index = outerIndices.min { firstIndex, secondIndex in
+                Self.distance(from: point, to: pictureFrames[firstIndex]) < Self.distance(from: point, to: pictureFrames[secondIndex])
+            }
+            pictureIndex = index ?? 0
+            side = isAbove ? .above : .below
+            return
+        }
         let rowIndices = pictureFrames.indices.filter { index in (pictureFrames[index].minY...pictureFrames[index].maxY).contains(point.y) }
         guard let index = (rowIndices.isEmpty ? Array(pictureFrames.indices) : rowIndices).min(by: { firstIndex, secondIndex in
             Self.distance(from: point, to: pictureFrames[firstIndex]) < Self.distance(from: point, to: pictureFrames[secondIndex])

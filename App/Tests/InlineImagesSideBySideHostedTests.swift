@@ -5,12 +5,12 @@
  * Description: Hosted tests of a note whose Photos section writes several image embeds on a line, as the
  *              the reported "Butter-basted steak.md" does: once the index has read the vault, the reading view and
  *              Live Preview draw every picture, in paragraph lines, a list item, a table and a callout, and
- *              none is left as a link; the cursor on one embed of a line shows that embed's source only, the
+ *              none is left as a link; Edit Source with the cursor on one embed of a line shows that embed's source only, the
  *              line's other pictures staying drawn (issue #102).
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 28/12/2026
+ * Version: 0.5
+ * Date: 29/12/2026
  */
 
 #if os(iOS)
@@ -144,7 +144,7 @@ final class InlineImagesSideBySideHostedTests: XCTestCase {
         try await attachScreenshot(named: "Live Preview's list, table and callout", showingContentFrom: (listPictures.first?.minY ?? 0) - 60, of: scrollView)
     }
 
-    /// As in Obsidian, the cursor in the second photo of the ten-photo line shows that embed's source only: the
+    /// Once Edit Source shows the ten-photo line's Markdown, the cursor in its second photo shows that embed's source only: the
     /// line's other nine photos stay drawn at their widths, among the line's text.
     func testTheCursorInTheSecondEmbedOfALineShowsItsSourceAndTheOtherPicturesStay() async throws {
         let (workspace, picturePaths) = try await makeWorkspace(viewMode: .livePreview)
@@ -161,6 +161,7 @@ final class InlineImagesSideBySideHostedTests: XCTestCase {
         textView.beginEditing()
         try await waitUntil("the note is being edited") { textView.isFirstResponder }
         // Right after the embed's `]]`, still in it, where no link suggestions open over the screenshot.
+        try editSource(ofLineAt: photos[1].location, in: textView)
         textView.selectedRange = NSRange(location: NSMaxRange(photos[1]), length: 0)
         textView.delegate?.textViewDidChangeSelection?(textView)
         let storage = textView.textStorage
@@ -187,7 +188,7 @@ final class InlineImagesSideBySideHostedTests: XCTestCase {
                        accuracy: 0.001, "The line is concealed under its view again.")
     }
 
-    /// The cursor reaches the ten-photo line before any of its photos was on screen, so none has been read: the nine it is
+    /// Edit Source shows the ten-photo line before any of its photos was on screen, so none has been read: the nine the cursor is
     /// not in were left as their text until it moved off the line (HUNT-2121).
     func testPhotosNotReadYetAsTheCursorReachesTheirLineAreDrawnOnceRead() async throws {
         let (workspace, picturePaths) = try await makeWorkspace(viewMode: .livePreview)
@@ -199,6 +200,7 @@ final class InlineImagesSideBySideHostedTests: XCTestCase {
         XCTAssertFalse(photos.contains { range in range.location == NSNotFound })
         try await indexThePictures(picturePaths, of: workspace)
         textView.beginEditing()
+        try editSource(ofLineAt: photos[1].location, in: textView)
         textView.selectedRange = NSRange(location: NSMaxRange(photos[1]), length: 0)
         textView.delegate?.textViewDidChangeSelection?(textView)
         let storage = textView.textStorage
@@ -211,6 +213,11 @@ final class InlineImagesSideBySideHostedTests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    /// What a photo's Edit Source does before it places the cursor: without it the cursor stands beside the photos.
+    private func editSource(ofLineAt location: Int, in textView: MarkdownTextView) throws {
+        try XCTUnwrap(textView.delegate as? NativeMarkdownEditor.Coordinator).showSourceOfPictures(at: location, in: textView)
+    }
 
     /// The size of the picture drawn over all of `range`, when one is.
     private func pictureSize(at range: NSRange, in storage: NSTextStorage) -> CGSize? {

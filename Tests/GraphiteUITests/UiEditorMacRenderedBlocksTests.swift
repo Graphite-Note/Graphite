@@ -6,8 +6,8 @@
  *              their concealed source, as the iPad does.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.17
- * Date: 29/12/2026
+ * Version: 0.19
+ * Date: 30/12/2026
  */
 
 #if os(macOS)
@@ -43,7 +43,9 @@ final class UiEditorMacRenderedBlocksTests: XCTestCase {
         return NSRange(location: start, length: source.range(of: "\nAfter").location - start)
     }
 
-    private func makeEditor(text: String, width: CGFloat = 700, height: CGFloat = 500) async throws -> (NativeMarkdownEditor.Coordinator, MarkdownMacTextView, NSScrollView) {
+    /// - Parameter prepare: What a test does with the text view once it is connected, before it is laid out for the first time.
+    private func makeEditor(text: String, width: CGFloat = 700, height: CGFloat = 500,
+                            prepare: (MarkdownMacTextView) throws -> Void = { _ in }) async throws -> (NativeMarkdownEditor.Coordinator, MarkdownMacTextView, NSScrollView) {
         let vault = try TemporaryVault.make(prefix: "Vault", for: self).root
         try Data(text.utf8).write(to: vault.appendingPathComponent("Note.md"))
         let store = VaultStore(root: vault)
@@ -63,6 +65,7 @@ final class UiEditorMacRenderedBlocksTests: XCTestCase {
         textView.setSelectedRange(NSRange(location: 0, length: 0))
         textView.delegate = coordinator
         coordinator.connect(textView)
+        try prepare(textView)
         coordinator.restyleEverything(in: textView)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -142,6 +145,18 @@ final class UiEditorMacRenderedBlocksTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(50))
         starts = try lineStarts()
         XCTAssertGreaterThan(starts.second, 6, "After typing in it, the second line still clears the bar")
+    }
+
+    /// TextKit leaves the last line's spacing out of the text's height, and the block stands in it.
+    func testANoteThatEndsWithALongTableScrollsToItsLastRow() async throws {
+        let rows = (1...40).map { number in "| \(number) | Row |" }.joined(separator: "\n")
+        let (coordinator, textView, scrollView) = try await makeEditor(text: "Intro\n\n| Number | Name |\n| --- | --- |\n" + rows)
+        defer { withExtendedLifetime(coordinator) {} }
+        let room = EditorRoomBelowText.height(forVisibleHeight: scrollView.contentView.bounds.height)
+        try await awaitConditionAfterLayout {
+            guard let table = self.blockViews(in: textView).last, table.frame.height > scrollView.contentView.bounds.height else { return false }
+            return textView.frame.height >= table.frame.maxY + room
+        }
     }
 
     /// A block's view offers "Edit Source" on a secondary click from an AppKit menu of its
@@ -363,6 +378,29 @@ final class UiEditorMacRenderedBlocksTests: XCTestCase {
         }
     }
 
+    /// The pictures a note ends with change the room below its text. The view never takes the new height from TextKit's own layout of
+    /// the viewport, which it would start again from within itself, but on the next turn.
+    func testPicturesAtTheEndNeverResizeTheViewWhileTextKitLaysOutItsText() async throws {
+        let text = "## Gate\n\n![[first.png|399]]\n\n![[second.png]]\n\n## Flip-flop\n\n![[third.png]]\n![[fourth.png]]"
+        var layoutCount = 0
+        let (coordinator, textView, _) = try await makeEditor(text: text, prepare: { textView in
+            let placeBlocks = try XCTUnwrap(textView.didLayOutViewport)
+            textView.didLayOutViewport = { [weak textView] in
+                let height = textView?.frame.height
+                placeBlocks()
+                layoutCount += 1
+                XCTAssertEqual(textView?.frame.height, height, "The view was resized while TextKit laid out its text.")
+            }
+        })
+        defer { withExtendedLifetime(coordinator) {} }
+        XCTAssertGreaterThan(layoutCount, 0)
+        // The last picture is not there, which shows only once it was looked for: its room is much lower than a picture's then.
+        try await awaitConditionAfterLayout {
+            let heightOfLastPicture = textView.textStorage.map(EditorRoomBelowText.heightOfBlock(atEndOf:)) ?? 0
+            return heightOfLastPicture > 0 && heightOfLastPicture < 100 && abs(textView.appliedRoomBelowText - textView.roomBelowText) <= 0.5
+        }
+    }
+
     /// Clicks beside and between the pictures of a line put the cursor there, and what is typed lands there
     /// (Docs/Inline-images-todo.md section 2). What the view does with a click is called: SwiftUI's taps in a block's view do not
     /// answer clicks sent to a test's window, a formula's no more than these.
@@ -380,6 +418,16 @@ final class UiEditorMacRenderedBlocksTests: XCTestCase {
             type("typed", in: textView, coordinator)
             XCTAssertEqual(textView.string, "Before.\n\n\(click.expected)\n\nAfter.\n", "A click \(click.name)")
         }
+    }
+
+    /// A picture that is not there tells no frame, as one still loading: a click beside one of the others then went to the line's end.
+    func testAClickBesideAPictureCountsTheOneThatIsNotThere() async throws {
+        let (coordinator, textView, hostingView, frames) = try await makeEditor(
+            showingTwoPicturesOn: "![[first.png|150]] ![[gone.png|150]] ![[second.png|150]]")
+        try XCTUnwrap(hostingView.blockMenu?.context.placeCaretBesidePicture)(CGPoint(x: frames[1].minX - 1, y: frames[1].midY))
+        try await awaitConditionAfterLayout { textView.selectedRange().location > 0 }
+        type("typed", in: textView, coordinator)
+        XCTAssertEqual(textView.string, "Before.\n\n![[first.png|150]] ![[gone.png|150]] typed![[second.png|150]]\n\nAfter.\n")
     }
 
     /// Return after a click between two pictures makes the same room as the menu's commands.
@@ -421,7 +469,7 @@ final class UiEditorMacRenderedBlocksTests: XCTestCase {
         XCTAssertTrue(titles.contains("Edit Source"))
     }
 
-    /// A note with `line` between two paragraphs, once its two pictures are drawn, and where they are in the line's view.
+    /// A note with `line` between two paragraphs, once first.png and second.png are drawn, and where they are in the line's view.
     private func makeEditor(showingTwoPicturesOn line: String) async throws
         -> (NativeMarkdownEditor.Coordinator, NSTextView, RenderedBlockHostingView, [CGRect]) {
         let (coordinator, textView, _) = try await makeEditor(text: "Before.\n\n\(line)\n\nAfter.\n")

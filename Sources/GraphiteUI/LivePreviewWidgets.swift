@@ -6,8 +6,8 @@
  *              lines of images.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.72
- * Date: 29/12/2026
+ * Version: 0.73
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -398,6 +398,7 @@ struct LivePreviewWidgetView: View {
             } else {
                 LivePreviewEmbedView(embed: embed, environment: environment, revealSource: revealSource, resizeImage: resizeImage(of: embed),
                                      chooseBaseView: chooseBaseView(of: embed))
+                    .modifier(PictureRoom())
             }
         case .imageLine(let pieces):
             LivePreviewImageLineView(pieces: pieces, environment: environment, revealSource: revealSource,

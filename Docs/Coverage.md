@@ -47,6 +47,15 @@ Last updated: 2026-12-30.
 - **Seen in the simulators:** with XCUITest's touches on made-up notes. iPhone 27.2 simulator: a cover chosen in the picker, two photos chosen in the system's photo library, saved and added to a list, a cover from the photo library and then one from Files, the list under a field scrolled by a finger with the keyboard up, narrowed by typing and chosen from, and a picture of the note dragged onto cover. iPad: files of the file list dragged onto cover, a list and a text, a picture of the note dragged onto a list, and properties moved by their names. A drag taken out at the panel's side left its row tinted, and a downward drag at the list's first row moved the note: both are put right and tested.
 - **Not established:** a real drag from another app, any real drag on the Mac, the list and the picker looked at on the Mac, a picture that really is only in iCloud, and a device.
 
+## The cursor beside photos, which stay as they are: 2026-12-30
+
+[Inline-images-todo.md](Inline-images-todo.md) section 6 ([#618](https://github.com/Graphite-Note/Graphite/issues/618)).
+
+- **Built:** on the iPhone and the iPad a cursor that comes to a line of photos stands above, below or between them, and the photos and the page stay as they are (`NativeMarkdownEditorCursorAtPictures`, `PictureGap`, `LyingPictureCursor`). Edit Source and a search still show the Markdown. A photo still loading or missing keeps its room (`PictureRoom`). A note that ends with photos or a long table scrolls to its last row, on the Mac too (`EditorRoomBelowText`).
+- **Automated:** `CursorAtPicturesHostedTests`, five times each on an iPhone, an iPad and a closed iPhone Duo simulator (iOS 27.2), 2026-12-30. The classes around it passed too: 192 tests on the iPhone, 191 on the iPad, 38 on the Duo (file list and keyboard only), and the Mac's package tests without the ones that record or play. The Mac's `testPicturesAtTheEndNeverResizeTheViewWhileTextKitLaysOutItsText` fails without its fix.
+- **Seen in the simulators:** taps above, below, between two rows and right of the last photo on the iPhone, right of it and below on the iPad (2026-12-29, before the review's corrections).
+- **Not established:** a device, a Duo half-open or open, the Mac by hand. A click beside photos on the Mac still shows the Markdown of the one next to it.
+
 ## A note has the keyboard's own room below it: 2026-12-30
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) section 77 ([#616](https://github.com/Graphite-Note/Graphite/issues/616)).

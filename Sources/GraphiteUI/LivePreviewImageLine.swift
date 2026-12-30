@@ -7,8 +7,8 @@
  *              item's bullet or number before them.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 29/12/2026
+ * Version: 0.8
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -84,6 +84,7 @@ struct LivePreviewImageLineView: View {
                 case .image(let embed):
                     LivePreviewEmbedView(embed: embed, environment: environment, revealSource: revealSource, resizeImage: resizeImage?(embed))
                         .onPreferenceChange(DraggedPictureWidthKey.self) { width in draggedWidths[offset] = width }
+                        .modifier(PictureRoom())
                         .layoutValue(key: ImageLinePieceSizing.self,
                                      value: .picture(width: draggedWidths[offset]
                                                         ?? environment.shownDisplaySize(of: embed).map { size in CGFloat(size.width) }))

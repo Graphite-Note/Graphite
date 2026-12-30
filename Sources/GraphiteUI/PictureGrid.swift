@@ -6,8 +6,8 @@
  *              Photos app shows them, each opening the picture when tapped, in the reading view and in Live Preview.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 29/12/2026
+ * Version: 0.10
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -85,6 +85,7 @@ struct PictureGridView: View {
         PictureGridLayout {
             ForEach(Array(pictures.enumerated()), id: \.offset) { index, source in
                 PictureGridTile(source: source, index: index)
+                    .modifier(PictureRoom())
             }
         }
         .modifier(PictureGapTapArea(pictureCount: pictures.count))

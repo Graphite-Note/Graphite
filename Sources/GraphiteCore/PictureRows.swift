@@ -7,8 +7,8 @@
  *              lines taken out of their paragraphs.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 29/12/2026
  */
 
 import Foundation
@@ -49,6 +49,14 @@ public enum PictureRows {
             pictures.append(embed)
         }
         return pictures.count >= minimumPictureCount ? pictures : nil
+    }
+
+    /// Whether an image line's pieces are pictures of the vault and nothing else, one or more, whatever their sizes.
+    static func areOnlyPictures(_ pieces: [ImageLinePiece]) -> Bool {
+        !pieces.isEmpty && pieces.allSatisfy { piece in
+            guard case .image(let embed) = piece else { return false }
+            return DocumentKind(fileExtension: (WikiLinkResolver.pathPart(embed.target) as NSString).pathExtension) == .image
+        }
     }
 
     /// The reading view's blocks, each Markdown run with its lines of pictures taken out as

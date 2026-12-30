@@ -6,8 +6,8 @@
  *              the note's text for it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/12/2026
+ * Version: 0.2
+ * Date: 29/12/2026
  */
 
 import CoreGraphics
@@ -30,6 +30,14 @@ final class PictureCaretPlaceTests: XCTestCase {
         XCTAssertEqual(place(300, 50), PictureCaretPlace(pictureIndex: 1, side: .after))
         XCTAssertEqual(place(50, -3), PictureCaretPlace(pictureIndex: 0, side: .above))
         XCTAssertEqual(place(50, 207), PictureCaretPlace(pictureIndex: 2, side: .below))
+    }
+
+    /// Under the empty end of the last row the nearest picture can be one of the row before it.
+    func testHigherOrLowerThanEveryPictureIsAboveOrBelowThemAll() {
+        XCTAssertEqual(place(200, 210), PictureCaretPlace(pictureIndex: 2, side: .below))
+        XCTAssertEqual(place(400, 210), PictureCaretPlace(pictureIndex: 2, side: .below))
+        XCTAssertEqual(place(400, 900), PictureCaretPlace(pictureIndex: 2, side: .below))
+        XCTAssertEqual(place(400, -3), PictureCaretPlace(pictureIndex: 1, side: .above))
     }
 
     func testATapAtAPicturesOwnEdgeCountsForThatEdge() {
