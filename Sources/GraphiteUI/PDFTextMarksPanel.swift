@@ -5,8 +5,8 @@
  * Description: The list of a PDF's highlights beside its pages: the marked text by page, and the notes that link to each.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import GraphiteApple
@@ -83,6 +83,7 @@ struct PDFTextMarksPanel: View {
         } else if list.isRead {
             ContentUnavailableView("No Highlights", systemImage: "highlighter",
                                    description: Text("Highlighted, underlined and struck-through text of this PDF is listed here."))
+                .modifier(EmptyStateBounce())
         } else {
             Color.clear
         }

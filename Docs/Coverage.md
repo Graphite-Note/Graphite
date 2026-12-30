@@ -23,6 +23,10 @@ Last updated: 2026-12-30.
 - **Known limit:** iOS 26 has no call after the text's layout, so there a photo can stand off its line for one frame while scrolling up.
 - **Not established:** a real iPad or iPhone, iOS 26, and how smooth a flick through photos is at 120 Hz: a photo that comes in at the top takes 14 to 24 ms of one frame on a busy Mac.
 
+## Motion that answers the hand: 2026-12-30
+
+`Docs/UX-aliveness-todo.md` (issues #624 to #634): folders, files and library tiles move into place; folds slide and heading jumps glide while editing; the canvas and graph give past their pinch limits; tabs, drawings, PDFs and library folders are entered with a direction; presses, ticks, drags, swipes, symbols and numbers answer. The second round covers sidebar search, sheets and waiting states, the suggestion list, PDF page thumbnails and presentation slides. Nothing of it is ticked in the todo file: most of it is not yet checked on a screen. Covered by the unit tests `TransitionsAndPanelsTests`, `BaseAlivenessTests`, `BoardMotionTests`, `EditorMotionGeometryTests`, `LibraryArrivalTests`, `AudioScrubTests`, `AlivenessEditorAndSlideTests` and `SheetAndListFeedbackTests`. Known gaps: the drawing editor grows from a small spot rather than the picture's frame; on an iPhone in portrait the bar has no room for the note's name.
+
 ## Undo of a property while the note has the keyboard: 2026-12-30
 
 [Property-editing-todo.md](Property-editing-todo.md) section 7 ([#636](https://github.com/Graphite-Note/Graphite/issues/636)).

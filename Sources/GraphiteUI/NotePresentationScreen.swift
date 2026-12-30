@@ -7,8 +7,8 @@
  *              keys and the corner controls that move, choose the Pencil's tool and end.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 24/12/2026
+ * Version: 0.11
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -68,7 +68,6 @@ struct NotePresentationScreen: View {
 /// the iPhone, a click forward on the Mac.
 struct PresentedSlide: View {
     let presentation: NotePresentation
-    let content: PresentedSlideContent?
     var canvasShape = SlideCanvasShape.widescreen
     /// Where controls are drawn over the slide, in global coordinates: their touches are not the slide's.
     var controlRegions: [CGRect] = []
@@ -77,9 +76,7 @@ struct PresentedSlide: View {
     #endif
 
     var body: some View {
-        NoteSlideView(content: content, root: presentation.root, runsFromRightToLeft: presentation.runsFromRightToLeft,
-                      canvasShape: canvasShape, slideIndex: presentation.position.index, part: presentation.shownPart,
-                      recordParts: { [presentation, slideIndex = presentation.position.index] parts in presentation.record(parts, ofSlideAt: slideIndex) })
+        SlidePager(presentation: presentation, canvasShape: canvasShape)
             #if canImport(UIKit)
             .overlay {
                 PresentationTouchSurface(presentation: presentation, drawsWithFinger: drawsWithFinger, idleClock: presentation.clock,
@@ -101,7 +98,7 @@ private struct SlideAloneView: View {
     @State private var cornerControlsFrame = CGRect.null
 
     var body: some View {
-        PresentedSlide(presentation: presentation, content: presentation.currentSlide, canvasShape: .fitsUprightScreen,
+        PresentedSlide(presentation: presentation, canvasShape: .fitsUprightScreen,
                        controlRegions: cornerControlsFrame.isNull ? [] : [cornerControlsFrame.insetBy(dx: -8, dy: -8)])
             .ignoresSafeArea()
             .overlay(alignment: .topTrailing) {
@@ -148,11 +145,18 @@ enum PresentationSlideNumber {
     }
 }
 
-/// The controls in the corner of the slide: the Pencil's tool on the iPad, and End. Faint until touched, so the
-/// audience sees the slide.
+/// The controls in the corner of the slide: the Pencil's tool on the iPad, and End. Faint until a pointer, the Pencil or
+/// a finger is on them, so the audience sees the slide, and faint again a moment after.
 private struct PresentationCornerControls: View {
     let presentation: NotePresentation
     let end: () -> Void
+    /// Whether a pointer or a hovering Pencil is over the controls.
+    @State private var isHovered = false
+    /// Whether a finger is down on them.
+    @GestureState private var isTouched = false
+    /// Full strength, held for a moment after the hover or the touch ends.
+    @State private var isBright = false
+    private static let brightDuration = Duration.milliseconds(1500)
 
     var body: some View {
         HStack(spacing: 8) {
@@ -165,7 +169,19 @@ private struct PresentationCornerControls: View {
                 .keyboardShortcut(.cancelAction)
         }
         .buttonStyle(.bordered)
-        .opacity(0.55)
+        .opacity(isBright ? 1 : 0.55)
+        .animation(GraphiteMotion.spring(for: .control), value: isBright)
+        .onHover { isOver in isHovered = isOver }
+        .simultaneousGesture(DragGesture(minimumDistance: 0).updating($isTouched) { _, isDown, _ in isDown = true })
+        .task(id: isHovered || isTouched) {
+            guard !isHovered, !isTouched else {
+                isBright = true
+                return
+            }
+            guard isBright else { return }
+            do { try await presentation.clock.sleep(for: Self.brightDuration) } catch { return } // Hovered or touched again.
+            isBright = false
+        }
     }
 }
 
@@ -220,7 +236,7 @@ private struct PresenterSlideFrame: View {
     var body: some View {
         Group {
             if isTouched {
-                PresentedSlide(presentation: presentation, content: content)
+                PresentedSlide(presentation: presentation)
             } else {
                 NoteSlideView(content: content, root: presentation.root, runsFromRightToLeft: presentation.runsFromRightToLeft,
                               slideIndex: presentation.position.index + 1)

@@ -7,8 +7,8 @@
  *              nothing matched.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 24/12/2026
+ * Version: 0.8
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -113,15 +113,28 @@ struct SidebarSearchEmptyContent: View {
     var nameFilter: FileTreeFilter?
     /// Runs another search, as when a suggested wider one is tapped.
     let search: (String) -> Void
+    @State private var answers = SidebarSearchAnswerHold()
+
+    private var current: SidebarSearchAnswerHold.Answer { SidebarSearchAnswerHold.Answer(state: state, query: query) }
 
     var body: some View {
-        if state == .noMatches && (nameFilter?.result?.matchCount ?? 0) > 0 {
-            Text("No Note's Text Contains “\(query.trimmingCharacters(in: .whitespaces))”").font(.subheadline)
+        rows(of: answers.shown(current))
+            .onChange(of: current, initial: true) { _, answer in answers.settle(answer) }
+            .task(id: query) {
+                answers.becomeSlow(nil)
+                do { try await LiveApplicationClock().sleep(for: .seconds(DelayedAppearance.delaySeconds)) } catch { return } // A newer query.
+                answers.becomeSlow(query)
+            }
+    }
+
+    @ViewBuilder private func rows(of answer: SidebarSearchAnswerHold.Answer) -> some View {
+        if answer.state == .noMatches && (nameFilter?.result?.matchCount ?? 0) > 0 {
+            Text("No Note's Text Contains “\(answer.query.trimmingCharacters(in: .whitespaces))”").font(.subheadline)
                 .foregroundStyle(GraphiteChrome.explanatoryText).wrappingInList()
-        } else if usesPhoneLayout && state == .noMatches {
-            SidebarSearchNoResultsRows(query: query, search: search)
+        } else if usesPhoneLayout && answer.state == .noMatches {
+            SidebarSearchNoResultsRows(query: answer.query, search: search)
         } else {
-            SidebarSearchEmptyRow(state: state)
+            SidebarSearchEmptyRow(state: answer.state)
         }
     }
 }

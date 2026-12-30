@@ -6,8 +6,8 @@
  *              labelled tabs (Outline, Backlinks, Links, Tags, Footnotes, Graph, Map) instead of a row of bare icons.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.6
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -102,6 +102,7 @@ struct NoteLinksInspectorPhoneTabs: View {
         HStack(spacing: 6) {
             ForEach(panels) { panel in tab(panel, showsSymbol: showsSymbols, reportsFrame: false) }
         }
+        .modifier(NoteLinksInspectorSelectedTabCapsule(fill: accent))
         .padding(.leading, 10)
         .fixedSize()
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -114,6 +115,7 @@ struct NoteLinksInspectorPhoneTabs: View {
                 HStack(spacing: 6) {
                     ForEach(panels) { panel in tab(panel, showsSymbol: false, reportsFrame: true).id(panel) }
                 }
+                .modifier(NoteLinksInspectorSelectedTabCapsule(fill: accent))
                 // Scrolled to its end, the last tab stops clear of the fade.
                 .padding(.leading, 10)
                 .padding(.trailing, Self.fadeWidth)
@@ -157,16 +159,46 @@ struct NoteLinksInspectorPhoneTabs: View {
                 .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
-                .background(isSelected ? AnyShapeStyle(accent) : AnyShapeStyle(.quaternary.opacity(0.6)), in: Capsule())
+                // The chosen tab's accent is the one capsule behind the row, which travels to it.
+                .background(isSelected ? AnyShapeStyle(.clear) : AnyShapeStyle(.quaternary.opacity(0.6)), in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.pressedFeedback)
+        .pointerHoverHighlight(in: Capsule())
+        .anchorPreference(key: SelectedLinksTabBounds.self, value: .bounds) { bounds in isSelected ? bounds : nil }
         .onGeometryChange(for: CGRect.self) { geometry in geometry.frame(in: .named(Self.contentSpace)) } action: { frame in
             if reportsFrame { tabFrames[panel] = frame }
         }
         .accessibilityShowsLargeContentViewer { Label(panel.tabTitle, systemImage: panel.plugin.systemImage) }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("linksTab-" + panel.rawValue)
+    }
+}
+
+/// Where the chosen tab is in its row.
+private struct SelectedLinksTabBounds: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
+    }
+}
+
+/// One capsule behind a row of tabs, which glides to the chosen tab and takes its width, as the choice's animation moves it.
+private struct NoteLinksInspectorSelectedTabCapsule: ViewModifier {
+    let fill: Color
+
+    func body(content: Content) -> some View {
+        content.backgroundPreferenceValue(SelectedLinksTabBounds.self) { bounds in
+            GeometryReader { geometry in
+                if let bounds {
+                    let frame = geometry[bounds]
+                    Capsule().fill(fill)
+                        .frame(width: frame.width, height: frame.height)
+                        .position(x: frame.midX, y: frame.midY)
+                }
+            }
+        }
     }
 }
 

@@ -6,8 +6,8 @@
  *              the page.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 26/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 #if canImport(UIKit)
@@ -154,22 +154,68 @@ final class PDFPullToAddPageController: NSObject {
             return
         }
         if hint.superview !== pdfView { pdfView.addSubview(hint) }
-        hint.show(newPull)
+        let isWordChanging = hint.show(newPull)
         let size = hint.fittingSize
         // Halfway into the gap the pull opens under the last page, above whatever covers the bottom of the pages.
         let bottomEdge = pdfView.bounds.maxY - followedScrollView.adjustedContentInset.bottom
         let center = CGPoint(x: pdfView.bounds.midX, y: bottomEdge - max(newPull.distance / 2, size.height / 2 + 8))
-        hint.place(at: center, size: size)
+        if isWordChanging {
+            // The capsule stretches to the longer word; between the changes it follows the finger as it is.
+            GraphiteMotion.animate(GraphiteMotion.animation(for: .surface)) { [hint] in
+                hint.place(at: center, size: size)
+                hint.layoutIfNeeded()
+            }
+        } else {
+            hint.place(at: center, size: size)
+        }
         if newPull.addsPage, !addedPageBefore { haptics.play(.snap, at: CGPoint(x: hint.bounds.midX, y: hint.bounds.midY)) }
     }
 }
 
-/// "Pull to Add a Page", then "Release to Add a Page", under the last page.
+/// "Pull to Add a Page", then "Release to Add a Page", under the last page. Only the first word changes: the rest of
+/// the line stays and slides to make room, and the plus fills in.
 final class PDFPullToAddPageHint: PDFCapsuleHint {
-    func show(_ pull: PDFPullPastEnd) {
-        label.text = pull.addsPage ? "Release to Add a Page" : "Pull to Add a Page"
-        symbolView.image = UIImage(systemName: pull.addsPage ? "plus.circle.fill" : "plus.circle")
+    private let restLabel = UILabel()
+    /// What the hint said last while on screen; nil before it has said anything.
+    private var shownAddsPage: Bool?
+
+    override init() {
+        super.init()
+        restLabel.text = "to Add a Page"
+        restLabel.font = label.font
+        restLabel.adjustsFontForContentSizeCategory = true
+        restLabel.textColor = label.textColor
+        row.setCustomSpacing((" " as NSString).size(withAttributes: [.font: label.font as Any]).width, after: label)
+        row.addArrangedSubview(restLabel)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override var title: String? { label.text.map { verb in "\(verb) to Add a Page" } }
+
+    override func didMoveToSuperview() {
+        super.didMoveToSuperview()
+        if superview == nil { shownAddsPage = nil }
+    }
+
+    /// Says what letting go does now; true when the word changed in front of the reader.
+    @discardableResult func show(_ pull: PDFPullPastEnd) -> Bool {
         alpha = pull.addsPage ? 1 : 0.35 + 0.65 * pull.progress
+        // Called at every offset of the pull: the words and the symbol change only when what they say does.
+        guard shownAddsPage != pull.addsPage else { return false }
+        let isChange = shownAddsPage != nil
+        shownAddsPage = pull.addsPage
+        let verb = pull.addsPage ? "Release" : "Pull"
+        let symbol = UIImage(systemName: pull.addsPage ? "plus.circle.fill" : "plus.circle")
+        guard isChange, let symbol else {
+            label.text = verb
+            symbolView.image = symbol
+            return false
+        }
+        UIView.transition(with: label, duration: 0.2, options: .transitionCrossDissolve) { [label] in label.text = verb }
+        symbolView.setSymbolImage(symbol, contentTransition: .replace)
+        return true
     }
 }
 #endif

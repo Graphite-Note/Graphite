@@ -3,11 +3,11 @@
  * ---------------------------
  * Layer: UI
  * Description: The page thumbnails, outline and highlights of a PDF, with page selection and page commands, and PDFs dropped
- *              between the pages.
+ *              between the pages. A moved page travels to its place, and the rows make room for a dragged one.
  *
  * Authors: Bahey Shalash
- * Version: 0.18
- * Date: 29/12/2026
+ * Version: 0.20
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -21,7 +21,7 @@ struct PDFPagesSidebar: View {
     private static let thumbnailSize = CGSize(width: 150, height: 200)
     private static let dragPreviewSize = CGSize(width: 75, height: 100)
     /// The page list's own coordinates, in which a drop's pointer and the rows' frames are compared.
-    private static let pageListSpace = "PDFPagesSidebar.pageList"
+    nonisolated private static let pageListSpace = "PDFPagesSidebar.pageList"
 
     @Bindable var session: PDFSession
     /// The side of the split whose page the list marks and moves (`PDFSessionViewer`); nil for the viewer in use.
@@ -36,6 +36,8 @@ struct PDFPagesSidebar: View {
     @State private var isSelecting = false
     @State private var selectedPages = PDFPageSelection()
     @State private var pageListDrop = PDFPageListDropTargeting()
+    /// Which row is which page, kept through page changes.
+    @State private var rowIdentity = PDFPageRowIdentity()
     /// The list's visible height, so a drop below the last page, in the list's empty space, still lands on the list.
     @State private var pageListHeight: CGFloat = 0
     @Environment(\.displayScale) private var displayScale
@@ -74,29 +76,20 @@ struct PDFPagesSidebar: View {
         // Reading the version refreshes the rows after pages are inserted, deleted, or moved.
         let pageListVersion = session.pageListVersion
         let placeholderSize = session.document.page(at: 0)?.thumbnailSize(fitting: Self.thumbnailSize) ?? Self.thumbnailSize
+        let rows = rowIdentity.identifiers(for: session.document, version: pageListVersion, shownRows: pageListDrop.rowFrames.keys)
+            .enumerated().map { pageIndex, identifier in PDFPageListRowPlace(id: identifier, pageIndex: pageIndex) }
         return VStack(spacing: 0) {
             ScrollViewReader { scrollProxy in
                 ScrollView {
                     LazyVStack(spacing: 14) {
                         // Only the rows on screen ask PDFKit for their page.
-                        ForEach(PDFThumbnailListPage.rowIndices(of: session.document), id: \.self) { pageIndex in
-                            PDFThumbnailListRow(document: session.document, pageIndex: pageIndex, pageListVersion: pageListVersion) { page in
-                                pageRow(page: page, pageIndex: pageIndex, isBookmarked: bookmarkedPages.contains(pageIndex))
-                            } placeholder: {
-                                VStack(spacing: 6) {
-                                    Color.clear.frame(width: placeholderSize.width, height: placeholderSize.height)
-                                    Text("\(pageIndex + 1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                                }
-                                .padding(8)
-                            }
-                            // In the list's own coordinates, which scrolling does not change.
-                            .onGeometryChange(for: CGRect.self) { geometry in geometry.frame(in: .named(Self.pageListSpace)) } action: { frame in
-                                pageListDrop.rowFrames[pageIndex] = frame
-                            }
-                            .onDisappear { pageListDrop.rowFrames[pageIndex] = nil }
+                        ForEach(rows) { place in
+                            pageListRow(place, pageListVersion: pageListVersion, placeholderSize: placeholderSize,
+                                        isBookmarked: bookmarkedPages.contains(place.pageIndex))
                         }
                     }
                     .padding(.vertical, 8)
+                    .animation(GraphiteMotion.commandAnimation(for: .control), value: pageListVersion)
                     // A PDF dropped onto the list, also below the last page, inserts its pages where it is let go, and a
                     // page dragged within the list moves there (`PDFPageListDropDelegate`).
                     .frame(maxWidth: .infinity, minHeight: pageListHeight, alignment: .top)
@@ -108,11 +101,38 @@ struct PDFPagesSidebar: View {
                 .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.height } action: { height in pageListHeight = height }
                 // Follows the page in view from a view of its own: read here, each page turned
                 // rebuilt every row of the list.
-                .background { PDFCurrentPageFollower(session: session, viewer: shownViewer, scrollProxy: scrollProxy) }
+                .background {
+                    PDFCurrentPageFollower(session: session, viewer: shownViewer, scrollProxy: scrollProxy,
+                                           rowIdentifier: { [rowIdentity] pageIndex in rowIdentity.identifier(at: pageIndex) })
+                }
             }
             Divider()
             selectionBar
         }
+    }
+
+    private func pageListRow(_ place: PDFPageListRowPlace, pageListVersion: Int, placeholderSize: CGSize, isBookmarked: Bool) -> some View {
+        let pageIndex = place.pageIndex
+        return PDFThumbnailListRow(document: session.document, pageIndex: pageIndex, pageListVersion: pageListVersion) { page in
+            let _ = rowIdentity.record(page, at: pageIndex)
+            pageRow(page: page, pageIndex: pageIndex, isBookmarked: isBookmarked)
+        } placeholder: {
+            VStack(spacing: 6) {
+                Color.clear.frame(width: placeholderSize.width, height: placeholderSize.height)
+                Text("\(pageIndex + 1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            .padding(8)
+        }
+        // Before the frame is read, which the offset therefore leaves where the row is laid out.
+        .modifier(PDFPageListRoom(targeting: pageListDrop, pageIndex: pageIndex))
+        // In the list's own coordinates, which scrolling does not change.
+        .onGeometryChange(for: PDFPageListRowFrame.self) { geometry in
+            PDFPageListRowFrame(pageIndex: pageIndex, frame: geometry.frame(in: .named(Self.pageListSpace)))
+        } action: { row in
+            pageListDrop.record(row, ofRow: place.id)
+        }
+        .onDisappear { pageListDrop.forget(row: place.id) }
+        .transition(.scale(scale: 0.6).combined(with: .opacity))
     }
 
     private var pageListDropDelegate: PDFPageListDropDelegate {
@@ -178,6 +198,8 @@ struct PDFPagesSidebar: View {
                 .frame(width: Self.dragPreviewSize.width, height: Self.dragPreviewSize.height)
                 // The row's own, so the preview finds the row's image: it is drawn once, before an image could be rendered.
                 .environment(\.displayScale, displayScale)
+                // The row dims while this drag is over the list.
+                .onAppear { pageListDrop.draggedPageIndex = pageIndex }
         }
     }
 
@@ -215,15 +237,20 @@ struct PDFPagesSidebar: View {
                                               isBookmarked: selectedPageIndices.count == 1 && selectedPageIndices.first.map(session.bookmarkedPageIndices.contains) == true)
                 } label: {
                     Label("\(selectedPageIndices.count) Selected", systemImage: "ellipsis.circle")
+                        .contentTransition(.numericText(value: Double(selectedPageIndices.count)))
+                        .animation(GraphiteMotion.animation(for: .control), value: selectedPageIndices.count)
                 }
                 .disabled(selectedPageIndices.isEmpty)
+                .transition(.opacity)
                 Spacer()
                 Button("Done") { isSelecting = false; selectedPages.removeAll() }.bold()
+                    .transition(GraphiteMotion.isReduced ? AnyTransition.opacity : .scale(scale: 0.8).combined(with: .opacity))
             } else if !session.isProtected {
                 Button("Select") {
                     isSelecting = true
                     selectedPages = PDFPageSelection(pages: [session.document.page(at: shownPageIndex)].compactMap { page in page })
                 }
+                .transition(.opacity)
                 Spacer()
                 Text(Self.pageCountText(session.pageCount)).font(.caption).foregroundStyle(.secondary)
             } else {
@@ -233,6 +260,7 @@ struct PDFPagesSidebar: View {
         }
         .font(.callout)
         .padding(.horizontal, 12).padding(.vertical, 10)
+        .animation(GraphiteMotion.commandAnimation(for: .control), value: isSelecting)
     }
 
     // MARK: Outline
@@ -324,6 +352,8 @@ struct PDFCurrentPageFollower: View {
     /// The side whose page is followed; nil for the session's viewer in use.
     var viewer: PDFSessionViewer? = nil
     let scrollProxy: ScrollViewProxy
+    /// The list's identifier of a page's row, where the list gives rows another than the page index.
+    var rowIdentifier: (Int) -> Int? = { pageIndex in pageIndex }
     private static let followDelay = Duration.milliseconds(150)
     @State private var hasAppeared = false
 
@@ -349,7 +379,7 @@ struct PDFCurrentPageFollower: View {
     private func scrollToCurrentPage(animated: Bool) {
         // A row asks PDFKit for its page only when it shows (`PDFThumbnailListRow`), so a jump does not ask for those on the way.
         guard session.document.pageCount > shownPageIndex else { return }
-        withAnimation(animated ? GraphiteMotion.animation(for: .surface) : nil) { scrollProxy.scrollTo(shownPageIndex, anchor: .center) }
+        withAnimation(animated ? GraphiteMotion.animation(for: .surface) : nil) { scrollProxy.scrollTo(rowIdentifier(shownPageIndex) ?? shownPageIndex, anchor: .center) }
     }
 
     private var shownPageIndex: Int { (viewer ?? session.viewerInUse).pageIndex }

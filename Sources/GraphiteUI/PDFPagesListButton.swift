@@ -6,8 +6,8 @@
  *              menu of that PDF's writing guides.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 28/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -43,6 +43,9 @@ struct PDFPageNumberButton: View {
             Text(verbatim: "\(viewer.pageIndex + 1)/\(session.pageCount)")
                 .font(.system(size: 13, weight: .medium))
                 .monospacedDigit()
+                // The digits roll to the page scrolled to.
+                .contentTransition(.numericText(value: Double(viewer.pageIndex + 1)))
+                .animation(GraphiteMotion.animation(for: .control), value: viewer.pageIndex)
                 .lineLimit(1)
                 .fixedSize()
                 .padding(.horizontal, 7)

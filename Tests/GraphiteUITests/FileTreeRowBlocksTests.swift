@@ -56,3 +56,74 @@ final class FileTreeRowBlocksTests: XCTestCase {
         Dictionary(uniqueKeysWithValues: blocks.flatMap { block in block.rows.map { row in (row.id, block.id) } })
     }
 }
+
+/// A list animates a row only within its section, so a list that changes keeps each row in its block.
+final class FileTreeRowBlockCutterTests: XCTestCase {
+    private struct Row: Identifiable, Equatable { let id: String }
+
+    private func rows(_ count: Int, inside folder: String) -> [Row] {
+        (0..<count).map { number in Row(id: "\(folder)/Lecture \(number).md") }
+    }
+
+    /// A folder of the Guide holds files that begin blocks in a long list: in a short one nothing is cut, so the folders
+    /// below it move down rather than fade out where they stand (F1).
+    func testAShortListIsOneBlockHoweverItsFoldersOpen() {
+        var cutter = FileTreeRowBlockCutter()
+        let closed = [Row(id: "1 Learn Graphite"), Row(id: "2 What Graphite can do"), Row(id: "Everything you can learn.md")]
+        let inside = [Row(id: "1 Learn Graphite/Learn Graphite.md"), Row(id: "1 Learn Graphite/Lesson 5 - Linking notes.md")]
+        let first = cutter.blocks(of: closed)
+        let opened = cutter.blocks(of: [closed[0]] + inside + closed.dropFirst())
+        XCTAssertEqual(first.count, 1)
+        XCTAssertEqual(opened.map(\.id), first.map(\.id))
+    }
+
+    func testRowsThatStayKeepTheirBlocksAsOthersComeAndGo() {
+        var cutter = FileTreeRowBlockCutter()
+        var list = rows(3_000, inside: "Course")
+        var before = blockOfEachRow(cutter.blocks(of: list))
+        list.insert(contentsOf: rows(200, inside: "Course/Slides"), at: 1_000)
+        var after = blockOfEachRow(cutter.blocks(of: list))
+        XCTAssertFalse(before.contains { row, block in after[row] != block })
+        // Every block's first row goes: each block keeps its name.
+        before = after
+        let firstRows = Set(cutter.blocks(of: list).compactMap { block in block.rows.first?.id })
+        list.removeAll { row in firstRows.contains(row.id) }
+        let blocks = cutter.blocks(of: list)
+        after = blockOfEachRow(blocks)
+        XCTAssertEqual(blocks.flatMap(\.rows), list)
+        XCTAssertFalse(after.contains { row, block in before[row] != block })
+    }
+
+    func testABlockGrownTooLongIsCutAgain() {
+        var cutter = FileTreeRowBlockCutter()
+        let folder = [Row(id: "Pictures")]
+        XCTAssertEqual(cutter.blocks(of: folder).count, 1)
+        let opened = folder + rows(1_000, inside: "Pictures")
+        let blocks = cutter.blocks(of: opened)
+        XCTAssertGreaterThan(blocks.count, 3)
+        XCTAssertEqual(blocks.flatMap(\.rows), opened)
+    }
+
+    func testRowsSortedAnotherWayAreCutAfresh() {
+        var cutter = FileTreeRowBlockCutter()
+        let list = rows(3_000, inside: "Course")
+        _ = cutter.blocks(of: list)
+        let reversed = Array(list.reversed())
+        let blocks = cutter.blocks(of: reversed)
+        XCTAssertEqual(blocks.flatMap(\.rows), reversed)
+        XCTAssertLessThanOrEqual(blocks.map(\.rows.count).max() ?? .max, FileTreeRowBlockCutter.longestKeptBlock)
+    }
+
+    func testOnlyAFewRowsOfAListTravel() {
+        XCTAssertTrue(FileTreeRowMotion.animates(from: 10, to: 11, rootChanged: true))
+        XCTAssertTrue(FileTreeRowMotion.animates(from: 24_000, to: 24_030, rootChanged: false))
+        XCTAssertFalse(FileTreeRowMotion.animates(from: 24_000, to: 24_001, rootChanged: true))
+        XCTAssertFalse(FileTreeRowMotion.animates(from: 10, to: 7_010, rootChanged: false))
+        XCTAssertFalse(FileTreeRowMotion.animates(from: 0, to: 20, rootChanged: true)) // The first listing.
+        XCTAssertFalse(FileTreeRowMotion.animates(from: 20, to: 0, rootChanged: true))
+    }
+
+    private func blockOfEachRow(_ blocks: [FileTreeRowBlock<Row>]) -> [String: String] {
+        Dictionary(uniqueKeysWithValues: blocks.flatMap { block in block.rows.map { row in (row.id, block.id) } })
+    }
+}

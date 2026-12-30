@@ -5,8 +5,8 @@
  * Description: Every open tab as a card, as Safari's tab overview, with each tab's thumbnail, name and the note's icon.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.11
- * Date: 28/12/2026
+ * Version: 0.12
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -153,6 +153,8 @@ struct TabOverview: View {
         TabOverviewCard(tab: tab, title: actions.title(tab), folder: tab.path?.parent.rawValue,
                         thumbnail: model.thumbnails.thumbnail(of: tab.id), filePreview: tab.path.flatMap { path in model.filePreviews[path] },
                         aspectRatio: aspectRatio, isActive: isActive, swipesToClose: isTouchScreen,
+                        isPreviewInFlight: model.flight?.tabID == tab.id,
+                        notePreviewFrame: { frame in model.noteCardFrame(frame, ofTab: tab.id) },
                         show: { actions.showTab(tab.id) }, close: { actions.closeTab(tab.id) },
                         closeBySwipe: { await actions.closeTabAndWait(tab.id) })
             .contextMenu {
@@ -297,23 +299,19 @@ struct TabOverviewOverlay: View {
     @Bindable var workspace: WorkspaceModel
 
     var body: some View {
-        if model.isPresented && workspace.store != nil {
-            TabOverview(model: model, actions: workspace.tabOverviewActions(dismiss: model.dismiss))
-                .tint(workspace.accentColor)
-                .environment(\.accent, workspace.accentColor)
-                .environment(\.vaultSide, workspace.vaultSide)
-                .transition(Self.transition)
+        ZStack {
+            if model.isPresented && workspace.store != nil {
+                // The cards fade in around the page, whose own picture flies into its card (`TabCardFlight`).
+                TabOverview(model: model, actions: workspace.tabOverviewActions(dismiss: model.dismiss))
+                    .tint(workspace.accentColor)
+                    .environment(\.accent, workspace.accentColor)
+                    .environment(\.vaultSide, workspace.vaultSide)
+                    .transition(.opacity)
+            }
+            if let flight = model.flight {
+                TabCardFlightView(model: model, flight: flight).id(flight.id)
+            }
         }
-    }
-
-    /// Zooms out of the page as it opens and back into it as it closes; on the Mac, where a whole window is large and the
-    /// pointer far from it, it only fades.
-    private static var transition: AnyTransition {
-        #if os(macOS)
-        .opacity
-        #else
-        GraphiteMotion.isReduced ? .opacity : .opacity.combined(with: .scale(scale: 1.06))
-        #endif
     }
 }
 

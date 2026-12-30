@@ -6,8 +6,8 @@
  *              its date.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 25/12/2026
+ * Version: 0.11
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -70,6 +70,12 @@ struct LibraryTile: View {
         .modifier(MacTileClicks(isSelecting: selection.isSelecting, open: open, choose: choose))
         .draggable(containerItemID: entry.path.rawValue)
         .modifier(FolderTileDropTarget(entry: entry, actions: dropActions, isTargeted: $isDropTargeted))
+        .task(id: isDropTargeted) {
+            // A folder held under a drag opens, as in the Finder, so the folders inside it can be reached.
+            guard isDropTargeted, LibraryFolderSpringLoading.opens(entry.path, draggedRawPaths: library.draggedRawPaths) else { return }
+            do { try await LiveApplicationClock().sleep(for: FolderSpringLoading.delay) } catch { return } // The drag moved on.
+            open()
+        }
         .modifier(LibraryTileMenu(entry: entry, library: library, entries: entries, isMenuAvailable: offersOwnMenu,
                                   chosenItemsMenu: chosenItemsMenu, findPictures: findPictures))
         // On the name's line, outside the tile's button, drag and double-click, which would take the field's clicks; the
@@ -85,11 +91,13 @@ struct LibraryTile: View {
     private func card(isBookmarked: Bool) -> some View {
         VStack(spacing: 6) {
             artwork
+                .scaleEffect(isDropTargeted && !GraphiteMotion.isReduced ? LibraryFolderSpringLoading.targetedArtworkScale : 1)
                 .frame(height: artworkHeightPoints)
                 .padding(6)
                 .background {
-                    if isDropTargeted { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.fill.secondary) }
+                    if isDropTargeted { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.fill.secondary).transition(.opacity) }
                 }
+                .animation(GraphiteMotion.animation(for: .control), value: isDropTargeted)
                 .overlay(alignment: .bottomTrailing) { selectionMark }
             caption(isBookmarked: isBookmarked)
                 .opacity(renaming == nil ? 1 : 0)

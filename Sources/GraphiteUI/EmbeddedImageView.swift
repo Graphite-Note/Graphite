@@ -6,8 +6,8 @@
  *              zooms into it or edits the drawing, and its menu and hover buttons open it in a tab.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 29/12/2026
+ * Version: 0.11
+ * Date: 30/12/2026
  */
 
 import SwiftUI

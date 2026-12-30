@@ -8,8 +8,8 @@
  *              the sort orders in place.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.5
- * Date: 29/12/2026
+ * Version: 0.6
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -80,8 +80,7 @@ struct FileExplorerMenuItems: View {
     var body: some View {
         if offersSelect {
             Button("Select", systemImage: "checkmark.circle") {
-                workspace.sidebarSearch.query = ""
-                workspace.pickedSidebarFiles = []
+                workspace.beginPickingFiles()
             }
         }
         if listsSortOrdersInPlace {
@@ -98,8 +97,7 @@ struct FileExplorerMenuItems: View {
         // Plugins' actions on several files at once (`files-menu`).
         if workspace.communityPlugins.isRuntimeRunning && workspace.communityPlugins.hasFileMenuItems {
             Button("Pick Files for Plugins…", systemImage: "checkmark.circle") {
-                workspace.sidebarSearch.query = ""
-                workspace.pickedSidebarFiles = []
+                workspace.beginPickingFiles()
             }
         }
     }

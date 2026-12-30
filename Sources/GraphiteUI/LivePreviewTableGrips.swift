@@ -5,8 +5,8 @@
  * Description: A Live Preview table's grips for its rows and columns, the outline of its selected cells, and selecting cells by dragging.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 19/12/2026
+ * Version: 0.7
+ * Date: 30/12/2026
  */
 
 import GraphiteCore
@@ -23,7 +23,8 @@ private struct TableGripDrag: Equatable {
 /// The grips of a table, as Obsidian's: one above a column and one left of a row, for the
 /// pointer's cell and the edited cell (the edited cell's alone on the iPad and the iPhone,
 /// where nothing hovers), and for each selected whole row or column. A click selects the row
-/// or column; a drag moves it, a line showing where it lands; a secondary click or a long
+/// or column; a drag moves it, its picture following as the others make room
+/// (`TableLineDragPicture`); a secondary click or a long
 /// press opens its menu (`LivePreviewTableEditor.gripMenuItems`). Drawn only while the "+"
 /// strips show, in the table's editing layer, so they cost a table nothing otherwise.
 struct LivePreviewTableGrips: View {
@@ -31,7 +32,11 @@ struct LivePreviewTableGrips: View {
     let editor: LivePreviewTableEditor
     let hoveredCell: TableCellPosition?
     @Environment(\.accent) private var accent
+    @Environment(\.noteTheme) private var theme
     @State private var drag: TableGripDrag?
+    @State private var linePicture = TableLineDragPicture()
+    /// Where the finger or the pointer was as the drag of a grip began.
+    @State private var dragStart = CGPoint.zero
 
     private var geometry: TableGripsGeometry {
         TableGripsGeometry(layout: layout, placement: editor.tablePlacement)
@@ -39,13 +44,18 @@ struct LivePreviewTableGrips: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
+            TableLineDragAnchor(picture: linePicture)
+                .frame(width: max(layout.bounds.maxX, 0), height: max(layout.bounds.maxY, 0))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             ForEach(columns, id: \.self) { column in
                 grip(.column, index: column, frame: geometry.columnGrip(for: layout.columnBounds(column)))
             }
             ForEach(rows, id: \.self) { row in
                 grip(.row, index: row, frame: geometry.rowGrip(for: layout.rowBounds(row)))
             }
-            if let drag, drag.target != drag.index { dropLine(for: drag) }
+            // Without the line's picture, a line still shows where it lands.
+            if let drag, drag.target != drag.index, !linePicture.isShown { dropLine(for: drag) }
         }
     }
 
@@ -65,10 +75,13 @@ struct LivePreviewTableGrips: View {
         let title = kind == .column ? "Column \(index + 1)" : "Row \(index + 1)"
         let select = { if kind == .column { editor.selectColumn(index) } else { editor.selectRow(index) } }
         let isDragged = drag?.index == index && drag?.kind == kind
+        // While a row or column is in the air, the grips of the places it left are not drawn; they still take the touch.
+        let isHiddenUnderPicture = drag != nil && linePicture.isShown
         return TableGripShape(kind: kind)
             .fill(isDragged ? accent : Color.clear)
             .overlay(TableGripDots(kind: kind).fill(isDragged ? AnyShapeStyle(Color.white) : AnyShapeStyle(.tertiary))
                 .frame(width: TableGripDots.iconSize, height: TableGripDots.iconSize))
+            .opacity(isHiddenUnderPicture ? 0 : 1)
             .frame(width: frame.width, height: frame.height)
             // The rounded corners of a row's grip are away from the table.
             .scaleEffect(x: kind == .row && layout.runsRightToLeft ? -1 : 1)
@@ -99,26 +112,48 @@ struct LivePreviewTableGrips: View {
             .offset(x: frame.minX, y: frame.minY)
     }
 
-    /// The grip's row or column is selected as the drag starts; it lands beside the cell under
-    /// `location`, in the table layer's coordinates.
+    /// The grip's row or column is lifted and selected as the drag starts; it follows `location`, in the table layer's
+    /// coordinates, and lands beside the cell under it.
     private func dragChanged(_ kind: TableGripDrag.Kind, index: Int, to location: CGPoint) {
+        if drag?.kind != kind || drag?.index != index { liftLine(kind, index: index, at: location) }
+        linePicture.follow(CGSize(width: location.x - dragStart.x, height: location.y - dragStart.y))
         guard let cell = LivePreviewTableEditor.cell(at: location, in: layout) else { return }
         if drag == nil { if kind == .column { editor.selectColumn(index) } else { editor.selectRow(index) } }
         let target = kind == .column ? cell.column : cell.row
+        linePicture.makeRoom(at: target)
         // The whole drag is compared: after one whose end was never told, the next grip's drag to the same place moved that
         // one's row or column again (HUNT-938).
         let currentDrag = TableGripDrag(kind: kind, index: index, target: target)
         if drag != currentDrag { drag = currentDrag }
     }
 
+    /// Pictures the table before the drag selects the line, which opens a cell's editor in it.
+    private func liftLine(_ kind: TableGripDrag.Kind, index: Int, at location: CGPoint) {
+        dragStart = location
+        let bounds = layout.bounds
+        let lines = kind == .column
+            ? layout.columnIndices.map { column in
+                CGRect(x: layout.columnBounds(column).minX, y: bounds.minY, width: layout.columnBounds(column).width, height: bounds.height)
+            }
+            : layout.rowIndices.map { row in
+                CGRect(x: bounds.minX, y: layout.rowBounds(row).minY, width: bounds.width, height: layout.rowBounds(row).height)
+            }
+        linePicture.lift(index, of: lines, areRows: kind == .row, tableBounds: bounds, pageColor: theme?.background)
+    }
+
     /// A drag the system took away, or whose release was lost, moves nothing; another grip's drag goes on.
     private func dragCancelled(_ kind: TableGripDrag.Kind, index: Int) {
-        if drag?.kind == kind, drag?.index == index { drag = nil }
+        if drag?.kind == kind, drag?.index == index {
+            drag = nil
+            linePicture.putBack()
+        }
     }
 
     private func dragEnded() {
-        guard let finished = drag else { return }
+        guard let finished = drag else { return linePicture.putBack() }
         drag = nil
+        // The picture lands over the table while the note writes the move under it.
+        linePicture.drop()
         switch finished.kind {
         case .column: editor.moveColumn(finished.index, to: finished.target)
         case .row: editor.moveRow(finished.index, to: finished.target)

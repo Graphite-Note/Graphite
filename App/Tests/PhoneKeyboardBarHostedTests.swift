@@ -202,7 +202,7 @@ final class PhoneKeyboardBarHostedTests: XCTestCase {
     }
 
     /// The panel is the text view's input view while it shows; a tap on the text and Hide Keyboard both end it.
-    func testTheTextViewTakesThePanelAsItsInputViewAndGivesItBack() throws {
+    func testTheTextViewTakesThePanelAsItsInputViewAndGivesItBack() async throws {
         // Only the iPhone's text view has this bar above its keyboard.
         guard UIDevice.current.userInterfaceIdiom == .phone else { return }
         let window = try makeWindow(width: 402)
@@ -219,7 +219,7 @@ final class PhoneKeyboardBarHostedTests: XCTestCase {
         bar.togglePanel(.blocks)
         XCTAssertTrue(textView.inputView is KeyboardPanelsView)
         textView.returnToKeyboardFromPanel()
-        XCTAssertNil(textView.inputView, "A tap on the text brings the keyboard back.")
+        try await waitUntil("a tap on the text brings the keyboard back, once the panel has sunk") { textView.inputView == nil }
         XCTAssertNil(bar.shownPanel)
         bar.togglePanel(.format)
         XCTAssertNotNil(textView.inputView)

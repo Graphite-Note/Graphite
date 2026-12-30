@@ -5,8 +5,8 @@
  * Description: The small pictures of tabs as they were last seen, for the tab overview's cards.
  *
  * Authors: felixchvl
- * Version: 0.4
- * Date: 26/12/2026
+ * Version: 0.5
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -120,6 +120,14 @@ final class TabThumbnails {
         guard let area = documentArea(ofGroup: groupID), area.bounds.height >= 1 else { return nil }
         return area.bounds.width / area.bounds.height
     }
+
+    #if canImport(UIKit)
+    /// Where a side's document area is in its window, while it is on screen.
+    func frame(ofGroup groupID: UUID) -> CGRect? {
+        guard let area = documentArea(ofGroup: groupID), area.bounds.width >= 1, area.bounds.height >= 1 else { return nil }
+        return area.convert(area.bounds, to: nil)
+    }
+    #endif
 
     /// Whether the window of a side's document area is being touched, by a finger or the Pencil, or still scrolls or
     /// zooms from a touch: work that holds the main thread would show then as a stutter.

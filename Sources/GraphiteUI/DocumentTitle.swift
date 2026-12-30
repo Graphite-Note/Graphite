@@ -6,8 +6,8 @@
  *              its Rename menu elsewhere; on a phone a note's name shows once, without `.md`.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -27,6 +27,7 @@ struct DocumentTitle: ViewModifier {
     /// Whether a row of tabs names the open files.
     var isNamedByTabs = false
     @Environment(\.sideBarsEdge) private var sideBarsEdge
+    @Environment(\.noteTitleInBar) private var titleInBar
 
     func body(content: Content) -> some View {
         #if os(macOS)
@@ -41,14 +42,19 @@ struct DocumentTitle: ViewModifier {
     #if !os(macOS)
     @ViewBuilder private var titleOfTheBar: some View {
         if isCompactWidth {
-            Color.clear.navigationTitle(Self.compactTitle(title, openFile: openFile, noteNamedInItsText: noteNamedInItsText,
-                                                          isPhone: SettingsDevice.current == .phone))
+            Color.clear.navigationTitle(compactBarTitle)
         } else if sideBarsEdge != nil && (isNamedByTabs || noteNamedInItsText != nil && noteNamedInItsText == openFile) {
             // With the bars on the side the title would be a row of its own, over the tabs or the note that name the file.
             Color.clear.navigationTitle("")
         } else {
             Color.clear.navigationTitle($title)
         }
+    }
+
+    /// The bar names nothing while the note names itself, until that title has scrolled away; the system fades the name in.
+    private var compactBarTitle: String {
+        if let titleInBar, let note = noteNamedInItsText, note == openFile, titleInBar.scrolledAwayNote == note { return note.stem }
+        return Self.compactTitle(title, openFile: openFile, noteNamedInItsText: noteNamedInItsText, isPhone: SettingsDevice.current == .phone)
     }
     #endif
 

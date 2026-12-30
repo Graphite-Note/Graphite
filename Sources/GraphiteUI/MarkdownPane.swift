@@ -5,7 +5,7 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 1.17
+ * Version: 1.19
  * Date: 30/12/2026
  */
 
@@ -156,9 +156,7 @@ struct MarkdownPane: View {
             .environment(\.lassoNoteDestination, LassoNoteDestination.note(session, in: workspace))
             .modifier(EditorPictureUntilTextIsShown(editorPicture: session.editorPicture))
             // Photos, files and sidebar items dropped on the note are added at its end.
-            .onDrop(of: LibraryDropReader.acceptedTypes, isTargeted: nil) { [workspace, session] providers in
-                workspace.receiveDrop(providers, intoNote: session)
-            }
+            .modifier(NoteEndDrop(receive: { [workspace, session] providers in workspace.receiveDrop(providers, intoNote: session) }))
             // The pane stays when the tab shows another note; its reading view does not.
             .id(ObjectIdentifier(session))
         }
@@ -169,6 +167,7 @@ struct MarkdownPane: View {
             banner
             noteViews
         }
+        .makesRoomForWarningStrips([session.hasExternalConflict, session.errorMessage != nil])
         .safeAreaInset(edge: .top, spacing: 0) {
             // A note keeps its three-way view control in the window's bar: the row holds Undo and Redo while the note
             // is written, and is not shown while it is read.
@@ -253,8 +252,13 @@ struct MarkdownPane: View {
                              },
                              reportError: { [workspace] error in workspace.errorMessage.report(error) },
                              reportMessage: { [workspace] message in workspace.errorMessage = message },
-                             savePictureRow: SettingsDevice.current != .phone ? nil
-                                 : { [workspace, session] pictures in await workspace.savePictureRow(pictures, into: session) })
+                             savePictureRow: savePictureRow)
+    }
+
+    /// Several photos chosen at once go into the note side by side, on a phone.
+    private var savePictureRow: (@MainActor @Sendable ([PickedPicture]) async -> Int)? {
+        guard SettingsDevice.current == .phone else { return nil }
+        return { [workspace, session] pictures in await workspace.savePictureRow(pictures, into: session) }
     }
 
     /// The New Notebook sheet that Insert › New Notebook asks for.
@@ -275,12 +279,14 @@ struct MarkdownPane: View {
         if session.hasExternalConflict {
             ExternalChangeBanner(message: "This note changed in another window or app. Your edits are still here.",
                                  saveCopy: { Task { await saveCopy() } }, useOtherVersion: { noteState.showsReloadConfirmation = true })
+                .arrivesAsWarningStrip()
         } else if let errorMessage = session.errorMessage {
             Label(errorMessage, systemImage: "exclamationmark.circle")
                 .font(.callout).foregroundStyle(.red)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 20).padding(.vertical, 10)
                 .background(.red.opacity(0.08))
+                .arrivesAsWarningStrip()
         }
     }
 

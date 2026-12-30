@@ -7,8 +7,8 @@
  *              colors with its plus, the ruler and Add Image staying on the bar, then a condensed form.
  *
  * Authors: Bahey Shalash
- * Version: 0.22
- * Date: 27/12/2026
+ * Version: 0.23
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -261,6 +261,8 @@ struct PencilToolRow: View {
         HStack(spacing: 0) {
             ForEach(tools, id: \.self) { tool in toolButton(for: tool, density: density) }
         }
+        .modifier(PencilSelectionPill(chosenIndex: toolInUse.flatMap { tool in tools.firstIndex(of: tool) },
+                                      side: density.toolSide, pitch: density.toolPitch))
     }
 
     @ViewBuilder private func toolButton(for tool: PencilToolRowLayout.Tool, density: Density) -> some View {
@@ -289,21 +291,27 @@ struct PencilToolRow: View {
     @ViewBuilder private func sizeButtons(opensWidth: Bool, density: Density) -> some View {
         switch toolbox.toolInUse {
         case .ink:
-            ForEach(Array(toolbox.presetInUse.widthChoices.enumerated()), id: \.offset) { choiceIndex, width in
-                sizeButton(.ink(choiceIndex: choiceIndex), width: width, isChosen: toolbox.chosenWidthIndex == choiceIndex, opensWidth: opensWidth,
-                           density: density) {
-                    toolbox.useWidthChoice(at: choiceIndex)
+            HStack(spacing: 0) {
+                ForEach(Array(toolbox.presetInUse.widthChoices.enumerated()), id: \.offset) { choiceIndex, width in
+                    sizeButton(.ink(choiceIndex: choiceIndex), width: width, isChosen: toolbox.chosenWidthIndex == choiceIndex, opensWidth: opensWidth,
+                               density: density) {
+                        toolbox.useWidthChoice(at: choiceIndex)
+                    }
                 }
             }
+            .modifier(PencilSelectionPill(chosenIndex: toolbox.chosenWidthIndex, side: density.sizeSide, pitch: density.sizePitch))
         case .eraser:
-            ForEach(Array(toolbox.eraserWidthChoices.enumerated()), id: \.offset) { choiceIndex, width in
-                sizeButton(.eraser(choiceIndex: choiceIndex), width: width, isChosen: toolbox.chosenEraserWidthIndex == choiceIndex, opensWidth: opensWidth,
-                           density: density) {
-                    toolbox.useEraserWidthChoice(at: choiceIndex)
+            HStack(spacing: 0) {
+                ForEach(Array(toolbox.eraserWidthChoices.enumerated()), id: \.offset) { choiceIndex, width in
+                    sizeButton(.eraser(choiceIndex: choiceIndex), width: width, isChosen: toolbox.chosenEraserWidthIndex == choiceIndex,
+                               opensWidth: opensWidth, density: density) {
+                        toolbox.useEraserWidthChoice(at: choiceIndex)
+                    }
+                    .opacity(toolbox.erasesWholeStrokes ? 0.55 : 1)
+                    .accessibilityHint(toolbox.erasesWholeStrokes ? "Erases pixels at this width" : "")
                 }
-                .opacity(toolbox.erasesWholeStrokes ? 0.55 : 1)
-                .accessibilityHint(toolbox.erasesWholeStrokes ? "Erases pixels at this width" : "")
             }
+            .modifier(PencilSelectionPill(chosenIndex: toolbox.chosenEraserWidthIndex, side: density.sizeSide, pitch: density.sizePitch))
         case .lasso, .laser, .text, .textHighlighter, .tape:
             EmptyView()
         }
@@ -384,7 +392,10 @@ struct PencilToolRow: View {
         Hairline(axis: .vertical).frame(width: density.separatorWidth, height: 20)
     }
 
-    private func buttons(_ density: Density) -> PencilToolButtons { PencilToolButtons(toolbox: toolbox, rowHeight: rowHeight, density: density) }
+    /// The row's buttons, without fills of their own: each group draws one that slides (`PencilSelectionPill`).
+    private func buttons(_ density: Density) -> PencilToolButtons {
+        PencilToolButtons(toolbox: toolbox, rowHeight: rowHeight, density: density, drawsSelectionFill: false)
+    }
 
     private func presetButton(_ preset: InkPreset, at presetIndex: Int, density: Density) -> some View {
         let isInUse = toolbox.toolInUse == .ink && toolbox.presetInUseIndex == presetIndex
@@ -415,9 +426,16 @@ struct PencilToolRow: View {
         } label: {
             Image(systemName: symbolName)
                 .font(.system(size: 16, weight: isOn.wrappedValue ? .semibold : .regular))
+                .contentTransition(.symbolEffect(.replace))
                 .frame(width: density.toolSide, height: density.toolSide)
-                .background(isOn.wrappedValue ? PencilToolbarMetrics.selectedFill : AnyShapeStyle(.clear),
-                            in: RoundedRectangle(cornerRadius: GraphiteChrome.cornerRadius, style: .continuous))
+                .background {
+                    // Grows in under the symbol as the switch goes on.
+                    RoundedRectangle(cornerRadius: GraphiteChrome.cornerRadius, style: .continuous)
+                        .fill(PencilToolbarMetrics.selectedFill)
+                        .scaleEffect(isOn.wrappedValue ? 1 : 0.7)
+                        .opacity(isOn.wrappedValue ? 1 : 0)
+                }
+                .animation(GraphiteMotion.animation(for: .control), value: isOn.wrappedValue)
                 .frame(width: density.toolPitch, height: rowHeight)
                 .contentShape(Rectangle())
         }

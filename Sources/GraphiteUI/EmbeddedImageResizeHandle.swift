@@ -6,8 +6,8 @@
  *              the image follows the drag, and its width goes into the embed when the drag ends.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 17/11/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -32,11 +32,15 @@ struct EmbeddedImageResizeHandle: ViewModifier {
     /// The width the image is drawn at, read when a drag begins.
     @State private var shownWidth: CGFloat = 0
     @State private var widthAtDragStart: CGFloat?
+    /// How far a finger holds the picture past its narrowest or widest, drawn as a stretch over the width it keeps.
+    @State private var stretchPoints: CGFloat = 0
     /// Where the mouse's drag began, which tells it from one before whose release was lost.
     @State private var dragStartLocation: CGPoint?
 
     func body(content: Content) -> some View {
         content
+            .scaleEffect(shownWidth > 0 ? (shownWidth + stretchPoints) / shownWidth : 1, anchor: .topLeading)
+            .sensoryFeedback(HapticMoment.snap.sensoryFeedback, trigger: stretchPoints != 0) { _, isPast in isPast }
             .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.width } action: { width in shownWidth = width }
             // The corner takes a drag even before the pointer's hover shows its glyph.
             .overlay(alignment: .bottomTrailing) {
@@ -57,6 +61,14 @@ struct EmbeddedImageResizeHandle: ViewModifier {
     static func width(from startWidth: CGFloat, horizontalTranslation: CGFloat, columnWidth: CGFloat?) -> CGFloat {
         let widest = max(minimumWidth, columnWidth ?? .infinity)
         return min(max(startWidth + horizontalTranslation, minimumWidth), widest)
+    }
+
+    /// The most a finger stretches the picture past a limit.
+    static let maximumStretchPoints: CGFloat = 24
+
+    /// How far a picture is drawn past the width it keeps (`clampedWidth`) while a drag asks for `requestedWidth`.
+    static func stretch(requestedWidth: CGFloat, clampedWidth: CGFloat) -> CGFloat {
+        GestureMotion.rubberBand(overshoot: requestedWidth - clampedWidth, ceiling: maximumStretchPoints)
     }
 
     private var handle: some View {
@@ -111,12 +123,17 @@ struct EmbeddedImageResizeHandle: ViewModifier {
     private func dragChanged(horizontalTranslation: CGFloat) {
         let startWidth = widthAtDragStart ?? shownWidth
         widthAtDragStart = startWidth
-        draggedWidth = Self.width(from: startWidth, horizontalTranslation: horizontalTranslation, columnWidth: columnWidth)
+        let clampedWidth = Self.width(from: startWidth, horizontalTranslation: horizontalTranslation, columnWidth: columnWidth)
+        draggedWidth = clampedWidth
+        #if os(iOS)
+        stretchPoints = Self.stretch(requestedWidth: startWidth + horizontalTranslation, clampedWidth: clampedWidth)
+        #endif
     }
 
     private func dragEnded() {
         widthAtDragStart = nil
         dragStartLocation = nil
+        withAnimation(GraphiteMotion.thrown(relativeVelocity: 0)) { stretchPoints = 0 }
         guard let draggedWidth else { return }
         commitWidth?(Int(draggedWidth.rounded()))
     }

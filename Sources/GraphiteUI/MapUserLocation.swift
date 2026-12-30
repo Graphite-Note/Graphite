@@ -6,8 +6,8 @@
  *              Graphite may not use the person's location.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 09/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -155,7 +155,7 @@ struct MapLocationRefusalNotice: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .frame(maxWidth: 480)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: GraphiteChrome.menuCornerRadius))
         .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
         .accessibilityElement(children: .contain)
     }

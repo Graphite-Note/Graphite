@@ -5,8 +5,8 @@
  * Description: A row of a base's table: its cells, the lines between the columns, its menus and the tint under the pointer.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 25/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -45,6 +45,7 @@ struct BaseTableRow: View {
         .modifier(BaseTableRowHover())
         .contentShape(Rectangle())
         .onTapGesture { actions.openPath(row.path) }
+        .answersPress(.tint, in: Rectangle())
         // Of the cells that cannot be edited, and of the room beside the last column, where a click opens the note as well.
         .contextMenu {
             Button("Open", systemImage: "arrow.up.forward.square") { actions.openPath(row.path) }

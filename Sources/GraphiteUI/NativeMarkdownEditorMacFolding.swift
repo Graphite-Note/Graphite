@@ -6,8 +6,8 @@
  *              clicks, and block handles.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 29/12/2026
+ * Version: 0.7
+ * Date: 30/12/2026
  */
 
 #if os(macOS)
@@ -46,6 +46,7 @@ extension NativeMarkdownEditor.Coordinator {
     /// menu items are edits Undo takes back.
     private func connectBlockHandles(of textView: MarkdownMacTextView) {
         blockHandles.attach(to: textView)
+        blockHandles.pageColor = { [weak self] in self?.environment?.theme?.background ?? .textBackgroundColor }
         blockHandles.noteState = { [weak self, weak textView] in
             guard let self, let textView, self.configuration.mode == .livePreview, !self.textState.cachesDescribeOldText else { return nil }
             return (self.currentSource(of: textView), self.textState.history.revision)

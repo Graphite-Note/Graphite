@@ -7,8 +7,8 @@
  *              note, Show on Map, and a marker dragged to another place with Undo.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.18
- * Date: 29/12/2026
+ * Version: 0.19
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -239,7 +239,7 @@ struct VaultMapScreen: View {
         if pinMoveUndo.offer != nil {
             FileUndoBar(model: pinMoveUndo) { Task { await workspace.undoLastAction(of: pinMoveUndo) } }
                 .padding(.vertical, 4)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: GraphiteChrome.menuCornerRadius))
                 .padding(12)
                 .frame(maxWidth: 480)
         }

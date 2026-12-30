@@ -30,6 +30,7 @@ struct PDFPaneBanner: View {
             }
             .padding(.horizontal, 20).padding(.vertical, 10)
             .background(.quaternary.opacity(0.5))
+            .arrivesAsWarningStrip()
         } else if session.isProtected && session.errorMessage == nil {
             HStack(spacing: 10) {
                 Image(systemName: "signature").foregroundStyle(.secondary)
@@ -40,23 +41,29 @@ struct PDFPaneBanner: View {
             }
             .padding(.horizontal, 20).padding(.vertical, 10)
             .background(.quaternary.opacity(0.5))
+            .arrivesAsWarningStrip()
         } else if session.hasExternalConflict {
             ExternalChangeBanner(message: "This PDF changed in another window or app. Your annotations are still here.",
                                  saveCopy: saveSeparateCopy, useOtherVersion: confirmReload)
+                .arrivesAsWarningStrip()
         } else if let errorMessage = session.errorMessage {
-            HStack {
-                Label(errorMessage, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(.red)
-                Spacer()
-                // A save that keeps failing would otherwise hold the tab: opening another
-                // file or vault saves first and stops when that fails.
-                if session.hasFailedSave && session.hasUnsavedChanges {
-                    Button("Save a Copy", action: saveSeparateCopy)
-                    Button("Discard Edits", action: confirmReload)
-                }
-                Button("Dismiss", systemImage: "xmark") { session.errorMessage = nil }.labelStyle(.iconOnly).buttonStyle(.borderless).help("Dismiss")
-            }
-            .padding(.horizontal, 20).padding(.vertical, 10)
-            .background(.red.opacity(0.08))
+            errorStrip(errorMessage).arrivesAsWarningStrip()
         }
+    }
+
+    private func errorStrip(_ errorMessage: String) -> some View {
+        HStack {
+            Label(errorMessage, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(.red)
+            Spacer()
+            // A save that keeps failing would otherwise hold the tab: opening another
+            // file or vault saves first and stops when that fails.
+            if session.hasFailedSave && session.hasUnsavedChanges {
+                Button("Save a Copy", action: saveSeparateCopy)
+                Button("Discard Edits", action: confirmReload)
+            }
+            Button("Dismiss", systemImage: "xmark") { session.errorMessage = nil }.labelStyle(.iconOnly).buttonStyle(.borderless).help("Dismiss")
+        }
+        .padding(.horizontal, 20).padding(.vertical, 10)
+        .background(.red.opacity(0.08))
     }
 }

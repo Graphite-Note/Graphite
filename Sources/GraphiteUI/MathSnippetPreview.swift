@@ -5,8 +5,8 @@
  * Description: The formula being typed, typeset on a card above or below its lines.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 #if canImport(UIKit)
@@ -235,7 +235,7 @@ private struct MathSnippetPreviewCard: View {
     let padding: EdgeInsets
     let theme: NoteThemeStyle?
 
-    private static let cornerRadius: CGFloat = 8
+    private static let cornerRadius = GraphiteChrome.menuCornerRadius
 
     var body: some View {
         DisplayMathView(latex: latex, fontSize: fontSize)

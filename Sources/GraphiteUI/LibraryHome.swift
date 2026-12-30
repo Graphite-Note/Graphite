@@ -6,8 +6,8 @@
  *              and what the library's top row offers of the window.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 24/12/2026
+ * Version: 0.11
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -27,6 +27,9 @@ struct LibraryHomeButton: View {
             Image(systemName: library.isShownAsHome ? "house.fill" : "house")
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(library.isShownAsHome ? accent : Color.secondary)
+                // The house fills as the library comes to the front.
+                .contentTransition(.symbolEffect(.replace))
+                .animation(GraphiteMotion.commandAnimation(for: .control), value: library.isShownAsHome)
                 .frame(width: 40, height: 32)
                 .contentShape(Rectangle())
         }

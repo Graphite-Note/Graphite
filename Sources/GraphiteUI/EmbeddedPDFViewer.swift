@@ -153,8 +153,8 @@ struct EmbeddedPDFViewer: View {
         .frame(height: height)
         .frame(maxWidth: .infinity)
         .background(.background.secondary)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+        .clipShape(RoundedRectangle(cornerRadius: GraphiteChrome.blockCornerRadius))
+        .overlay(RoundedRectangle(cornerRadius: GraphiteChrome.blockCornerRadius).strokeBorder(.separator))
         .tellsNoteWhileUndrawn(session == nil && loadingError == nil, orWhile: { [weak session] in session.map(\.hasUndrawnPages) ?? false })
         .onDisappear { scheduleRelease() }
         // Reading blocks keep their row when the note changes above them, so the place can name another PDF, or
@@ -243,8 +243,10 @@ struct EmbeddedPDFViewer: View {
             Text(location.deletingPathExtension().lastPathComponent)
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 8)
-            if let session, session.isSaving || session.hasUnsavedChanges {
-                Text(session.isSaving ? "Saving…" : "Edited").font(.caption2).foregroundStyle(.secondary)
+            if let saveStatus {
+                Text(saveStatus).font(.caption2).foregroundStyle(.secondary)
+                    .contentTransition(.opacity)
+                    .transition(.opacity)
             }
             #if canImport(UIKit)
             toolbarButton(isAnnotating ? "Stop Annotating" : "Annotate", systemImage: isAnnotating ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle", isActive: isAnnotating) {
@@ -270,10 +272,16 @@ struct EmbeddedPDFViewer: View {
             toolbarButton("Open in PDF View", systemImage: "arrow.up.left.and.arrow.down.right") { openFullPane() }
         }
         .padding(.horizontal, 8)
+        .animation(GraphiteMotion.animation(for: .control), value: saveStatus)
         .frame(height: max(40, Self.toolbarButtonSize.height))
         // A bar stops growing at the largest standard text size, as the system's bars do,
         // so its buttons stay in the note's width; a long press shows a button enlarged.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    /// "Saving…" or "Edited"; nil when nothing is waiting to be saved.
+    private var saveStatus: String? {
+        session.flatMap { session in session.isSaving ? "Saving…" : (session.hasUnsavedChanges ? "Edited" : nil) }
     }
 
     private func toolbarButton(_ title: String, systemImage: String, isActive: Bool = false, action: @escaping () -> Void) -> some View {
@@ -510,7 +518,14 @@ struct EmbeddedPDFViewer: View {
             do {
                 try await session.saveBeforeClosing()
                 stopAnnotating()
+                #if canImport(UIKit)
+                // The embedded pages grow into the pane the PDF opens in.
+                let flight = session.pdfView.flatMap { pdfView in PaneFlight(of: pdfView) }
                 openInPane(session.currentPageIndex)
+                flight?.takeOff()
+                #else
+                openInPane(session.currentPageIndex)
+                #endif
             } catch {
                 session.errorMessage.report(error)
             }
@@ -817,7 +832,7 @@ extension EmbeddedPDFViewer {
             isReady: session != nil, showsThumbnails: showsThumbnails,
             toggleThumbnails: { withAnimation(GraphiteMotion.animation(for: .control)) { showsThumbnails.toggle() } },
             pageField: pageField,
-            statusText: session.flatMap { session in session.isSaving ? "Saving…" : (session.hasUnsavedChanges ? "Edited" : nil) },
+            statusText: saveStatus,
             isAnnotating: isAnnotating,
             canToggleAnnotating: session != nil && !isPreparingToAnnotate && (isAnnotating || canStartAnnotating),
             toggleAnnotating: {

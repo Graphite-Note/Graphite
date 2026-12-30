@@ -6,8 +6,8 @@
  *              which one it shows ("1 of 3"), and has arrows for a pointer and an adjustable action for VoiceOver.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 11/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -25,11 +25,18 @@ struct MapPlaceCardPager<Page: View>: View {
 
     /// How far the page follows a sideways drag, in points.
     @State private var dragOffset: CGFloat = 0
-    /// The way the last turn went, +1 to the next note: the new page comes in from that side.
+    /// The pages' width, which the next and the previous one stand beside the shown one at.
+    @State private var pageWidth: CGFloat = 0
+    /// The way the last turn went, +1 to the next note.
     @State private var turnDirection = 1
     /// A drag this far, or flung this far, turns the page.
     private static var turningDistance: CGFloat { 50 }
     private static var flingDistance: CGFloat { 140 }
+    private static var pageSpacing: CGFloat { 16 }
+    /// The most a page is pulled where there is no page to come.
+    private static var rubberBandCeiling: CGFloat { 48 }
+    /// From one page's place to the next one's.
+    private var pageStride: CGFloat { pageWidth + Self.pageSpacing }
 
     /// The page shown, always one the place has: the card is drawn for another place with fewer notes before its owner
     /// goes back to the first page, and the pages ask their notes by number.
@@ -41,16 +48,22 @@ struct MapPlaceCardPager<Page: View>: View {
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 pageControls
-                // One page at a time, not a paging scroll view: a horizontal scroll view takes all the height offered
-                // over the map, and the material's secondary text inside it drew invisibly.
+                // Not a paging scroll view: a horizontal scroll view takes all the height offered over the map, and the
+                // material's secondary text inside it drew invisibly. The pages beside the shown one are laid out next to
+                // it instead, so the next note is under the finger.
                 ZStack(alignment: .topLeading) {
-                    page(shownPageNumber)
-                        .id(shownPageNumber)
-                        .transition(.asymmetric(insertion: .move(edge: turnDirection > 0 ? .trailing : .leading).combined(with: .opacity),
-                                                removal: .move(edge: turnDirection > 0 ? .leading : .trailing).combined(with: .opacity)))
-                        .offset(x: dragOffset)
+                    ForEach(pagesBesideTheShownOne, id: \.self) { number in
+                        page(number)
+                            .offset(x: CGFloat(number - shownPageNumber) * pageStride + dragOffset)
+                            .allowsHitTesting(number == shownPageNumber)
+                            .accessibilityHidden(number != shownPageNumber)
+                            // A page that joins or leaves travels with the others, outside the card.
+                            .transition(.offset(x: CGFloat(turnDirection) * (number > shownPageNumber ? pageStride : -pageStride)))
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.width } action: { width in pageWidth = width }
+                .clipped()
                 .contentShape(Rectangle())
                 .gesture(swipe)
             }
@@ -65,23 +78,36 @@ struct MapPlaceCardPager<Page: View>: View {
         }
     }
 
-    /// A sideways drag moves the page with the finger, against a resistance where there is no page to come; let go
-    /// far enough, or flung, it turns to the next or the previous note. An up or down drag is left alone.
+    /// The shown page, with the ones before and after it once the card knows how wide they are.
+    private var pagesBesideTheShownOne: [Int] {
+        guard pageWidth > 0 else { return [shownPageNumber] }
+        return Array(max(shownPageNumber - 1, 0)...min(shownPageNumber + 1, count - 1))
+    }
+
+    /// A sideways drag moves the pages with the finger, against a rubber band where there is no page to come; let go
+    /// far enough, or flung, it turns to the next or the previous note at the finger's speed. An up or down drag is left
+    /// alone.
     private var swipe: some Gesture {
         DragGesture(minimumDistance: 12)
             .onChanged { drag in
                 guard abs(drag.translation.width) > abs(drag.translation.height) else { return }
                 let hasPageThatWay = drag.translation.width < 0 ? shownPageNumber < count - 1 : shownPageNumber > 0
-                dragOffset = hasPageThatWay ? drag.translation.width : drag.translation.width / 3
+                dragOffset = hasPageThatWay ? drag.translation.width
+                    : GestureMotion.rubberBand(overshoot: drag.translation.width, ceiling: Self.rubberBandCeiling)
             }
             .onEnded { drag in
                 let distance = drag.translation.width
                 let flung = drag.predictedEndTranslation.width
                 let step = (distance < -Self.turningDistance || flung < -Self.flingDistance) ? 1
                     : (distance > Self.turningDistance || flung > Self.flingDistance) ? -1 : 0
-                withAnimation(GraphiteMotion.animation(for: .control)) {
+                let newNumber = min(max(shownPageNumber + step, 0), count - 1)
+                let travel = CGFloat(shownPageNumber - newNumber) * pageStride
+                let speed = GestureMotion.relativeVelocity(velocity: CGVector(dx: drag.velocity.width, dy: 0),
+                                                           from: CGPoint(x: dragOffset, y: 0), to: CGPoint(x: travel, y: 0))
+                if newNumber != shownPageNumber { turnDirection = newNumber > shownPageNumber ? 1 : -1 }
+                withAnimation(GraphiteMotion.thrown(relativeVelocity: speed)) {
                     dragOffset = 0
-                    turn(by: step)
+                    if newNumber != shownPageNumber { pageNumber = newNumber }
                 }
             }
     }
@@ -116,7 +142,7 @@ struct MapPlaceCardPager<Page: View>: View {
         let newNumber = min(max(shownPageNumber + step, 0), count - 1)
         guard newNumber != shownPageNumber else { return }
         turnDirection = newNumber > shownPageNumber ? 1 : -1
-        withAnimation(GraphiteMotion.animation(for: .control)) { pageNumber = newNumber }
+        withAnimation(GraphiteMotion.commandAnimation(for: .control)) { pageNumber = newNumber }
     }
 
     /// "2 of 3": the page shown, counted from 1, and how many notes are at the place.
@@ -141,7 +167,7 @@ struct NotesMapPlaceCard: View {
         }
         .padding(14)
         .frame(maxWidth: 360, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: GraphiteChrome.menuCornerRadius))
         .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
         .onChange(of: paths) { _, _ in pageNumber = 0 }
     }

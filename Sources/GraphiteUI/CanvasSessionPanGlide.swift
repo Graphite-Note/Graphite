@@ -7,8 +7,8 @@
  *              board on, a frame at a time.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -24,12 +24,18 @@ extension CanvasSession {
 
     /// Takes hold of the board for a pan: where it is, or, while it coasts or springs back, where it was heading from.
     func beginPanGlide() {
-        guard glidesPans else { return }
+        // Without the glide, what a trackpad's scroll left (`scrollByTrackpad`) does not hold a mouse's drag.
+        guard glidesPans else { return stopPanGlide() }
         if var coasting = panGlide, coasting.isMoving {
             coasting.hold()
             panGlide = coasting
             return
         }
+        panGlide = newPanGlide()
+    }
+
+    /// A pan from where the board stands, between the bounds its cards give it.
+    func newPanGlide() -> PanGlide {
         var lower = SIMD2(repeating: -Double.infinity), upper = SIMD2(repeating: Double.infinity)
         let bounds = CanvasGeometry.bounds(of: file.nodes)
         if !bounds.isNull, viewSize.width > 0, viewSize.height > 0 {
@@ -38,7 +44,7 @@ extension CanvasSession {
             lower = SIMD2(horizontal.lowerBound, vertical.lowerBound)
             upper = SIMD2(horizontal.upperBound, vertical.upperBound)
         }
-        panGlide = PanGlide(position: originOnScreen, lower: lower, upper: upper)
+        return PanGlide(position: originOnScreen, lower: lower, upper: upper)
     }
 
     /// Moves the board by what a finger moved: through the glide while there is one, else straight.
@@ -57,6 +63,11 @@ extension CanvasSession {
     @discardableResult
     func endPanGlide(velocity: CGSize, isReduceMotionOn: Bool = false) -> Bool {
         guard var glide = panGlide else { return false }
+        // A board on its way back from past a zoom limit is not also coasted.
+        if camera != nil {
+            panGlide = nil
+            return false
+        }
         if isReduceMotionOn {
             glide.settleAtOnce()
             show(glide)
@@ -81,9 +92,10 @@ extension CanvasSession {
     /// Stops the glide where the board is drawn, as when a pinch or a command takes the board elsewhere.
     func stopPanGlide() {
         panGlide = nil
+        if isTrackpadPanReturning { isTrackpadPanReturning = false }
     }
 
-    private func show(_ glide: PanGlide) {
+    func show(_ glide: PanGlide) {
         let shown = glide.shown
         viewport.origin = CGPoint(x: -shown.x / viewport.scale, y: -shown.y / viewport.scale)
     }

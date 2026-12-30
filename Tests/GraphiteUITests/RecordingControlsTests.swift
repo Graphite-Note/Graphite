@@ -99,7 +99,7 @@ final class RecordingControlsTests: XCTestCase {
         XCTAssertLessThanOrEqual(fitted.height, narrowSpace.height - 2 * RecordingPreviewLayout.margin)
     }
 
-    func testThePreviewIsMovedWithinItsSpaceAndKeepsItsPlaceWhenTheWindowChanges() {
+    func testThePreviewIsMovedWithinItsSpaceAndKeepsItsPlaceWhenTheWindowChanges() throws {
         let space = CGSize(width: 1_000, height: 700)
         let size = CGSize(width: 320, height: 180)
         let margin = RecordingPreviewLayout.margin
@@ -107,16 +107,31 @@ final class RecordingControlsTests: XCTestCase {
         XCTAssertEqual(bottomTrailing, CGPoint(x: space.width - margin - size.width / 2, y: space.height - margin - size.height / 2))
 
         // The room left around the preview is 648 by 488 points; half of it is the middle.
-        let dragged = RecordingPreviewLayout.position(UnitPoint(x: 1, y: 1), movedBy: CGSize(width: -324, height: -244), size: size, in: space)
-        XCTAssertEqual(dragged.x, 0.5, accuracy: 0.001)
-        XCTAssertEqual(dragged.y, 0.5, accuracy: 0.001)
-        let draggedAway = RecordingPreviewLayout.position(dragged, movedBy: CGSize(width: -5_000, height: 5_000), size: size, in: space)
-        XCTAssertEqual(draggedAway, UnitPoint(x: 0, y: 1), "It cannot leave the space.")
-        XCTAssertEqual(RecordingPreviewLayout.center(at: draggedAway, size: size, in: space), CGPoint(x: margin + size.width / 2, y: space.height - margin - size.height / 2))
+        let middle = RecordingPreviewLayout.draggedCenter(from: bottomTrailing, by: CGSize(width: -324, height: -244), size: size, in: space, rubberBands: false)
+        let position = try XCTUnwrap(RecordingPreviewLayout.position(ofCenter: middle, size: size, in: space))
+        XCTAssertEqual(position.x, 0.5, accuracy: 0.001)
+        XCTAssertEqual(position.y, 0.5, accuracy: 0.001)
+        let held = RecordingPreviewLayout.draggedCenter(from: middle, by: CGSize(width: -5_000, height: 5_000), size: size, in: space, rubberBands: false)
+        XCTAssertEqual(held, CGPoint(x: margin + size.width / 2, y: space.height - margin - size.height / 2), "It cannot leave the space.")
 
         // The same place, as a share of the space, in a narrower window.
         let narrower = CGSize(width: 600, height: 700)
         XCTAssertEqual(RecordingPreviewLayout.center(at: UnitPoint(x: 1, y: 1), size: size, in: narrower).x, narrower.width - margin - size.width / 2)
+    }
+
+    func testAPulledPreviewGivesALittlePastAnEdgeAndAFlickSendsItToTheCornerItWasHeadingFor() {
+        let space = CGSize(width: 1_000, height: 700)
+        let size = CGSize(width: 320, height: 180)
+        let start = RecordingPreviewLayout.center(at: UnitPoint(x: 1, y: 1), size: size, in: space)
+        let pulled = RecordingPreviewLayout.draggedCenter(from: start, by: CGSize(width: 500, height: 0), size: size, in: space, rubberBands: true)
+        XCTAssertGreaterThan(pulled.x, start.x)
+        XCTAssertLessThan(pulled.x, start.x + RecordingPreviewLayout.rubberBandCeiling)
+        XCTAssertEqual(pulled.y, start.y)
+
+        let middle = CGPoint(x: 600, y: 400)
+        XCTAssertEqual(RecordingPreviewLayout.corner(headingFrom: middle, velocity: .zero, in: space), UnitPoint(x: 1, y: 1), "Still: the nearest corner.")
+        XCTAssertEqual(RecordingPreviewLayout.corner(headingFrom: middle, velocity: CGVector(dx: -900, dy: -900), in: space), UnitPoint(x: 0, y: 0))
+        XCTAssertEqual(RecordingPreviewLayout.corner(headingFrom: middle, velocity: CGVector(dx: -900, dy: 0), in: space), UnitPoint(x: 0, y: 1))
     }
 
     // MARK: Video recordings in the workspace

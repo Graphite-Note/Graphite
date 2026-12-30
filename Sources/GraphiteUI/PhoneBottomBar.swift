@@ -6,8 +6,8 @@
  *              and New Note as its one primary button, in Liquid Glass; it hides on scroll down and with the keyboard.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 23/12/2026
+ * Version: 0.6
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -47,6 +47,8 @@ struct PhoneBottomBar: View {
     let tabCount: Int
     /// False while the keyboard is up or the document needs the bottom of the screen.
     let isShown: Bool
+    /// True while a palette is over the window: the bar rose with the keyboard under it, its Find field beside the panel's.
+    var isCoveredByPalette = false
     /// The document in front; another one brings the bar back.
     let documentIdentity: String?
     let accent: Color
@@ -68,6 +70,9 @@ struct PhoneBottomBar: View {
         }
         .animation(GraphiteMotion.animation(for: .surface), value: isShown)
         .animation(GraphiteMotion.animation(for: .surface), value: isHiddenByScroll)
+        // Gone at once as the panel's own field comes; back with a fade when the panel goes.
+        .opacity(isCoveredByPalette ? 0 : 1)
+        .animation(isCoveredByPalette ? nil : GraphiteMotion.animation(for: .control), value: isCoveredByPalette)
         .background {
             PhoneBottomBarScrollWatcher(isActive: isShown, documentIdentity: documentIdentity) { isHidden in isHiddenByScroll = isHidden }
                 .frame(width: 0, height: 0)

@@ -5,8 +5,8 @@
  * Description: What the left sidebar lists, as the tabs of Obsidian's left sidebar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.18
- * Date: 29/12/2026
+ * Version: 0.19
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -369,8 +369,8 @@ struct BookmarkRows: View {
     @Binding var expandedGroups: Set<String>
 
     var body: some View {
-        // Two identical bookmarks could share an identity; their position tells them apart.
-        ForEach(Array(bookmarks.enumerated()), id: \.offset) { _, bookmark in
+        ForEach(IdentifiedBookmark.rows(of: bookmarks)) { identified in
+            let bookmark = identified.bookmark
             if bookmark.type == "group", let fileListDepth {
                 fileListGroup(bookmark, depth: fileListDepth)
             } else if bookmark.type == "group" {
@@ -393,6 +393,7 @@ struct BookmarkRows: View {
                 BookmarkRow(bookmark: bookmark, fileListDepth: fileListDepth, workspace: workspace)
                     .contextMenu { menu(for: bookmark) }
                     .rowHoverHighlight()
+                    .modifier(BookmarkRowSwipe { workspace.swipeBookmarkAway(bookmark) })
             }
         }
     }

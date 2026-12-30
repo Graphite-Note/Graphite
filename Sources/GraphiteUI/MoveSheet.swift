@@ -7,8 +7,8 @@
  *              folder it makes. A tap on a folder moves at once.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 14/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -87,7 +87,7 @@ struct MoveSheet: View {
     /// The spinner while the folders are read, and the note that a search found nothing.
     @ViewBuilder private func placeholder(showingMatches matches: [VaultPath]) -> some View {
         if tree == nil {
-            ProgressView()
+            ProgressView().appearsAfterDelay()
         } else if !query.isEmpty, matches.isEmpty {
             ContentUnavailableView.search(text: query)
         }
@@ -147,32 +147,39 @@ struct MoveSheet: View {
         // One Undo for all of them, and the sidebar's Select, if it picked them, is over.
         Task {
             await workspace.move(paths, into: folder)
-            if workspace.pickedSidebarFiles != nil { workspace.pickedSidebarFiles = nil }
+            workspace.endPickingFiles()
         }
     }
 
     private func newFolderField(depth: Int) -> some View {
         let movedName = paths.count == 1 ? "“\(workspace.preferences.displayName(for: paths[0]))”" : "the \(paths.count) items"
         return NewFolderFieldRow(name: $newFolderName, depth: depth, explanation: "Return makes the folder and moves \(movedName) into it.",
-                                 create: createFolderAndMove, cancel: { newFolderParent = nil })
+                                 create: createFolderAndMove, cancel: closeNewFolderField)
             .id(Self.newFolderFieldIdentifier)
     }
 
     private func askForNewFolder(in folder: VaultPath) {
         newFolderName = ""
         query = ""
-        if folder != .root { opened.insert(folder) }
-        newFolderParent = folder
+        // The rows part and the field slides out from under its folder, as the chevron opens one.
+        withAnimation(GraphiteMotion.animation(for: .control)) {
+            if folder != .root { opened.insert(folder) }
+            newFolderParent = folder
+        }
+    }
+
+    private func closeNewFolderField() {
+        withAnimation(GraphiteMotion.animation(for: .control)) { newFolderParent = nil }
     }
 
     private func createFolderAndMove() {
-        guard !newFolderName.trimmingCharacters(in: .whitespaces).isEmpty else { newFolderParent = nil; return }
+        guard !newFolderName.trimmingCharacters(in: .whitespaces).isEmpty else { closeNewFolderField(); return }
         guard let parent = newFolderParent, FileNameRules.problem(with: newFolderName, isNote: false) == nil else { return }
         let name = newFolderName
         dismiss()
         Task {
             await workspace.move(paths, intoNewFolderNamed: name, in: parent)
-            if workspace.pickedSidebarFiles != nil { workspace.pickedSidebarFiles = nil }
+            workspace.endPickingFiles()
         }
     }
 

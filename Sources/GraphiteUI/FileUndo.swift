@@ -11,8 +11,8 @@
  *              drawing has the keyboard. Deleting asks first only where no Undo is on screen to take it back.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 29/12/2026
+ * Version: 0.10
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -32,8 +32,8 @@ enum FileUndoAction: Equatable {
     case placeChange(path: VaultPath, from: BaseCoordinate, to: BaseCoordinate)
     /// An empty note was made at once by New Note or a pull of the list.
     case newNote(path: VaultPath)
-    /// A group of bookmarks was removed with the bookmarks in it.
-    case bookmarkGroupRemoval(Bookmark, place: BookmarkPlace)
+    /// A bookmark was removed, or a group of bookmarks with the bookmarks in it.
+    case bookmarkRemoval(Bookmark, place: BookmarkPlace)
     /// A picture was taken out of a note, its file kept (Remove from Note), or, in a batch with its file's deletion, deleted
     /// from there.
     case pictureRemoval(RemovedPicture)
@@ -52,8 +52,8 @@ enum FileUndoAction: Equatable {
             return "Moved the pin of “\(Self.shownName(of: path))”"
         case .newNote(let path):
             return "Made “\(Self.shownName(of: path))”"
-        case .bookmarkGroupRemoval(let group, _):
-            return "Removed the group “\(group.displayTitle)”"
+        case .bookmarkRemoval(let removed, _):
+            return "Removed the \(removed.type == "group" ? "group" : "bookmark") “\(removed.displayTitle)”"
         case .pictureRemoval(let removed):
             return "Removed “\(removed.picture.name)” from the note"
         }
@@ -76,8 +76,8 @@ enum FileUndoAction: Equatable {
             return "Move Pin of “\(Self.shownName(of: path))”"
         case .newNote(let path):
             return "New Note “\(Self.shownName(of: path))”"
-        case .bookmarkGroupRemoval(let group, _):
-            return "Remove Group “\(group.displayTitle)”"
+        case .bookmarkRemoval(let removed, _):
+            return "Remove \(removed.type == "group" ? "Group" : "Bookmark") “\(removed.displayTitle)”"
         case .pictureRemoval(let removed):
             return "Remove “\(removed.picture.name)”"
         }
@@ -286,6 +286,12 @@ struct FileUndoOffer: Equatable, Identifiable {
     /// The list was scrolled by a finger: the offer leaves, unless VoiceOver's focus is on it.
     func leaveBecauseTheListScrolled() {
         if !isHeldByAccessibilityFocus { offer = nil }
+    }
+
+    /// A finger pushed the bar away.
+    func leaveBecauseSwipedAway(_ swipedOfferIdentifier: FileUndoOffer.ID) {
+        guard offer?.id == swipedOfferIdentifier else { return }
+        offer = nil
     }
 
     /// VoiceOver's focus came to the bar or left it. Leaving gives the offer its whole time again.

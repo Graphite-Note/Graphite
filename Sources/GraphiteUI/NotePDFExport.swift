@@ -6,8 +6,8 @@
  *              progress and cancellation, and the finished PDF handed to the file exporter.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 25/12/2026
+ * Version: 0.6
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -42,6 +42,8 @@ final class NotePDFExport {
     private(set) var phase = Phase.choosing
     private(set) var previewPages: [NotePDFPreviewPage] = []
     private(set) var isPreparingPreview = false
+    /// Counts the previews drawn, so the pages of one cross-fade into those of the next.
+    private(set) var previewDrawingCount = 0
     /// Whether the first pages could not be drawn with the options shown.
     private(set) var hasPreviewFailed = false
     /// The options shown; changing one makes a new preview.
@@ -113,7 +115,9 @@ final class NotePDFExport {
     func finishPreview(_ result: Result<[NotePDFPreviewPage], any Error>) {
         isPreparingPreview = false
         switch result {
-        case .success(let pages): previewPages = pages
+        case .success(let pages):
+            previewPages = pages
+            previewDrawingCount += 1
         case .failure(let error):
             previewPages = []
             hasPreviewFailed = true

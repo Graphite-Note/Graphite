@@ -37,6 +37,13 @@ enum GraphiteChrome {
     #endif
     /// The corner radius of a tab, a tool or a row in use.
     static let cornerRadius: CGFloat = 8
+    /// The corner radius of a block in a note: a picture, a callout, a code block, an embedded player or file. A theme's
+    /// own radius stays over it.
+    static let blockCornerRadius: CGFloat = 10
+    /// The corner radius of a floating panel of a menu's size: suggestions, a preview, a progress or place card, a notice.
+    static let menuCornerRadius: CGFloat = 14
+    /// The corner radius of a large floating panel: the quick switcher and command palette, the scan card.
+    static let paletteCornerRadius: CGFloat = 20
     /// The fill behind the tab, tool or row in use, stronger when Increase Contrast is on.
     static let selectedFill = Color(PlatformColor.primaryText(opacity: 0.07, increasedContrastOpacity: 0.16))
     /// The fill under a control or row while the Mac's pointer is over it (`pointerHoverHighlight`): lighter than the

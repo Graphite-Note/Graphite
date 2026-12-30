@@ -9,8 +9,8 @@
  *              recording starts it: a note's embeds of one recording share its player.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -89,6 +89,9 @@ struct EmbeddedAudioPlayer: View {
                 Button(buttonTitle, systemImage: buttonSymbol) { togglePlayback() }
                     .help(buttonTitle)
                     .labelStyle(.iconOnly)
+                    // The triangle turns into the two bars.
+                    .contentTransition(.symbolEffect(.replace))
+                    .animation(GraphiteMotion.animation(for: .control), value: buttonSymbol)
                     .disabled(isUnplayable)
             }
         }
@@ -105,20 +108,7 @@ struct EmbeddedAudioPlayer: View {
 
     /// The inline row's position: a bar drawn by SwiftUI, dragged or clicked to seek.
     private var inlinePositionBar: some View {
-        GeometryReader { geometry in
-            let playedFraction = durationSeconds > 0 ? min(max(elapsedSeconds / durationSeconds, 0), 1) : 0
-            ZStack(alignment: .leading) {
-                Capsule().fill(.secondary.opacity(0.3))
-                Capsule().fill(.tint).frame(width: geometry.size.width * playedFraction)
-            }
-            .frame(height: 4)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
-                guard geometry.size.width > 0 else { return }
-                seek(to: drag.location.x / geometry.size.width * durationSeconds)
-            })
-        }
+        AudioPositionBar(elapsedSeconds: elapsedSeconds, durationSeconds: durationSeconds, seek: { seconds in seek(to: seconds) })
         .accessibilityElement()
         .accessibilityLabel("Position")
         .accessibilityValue("\(Self.formatted(elapsedSeconds)) of \(Self.formatted(durationSeconds))")
@@ -136,6 +126,8 @@ struct EmbeddedAudioPlayer: View {
                     ProgressView().controlSize(.mini)
                 } else {
                     Image(systemName: buttonSymbol).font(.system(size: 15))
+                        .contentTransition(.symbolEffect(.replace))
+                        .animation(GraphiteMotion.animation(for: .control), value: buttonSymbol)
                 }
             }
             .frame(width: 22).frame(maxHeight: .infinity).contentShape(Rectangle())
@@ -172,7 +164,7 @@ struct EmbeddedAudioPlayer: View {
                 }
             }
             .padding(12)
-            .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+            .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: GraphiteChrome.blockCornerRadius))
             .modifier(RecordingTranscriptMenuPlacement(recording: location))
         case .inline:
             // Fixed sizes, not the reader's text size: the text lays the row out at the

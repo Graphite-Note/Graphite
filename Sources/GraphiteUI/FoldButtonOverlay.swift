@@ -6,8 +6,8 @@
  *              Mac's are in MacEditorFoldButtons.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 #if canImport(UIKit)
@@ -130,7 +130,9 @@ final class FoldButtonOverlay {
         let shownState = ShownState(isFolded: isFolded, header: header)
         if buttons.shownState != shownState {
             if buttons.shownState?.isFolded != isFolded {
-                buttons.chevron.setImage(isFolded ? Self.foldedChevron : Self.unfoldedChevron, for: .normal)
+                // The first showing is how the line is; a change of a shown line's fold turns the arrow.
+                let turns = buttons.shownState != nil && !GraphiteMotion.isReduced
+                showArrow(isFolded: isFolded, on: buttons.chevron, turning: turns)
             }
             buttons.shownState = shownState
             let headerText = header.trimmingCharacters(in: .whitespaces).drop { character in character == "#" }.trimmingCharacters(in: .whitespaces)
@@ -142,6 +144,20 @@ final class FoldButtonOverlay {
         let lastLineBounds = lastLine.typographicBounds
         ellipsis.frame = CGRect(x: fragmentOrigin.x + lastLineBounds.maxX + 6,
                                 y: fragmentOrigin.y + lastLineBounds.minY + (lastLineBounds.height - size) / 2, width: 34, height: size)
+    }
+
+    /// The arrow of an open or a folded section; turned from the one it had to the new one, as the reading view's is.
+    private func showArrow(isFolded: Bool, on chevron: UIButton, turning: Bool) {
+        let image = isFolded ? Self.foldedChevron : Self.unfoldedChevron
+        guard turning else { return chevron.setImage(image, for: .normal) }
+        UIView.performWithoutAnimation {
+            chevron.setImage(image, for: .normal)
+            chevron.layoutIfNeeded()
+        }
+        // The new arrow starts where the old one pointed, a quarter turn away. The button's own frame is set only
+        // while it isn't turned, which the model value is at once.
+        chevron.transform = CGAffineTransform(rotationAngle: isFolded ? .pi / 2 : -.pi / 2)
+        GraphiteMotion.animate(GraphiteMotion.animation(for: .control)) { chevron.transform = .identity }
     }
 
     private func makeButtons(for key: String, in textView: UITextView) -> HeaderButtons {

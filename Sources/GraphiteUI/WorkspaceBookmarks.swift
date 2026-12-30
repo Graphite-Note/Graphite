@@ -5,11 +5,12 @@
  * Description: Bookmarks of the workspace: reading, changing and opening them.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 29/12/2026
+ * Version: 0.11
+ * Date: 30/12/2026
  */
 
 import Foundation
+import SwiftUI
 import GraphiteApple
 import GraphiteCore
 
@@ -35,7 +36,9 @@ extension WorkspaceModel {
         guard let store else { return }
         do {
             let changedBookmarks = try await store.updateBookmarks(change)
-            if store === self.store { bookmarks = changedBookmarks } // Else another vault opened meanwhile.
+            // Animated, so a row that goes or comes back closes or opens its gap.
+            // Else another vault opened meanwhile.
+            if store === self.store { withAnimation(GraphiteMotion.commandAnimation(for: .control)) { bookmarks = changedBookmarks } }
         } catch { errorMessage.report(error) }
     }
 
@@ -73,11 +76,20 @@ extension WorkspaceModel {
         }
     }
 
-    /// Removes a bookmark. A group goes with all the bookmarks in it, so its removal can be taken back.
-    func removeBookmark(_ bookmark: Bookmark) async {
+    /// Removes a bookmark. A group goes with all the bookmarks in it, so its removal can be taken back, and so can a
+    /// bookmark swiped away (`offersUndo`).
+    func removeBookmark(_ bookmark: Bookmark, offersUndo: Bool = false) async {
         let id = bookmark.id, place = bookmarks.place(of: id)
         await updateBookmarks { bookmarks in bookmarks.remove(id: id) }
-        if let place, !bookmark.children.isEmpty, bookmarks.place(of: id) == nil { fileUndo.present(.bookmarkGroupRemoval(bookmark, place: place)) }
+        if let place, offersUndo || !bookmark.children.isEmpty, bookmarks.place(of: id) == nil {
+            fileUndo.present(.bookmarkRemoval(bookmark, place: place))
+        }
+    }
+
+    /// A row swiped away: the Undo bar brings the bookmark back, so the keyboard leaves the note and Command-Z is the bar's.
+    func swipeBookmarkAway(_ bookmark: Bookmark) {
+        takeKeyboardFromNote(forUndoOf: .delete)
+        Task { await removeBookmark(bookmark, offersUndo: true) }
     }
 
     func renameBookmark(_ bookmark: Bookmark, to title: String) async {

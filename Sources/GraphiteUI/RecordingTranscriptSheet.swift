@@ -5,8 +5,8 @@
  * Description: The Transcribe Recording sheet, and the card that shows a transcript being written.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -112,6 +112,9 @@ struct RecordingTranscriptCard: View {
         .frame(maxWidth: 520)
         .padding(16)
         .accessibilityElement(children: .contain)
+        // A change of stage resizes the card and cross-fades its buttons; the progress within a stage is left alone.
+        .animation(GraphiteMotion.animation(for: .control), value: transcript.stage.kind)
+        .sensoryFeedback(HapticMoment.commit.sensoryFeedback, trigger: transcript.stage.kind) { _, kind in kind == .saved }
     }
 
     @ViewBuilder private var progress: some View {
@@ -157,9 +160,12 @@ struct RecordingTranscriptCardOfWindow: View {
     let transcripts: RecordingTranscripts?
     let openNote: @MainActor (VaultPath) -> Void
 
+    var isShown: Bool { transcripts?.current != nil }
+
     var body: some View {
         if let transcripts, let transcript = transcripts.current {
             RecordingTranscriptCard(transcripts: transcripts, transcript: transcript, openNote: openNote)
+                .transition(GraphiteMotion.slide(from: .top).combined(with: .opacity))
         }
     }
 }

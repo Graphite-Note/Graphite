@@ -7,8 +7,8 @@
  *              while it plays.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 30/12/2026
  */
 
 import AVFoundation
@@ -75,10 +75,10 @@ struct EmbeddedMediaPlayer: View {
                     }
                 }
                 .aspectRatio(poster?.aspectRatio ?? EmbeddedVideoPoster.defaultAspectRatio, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .clipShape(RoundedRectangle(cornerRadius: GraphiteChrome.blockCornerRadius))
                 // The phone's and the iPad's viewer opens from the video's place and closes back into it.
                 .pictureAnchor(path: vaultPath(of: location), shownImage: poster?.image)
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.secondary.opacity(0.3)))
+                .overlay(RoundedRectangle(cornerRadius: GraphiteChrome.blockCornerRadius).strokeBorder(.secondary.opacity(0.3)))
                 .modifier(EmbeddedVideoMenuPlacement(video: location, player: shownPlayer, state: { menuState }, perform: perform))
             } else {
                 UnplayableVideoNotice(location: location)
@@ -401,6 +401,6 @@ private struct UnplayableVideoNotice: View {
             #endif
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
+        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: GraphiteChrome.blockCornerRadius))
     }
 }

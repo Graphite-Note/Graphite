@@ -8,8 +8,8 @@
  *              kept where it is while a row's menu has the keyboard put away, and the Return key of its field.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 28/12/2026
+ * Version: 0.7
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -21,6 +21,9 @@ enum PaletteSwipeToClose {
     static let closingDistance: Double = 90
     /// Below this the finger has hardly moved, whatever its speed.
     static let minimumTranslation: Double = 16
+
+    /// How far a closing panel travels: its own height and a little, which takes it behind the keyboard.
+    static func exitDistance(panelHeight: Double) -> Double { max(panelHeight, closingDistance) + 40 }
 
     static func closes(translation: Double, velocity: Double) -> Bool {
         guard translation >= minimumTranslation else { return false }
@@ -58,11 +61,16 @@ struct PaletteSwipeHandle: ViewModifier {
     /// True from the moment a touch became a swipe until it is over: the row under the finger, which moves along with it,
     /// then does not open as the finger lifts.
     var isSwiping: Binding<Bool> = .constant(false)
+    /// The panel's height, which says how far a closing panel has to go.
+    var panelHeight: CGFloat = 0
     let close: () -> Void
 
     /// True while a finger swipes; goes back by itself, also when the system takes the touch away, as for a row's menu.
     @GestureState private var isFingerSwiping = false
     @State private var isClosing = false
+    /// How fast the finger was going down as it let go, for the panel to start its way back with; nil when the system
+    /// took the touch away.
+    @State private var releaseVelocity: CGFloat?
 
     // In the screen's space: the panel moves with the finger, so its own space would cancel the movement out.
     private var swipe: some Gesture {
@@ -73,10 +81,20 @@ struct PaletteSwipeHandle: ViewModifier {
                 offset = PaletteSwipeToClose.followedOffset(translation: value.translation.height)
             }
             .onEnded { value in
+                releaseVelocity = value.velocity.height
                 guard PaletteSwipeToClose.closes(translation: value.translation.height, velocity: value.velocity.height) else { return }
                 isClosing = true
-                close()
+                // On downward at the finger's speed, and closed once it is out of the way.
+                let end = PaletteSwipeToClose.exitDistance(panelHeight: panelHeight)
+                withAnimation(thrown(velocity: value.velocity.height, from: offset, to: end), completionCriteria: .logicallyComplete) {
+                    offset = end
+                } completion: { close() }
             }
+    }
+
+    private func thrown(velocity: CGFloat, from start: CGFloat, to end: CGFloat) -> Animation? {
+        GraphiteMotion.thrown(relativeVelocity: GestureMotion.relativeVelocity(velocity: CGVector(dx: 0, dy: velocity),
+                                                                              from: CGPoint(x: 0, y: start), to: CGPoint(x: 0, y: end)))
     }
 
     // One view tree whatever the state: switching between `if` branches gave the scrolling list a new identity each time
@@ -91,7 +109,11 @@ struct PaletteSwipeHandle: ViewModifier {
                 // A turn later: the row's button hears of the lifted finger in this one.
                 Task {
                     isSwiping.wrappedValue = false
-                    if !isClosing { withAnimation(GraphiteMotion.animation(for: .control)) { offset = 0 } }
+                    if !isClosing {
+                        let animation = releaseVelocity.map { velocity in thrown(velocity: velocity, from: offset, to: 0) }
+                        withAnimation(animation ?? GraphiteMotion.animation(for: .control)) { offset = 0 }
+                    }
+                    releaseVelocity = nil
                 }
             }
     }

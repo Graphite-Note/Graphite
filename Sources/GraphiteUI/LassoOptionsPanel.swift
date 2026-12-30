@@ -6,8 +6,8 @@
  *              the kinds it takes.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -26,6 +26,9 @@ struct LassoOptionsPanel: View {
         LassoSelectionKinds.Kind.allCases.filter { kind in kind != .textBoxes || offersTextBoxes }
     }
 
+    private static let shapes: [LassoShape] = [.rectangle, .freehand]
+    private static let shapeSpacing: CGFloat = 8
+
     private var kinds: LassoSelectionKinds {
         let kinds = LassoSelectionKinds(rawValue: storedKinds).intersection(.all)
         return kinds.isEmpty ? .all : kinds
@@ -34,9 +37,20 @@ struct LassoOptionsPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Lasso Type").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-            HStack(spacing: 8) {
-                ForEach([LassoShape.rectangle, .freehand]) { shape in shapeButton(shape) }
+            HStack(spacing: Self.shapeSpacing) {
+                ForEach(Self.shapes) { shape in shapeButton(shape) }
             }
+            // One darker backing behind the two, which glides to the type chosen.
+            .background {
+                GeometryReader { geometry in
+                    let tileWidth = (geometry.size.width - Self.shapeSpacing) / CGFloat(Self.shapes.count)
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(.primary.opacity(0.1))
+                        .frame(width: tileWidth)
+                        .offset(x: CGFloat(Self.shapes.firstIndex(of: lassoShape) ?? 0) * (tileWidth + Self.shapeSpacing))
+                }
+            }
+            .animation(GraphiteMotion.animation(for: .control), value: lassoShape)
             Text("Included in Selection").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
             VStack(spacing: 0) {
                 let shown = Self.shownKinds(offersTextBoxes: offersTextBoxes)
@@ -63,10 +77,11 @@ struct LassoOptionsPanel: View {
             }
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity)
-            .background(isChosen ? AnyShapeStyle(.primary.opacity(0.14)) : AnyShapeStyle(.primary.opacity(0.04)), in: RoundedRectangle(cornerRadius: 12))
+            .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
             .contentShape(RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
+        .pointerHoverHighlight(in: RoundedRectangle(cornerRadius: 12))
         .accessibilityLabel(shape.title)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }

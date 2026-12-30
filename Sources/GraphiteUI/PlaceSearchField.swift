@@ -9,8 +9,8 @@
  *              which moves its pin and asks its map to show the place (`PlaceSearchFocus`).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -134,7 +134,7 @@ struct PlaceSearchField: View {
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: GraphiteChrome.menuCornerRadius))
             // As tall as its suggestions up to about five, then it scrolls, so it stays on a phone's screen above the
             // keyboard and inside a small map.
             .frame(maxHeight: Self.maximumListHeight)

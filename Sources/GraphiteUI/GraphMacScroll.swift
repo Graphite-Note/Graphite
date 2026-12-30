@@ -6,8 +6,8 @@
  *              move the graph, and with ⌘ held they zoom it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 #if os(macOS)
@@ -24,6 +24,10 @@ struct GraphMacScroll: Equatable {
     /// A trackpad's scroll, in points; a wheel's comes in lines.
     let hasPreciseDeltas: Bool
     let holdsCommand: Bool
+    /// Where a trackpad's scroll is; nil for a wheel's.
+    var step: TrackpadScrollStep? = nil
+    /// The time since the scroll before.
+    var seconds: Double = 0
 
     /// Moves or zooms `viewport` by the same steps as the canvas board does. A wheel zooms without ⌘, as it does over
     /// a map: a mouse moves the graph by dragging it and has no pinch. With Shift held macOS makes a wheel's turn a
@@ -59,6 +63,7 @@ final class GraphMacScrollView: NSView {
     var take: ((GraphMacScroll) -> Void)?
     private var scrollMonitor: Any?
     private var scrollGesture = MacScrollGesture()
+    private var lastScrollSeconds: TimeInterval = 0
 
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -85,10 +90,14 @@ final class GraphMacScrollView: NSView {
                 && !OverlayScrollAreaView.covers(event.locationInWindow, of: window)
         }
         guard isTaken, let take, !isHiddenOrHasHiddenAncestor else { return false }
-        // Fingers put on the trackpad or lifted from it are told as scrolls of nothing.
-        if event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0 {
+        let step = event.hasPreciseScrollingDeltas ? TrackpadScrollStep(phase: event.phase, momentumPhase: event.momentumPhase) : nil
+        let seconds = event.timestamp - lastScrollSeconds
+        lastScrollSeconds = event.timestamp
+        // Fingers put on the trackpad or lifted from it are told as scrolls of nothing, which only a trackpad's pan asks about.
+        if event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0 || step != nil {
             take(GraphMacScroll(location: convert(scrollGesture.locationInWindow, from: nil), deltaX: event.scrollingDeltaX, deltaY: event.scrollingDeltaY,
-                                hasPreciseDeltas: event.hasPreciseScrollingDeltas, holdsCommand: scrollGesture.holdsCommand))
+                                hasPreciseDeltas: event.hasPreciseScrollingDeltas, holdsCommand: scrollGesture.holdsCommand,
+                                step: step, seconds: seconds))
         }
         return true
     }

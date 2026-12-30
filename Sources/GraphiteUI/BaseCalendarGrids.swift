@@ -6,8 +6,8 @@
  *              and the Mac, and a month with marks over the chosen day's list and a week as a list for the iPhone.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 22/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -83,7 +83,9 @@ struct BaseCalendarMonthGrid: View {
                     ForEach(Array(week.days.enumerated()), id: \.element) { column, day in dayCell(day, column: column, week: week) }
                 }
                 ForEach(week.placements.filter { placement in placement.lane < Self.laneCount }, id: \.entry.id) { placement in
-                    bar(placement, in: week, columnWidth: columnWidth)
+                    BasePressedGroup { isPressed in bar(placement, in: week, columnWidth: columnWidth, press: isPressed) }
+                        .offset(x: CGFloat(placement.firstColumn) * columnWidth + 2, y: Self.dayNumberHeight + CGFloat(placement.lane) * Self.laneHeight)
+                        .transition(.scale(scale: 0.9).combined(with: .opacity))
                 }
             }
         }
@@ -117,7 +119,7 @@ struct BaseCalendarMonthGrid: View {
     }
 
     /// One bar per entry and week, with a part per day that carries that day when dragged.
-    private func bar(_ placement: BaseCalendarPlacement, in week: BaseCalendarWeek, columnWidth: CGFloat) -> some View {
+    private func bar(_ placement: BaseCalendarPlacement, in week: BaseCalendarWeek, columnWidth: CGFloat, press: Binding<Bool>) -> some View {
         let columns = placement.firstColumn...placement.lastColumn
         let width = CGFloat(columns.count) * columnWidth - 4
         let isTimed = placement.entry.startTime != nil && placement.entry.firstDay == placement.entry.lastDay
@@ -137,14 +139,13 @@ struct BaseCalendarMonthGrid: View {
                 ForEach(Array(columns), id: \.self) { column in
                     Color.clear.frame(width: columnWidth)
                         .modifier(BaseCalendarEntryInteraction(entry: placement.entry, day: week.days[column], context: context,
-                                                               isAccessibilityElement: column == placement.firstColumn))
+                                                               isAccessibilityElement: column == placement.firstColumn, barPress: press))
                         .modifier(BaseCalendarDropTarget(day: week.days[column], context: context, drawsOutline: false))
                 }
             }
         }
         .frame(width: max(width, 0), height: Self.laneHeight - 2, alignment: .leading)
         .clipped()
-        .offset(x: CGFloat(placement.firstColumn) * columnWidth + 2, y: Self.dayNumberHeight + CGFloat(placement.lane) * Self.laneHeight)
     }
 }
 
@@ -187,6 +188,7 @@ private struct BaseCalendarEntryCard: View {
     let entry: BaseCalendarEntry
     let day: CalendarDay
     let context: BaseCalendarContext
+    @Environment(\.baseCalendarEntryMotion) private var entryMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -198,6 +200,9 @@ private struct BaseCalendarEntryCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 6))
         .modifier(BaseCalendarEntryInteraction(entry: entry, day: day, context: context))
+        .modifier(BaseCalendarEntryTravel(identity: BaseCalendarPartIdentity(path: entry.path, dayNumber: BaseCalendarRescheduling.dayOffset(
+            from: entry.firstDay, to: day, calendar: context.calendar)), namespace: entryMotion))
+        .transition(.scale(scale: 0.92).combined(with: .opacity))
     }
 
     private var detailText: String? {
@@ -246,6 +251,7 @@ struct BaseCalendarCompactMonth: View {
         .background { if isChosen { RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.15)) } }
         .contentShape(Rectangle())
         .onTapGesture { choose(day) }
+        .answersPress(.row, in: RoundedRectangle(cornerRadius: 8))
         .modifier(BaseCalendarDropTarget(day: day, context: context))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(BaseCalendarAccessibility.dayLabel(day, entryCount: entryCount, calendar: context.calendar))
@@ -294,6 +300,30 @@ struct BaseCalendarWeekList: View {
             }
         }
     }
+}
+
+/// Which day of which entry a card stands for, the same before and after the entry moves.
+struct BaseCalendarPartIdentity: Hashable {
+    let path: VaultPath
+    let dayNumber: Int
+}
+
+private struct BaseCalendarEntryTravel: ViewModifier {
+    let identity: BaseCalendarPartIdentity
+    let namespace: Namespace.ID?
+
+    func body(content: Content) -> some View {
+        if let namespace {
+            content.matchedGeometryEffect(id: identity, in: namespace)
+        } else {
+            content
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// Set by the calendar over its grid; nil where nothing moves.
+    @Entry var baseCalendarEntryMotion: Namespace.ID? = nil
 }
 
 /// What VoiceOver reads for a day.

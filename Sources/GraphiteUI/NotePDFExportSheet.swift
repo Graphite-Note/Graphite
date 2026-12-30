@@ -7,8 +7,8 @@
  *              that saves the PDF where the person picks.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 25/12/2026
+ * Version: 0.6
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -120,7 +120,8 @@ private struct NotePDFOptionsForm: View {
 
     var body: some View {
         Form {
-            Section { NotePDFPreviewStrip(pages: export.previewPages, isPreparing: export.isPreparingPreview, hasFailed: export.hasPreviewFailed,
+            Section { NotePDFPreviewStrip(pages: export.previewPages, drawingCount: export.previewDrawingCount,
+                                          isPreparing: export.isPreparingPreview, hasFailed: export.hasPreviewFailed,
                                           tryAgain: export.startPreview) }
             Section("Page") {
                 Picker("Page Size", selection: $export.options.pageSize) {
@@ -148,11 +149,31 @@ private struct NotePDFOptionsForm: View {
 /// The first pages of the PDF, small, side by side.
 private struct NotePDFPreviewStrip: View {
     let pages: [NotePDFPreviewPage]
+    let drawingCount: Int
     let isPreparing: Bool
     let hasFailed: Bool
     let tryAgain: () -> Void
+    /// Whether the wait for new pages is long enough to dim the old ones; a quick redraw dims nothing.
+    @State private var isDimmed = false
 
     var body: some View {
+        // One over the other while they cross-fade.
+        ZStack { strip.id(drawingCount).transition(.opacity) }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .opacity(isDimmed && !pages.isEmpty ? 0.5 : 1)
+            .animation(GraphiteMotion.animation(for: .control), value: drawingCount)
+            .animation(GraphiteMotion.animation(for: .control), value: isDimmed)
+            .task(id: isPreparing) {
+                guard isPreparing else { isDimmed = false; return }
+                do { try await LiveApplicationClock().sleep(for: .seconds(DelayedAppearance.delaySeconds)) } catch { return } // The pages came.
+                isDimmed = true
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Preview of the first pages")
+    }
+
+    private var strip: some View {
         HStack(spacing: 16) {
             if hasFailed {
                 VStack(spacing: 12) {
@@ -161,7 +182,7 @@ private struct NotePDFPreviewStrip: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: NotePDFExport.previewPageHeight)
             } else if pages.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, minHeight: NotePDFExport.previewPageHeight)
+                ProgressView().appearsAfterDelay().frame(maxWidth: .infinity, minHeight: NotePDFExport.previewPageHeight)
             } else {
                 ForEach(pages) { page in
                     Image(page.image, scale: 2, label: Text("Page \(page.pageIndex + 1)"))
@@ -173,10 +194,6 @@ private struct NotePDFPreviewStrip: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
-        .opacity(isPreparing && !pages.isEmpty ? 0.5 : 1)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Preview of the first pages")
     }
 }
 
@@ -192,6 +209,6 @@ private struct NotePDFExportProgress: View {
         }
         .padding(24)
         .frame(maxWidth: 320)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: GraphiteChrome.menuCornerRadius))
     }
 }

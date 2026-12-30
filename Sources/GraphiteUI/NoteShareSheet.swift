@@ -6,8 +6,8 @@
  *              system's share sheet with it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -78,7 +78,7 @@ struct NoteShareSheet: View {
     @ViewBuilder private var content: some View {
         switch sharing.phase {
         case .reading:
-            ProgressView().frame(maxWidth: .infinity)
+            ProgressView().appearsAfterDelay().frame(maxWidth: .infinity)
         case .failed(let message):
             Text(message)
         case .confirming(_, let leftOut):

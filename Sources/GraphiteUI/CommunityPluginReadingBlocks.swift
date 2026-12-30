@@ -6,8 +6,8 @@
  *              and taps sent back.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.19
- * Date: 22/12/2026
+ * Version: 0.20
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -193,6 +193,9 @@ final class CommunityPluginShownCodeBlock {
         if let request { host?.keepCopy(CommunityPluginCodeBlockCopy(html: html, height: height), for: request) }
     }
 
+    /// Whether the page has measured the copy shown; until then its web view has no height of its own.
+    var hasMeasuredHeight: Bool { height > 0 }
+
     func heightDidChange(_ newHeight: CGFloat) {
         guard abs(newHeight - height) >= 0.5 else { return }
         height = newHeight
@@ -368,18 +371,19 @@ struct CommunityPluginCodeBlockView: View {
     @ViewBuilder private var content: some View {
         switch shownBlock?.appearance ?? .drawing {
         case .drawing:
-            HStack(spacing: 8) {
-                ProgressView()
-                Text(drawingDescription).font(.callout).foregroundStyle(.secondary)
-            }
-            .frame(minHeight: GraphiteChrome.minimumTarget, alignment: .leading)
-            .accessibilityElement(children: .combine)
+            drawingRow
         case .drawn(let html):
             if let shownBlock {
-                CommunityPluginCodeBlockDisplay(block: shownBlock, html: html, styleSheets: host.pluginStyleSheets,
-                                                isDark: colorScheme == .dark, textSize: textSize, accentHex: accent.sRGBHex,
-                                                bodyClasses: host.pluginBodyClasses, bodyStyle: host.pluginBodyStyle, hasTheme: !host.activeThemeName.isEmpty)
-                    .frame(height: max(shownBlock.height, 1))
+                // The row keeps its room while the page measures the drawing, unseen, so the block grows once.
+                ZStack(alignment: .topLeading) {
+                    CommunityPluginCodeBlockDisplay(block: shownBlock, html: html, styleSheets: host.pluginStyleSheets,
+                                                    isDark: colorScheme == .dark, textSize: textSize, accentHex: accent.sRGBHex,
+                                                    bodyClasses: host.pluginBodyClasses, bodyStyle: host.pluginBodyStyle, hasTheme: !host.activeThemeName.isEmpty)
+                        .frame(height: shownBlock.hasMeasuredHeight ? shownBlock.height : GraphiteChrome.minimumTarget)
+                        .opacity(shownBlock.hasMeasuredHeight ? 1 : 0)
+                    if !shownBlock.hasMeasuredHeight { drawingRow.transition(.opacity) }
+                }
+                .animation(GraphiteMotion.animation(for: .control), value: shownBlock.hasMeasuredHeight)
             }
         case .unchanged:
             // Only sections end here, and they are shown by `CommunityPluginSectionView`.
@@ -396,6 +400,15 @@ struct CommunityPluginCodeBlockView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
         }
+    }
+
+    private var drawingRow: some View {
+        HStack(spacing: 8) {
+            ProgressView()
+            Text(drawingDescription).font(.callout).foregroundStyle(.secondary)
+        }
+        .frame(minHeight: GraphiteChrome.minimumTarget, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private var drawingDescription: String {
@@ -420,16 +433,18 @@ struct CommunityPluginSectionView<NativeContent: View>: View {
     @Environment(\.readingTaskContext) private var taskContext
 
     var body: some View {
-        Group {
+        // Graphite's own rendering stays, at its place, until the page has measured the plugin's.
+        VStack(alignment: .leading, spacing: 0) {
             if let shownBlock, case .drawn(let html) = shownBlock.appearance {
                 CommunityPluginCodeBlockDisplay(block: shownBlock, html: html, styleSheets: host.pluginStyleSheets,
                                                 isDark: colorScheme == .dark, textSize: textSize, accentHex: accent.sRGBHex,
                                                 bodyClasses: host.pluginBodyClasses, bodyStyle: host.pluginBodyStyle, hasTheme: !host.activeThemeName.isEmpty)
-                    .frame(height: max(shownBlock.height, 1))
-            } else {
-                nativeContent()
+                    .frame(height: shownBlock.hasMeasuredHeight ? shownBlock.height : 1)
+                    .opacity(shownBlock.hasMeasuredHeight ? 1 : 0)
             }
+            if !showsPluginDrawing { nativeContent() }
         }
+        .animation(GraphiteMotion.animation(for: .control), value: showsPluginDrawing)
         .frame(maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.width } action: { width in availableWidth = width }
         .task(id: SectionKey(request: request, width: CommunityPluginDrawingWidth.step(of: availableWidth))) {
@@ -443,6 +458,11 @@ struct CommunityPluginSectionView<NativeContent: View>: View {
             shownBlock?.release()
             shownBlock = nil
         }
+    }
+
+    private var showsPluginDrawing: Bool {
+        guard let shownBlock, case .drawn = shownBlock.appearance else { return false }
+        return shownBlock.hasMeasuredHeight
     }
 
     /// A task checkbox of the section, tapped in the plugin's version of it: ticked in the
@@ -573,7 +593,10 @@ enum CommunityPluginCodeBlockPage {
             }
         }
         let lastHeight = -1;
+        /// The empty page before the first copy has a height of its own, which is not the block's.
+        let hasShownCopy = false;
         function reportHeight() {
+            if (!hasShownCopy) return;
             const element = root();
             const height = Math.ceil(element ? element.getBoundingClientRect().height : document.documentElement.scrollHeight);
             if (height !== lastHeight) { lastHeight = height; handler.postMessage({ kind: 'height', height }); }
@@ -621,6 +644,7 @@ enum CommunityPluginCodeBlockPage {
                     keepParagraphsWhole(template.content);
                     morph(element, template.content);
                 }
+                hasShownCopy = true;
                 reportHeight();
             },
         };

@@ -6,8 +6,8 @@
  *              the Mac's keyboard for it, which the arrows, Return and Escape reach until the cover is saved or let go.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -19,6 +19,17 @@ enum CoverPosition {
     static let largeKeyStepPoints: CGFloat = 40
     /// VoiceOver's step, in parts of the whole way.
     static let accessibilityStep = 0.05
+    /// The most a finger pulls the picture past its top or bottom.
+    static let maximumPullPoints: Double = 40
+
+    /// How far the picture is drawn past its top (positive) or bottom while a finger pulls on: a rubber band over what
+    /// `position(_:movedDownBy:hiddenHeight:)` holds back.
+    static func pullPoints(_ position: Double, movedDownBy points: CGFloat, hiddenHeight: CGFloat) -> Double {
+        guard hiddenHeight > 0 else { return 0 }
+        let requested = position - points / hiddenHeight
+        let held = min(max(requested, 0), 1)
+        return GestureMotion.rubberBand(overshoot: (held - requested) * hiddenHeight, ceiling: maximumPullPoints)
+    }
 
     /// The position after the picture is pulled down by `points`, up when negative: down shows more of its top. A picture
     /// with nothing hidden stays where it is.

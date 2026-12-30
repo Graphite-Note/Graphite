@@ -339,12 +339,12 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
         travellingPicture.isHidden = false
         noteReturn.hidePictureInNote(at: gallery.currentIndex)
         let fitted = PictureViewerGeometry.fittedFrame(imageSize: CGSize(width: shownImage.width, height: shownImage.height), in: bounds)
+        let arrive = SpringArrival.once { [weak self] in self?.showPagesAgain() }
         UIView.animate(GraphiteMotion.spring(for: .surface)) {
             self.travellingPicture.frame = fitted
             self.backdrop.alpha = 1
-        } completion: {
-            self.showPagesAgain()
-        }
+        } completion: { arrive() }
+        SpringArrival.whenSettled(.surface, arrive)
     }
 
     /// Shows the page in place of the picture that travelled to it.
@@ -386,6 +386,10 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
             return
         }
         if destination != nil, !travellingPicture.isHidden { noteReturn.hidePictureInNote(at: gallery.currentIndex) }
+        let arrive = SpringArrival.once { [weak self] in
+            self?.noteReturn.showPictureInNote()
+            self?.close()
+        }
         UIView.animate(animation) {
             if let destination {
                 self.travellingPicture.frame = destination
@@ -396,10 +400,8 @@ final class PictureGalleryView: UIView, UIScrollViewDelegate, UIGestureRecognize
             }
             self.backdrop.alpha = 0
             self.pager.alpha = 0
-        } completion: {
-            self.noteReturn.showPictureInNote()
-            self.close()
-        }
+        } completion: { arrive() }
+        SpringArrival.whenSettled(velocity == .zero ? .surface : .thrown, arrive)
     }
 
     /// Makes the page a swipe is settling on the one shown.

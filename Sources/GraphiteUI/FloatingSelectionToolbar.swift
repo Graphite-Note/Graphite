@@ -4,11 +4,12 @@
  * Layer: UI
  * Description: The floating toolbar beside a selection on the iPad and the iPhone, a selected PDF picture or the
  *              lasso's selection: a dark capsule of SF Symbols, a destructive one in red, the rest behind "…", placed
- *              below the selection, or above it where there is no room, inside what its host view shows.
+ *              below the selection, or above it where there is no room, inside what its host view shows. It grows in and
+ *              shrinks away.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 #if canImport(UIKit)
@@ -57,7 +58,11 @@ final class FloatingSelectionToolbar: UIView {
     /// Whether the bar stands above the selection, where there was no room below it.
     private(set) var standsAbove = false
 
-    var isShown: Bool { superview != nil && !isHidden && alpha > 0 }
+    var isShown: Bool { superview != nil && !isHidden && !isHiding && alpha > 0 }
+    /// Whether it is fading away; `isHidden` follows once it has.
+    private var isHiding = false
+    /// Which hide is under way, so the end of one that was taken back hides nothing.
+    private var hideCount = 0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -93,11 +98,16 @@ final class FloatingSelectionToolbar: UIView {
         host.bringSubviewToFront(self)
         rebuild(items, moreMenuElements: moreMenuElements)
         follow(targetRect)
-        guard isHidden || alpha < 1 else { return }
-        isHidden = false
-        alpha = 0
-        // It grows a little into place, or only fades in under Reduce Motion.
-        transform = GraphiteMotion.isReduced ? .identity : CGAffineTransform(scaleX: 0.94, y: 0.94)
+        guard isHidden || isHiding || alpha < 1 else { return }
+        // One still fading away comes back from where it is.
+        if !isHiding {
+            isHidden = false
+            alpha = 0
+            // It grows a little into place, or only fades in under Reduce Motion.
+            transform = shrunkTransform
+        }
+        isHiding = false
+        isUserInteractionEnabled = true
         UIView.animate(GraphiteMotion.spring(for: .control)) {
             self.alpha = 1
             self.transform = .identity
@@ -126,10 +136,32 @@ final class FloatingSelectionToolbar: UIView {
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: Self.barHeight / 2).cgPath
     }
 
-    func hide() {
-        guard !isHidden else { return }
-        isHidden = true
-        alpha = 0
+    /// Takes the bar away: it shrinks and fades as it came, or goes at once, as while the selection is scrolled out of view.
+    func hide(animated: Bool = true) {
+        guard !isHidden, !isHiding || !animated else { return }
+        hideCount += 1
+        guard animated, window != nil else {
+            isHiding = false
+            layer.removeAllAnimations()
+            isHidden = true
+            alpha = 0
+            return
+        }
+        isHiding = true
+        isUserInteractionEnabled = false
+        let hide = hideCount
+        UIView.animate(GraphiteMotion.spring(for: .control), changes: {
+            self.alpha = 0
+            self.transform = self.shrunkTransform
+        }, completion: { [weak self] in
+            guard let self, self.isHiding, self.hideCount == hide else { return }
+            self.isHiding = false
+            self.isHidden = true
+        })
+    }
+
+    private var shrunkTransform: CGAffineTransform {
+        GraphiteMotion.isReduced ? .identity : CGAffineTransform(scaleX: 0.94, y: 0.94)
     }
 
     /// Where a bar of `size` stands beside `target`: centred under it, or over it where there

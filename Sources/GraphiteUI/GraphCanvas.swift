@@ -6,8 +6,8 @@
  *              and the pointer's hover.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.22
- * Date: 23/12/2026
+ * Version: 0.23
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -46,20 +46,26 @@ struct GraphCanvas: View {
     /// comes back at the same zoom and position; nil to fit the graph each time.
     var keptPlace: Binding<GraphCanvasPlace?> = .constant(nil)
 
-    @State private var model = GraphCanvasModel()
-    @State private var viewport = GraphViewport()
-    @State private var gestureStartScale: Double?
+    @State var model = GraphCanvasModel()
+    @State var viewport = GraphViewport()
+    @State var pinch: PinchZoom?
+    /// Goes back to false however the pinch ends, cancelled ones included.
+    @GestureState var isPinching = false
+    /// The view on its way to another place (`CameraSpring`).
+    @State var camera: CameraSpring?
+    /// The view's size as the camera set out, for where its travel ends.
+    @State var travelSize = CGSize.zero
     @State private var gestureStartViewport: GraphViewport?
     /// On the phone and the iPad a pan is pulled against a rubber band past the graph's edge and coasts on when the finger lets go
     /// (`PanGlide`); nil elsewhere, and between pans.
-    @State private var panGlide: PanGlide?
-    @State private var panGlideStartPosition = SIMD2<Double>.zero
+    @State var panGlide: PanGlide?
+    @State var panGlideStartPosition = SIMD2<Double>.zero
     /// When the glide was last moved on, to measure the time between frames.
-    @State private var lastGlideFrame: Date?
+    @State var lastGlideFrame: Date?
     @State private var draggedIdentifier: String?
     /// What the view keeps in sight while the layout settles. Once the person moves or
     /// zooms, the view no longer follows the layout.
-    @State private var framing = GraphCanvasPlace.Framing.allNodes
+    @State var framing = GraphCanvasPlace.Framing.allNodes
     /// The last center request followed, kept with the place.
     @State private var servedCenterRequest: GraphCenterRequest?
     /// The subject of the graph shown last.
@@ -73,9 +79,12 @@ struct GraphCanvas: View {
     @Environment(\.displayScale) private var displayScale
     var body: some View {
         GeometryReader { geometry in
-            TimelineView(.animation(paused: panGlide?.isMoving != true)) { timeline in
+            TimelineView(.animation(paused: panGlide?.isMoving != true && camera == nil)) { timeline in
                 Canvas { context, size in draw(in: &context, size: size) }
-                    .onChange(of: timeline.date) { _, frame in advanceGlide(to: frame) }
+                    .onChange(of: timeline.date) { _, frame in
+                        advanceGlide(to: frame)
+                        advanceCamera(to: frame, in: geometry.size)
+                    }
                     .multilineTextAlignment(.center) // A long name's lines, under its node.
             }
                 .contentShape(Rectangle())
@@ -84,12 +93,13 @@ struct GraphCanvas: View {
                 .simultaneousGesture(magnifyGesture(in: geometry.size))
                 .onTapGesture { location in tap(at: location, in: geometry.size) }
                 .onContinuousHover { phase in hover(phase, in: geometry.size) }
+                .modifier(GraphPointerShape(model: model, isDragging: draggedIdentifier != nil || gestureStartViewport != nil))
+                .onChange(of: isPinching) { _, isPinching in
+                    if !isPinching { endPinch(in: geometry.size) }
+                }
                 #if os(macOS)
                 .background {
-                    GraphMacScrollArea { scroll in
-                        framing = .free
-                        scroll.apply(to: &viewport, in: geometry.size)
-                    }
+                    GraphMacScrollArea { scroll in scrolled(scroll, in: geometry.size) }
                 }
                 #endif
                 .onChange(of: model.positions) { followLayout(in: geometry.size) }
@@ -129,6 +139,7 @@ struct GraphCanvas: View {
         shownSubject = subject
         let start = GraphCanvasPlace.starting(from: kept, centerRequest: centerRequest)
         viewport = start.viewport
+        camera = nil
         framing = start.framing
         servedCenterRequest = start.servedCenterRequest
         // The nodes shown now win over the places kept when the view last went (`GraphCanvasModel.load`).
@@ -137,7 +148,7 @@ struct GraphCanvas: View {
 
     /// Where the view is now, with what it shows there.
     private var shownPlace: GraphCanvasPlace {
-        GraphCanvasPlace(viewport: viewport, framing: framing, servedCenterRequest: servedCenterRequest, subject: shownSubject)
+        GraphCanvasPlace(viewport: restingViewport, framing: framing, servedCenterRequest: servedCenterRequest, subject: shownSubject)
     }
 
     /// Keeps where the nodes are and where the view is, for when the graph comes back.
@@ -231,6 +242,7 @@ struct GraphCanvas: View {
     /// Moves the node the drag began on, or else the view.
     private func continueDrag(_ drag: DragGesture.Value, in size: CGSize) {
         if draggedIdentifier == nil, gestureStartViewport == nil {
+            stopCamera(in: size)
             framing = .free // Fitting while dragging would move the graph under the finger.
             if let index = nodeIndex(at: drag.startLocation, in: size) {
                 draggedIdentifier = model.graph.nodes[index].id
@@ -247,6 +259,7 @@ struct GraphCanvas: View {
             panGlide = glide
             showGlidePosition(glide)
         } else if let gestureStartViewport {
+            camera = nil
             var moved = gestureStartViewport
             moved.move(by: SIMD2(drag.translation.width, drag.translation.height))
             viewport = moved
@@ -258,78 +271,6 @@ struct GraphCanvas: View {
         if var glide = panGlide, draggedIdentifier == nil { releaseGlidingPan(&glide, velocity: velocity) }
         draggedIdentifier = nil
         gestureStartViewport = nil
-    }
-
-    // MARK: Gliding pans (the phone and the iPad)
-
-    /// A finger's pans glide: the view is held by a rubber band past the graph's edge and coasts at the finger's speed.
-    private var glidesPans: Bool { SettingsDevice.current != .mac }
-
-    /// Takes hold of the board where the finger found it: still, or coasting, where it carries on from.
-    private func beginGlidingPan(in size: CGSize) {
-        guard glidesPans else { return }
-        if var coasting = panGlide {
-            // The finger caught the board while it coasted or sprang back.
-            coasting.hold()
-            panGlide = coasting
-            panGlideStartPosition = coasting.position
-            return
-        }
-        var glide = PanGlide(position: viewport.offset, lower: .init(repeating: -.infinity), upper: .init(repeating: .infinity))
-        if let bounds = model.contentBounds() {
-            let horizontal = PanGlide.range(contentLower: bounds.lower.x, contentUpper: bounds.upper.x, scale: viewport.scale, viewLength: size.width)
-            let vertical = PanGlide.range(contentLower: bounds.lower.y, contentUpper: bounds.upper.y, scale: viewport.scale, viewLength: size.height)
-            // The view's origin sits at the middle of the view: the offset is measured from there.
-            glide = PanGlide(position: viewport.offset,
-                             lower: SIMD2(horizontal.lowerBound - size.width / 2, vertical.lowerBound - size.height / 2),
-                             upper: SIMD2(horizontal.upperBound - size.width / 2, vertical.upperBound - size.height / 2))
-        }
-        panGlide = glide
-        panGlideStartPosition = glide.position
-    }
-
-    /// The finger let go: coast on, or go straight to the edge under Reduce Motion.
-    private func releaseGlidingPan(_ glide: inout PanGlide, velocity: CGSize) {
-        if GraphiteMotion.isReduced {
-            glide.settleAtOnce()
-            showGlidePosition(glide)
-            panGlide = nil
-            return
-        }
-        glide.release(velocity: SIMD2(velocity.width, velocity.height))
-        lastGlideFrame = nil
-        panGlide = glide
-    }
-
-    private func showGlidePosition(_ glide: PanGlide) {
-        var moved = viewport
-        moved.move(by: glide.shown - viewport.offset)
-        viewport = moved
-    }
-
-    /// Moves a coasting pan on to the display's next frame.
-    private func advanceGlide(to frame: Date) {
-        guard var glide = panGlide, glide.isMoving else { return }
-        defer { lastGlideFrame = frame }
-        guard let lastGlideFrame else { return }
-        glide.advance(by: min(frame.timeIntervalSince(lastGlideFrame), 0.05))
-        showGlidePosition(glide)
-        panGlide = glide.isMoving ? glide : nil
-    }
-
-    private func magnifyGesture(in size: CGSize) -> some Gesture {
-        MagnifyGesture()
-            .onChanged { value in
-                if gestureStartScale == nil {
-                    gestureStartScale = viewport.scale
-                    framing = .free
-                    panGlide = nil
-                }
-                guard let startScale = gestureStartScale else { return }
-                // Zooms around the fingers: the point under them stays put.
-                viewport.zoom(to: startScale * value.magnification, keepingInPlace: value.startLocation, in: size)
-            }
-            .onEnded { _ in gestureStartScale = nil }
     }
 
     /// Keeps what the view follows in sight as the nodes move or the view changes size.
@@ -346,17 +287,24 @@ struct GraphCanvas: View {
         guard size.width > 0, size.height > 0, let index = model.index(of: identifier), model.positions.indices.contains(index) else { return }
         var centered = viewport
         centered.center(on: model.positions[index], zoomingInTo: display.nameScale(of: .note))
-        show(centered, animated: animated)
+        show(centered, animated: animated, in: size)
     }
 
     /// Shows the whole graph, names included, at most a little larger than its natural size.
     private func fit(in size: CGSize, animated: Bool) {
         guard let fitted = model.fittingViewport(in: size, display: display, alwaysShowsNames: alwaysShowsLabels) else { return }
-        show(fitted, animated: animated)
+        show(fitted, animated: animated, in: size)
     }
 
-    private func show(_ newViewport: GraphViewport, animated: Bool) {
+    /// Puts the view somewhere, or travels there: on the iPhone and the iPad unless Reduce Motion is on. A view already on
+    /// its way turns toward the new place, keeping its speed, as while the layout still settles.
+    private func show(_ newViewport: GraphViewport, animated: Bool, in size: CGSize) {
         panGlide = nil
-        if animated { withAnimation(GraphiteMotion.animation(for: .control)) { viewport = newViewport } } else { viewport = newViewport }
+        let travels = animated && GraphiteMotion.commandAnimation(for: .surface) != nil
+        guard travels || camera != nil else {
+            viewport = newViewport
+            return
+        }
+        travel(to: newViewport, around: CGPoint(x: size.width / 2, y: size.height / 2), in: size, role: .surface)
     }
 }

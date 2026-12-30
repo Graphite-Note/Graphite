@@ -6,8 +6,8 @@
  *              on the Mac, of the one under the pointer.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -29,7 +29,7 @@ private struct SuggestionRowFill<Label: View>: View {
     @Environment(\.accent) private var accent
     @State private var isPointerOver = false
 
-    private static var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 8) }
+    private static var shape: RoundedRectangle { RoundedRectangle(cornerRadius: GraphiteChrome.menuCornerRadius - 4) }
     private static var selectedOpacity: Double { 0.18 }
     private static var pressedSelectedOpacity: Double { 0.3 }
 

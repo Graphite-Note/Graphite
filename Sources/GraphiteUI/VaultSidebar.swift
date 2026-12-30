@@ -6,8 +6,8 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.84
- * Date: 29/12/2026
+ * Version: 0.85
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -633,21 +633,7 @@ struct VaultSidebar: View {
     #endif
 
     private var swiftUIList: some View {
-        Group {
-            if let pickedFiles = workspace.pickedSidebarFiles, workspace.sidebarSearch.query.isEmpty, panel == .files {
-                // Picking several files for plugins' actions, as Obsidian's file explorer does
-                // with several files selected.
-                List(selection: Binding(get: { pickedFiles }, set: { newSelection in workspace.pickedSidebarFiles = newSelection })) { listContent }
-                    #if canImport(UIKit)
-                    .environment(\.editMode, .constant(.active))
-                    #endif
-                    .sidebarBar(edge: .bottom, spacing: nil) {
-                        pickingBar(pickedFiles: pickedFiles, offersFileActions: offersSelect)
-                    }
-            } else {
-                openingList
-            }
-        }
+        filesList
         .task { await workspace.fileTreeContents.follow(rootEntries: { workspace.listings.rootEntries }, expandedFolders: { workspace.expandedFolders }) }
         // The sidebar style beside a document; on a phone, where it draws a card of rows
         // with separators, a plain list in the page's color, as Obsidian mobile's explorer.
@@ -661,9 +647,37 @@ struct VaultSidebar: View {
         .overlay { FileListRootDropRing(isListTargeted: isRootDropTargeted, contents: workspace.fileTreeContents) }
     }
 
-    /// The file list as it usually is: picking a file opens it.
-    private var openingList: some View {
-        List(selection: Binding(get: { isDocumentColumnInFront ? workspace.selection : nil }, set: { newSelection in
+    /// The files picked while the list picks several of them; nil while choosing a file opens it.
+    private var pickedFilesShown: Set<VaultPath>? {
+        workspace.sidebarSearch.query.isEmpty && panel == .files ? workspace.pickedSidebarFiles : nil
+    }
+
+    /// One list whether a file is chosen or several are picked, so picking begins where the list was scrolled to and the
+    /// circles slide in beside its rows.
+    private var filesList: some View {
+        let pickedFiles = pickedFilesShown, isPicking = pickedFiles != nil
+        return selectionList
+        #if canImport(UIKit)
+        .environment(\.editMode, .constant(isPicking ? .active : .inactive))
+        #endif
+        .modifier(workspace.fileTreeRowNamingList(showsTree: panel == .files && !isPicking))
+        .modifier(FileListPullDown(isEnabled: isCompactWidth && panel == .files && !isPicking && workspace.sidebarSearch.query.isEmpty
+                                       && workspace.store != nil,
+                                   actions: FileListPullDownActions(search: { workspace.searchFocusRequest += 1 },
+                                                                    newNote: { workspace.beginNewNote(creation: $creation) })))
+        .modifier(FileUndoBarLeavesOnScroll(isEnabled: showsFileStatusBars && !isPicking, model: workspace.fileUndo))
+        // Picking several files to move, delete or give to plugins, as Obsidian's file explorer does.
+        .modifier(SidebarPickingBarPlacement(bar: pickedFiles.map { files in
+            pickingBar(pickedFiles: files, offersFileActions: offersSelect)
+        }))
+    }
+
+    /// Both branches are the same `List`: a `@ViewBuilder` would make them two, and the list would start over.
+    private var selectionList: List<VaultPath, some View> {
+        if let pickedFiles = pickedFilesShown {
+            return List(selection: Binding(get: { pickedFiles }, set: { newSelection in workspace.pickedSidebarFiles = newSelection })) { listContent }
+        }
+        return List(selection: Binding(get: { isDocumentColumnInFront ? workspace.selection : nil }, set: { (newSelection: VaultPath?) in
             // The file already open shows at once. Another one shows when it is loaded and
             // becomes the selection (`GraphiteRootView`), so a phone does not slide in the
             // note it had before and swap it for the new one after the slide.
@@ -679,11 +693,6 @@ struct VaultSidebar: View {
                 workspace.openFromFileList(newSelection)
             }
         })) { listContent }
-        .modifier(workspace.fileTreeRowNamingList(showsTree: panel == .files))
-        .modifier(FileListPullDown(isEnabled: isCompactWidth && panel == .files && workspace.sidebarSearch.query.isEmpty && workspace.store != nil,
-                                   actions: FileListPullDownActions(search: { workspace.searchFocusRequest += 1 },
-                                                                    newNote: { workspace.beginNewNote(creation: $creation) })))
-        .modifier(FileUndoBarLeavesOnScroll(isEnabled: showsFileStatusBars, model: workspace.fileUndo))
     }
 
     @ViewBuilder private var listContent: some View {
@@ -805,7 +814,10 @@ struct VaultSidebar: View {
                                            vaultCompletion: SearchTermCompletion(query: workspace.sidebarSearch.query),
                                            usesPhoneLayout: isCompactWidth, isOperatorListOpen: isSearchOperatorListOpen, offeredPanels: offeredPanels,
                                            showPanel: { panel in
-                                               searchOpening.choose(clock: workspace.clock) { isSearchFocused = false; workspace.showSidebarPanel(panel) }
+                                               searchOpening.choose(clock: workspace.clock) {
+                                                    workspace.showSidebarPanel(panel, onceKeyboardLeaves: isSearchFocused)
+                                                    isSearchFocused = false
+                                                }
                                            }, clearRecentSearches: { workspace.recentSearches = RecentSearches() })
     }
 }
@@ -940,7 +952,7 @@ private struct FileTreeRows: View, Equatable {
         ForEach(shownItems) { item in row(of: item) }
         #else
         // In blocks, so that a turn of a list scrolled far down does not count every row above the screen (`FileTreeRowBlock`).
-        ForEach(FileTreeRowBlock.blocks(of: shownItems)) { block in
+        ForEach(contents.rowBlocks.blocks(of: shownItems)) { block in
             Section { ForEach(block.rows) { item in row(of: item) } }
                 .listSectionSeparator(.hidden)
         }

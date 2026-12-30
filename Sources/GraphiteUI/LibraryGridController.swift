@@ -6,8 +6,8 @@
  *              and choosing tiles, telling the library which tiles are on screen, and bringing a tile into view.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 26/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 #if os(iOS)
@@ -106,7 +106,7 @@ final class LibraryGridController: NSObject {
         if let focusPath = newInputs.selection.focusPath, focusPath != previousInputs?.selection.focusPath { reveal(focusPath) }
     }
 
-    /// Lists the folder's items: all at once the first time, then only what came, went or moved.
+    /// Lists the folder's items: all at once the first time, then only what came, went or moved, which travels there.
     private func list(_ items: [VaultEntry], after previousItems: [VaultEntry]?) {
         guard let dataSource else { return }
         let paths = items.map(\.path)
@@ -118,9 +118,17 @@ final class LibraryGridController: NSObject {
         }
         // Another version of a listed file changes no place: its cell is told below.
         guard items != previousItems, paths != previousItems.map(\.path) else { return }
+        let animates = !GraphiteMotion.isReduced && collectionView?.window != nil
+            && LibraryGridMotion.animates(from: previousItems.count, to: items.count)
+        if animates, let collectionView {
+            // Where the tiles that go stand now, for them to shrink away from there.
+            layout.leavingFrames = Dictionary(uniqueKeysWithValues: collectionView.indexPathsForVisibleItems.compactMap { indexPath in
+                collectionView.cellForItem(at: indexPath).map { cell in (indexPath, cell.frame) }
+            })
+        }
         // Another order puts other tiles in a row, also where their number is the same.
         layout.measureAgain()
-        dataSource.apply(Self.snapshot(of: paths), animatingDifferences: false)
+        dataSource.apply(Self.snapshot(of: paths), animatingDifferences: animates)
     }
 
     private static func snapshot(of paths: [VaultPath]) -> NSDiffableDataSourceSnapshot<Int, VaultPath> {
@@ -218,7 +226,11 @@ final class LibraryGridController: NSObject {
     /// A tap or VoiceOver's press: chooses the tile while several are chosen, opens it otherwise.
     func activate(_ entry: VaultEntry) {
         guard let inputs else { return }
-        if inputs.selection.isSelecting { inputs.actions.toggleChoice(entry) } else { inputs.actions.open(entry) }
+        if inputs.selection.isSelecting { return inputs.actions.toggleChoice(entry) }
+        if !entry.isDirectory, let indexPath = dataSource?.indexPath(for: entry.path), let artwork = cell(at: indexPath)?.artworkView {
+            inputs.library.openingTileFrame = artwork.convert(artwork.bounds, to: nil)
+        }
+        inputs.actions.open(entry)
     }
 
     /// Scrolls just far enough to show the whole tile.

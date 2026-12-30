@@ -5,8 +5,8 @@
  * Description: A link's preview card: the note's name, which opens the link, and what an embed of the link shows, scrolling inside.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.5
- * Date: 21/12/2026
+ * Version: 0.6
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -27,7 +27,7 @@ struct LinkPreviewCard: View {
     @State private var headerHeight: CGFloat = 0
     @State private var bodyHeight: CGFloat = 0
 
-    private static let cornerRadiusPoints: CGFloat = 12
+    private static let cornerRadiusPoints = GraphiteChrome.menuCornerRadius
     private static let bodyPaddingPoints: CGFloat = 16
     private static let dividerThicknessPoints: CGFloat = 1
     #if os(macOS)

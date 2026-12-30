@@ -6,8 +6,8 @@
  *              daily notes and are marked when they have one, and under it the chosen day's events from Calendar.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 24/12/2026
+ * Version: 0.9
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -39,11 +39,12 @@ struct CalendarPanel: View {
                 .task { await model.followToday(actions: actions) { CalendarDay(.now, in: calendar) } }
                 .task { await model.followTimeZones(actions: actions) }
             if model.isCapturing { captureRow }
-            CalendarMonthGrid(month: model.shownMonth, calendar: calendar, today: today, selectedDay: model.selectedDay,
-                              daysWithNotes: model.daysWithNotes, accent: accent) { day in
-                Task { await model.choose(day, actions: actions) }
+            SlidingPeriods(position: monthPosition, step: { offset in model.showMonth(offsetBy: offset) }) { position in
+                CalendarMonthGrid(month: model.shownMonth.adding(months: position - monthPosition), calendar: calendar, today: today,
+                                  selectedDay: model.selectedDay, daysWithNotes: model.daysWithNotes, accent: accent) { day in
+                    Task { await model.choose(day, actions: actions) }
+                }
             }
-            .fadesIn(onChangeOf: model.shownMonth)
             .listRowSeparator(.hidden)
             if !actions.opensDailyNotes {
                 Text("Turn on Daily Notes in \(SettingsDevice.corePluginsPath) to open a note for each day.")
@@ -54,6 +55,9 @@ struct CalendarPanel: View {
             eventRows
         }
     }
+
+    /// The shown month as a count of months, which the sliding grid follows.
+    private var monthPosition: Int { model.shownMonth.year * 12 + model.shownMonth.month - 1 }
 
     /// The month's name, then its buttons. At the accessibility text sizes the name takes a row of its own above them:
     /// beside Capture, Today and the two arrows it had about a third of a phone's width and broke mid-word ("De-cem-ber").

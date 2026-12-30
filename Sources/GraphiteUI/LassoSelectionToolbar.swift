@@ -76,7 +76,7 @@ final class LassoSelectionToolbar {
 
     /// Hides the bar while the selection is dragged; `present` shows it where the drag ends.
     func suspend() {
-        toolbar?.hide()
+        toolbar?.hide(animated: false)
     }
 
     func dismiss() {
@@ -88,7 +88,7 @@ final class LassoSelectionToolbar {
     /// selection scrolled out of view takes its bar away, and back once it is in view again.
     func follow() {
         guard isWanted, let toolbar, let host = toolbar.superview else { return }
-        guard let target = targetRect(in: host) else { return toolbar.hide() }
+        guard let target = targetRect(in: host) else { return toolbar.hide(animated: false) }
         if toolbar.isShown { toolbar.follow(target) } else if !isFrameDragged { present() }
     }
 

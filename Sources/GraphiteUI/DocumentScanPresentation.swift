@@ -57,26 +57,33 @@ struct DocumentScanProgressOverlay: View {
     let processing: DocumentScanProcessing
 
     var body: some View {
-        if processing.isProcessing {
-            ZStack {
-                Color.black.opacity(0.12)
-                VStack(spacing: 14) {
-                    ProgressView()
-                    Text("Preparing the scan…")
-                        .font(.headline)
-                    Text("Recognizing the text so the PDF can be searched.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                    Button("Cancel", role: .cancel) { processing.cancel() }
-                        .buttonStyle(.bordered)
-                }
-                .padding(24)
-                .frame(maxWidth: 320)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        // A container that stays, so the cover can leave with a transition and the finished scan is felt. The dim and the card
+        // are inserted side by side, each with its own transition: only a view that is itself inserted takes one.
+        ZStack {
+            if processing.isProcessing {
+                Color.black.opacity(0.12).ignoresSafeArea().transition(.opacity)
+                card.transition(GraphiteMotion.isReduced ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
             }
-            .ignoresSafeArea()
-            .accessibilityElement(children: .contain)
         }
+        .animation(GraphiteMotion.animation(for: .surface), value: processing.isProcessing)
+        .sensoryFeedback(HapticMoment.commit.sensoryFeedback, trigger: processing.savedScanCount)
+    }
+
+    private var card: some View {
+        VStack(spacing: 14) {
+            ProgressView()
+            Text("Preparing the scan…")
+                .font(.headline)
+            Text("Recognizing the text so the PDF can be searched.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Button("Cancel", role: .cancel) { processing.cancel() }
+                .buttonStyle(.bordered)
+        }
+        .padding(24)
+        .frame(maxWidth: 320)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: GraphiteChrome.paletteCornerRadius, style: .continuous))
+        .accessibilityElement(children: .contain)
     }
 }

@@ -6,8 +6,8 @@
  *              the pages are zoomed.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 #if canImport(UIKit)
@@ -17,6 +17,8 @@ import UIKit
 class PDFCapsuleHint: UIVisualEffectView {
     let symbolView = UIImageView()
     let label = UILabel()
+    /// The symbol and the words in a line, which a view made from this may add words to.
+    let row = UIStackView()
 
     init() {
         super.init(effect: UIBlurEffect(style: .systemThickMaterial))
@@ -27,7 +29,8 @@ class PDFCapsuleHint: UIVisualEffectView {
         label.font = .preferredFont(forTextStyle: .callout)
         label.adjustsFontForContentSizeCategory = true
         label.textColor = .label
-        let row = UIStackView(arrangedSubviews: [symbolView, label])
+        row.addArrangedSubview(symbolView)
+        row.addArrangedSubview(label)
         row.spacing = 8
         row.alignment = .center
         row.translatesAutoresizingMaskIntoConstraints = false

@@ -5,8 +5,8 @@
  * Description: The tab overview of one window: whether it covers the window, and the thumbnails of the tabs.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.4
- * Date: 28/12/2026
+ * Version: 0.5
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -31,6 +31,12 @@ final class TabOverviewModel {
     /// Whether a palette was over the documents in the frame last drawn, which a thumbnail is read from: it would be in the
     /// picture. The palette whose command opens the overview has closed by then, and is still on the screen.
     @ObservationIgnored var isPaletteOnScreen = false
+    /// The page's picture on its way into its card or back out of it; nil while none travels.
+    private(set) var flight: TabCardFlight?
+    /// Where each card's picture was last drawn, for the flight back into the page.
+    @ObservationIgnored private var cardFrames: [UUID: CGRect] = [:]
+    /// The window's tabs and sides now, which say where a flight back lands.
+    @ObservationIgnored var currentLayout: (@MainActor () -> TabLayout?)?
 
     /// How long a tab is on screen before it is captured, so tabs passed through on the way
     /// to another are not.
@@ -63,6 +69,9 @@ final class TabOverviewModel {
         if !isPaletteOnScreen { thumbnails.captureShownTabs(in: layout) }
         thumbnails.keepThumbnails(of: layout.allTabs)
         loadFilePreviews(of: layout.allTabs, with: previewLoader)
+        cardFrames = [:]
+        // Under a palette nothing was captured, and an older picture would not be what the person sees.
+        flight = isPaletteOnScreen ? nil : flightBetweenCardAndPage(in: layout, direction: .intoCard)
         withAnimation(Self.presentationAnimation) { isPresented = true }
     }
 
@@ -78,7 +87,38 @@ final class TabOverviewModel {
     func dismiss() {
         filePreviewTask?.cancel()
         filePreviews = [:]
+        flight = currentLayout?().flatMap { layout in flightBetweenCardAndPage(in: layout, direction: .intoPage) }
         withAnimation(Self.presentationAnimation) { isPresented = false }
+    }
+
+    /// The flight of the tab in front, when its picture and the places it travels between are known. None under Reduce
+    /// Motion, and none on the Mac, where a whole window is large and the pointer far from it.
+    private func flightBetweenCardAndPage(in layout: TabLayout, direction: TabCardFlight.Direction) -> TabCardFlight? {
+        #if os(macOS)
+        return nil
+        #else
+        let tab = layout.activeTab
+        guard !GraphiteMotion.isReduced, thumbnails.thumbnail(of: tab.id) != nil,
+              let pageFrame = thumbnails.frame(ofGroup: layout.focusedGroupID) else { return nil }
+        let cardFrame = direction == .intoPage ? cardFrames[tab.id] : nil
+        guard direction == .intoCard || cardFrame != nil else { return nil }
+        return TabCardFlight(tabID: tab.id, direction: direction, pageFrame: pageFrame, cardFrame: cardFrame,
+                             keepsLeadingEdge: tab.path.map { path in DocumentKind(path: path) } == .markdown)
+        #endif
+    }
+
+    /// A card says where its picture is drawn.
+    func noteCardFrame(_ frame: CGRect, ofTab tabID: UUID) {
+        cardFrames[tabID] = frame
+        if flight?.tabID == tabID, flight?.direction == .intoCard { flight?.cardFrame = frame }
+    }
+
+    func setOffFlight(_ flightID: UUID) {
+        if flight?.id == flightID { flight?.hasSetOff = true }
+    }
+
+    func finishFlight(_ flightID: UUID) {
+        if flight?.id == flightID { flight = nil }
     }
 
     /// Captures a side's tab once it has been on screen for `settleDelayMilliseconds` and

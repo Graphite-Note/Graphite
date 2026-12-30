@@ -6,8 +6,8 @@
  *              the vault's map, deleting at once or asking first by `FileDeletionPolicy`, and the link a file's menu copies.
  *
  * Authors: Bahey Shalash
- * Version: 0.16
- * Date: 29/12/2026
+ * Version: 0.17
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -135,8 +135,8 @@ extension WorkspaceModel {
             await setPlace(previousPlace, movedFrom: place, ofNoteAt: path)
         case .newNote(let path):
             await takeBackNewNote(at: path)
-        case .bookmarkGroupRemoval(let group, let place):
-            await updateBookmarks { bookmarks in bookmarks.putBack(group, at: place) }
+        case .bookmarkRemoval(let removed, let place):
+            await updateBookmarks { bookmarks in bookmarks.putBack(removed, at: place) }
         case .pictureRemoval(let removed):
             _ = await putBack(removed)
         }

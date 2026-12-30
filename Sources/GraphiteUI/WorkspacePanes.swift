@@ -7,8 +7,8 @@
  *              tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.76
- * Date: 29/12/2026
+ * Version: 0.77
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -268,17 +268,20 @@ private struct TabGroupPane: View {
                 Hairline()
             }
             if let library, isLibraryOverDocuments {
-                libraryHome(library)
+                libraryHome(library).modifier(LibraryArrival(side: .home, library: library))
             } else {
-                ConflictVersionsBanner(workspace: workspace, path: tab.path)
-                tabDocuments(activeTab: tab, showsTabBar: showsOwnTabBar).environment(\.pageNumberPlace, pageNumberPlace)
-                .environment(\.showsDocumentControlsInTabBar, showsDocumentControlsInTabBar)
-                .environment(\.keepsToolbarForSideStillLoading, keepsToolbarForSideStillLoading)
-                // The area the tab overview's thumbnail of this side is captured from.
-                .background {
-                    if let tabOverview { TabThumbnailArea(groupID: group.id, thumbnails: tabOverview.thumbnails) }
+                VStack(spacing: 0) {
+                    ConflictVersionsBanner(workspace: workspace, path: tab.path)
+                    tabDocuments(activeTab: tab, showsTabBar: showsOwnTabBar).environment(\.pageNumberPlace, pageNumberPlace)
+                    .environment(\.showsDocumentControlsInTabBar, showsDocumentControlsInTabBar)
+                    .environment(\.keepsToolbarForSideStillLoading, keepsToolbarForSideStillLoading)
+                    // The area the tab overview's thumbnail of this side is captured from.
+                    .background {
+                        if let tabOverview { TabThumbnailArea(groupID: group.id, thumbnails: tabOverview.thumbnails) }
+                    }
+                    .onChange(of: TabLoadKey(tabID: tab.id, path: tab.path), initial: true) { captureThumbnailOnceSettled(tab) }
                 }
-                .onChange(of: TabLoadKey(tabID: tab.id, path: tab.path), initial: true) { captureThumbnailOnceSettled(tab) }
+                .makesRoomForWarningStrips(tab.path.map { path in workspace.conflictVersions.conflictedPaths.contains(path) } ?? false)
             }
         }
         // The commands on the file in front leave a document under the library alone. The second side, which the library
@@ -326,18 +329,22 @@ extension TabGroupPane {
     /// one view for whichever tab is active, not one per tab: a note's pane, and the toolbar it
     /// declares, stay when another note's tab is chosen, so the window's toolbar items are
     /// updated in place rather than made again.
-    @ViewBuilder fileprivate func tabDocuments(activeTab tab: WorkspaceTab, showsTabBar: Bool) -> some View {
-        if group.isStacked && showsTabBar {
-            StackedTabsView(group: group, isFocused: isFocused, actions: workspace.stackedTabActions(inGroup: group.id)) { stackedTab, isActive in
-                TabDocumentView(workspace: workspace, tab: stackedTab, document: workspace.document(for: stackedTab.id),
-                                isFocused: isFocused && isActive, showsLinksInspector: $showsLinksInspector,
-                                create: create, showQuickSwitcher: showQuickSwitcher)
-                    .environment(\.isActiveInItsSide, isActive)
+    fileprivate func tabDocuments(activeTab tab: WorkspaceTab, showsTabBar: Bool) -> some View {
+        Group {
+            if group.isStacked && showsTabBar {
+                StackedTabsView(group: group, isFocused: isFocused, actions: workspace.stackedTabActions(inGroup: group.id)) { stackedTab, isActive in
+                    TabDocumentView(workspace: workspace, tab: stackedTab, document: workspace.document(for: stackedTab.id),
+                                    isFocused: isFocused && isActive, showsLinksInspector: $showsLinksInspector,
+                                    create: create, showQuickSwitcher: showQuickSwitcher)
+                        .environment(\.isActiveInItsSide, isActive)
+                }
+            } else {
+                TabDocumentView(workspace: workspace, tab: tab, document: workspace.document(for: tab.id), isFocused: isFocused,
+                                showsLinksInspector: $showsLinksInspector, create: create, showQuickSwitcher: showQuickSwitcher)
             }
-        } else {
-            TabDocumentView(workspace: workspace, tab: tab, document: workspace.document(for: tab.id), isFocused: isFocused,
-                            showsLinksInspector: $showsLinksInspector, create: create, showQuickSwitcher: showQuickSwitcher)
         }
+        // A file opened from the library grows from its tile.
+        .modifier(LibraryArrival(side: .document, library: showsLibraryHome ? library : nil))
     }
 
     /// Asks for this side's thumbnail once its tab has settled: its file loaded, nothing

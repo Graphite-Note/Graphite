@@ -5,8 +5,8 @@
  * Description: The board of a canvas: its grid, groups, connections, cards in view and selection.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 26/12/2026
+ * Version: 0.10
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -66,6 +66,7 @@ struct CanvasBoardView: View {
             CanvasBackdropLayer(session: session, environment: environment)
             CanvasCardsLayer(session: session, environment: environment, describesCards: describesCards)
             CanvasSelectionLayer(session: session)
+            CanvasCameraDriver(session: session)
             if describesCards { CanvasAccessibilityLayer(session: session, environment: environment) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

@@ -8,8 +8,8 @@
  *              board input is CanvasBoardMacInput.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 26/12/2026
+ * Version: 0.6
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -190,6 +190,7 @@ final class CanvasBoardViewController: UIViewController, UIGestureRecognizerDele
         recognizer.setTranslation(.zero, in: view)
         if recognizer.numberOfTouches == 0, recognizer.modifierFlags.contains(.command) {
             // Command and scroll zooms, as Obsidian's Ctrl or Cmd and scroll does.
+            session.stopPanGlide()
             var viewport = session.viewport
             viewport.zoom(by: pow(2, translation.y / Self.scrollDistancePerDoubling), around: recognizer.location(in: view))
             session.viewport = viewport
@@ -214,15 +215,16 @@ final class CanvasBoardViewController: UIViewController, UIGestureRecognizerDele
     }
 
     @objc private func handlePinch(_ recognizer: UIPinchGestureRecognizer) {
-        guard recognizer.state == .began || recognizer.state == .changed else { return }
-        if recognizer.state == .began {
-            session.stopViewportAnimation()
-            session.stopPanGlide()
+        switch recognizer.state {
+        case .began, .changed:
+            if recognizer.state == .began { session.beginPinch() }
+            session.continuePinch(by: recognizer.scale, around: recognizer.location(in: view))
+            recognizer.scale = 1
+        case .ended, .cancelled, .failed:
+            session.endPinch()
+        default:
+            break
         }
-        var viewport = session.viewport
-        viewport.zoom(by: recognizer.scale, around: recognizer.location(in: view))
-        session.viewport = viewport
-        recognizer.scale = 1
     }
 
     @objc private func handleDrag(_ recognizer: UIPanGestureRecognizer) {

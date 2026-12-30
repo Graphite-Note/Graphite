@@ -6,8 +6,8 @@
  *              and what every entry does when tapped, dragged, held or read by VoiceOver.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -106,6 +106,8 @@ struct BaseCalendarView: View {
     @State private var availableWidth: CGFloat?
     /// How many times the day changed while the view was shown.
     @State private var midnightCount = 0
+    /// An entry moved to another day of a week travels there.
+    @Namespace private var entryMotion
 
     private var options: BaseCalendarOptions { result.view.calendar }
     private var calendar: Calendar { BaseCalendarLayout.calendar(weekStartDay: options.weekStartDay) }
@@ -150,24 +152,63 @@ struct BaseCalendarView: View {
             header(shownDay: day)
             Divider()
             if scrollsVertically {
-                ScrollView(.vertical) { grid(day: day, entries: entries, context: context) }
+                ScrollView(.vertical) { periods(entries: entries, context: context) }
             } else {
-                grid(day: day, entries: entries, context: context)
+                periods(entries: entries, context: context)
             }
         }
     }
 
-    @ViewBuilder private func grid(day: CalendarDay, entries: [BaseCalendarEntry], context: BaseCalendarContext) -> some View {
+    /// The shown month or week, which a swipe or an arrow slides to the next.
+    private func periods(entries: [BaseCalendarEntry], context: BaseCalendarContext) -> some View {
+        let currentPosition = Self.periodPosition(of: place.shownDay ?? context.today, scope: scope, calendar: context.calendar)
+        return SlidingPeriods(position: currentPosition, step: { offset in
+            place.move(by: offset, scope: scope, today: today, calendar: calendar)
+        }, page: { position in periodPage(offset: position - currentPosition, entries: entries, context: context) })
+        // Month and Week count differently.
+        .id(scope)
+    }
+
+    /// The month or week `offset` periods from the shown one.
+    private func periodPage(offset: Int, entries: [BaseCalendarEntry], context: BaseCalendarContext) -> some View {
+        var pagePlace = place
+        if offset != 0 { pagePlace.move(by: offset, scope: scope, today: context.today, calendar: context.calendar) }
+        // A neighbouring page takes no part in an entry's travel between days, which needs one view for each entry.
+        return movingGrid(place: pagePlace, entries: entries, context: context)
+            .environment(\.baseCalendarEntryMotion, offset == 0 ? entryMotion : nil)
+    }
+
+    /// The month or week of `day` as a count, one more for each later one.
+    static func periodPosition(of day: CalendarDay, scope: BaseCalendarScope, calendar: Calendar) -> Int {
+        switch scope {
+        case .month:
+            return day.year * 12 + day.month - 1
+        case .week:
+            let firstDay = BaseCalendarLayout.days(ofWeekContaining: day, calendar: calendar).first ?? day
+            let dayCount = BaseCalendarRescheduling.dayOffset(from: CalendarDay(year: 2000, month: 1, day: 1), to: firstDay, calendar: calendar)
+            return Int((Double(dayCount) / 7).rounded(.down))
+        }
+    }
+
+    /// The grid, whose entries settle into their days and make room. Entries are moved by dragging, so on the Mac too;
+    /// another month or week is no change of the entries and is there at once.
+    private func movingGrid(place: BaseCalendarPlace, entries: [BaseCalendarEntry], context: BaseCalendarContext) -> some View {
+        grid(place: place, entries: entries, context: context)
+            .animation(GraphiteMotion.animation(for: .control), forArrangement: entries.count <= BaseRowMotion.maximumAnimatedRows ? entries : nil)
+    }
+
+    @ViewBuilder private func grid(place: BaseCalendarPlace, entries: [BaseCalendarEntry], context: BaseCalendarContext) -> some View {
+        let day = place.shownDay ?? context.today
         switch (scope, isCompact) {
         case (.month, false):
             BaseCalendarMonthGrid(month: CalendarMonth(containing: day), entries: entries, context: context) { moreDay in
                 setScope(.week)
-                place.shownDay = moreDay
+                self.place.shownDay = moreDay
             }
         case (.month, true):
             BaseCalendarCompactMonth(month: CalendarMonth(containing: day), entries: entries, chosenDay: place.listedDay(today: context.today),
                                      context: context) { tappedDay in
-                place.chosenDay = tappedDay
+                self.place.chosenDay = tappedDay
             }
         case (.week, false):
             BaseCalendarWeekColumns(week: BaseCalendarLayout.week(containing: day, entries: entries, calendar: context.calendar), context: context)
@@ -329,6 +370,8 @@ struct BaseCalendarEntryInteraction: ViewModifier {
     let context: BaseCalendarContext
     /// False for the parts of a bar after its first in a week, so VoiceOver reads the bar once.
     var isAccessibilityElement = true
+    /// Set for a part of a bar, which looks pressed with all its days; nil draws the press here.
+    var barPress: Binding<Bool>?
 
     func body(content: Content) -> some View {
         let isMovable = context.moves.canMove(entry.path)
@@ -336,6 +379,7 @@ struct BaseCalendarEntryInteraction: ViewModifier {
         content
             .contentShape(Rectangle())
             .onTapGesture { context.actions.openPath(entry.path) }
+            .modifier(BaseCalendarEntryPress(barPress: barPress))
             // A bar's later parts are the same entry: Tab stops at it once, as VoiceOver does.
             .opensFromKeyboard(isOffered: isAccessibilityElement) { context.actions.openPath(entry.path) }
             .modifier(BaseCalendarDraggable(item: BaseNoteDragItem(path: entry.path, vaultRoot: context.actions.vaultRoot,
@@ -370,6 +414,19 @@ struct BaseCalendarEntryInteraction: ViewModifier {
         ("Move to Previous Day", "chevron.left", -1), ("Move to Next Day", "chevron.right", 1),
         ("Move to Previous Week", "chevron.left.2", -7), ("Move to Next Week", "chevron.right.2", 7),
     ]
+}
+
+/// The press of an entry's card, or of one day's part of a bar.
+private struct BaseCalendarEntryPress: ViewModifier {
+    let barPress: Binding<Bool>?
+
+    func body(content: Content) -> some View {
+        if let barPress {
+            content.observesPress(barPress)
+        } else {
+            content.answersPress(.card, in: RoundedRectangle(cornerRadius: 6))
+        }
+    }
 }
 
 /// Lets an entry be dragged when it can move.

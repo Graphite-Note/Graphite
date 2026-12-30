@@ -98,17 +98,14 @@ struct BaseValueView: View {
         case .boolean(let storedValue):
             if let editRequest {
                 let isOn = actions.requestedCheckboxValue(editRequest) ?? storedValue
-                Button {
+                // On the phone the haptic follows the save, from the base's bar.
+                TickingCheckboxButton(isChecked: isOn, playsHaptic: SettingsDevice.current != .phone) {
                     actions.toggleCheckbox(editRequest, isOn)
-                } label: {
-                    Image(systemName: isOn ? "checkmark.square.fill" : "square")
-                        .foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.secondary))
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(isOn ? "Checked" : "Unchecked")
             } else {
-                Image(systemName: storedValue ? "checkmark.square.fill" : "square")
-                    .foregroundStyle(storedValue ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.secondary))
+                TickingCheckboxSymbol(isChecked: storedValue)
                     .accessibilityLabel(storedValue ? "Checked" : "Unchecked")
             }
         case .number:

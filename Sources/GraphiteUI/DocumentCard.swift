@@ -6,8 +6,8 @@
  *              archive): a card with the file's kind, name and size and an Open button, the Markdown left as written.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 09/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -49,7 +49,7 @@ struct DocumentCard: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
+        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: GraphiteChrome.blockCornerRadius))
         .accessibilityElement(children: .contain)
         .task(id: location) {
             guard let location else { return }

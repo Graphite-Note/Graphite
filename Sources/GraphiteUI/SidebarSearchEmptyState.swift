@@ -5,8 +5,8 @@
  * Description: What the sidebar's search list says while it has no result to show.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 21/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -41,6 +41,33 @@ enum SidebarSearchEmptyState: Equatable {
     }
 }
 
+/// Which answer the sidebar's search shows while the next is found: the last one stays through the typing pause and the
+/// search, so the list does not blink between "No matches" and a spinner on each letter. Only a search that takes long enough
+/// to notice (`DelayedAppearance.delaySeconds`) says it is searching.
+struct SidebarSearchAnswerHold: Equatable {
+    struct Answer: Equatable {
+        let state: SidebarSearchEmptyState
+        let query: String
+    }
+
+    private var lastAnswer: Answer?
+    private var slowQuery: String?
+
+    /// The answer to show for the state of the query in the field.
+    func shown(_ current: Answer) -> Answer {
+        guard current.state == .searching, slowQuery != current.query else { return current }
+        return lastAnswer ?? current
+    }
+
+    /// Keeps an answer that is in; a running search changes nothing.
+    mutating func settle(_ current: Answer) {
+        if current.state != .searching { lastAnswer = current }
+    }
+
+    /// The search for `query` has run long enough to say so; nil forgets that of an earlier one.
+    mutating func becomeSlow(_ query: String?) { slowQuery = query }
+}
+
 /// The one row the sidebar's search list shows while it has no result.
 struct SidebarSearchEmptyRow: View {
     let state: SidebarSearchEmptyState
@@ -50,6 +77,17 @@ struct SidebarSearchEmptyRow: View {
             if state == .searching { ProgressView().controlSize(.small) }
             Text(state.message).wrappingInList()
         }
+        // With no earlier answer to keep, the first search shows nothing for a moment.
+        .modifier(DelayedSearchingAppearance(isSearching: state == .searching))
         .foregroundStyle(GraphiteChrome.explanatoryText)
+    }
+}
+
+/// Keeps the "Searching…" row unseen until the wait is long enough to notice.
+private struct DelayedSearchingAppearance: ViewModifier {
+    let isSearching: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if isSearching { content.appearsAfterDelay() } else { content }
     }
 }

@@ -6,8 +6,8 @@
  *              matches, drawn over the document and beside a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.27
- * Date: 24/12/2026
+ * Version: 0.29
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -64,6 +64,8 @@ struct QuickPalette: View {
     /// Set when the arrow keys moved the selection, so Return chooses exactly that item.
     @State private var hasMovedSelection = false
     @State private var resultsHeight: CGFloat = 0
+    /// Whether anything was typed, after which the panel's changes of height move.
+    @State private var hasTypedQuery = false
     /// The height of the list with none of its rows left out, as last measured.
     @State private var fullResultsHeight: CGFloat = 0
     /// How many of the last rows `fitsItsRows` has left out so far.
@@ -73,6 +75,7 @@ struct QuickPalette: View {
     @State private var hasResultsAbove = false
     /// How far a swipe down has taken the panel.
     @State private var swipeOffset: CGFloat = 0
+    @State private var panelHeight: CGFloat = 0
     /// Whether the touch on the list is a swipe, which opens no row.
     @State private var isSwipingRows = false
     @FocusState private var isFieldFocused: Bool
@@ -137,9 +140,10 @@ struct QuickPalette: View {
             if isCompactWidth { Divider(); searchRow }
         }
         .frame(maxWidth: 620)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.separator))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: GraphiteChrome.paletteCornerRadius))
+        .overlay(RoundedRectangle(cornerRadius: GraphiteChrome.paletteCornerRadius).strokeBorder(.separator))
         .shadow(color: .black.opacity(0.25), radius: 30, y: 12)
+        .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.height } action: { height in panelHeight = height }
         .offset(y: swipeOffset)
         .opacity(1 - min(swipeOffset / (PaletteSwipeToClose.closingDistance * 3), 0.3))
         #if os(macOS)
@@ -184,6 +188,7 @@ struct QuickPalette: View {
             if !isStillUpdating, let submission = submissions.takeWaiting(for: query) { runSelected(placement: submission.placement) }
         }
         .onChange(of: rows.count) { _, count in selectedIndex = min(selectedIndex, max(count - 1, 0)) }
+        .onChange(of: query) { hasTypedQuery = true }
     }
 
     private var searchRow: some View {
@@ -217,7 +222,7 @@ struct QuickPalette: View {
         .dynamicTypeSize(...(isCompactWidth ? DynamicTypeSize.xxxLarge : DynamicTypeSize.accessibility5))
         // Kept at one size past that, so a long press on the row shows what it is large, as the bottom bar's buttons do.
         .accessibilityShowsLargeContentViewer { Label(prompt, systemImage: "magnifyingglass") }
-        .modifier(PaletteSwipeHandle(isEnabled: isCompactWidth, offset: $swipeOffset, close: close))
+        .modifier(PaletteSwipeHandle(isEnabled: isCompactWidth, offset: $swipeOffset, panelHeight: panelHeight, close: close))
         .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.height } action: { height in searchRowHeight = height }
     }
 
@@ -260,7 +265,7 @@ struct QuickPalette: View {
             }
             .modifier(PaletteTopEdgeFade(hasRowsAbove: isCompactWidth && hasResultsAbove))
             .modifier(PaletteSwipeHandle(isEnabled: resultsFitTheirRoom || (isCompactWidth && isResultsAtTop), offset: $swipeOffset,
-                                         isSwiping: $isSwipingRows, close: close))
+                                         isSwiping: $isSwipingRows, panelHeight: panelHeight, close: close))
             .onChange(of: selectedIndex) { _, newIndex in
                 guard rows.indices.contains(newIndex) else { return }
                 scrollProxy.scrollTo(rows[newIndex].id)
@@ -270,8 +275,7 @@ struct QuickPalette: View {
                 scrollProxy.scrollTo(firstIdentifier)
             }
         }
-        // As tall as the results, up to a limit, instead of filling the screen.
-        .frame(height: min(max(resultsHeight, 52), maximumResultsHeight))
+        .modifier(PaletteResultsHeight(height: min(max(resultsHeight, 52), maximumResultsHeight), isAnimated: hasTypedQuery))
     }
 
     @ViewBuilder private func openElsewhereMenu(for item: PaletteItem) -> some View {
@@ -701,4 +705,17 @@ extension EnvironmentValues {
 struct DocumentRenameAction: Equatable {
     let rename: () -> Void
     static func == (leftAction: DocumentRenameAction, rightAction: DocumentRenameAction) -> Bool { true }
+}
+
+/// As tall as the results, up to a limit, instead of filling the screen. The panel's edge follows each query with a short
+/// spring, by touch only; the opening panel is sized at once.
+private struct PaletteResultsHeight: ViewModifier {
+    let height: CGFloat
+    let isAnimated: Bool
+
+    func body(content: Content) -> some View {
+        content.animation(isAnimated ? GraphiteMotion.commandAnimation(for: .control) : nil) { list in
+            list.frame(height: height)
+        }
+    }
 }

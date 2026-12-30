@@ -47,6 +47,7 @@ struct CanvasPane: View {
             banner
             if let cardEnvironment = cardEnvironment(keepingBuildsIn: renderCache) { board(cardEnvironment) }
         }
+        .makesRoomForWarningStrips([session.hasExternalConflict, session.errorMessage != nil])
         #if canImport(UIKit)
         .safeAreaInset(edge: .top, spacing: 0) {
             if usesDocumentControlRow, !showsDocumentControlsInTabBar, isActiveInItsSide {
@@ -96,20 +97,31 @@ struct CanvasPane: View {
         CanvasBoardHost(session: session, environment: cardEnvironment)
             .ignoresSafeArea(.container, edges: boardEdges)
             .overlay(alignment: .topTrailing) { CanvasZoomControls(session: session).padding(12) }
+            // The writing tools slide up from the bottom edge as Write goes on, and back as it goes off.
             .overlay(alignment: .bottom) {
-                if session.isWriting { CanvasAddBar(session: session, chooseFile: { kind in filePicker = kind }).padding(.bottom, 16) }
+                ZStack {
+                    if session.isWriting {
+                        CanvasAddBar(session: session, chooseFile: { kind in filePicker = kind }).padding(.bottom, 16)
+                            .transition(GraphiteMotion.slide(from: .bottom).combined(with: .opacity))
+                    }
+                }
+                .animation(GraphiteMotion.commandAnimation(for: .control), value: session.isWriting)
             }
             .overlay {
-                if session.isWriting {
-                    CanvasSelectionBarPlacement(session: session,
-                                                shortcuts: { [workspace, session, isFocused] in
-                                                    .answered(as: workspace.keyboardShortcuts, pluginCommands: workspace.communityPlugins.commands,
-                                                              isFocusedSide: isFocused,
-                                                              areFilesChosen: !workspace.fileTreeKeyboardSelection.isEmpty,
-                                                              isNameTyped: session.nameRequest != nil)
-                                                },
-                                                open: { path in open(path) })
+                ZStack {
+                    if session.isWriting {
+                        CanvasSelectionBarPlacement(session: session,
+                                                    shortcuts: { [workspace, session, isFocused] in
+                                                        .answered(as: workspace.keyboardShortcuts, pluginCommands: workspace.communityPlugins.commands,
+                                                                  isFocusedSide: isFocused,
+                                                                  areFilesChosen: !workspace.fileTreeKeyboardSelection.isEmpty,
+                                                                  isNameTyped: session.nameRequest != nil)
+                                                    },
+                                                    open: { path in open(path) })
+                            .transition(.opacity)
+                    }
                 }
+                .animation(GraphiteMotion.commandAnimation(for: .control), value: session.isWriting)
             }
             .overlay { CanvasLabelField(session: session) }
             // The board's color also under bars that stand on the side; the board itself ends beside them, so Zoom to Fit
@@ -184,6 +196,7 @@ struct CanvasPane: View {
         if session.hasExternalConflict {
             ExternalChangeBanner(message: "This canvas changed in another window or app. Your changes are still here.",
                                  saveCopy: { Task { await saveCopy() } }, useOtherVersion: { showsReloadConfirmation = true })
+                .arrivesAsWarningStrip()
         } else if let errorMessage = session.errorMessage {
             HStack(spacing: 12) {
                 Label(errorMessage, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(.red)
@@ -192,6 +205,7 @@ struct CanvasPane: View {
             }
             .padding(.horizontal, 20).padding(.vertical, 10)
             .background(.red.opacity(0.08))
+            .arrivesAsWarningStrip()
         } else if session.file.unreadableNodeCount + session.file.unreadableEdgeCount > 0 {
             Label(Self.unreadableNotice(for: session.file), systemImage: "info.circle")
                 .font(.callout).foregroundStyle(.secondary)
@@ -326,8 +340,8 @@ private struct CanvasZoomControls: View {
         }
         .labelStyle(.iconOnly)
         .buttonStyle(CanvasBarButtonStyle())
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.separator) }
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: GraphiteChrome.menuCornerRadius))
+        .overlay { RoundedRectangle(cornerRadius: GraphiteChrome.menuCornerRadius).strokeBorder(.separator) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Zoom")
         .accessibilityValue("\(Int((session.viewport.scale * 100).rounded())) percent")
@@ -343,6 +357,7 @@ private struct CanvasBarButtonStyle: ButtonStyle {
             .font(.body)
             .frame(minWidth: GraphiteChrome.minimumTarget, minHeight: GraphiteChrome.minimumTarget)
             .contentShape(Rectangle())
+            .pointerHoverHighlight(in: RoundedRectangle(cornerRadius: GraphiteChrome.cornerRadius, style: .continuous))
             .foregroundStyle(isEnabled ? .primary : .tertiary)
             .opacity(configuration.isPressed ? 0.5 : 1)
     }

@@ -2,13 +2,13 @@
  * File: PresentationTouchSurface.swift
  * ------------------------------------
  * Layer: UI
- * Description: The touches on the device's presented slide: a finger's swipes and taps move between slides, and
+ * Description: The touches on the device's presented slide: a finger's drags and taps move between slides, and
  *              Apple Pencil, touching or hovering, draws the laser or fading ink, which every screen shows. The
  *              controls drawn over the slide keep their touches.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 30/12/2026
  */
 
 #if canImport(UIKit)
@@ -54,8 +54,13 @@ final class PresentationTouchSurfaceView: UIView, UIGestureRecognizerDelegate {
     /// The presentation it moves and marks: its one link to its owner (FR-43).
     private weak var presentation: NotePresentation?
     private let marksView: PresentationMarksView
-    private lazy var nextSwipe = swipe(.left)
-    private lazy var previousSwipe = swipe(.right)
+    /// The drag that carries the slide with it and turns it.
+    private lazy var turnPan: UIPanGestureRecognizer = {
+        let recognizer = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+        recognizer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        recognizer.delegate = self
+        return recognizer
+    }()
     private lazy var tap: UITapGestureRecognizer = {
         let recognizer = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
         recognizer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
@@ -83,7 +88,9 @@ final class PresentationTouchSurfaceView: UIView, UIGestureRecognizerDelegate {
         marksView.frame = bounds
         marksView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(marksView)
-        for recognizer in [nextSwipe, previousSwipe, tap, stroke, hover] as [UIGestureRecognizer] { addGestureRecognizer(recognizer) }
+        for recognizer in [turnPan, tap, stroke, hover] as [UIGestureRecognizer] { addGestureRecognizer(recognizer) }
+        // A short drag that springs back is not a tap too.
+        tap.require(toFail: turnPan)
         isAccessibilityElement = true
         accessibilityTraits = .allowsDirectInteraction
         accessibilityLabel = "Slide"
@@ -108,7 +115,8 @@ final class PresentationTouchSurfaceView: UIView, UIGestureRecognizerDelegate {
         let pencil = NSNumber(value: UITouch.TouchType.pencil.rawValue)
         let finger = NSNumber(value: UITouch.TouchType.direct.rawValue)
         stroke.allowedTouchTypes = drawsWithFinger ? [pencil, finger] : [pencil]
-        for swipe in [nextSwipe, previousSwipe] { swipe.numberOfTouchesRequired = drawsWithFinger ? 2 : 1 }
+        turnPan.maximumNumberOfTouches = drawsWithFinger ? 2 : 1
+        turnPan.minimumNumberOfTouches = drawsWithFinger ? 2 : 1
     }
 
     func detach() {
@@ -119,18 +127,58 @@ final class PresentationTouchSurfaceView: UIView, UIGestureRecognizerDelegate {
     /// The layer the marks are drawn in, for tests.
     var marksLayer: PresentationMarksView { marksView }
 
-    private func swipe(_ direction: UISwipeGestureRecognizer.Direction) -> UISwipeGestureRecognizer {
-        let recognizer = UISwipeGestureRecognizer(target: self, action: #selector(handleSwipe(_:)))
-        recognizer.direction = direction
-        recognizer.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
-        recognizer.delegate = self
-        return recognizer
-    }
-
     private var mapping: PresentationCanvasMapping { PresentationCanvasMapping(viewSize: bounds.size, canvasShape: canvasShape) }
 
-    @objc private func handleSwipe(_ recognizer: UISwipeGestureRecognizer) {
-        presentation?.move(recognizer.direction == .left ? .next : .previous)
+    @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
+        guard let presentation, bounds.width > 0 else { return }
+        let translation = recognizer.translation(in: self).x
+        let velocity = recognizer.velocity(in: self).x
+        let turning = PresentationTouches.move(forSwipeDistance: translation)
+        let share = SlideDragMotion.followedShare(translation: translation, width: bounds.width, turnsSlide: presentation.turnsSlide(turning))
+        switch recognizer.state {
+        case .began, .changed:
+            presentation.slideDrag.share = share
+            if !GraphiteMotion.isReduced { marksView.transform = CGAffineTransform(translationX: share * bounds.width, y: 0) }
+        case .ended:
+            guard let move = SlideDragMotion.move(translation: translation, velocity: velocity, width: bounds.width) else {
+                springBack(velocity: velocity)
+                return
+            }
+            guard presentation.turnsSlide(move) else {
+                presentation.move(move)
+                springBack(velocity: velocity)
+                return
+            }
+            // The next slide is `width` away on the other side of the finger.
+            let destination = move == .next ? -bounds.width : bounds.width
+            let relativeVelocity = GestureMotion.relativeVelocity(velocity: CGVector(dx: velocity, dy: 0),
+                                                                  from: CGPoint(x: share * bounds.width, y: 0), to: CGPoint(x: destination, y: 0))
+            // The marks go with the slide they were on, which clears them.
+            marksView.transform = .identity
+            withAnimation(GraphiteMotion.thrown(relativeVelocity: relativeVelocity)) {
+                presentation.move(move, releaseVelocity: relativeVelocity)
+                presentation.slideDrag.share = 0
+            }
+        default:
+            springBack(velocity: 0)
+        }
+    }
+
+    /// Lets a slide that does not turn go back to its place, with the speed it was let go at.
+    private func springBack(velocity: CGFloat) {
+        guard let presentation else { return }
+        let relativeVelocity = GestureMotion.relativeVelocity(velocity: CGVector(dx: velocity, dy: 0),
+                                                              from: CGPoint(x: presentation.slideDrag.share * bounds.width, y: 0), to: .zero)
+        let animation = GraphiteMotion.thrown(relativeVelocity: relativeVelocity)
+        withAnimation(animation) { presentation.slideDrag.share = 0 }
+        GraphiteMotion.animate(animation) { [marksView] in marksView.transform = .identity }
+    }
+
+    /// The drag begins only sideways.
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard gestureRecognizer === turnPan else { return super.gestureRecognizerShouldBegin(gestureRecognizer) }
+        let velocity = turnPan.velocity(in: self)
+        return abs(velocity.x) > abs(velocity.y)
     }
 
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
