@@ -6,8 +6,8 @@
  *              MarkdownTextViewDrops.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.15
- * Date: 29/12/2026
+ * Version: 0.16
+ * Date: 30/12/2026
  */
 
 #if canImport(UIKit)
@@ -68,6 +68,8 @@ final class MarkdownTextView: UITextView {
     var moveToTextFromTitle: (() -> Void)?
     /// The label or the editable title (`InlineTitleEditor`) showing `inlineTitle`.
     var inlineTitleView: UIView?
+    /// Where the cursor goes once the Undo or Redo under way has ended; set by `TouchEditorUndoSelection`.
+    var selectionAfterUndoStep: NSRange?
     /// A touch reached the note's text, not a rendered block: the phone's open property row goes calm.
     var didTouchText: (() -> Void)?
     /// A row under the inline title, the phone's Add Property under a new note's title (`MarkdownTextViewTitleAccessory`).

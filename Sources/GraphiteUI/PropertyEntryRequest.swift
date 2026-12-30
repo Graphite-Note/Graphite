@@ -4,11 +4,11 @@
  * Layer: UI
  * Description: What the Properties panel of a note is asked to do from outside it or across its own rebuilds: open a
  *              new property's name field (Add Property), then put the keyboard on the value of the property just named;
- *              and on the phone which row is being edited (`PropertyRowsMode`).
+ *              and which row is being edited on the phone or swiped open (`PropertyRowsMode`).
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 14/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 import Observation
@@ -71,8 +71,16 @@ final class PropertyEntryRequest {
     /// The row a tap or a field's keyboard opened, closing the one open before.
     func activateRow(_ key: String) { setRowsMode(rowsMode.activating(key)) }
 
+    /// A swipe left the row of `key` open, with Remove beside it; the row edited or open before is calm again.
+    func openSwipedRow(_ key: String) { setRowsMode(.swipedOpen(key: key)) }
+
     /// A touch on the note outside the panel: the open row goes calm.
     func calmRows() { setRowsMode(rowsMode.calmed) }
+
+    /// Closes the row swiped open, if one is. A row being edited stays so: a tap on it can start that just before this.
+    func closeSwipedRow() {
+        if rowsMode.swipedOpenKey != nil { rowsMode = .calm }
+    }
 
     /// Sets the mode only when it changes, so touches that change nothing redraw nothing.
     private func setRowsMode(_ mode: PropertyRowsMode) {

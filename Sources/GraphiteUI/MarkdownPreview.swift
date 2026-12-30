@@ -5,8 +5,8 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.155
- * Date: 29/12/2026
+ * Version: 0.156
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -1642,6 +1642,7 @@ struct MarkdownPreview: View {
                                                                        previews: linkPreviews.map { model in (readingLinkPreviews, model) }, sourceNote: path))
             .overlay { if let imageActions { ReadingPictureHoverLayer(hover: pictureHover, actions: imageActions) } }
             .coordinateSpace(.named(ReadingCoordinateSpace.name))
+            .modifier(ReadingPropertySwipePage())
             .onScrollGeometryChange(for: ReadingViewport.self) { geometry in
                 // The container's size leaves out the insets already: counted again, the bars of the iPhone put the end 208
                 // points below the last place the view can scroll to.

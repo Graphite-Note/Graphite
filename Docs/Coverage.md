@@ -4,6 +4,25 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-30.
 
+## Undo of a property while the note has the keyboard: 2026-12-30
+
+[Property-editing-todo.md](Property-editing-todo.md) section 7 ([#636](https://github.com/Graphite-Note/Graphite/issues/636)).
+
+- **Built:** on the iPhone and the iPad, Undo and Redo of a property change leave the cursor where it was in the note's text, so the properties stay drawn instead of turning into YAML (`TouchEditorUndoSelection`). A change made without the keyboard can be redone after it was undone with it.
+- **Automated:** `PropertyFrontmatterEditHostedTests.testUndoOfAPropertyWithTheKeyboardUpLeavesTheCursorInTheText`: Undo and Redo twice, for a change made with and without the keyboard. It ran with the editor's other Undo suites on an iPhone with iOS 26.5 and 27.2 and an iPad with 27.2.
+- **Seen in the simulators:** iPhone and iPad with 27.2: a property removed with the cursor in the text, Undo and Redo with the bar's buttons (on the iPad also Undo from the keyboard), and typing afterwards, which went where the cursor was.
+- **Not established:** a real iPhone or iPad, and Undo by shaking or with three fingers.
+
+## A property swiped away: 2026-12-30
+
+[Property-editing-todo.md](Property-editing-todo.md) section 6 ([#635](https://github.com/Graphite-Note/Graphite/issues/635)).
+
+- **Built:** on the iPhone and the iPad a property's row follows a finger to the left. A short swipe shows a red Remove, a swipe across most of the row removes the property, and Undo brings it back (`PropertyRowSwipe`). It works in Live Preview on both and in the iPad's reading view; the iPhone's reading view only shows properties. The tab overview's cards use the same sideways pan (`SidewaysPanGesture`).
+- **Automated:** `PropertyRowSwipeTests` on the Mac and `PropertyRowSwipeHostedTests` with synthesized touches: a short and a long swipe, Undo right after removing, one row open at a time, a tap in the panel and leaving the editor closing it, and the reading views. The package tests also remove a second property before the first has left the note. The hosted ones ran with the suites around them on an iPhone with iOS 26.5 and 27.2 and an iPad with 27.2. A synthesized swipe sometimes reaches nothing, so the tests make an unanswered one once more.
+- **Seen in the simulators:** with the simulator's own touches on made-up notes. Both: short, long and quick swipes, a second row closing the first, Undo, two quick swipes on two rows, scrolling that begins on a row, reordering by the name, no swipe while a field is typed in, dark with the largest text. iPad: swipes that begin on a date and on a tag, a tap on another property's field and on Add Property closing the row, a tap on the page closing it in the reading view, and tab cards still swiped away. iPhone: a note written from right to left, and the swipe Home from the screen's edge beginning on a property.
+- **Known limit:** in Live Preview a tap on another drawn block (a callout, a table, an embed) leaves the row open. A swipe on a row while the row above is still folding away does nothing.
+- **Not established:** a real iPhone or iPad, a real Apple Pencil, and a note written from right to left on the iPad.
+
 ## Videos from the photo library into a note: 2026-12-30
 
 - **Built:** Photos in a note's Attach and Add menus offers videos beside photos. Each picked video is copied into the attachment folder as "Video <date and time>" and embedded at the cursor, never read into memory (`PickedVideoFile`). A pick with a video in it puts each item on a line of its own; photos alone still make a row on the iPhone.

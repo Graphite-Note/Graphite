@@ -6,8 +6,8 @@
  *              note is parsed again), and the text entry and suggestion helpers its fields share.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.3
- * Date: 29/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -76,8 +76,10 @@ struct PropertyListEditing: Equatable {
         return (position > 0 ? shownKeys[position - 1] : nil, position + 1 < shownKeys.count ? shownKeys[position + 1] : nil)
     }
 
+    /// Works on the latest list, as `replacing` does: a long swipe removes once its row has left, and the list that row was
+    /// drawn with can still hold a property another swipe removed meanwhile.
     mutating func removing(_ key: String, parsedProperties: [NoteProperty]) -> [NoteProperty] {
-        record(properties(parsedProperties: parsedProperties).filter { existing in existing.key != key })
+        record(properties(parsedProperties: latestParsedProperties ?? parsedProperties).filter { existing in existing.key != key })
     }
 
     /// Nil when the name is empty or already used, which changes nothing.

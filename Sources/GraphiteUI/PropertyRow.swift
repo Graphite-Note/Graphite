@@ -6,8 +6,8 @@
  *              on Map after a place's value. A property with one value takes another (`PropertyAnotherValue`).
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.16
- * Date: 29/12/2026
+ * Version: 0.17
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -25,6 +25,8 @@ struct PropertyRow: View {
     let suggestions: PropertySuggestionLookup?
     /// The property's menu and, on the phone, its own controls (`PropertyRowControls`); nil while only shown.
     var controls: PropertyRowControls? = nil
+    /// The swipe that removes the property on the iPhone and the iPad; nil while only shown.
+    var swipe: PropertyRowSwipeState? = nil
     /// The phone's rows: calm until tapped, a date chip, a switch, a + after a list and a sheet to add a property.
     var usesPhoneEditing = false
     let commit: (PropertyValue) -> Void
@@ -113,6 +115,7 @@ struct PropertyRow: View {
             }
         }
         .modifier(PropertyRowReordering(key: property.key, isEnabled: isEditable, files: fileDrop, moveHere: moveHere))
+        .modifier(PropertyRowSwipe(state: swipe, isEnabled: !isTextFocused && !isAddingFieldFocused && !isRenaming, remove: remove))
     }
 
     private var nameAndValue: some View {
@@ -228,6 +231,7 @@ struct PropertyRow: View {
                 .accessibilityAction { beginRenaming() } // A tap gesture is no accessibility action.
                 .accessibilityAction(named: "Move Up") { controls?.moveUp?() }
                 .accessibilityAction(named: "Move Down") { controls?.moveDown?() }
+                .accessibilityAction(named: "Remove", remove) // The swipe, for VoiceOver.
         } else {
             name
         }

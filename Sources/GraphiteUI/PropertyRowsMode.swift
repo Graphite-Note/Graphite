@@ -3,11 +3,11 @@
  * ----------------------------
  * Layer: UI
  * Description: How the phone's Properties panel shows its rows in Live Preview: calm as in Reading, or one row tapped and
- *              showing its remove buttons, its + and its editing.
+ *              showing its remove buttons, its + and its editing. On the iPad too, which row is swiped open.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 14/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -19,11 +19,13 @@ enum PropertyRowsMode: Equatable {
     case calm
     /// The row of this property shows its × buttons, its + and its fields; the others stay calm.
     case editing(key: String)
+    /// The row of this property is swiped aside and shows Remove (`PropertyRowSwipe`); every row is calm.
+    case swipedOpen(key: String)
 
     /// How the row of `key` shows.
     func presentation(of key: String) -> PropertyRowPresentation {
         switch self {
-        case .calm: .calm
+        case .calm, .swipedOpen: .calm
         case .editing(let editedKey): editedKey == key ? .editing : .calm
         }
     }
@@ -31,7 +33,12 @@ enum PropertyRowsMode: Equatable {
     /// A tap on a row, or its field taking the keyboard: that row is edited, the one edited before is calm again.
     func activating(_ key: String) -> PropertyRowsMode { .editing(key: key) }
 
-    /// A touch outside the panel: the row edited goes calm.
+    /// The property whose row is swiped open, if one is.
+    var swipedOpenKey: String? {
+        if case .swipedOpen(let key) = self { key } else { nil }
+    }
+
+    /// A touch outside the panel: the row edited goes calm, and one swiped open closes.
     var calmed: PropertyRowsMode { .calm }
 }
 

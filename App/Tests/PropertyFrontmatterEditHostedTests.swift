@@ -7,8 +7,8 @@
  *              step, and the editor stays where it is scrolled.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 #if os(iOS)
@@ -47,6 +47,35 @@ final class PropertyFrontmatterEditHostedTests: XCTestCase {
         editor.undoManager?.undo()
         try await waitUntil("undo brings the old properties back") { session.text == original }
         XCTAssertFalse(editor.undoManager?.canUndo == true, "the change was one undo step")
+    }
+
+    /// Undo and Redo with the note's keyboard up put the cursor at the property, whose YAML then stood in place of the rows
+    /// (Property-editing-todo.md section 7).
+    func testUndoOfAPropertyWithTheKeyboardUpLeavesTheCursorInTheText() async throws {
+        let original = "---\ntitle: Trip\nstatus: Draft\n---\nDay one.\n\nDay two.\n"
+        let changed = original.replacingOccurrences(of: "status: Draft\n", with: "")
+        for hasKeyboardDuringTheChange in [true, false] {
+            let (session, editor) = try await openEditor(on: original)
+            let place = (original as NSString).range(of: "two").location, placeWhenChanged = (changed as NSString).range(of: "two").location
+            editor.beginEditing()
+            XCTAssertTrue(editor.isFirstResponder)
+            editor.selectedRange = NSRange(location: place, length: 0)
+            try await waitUntil("the session has the cursor") { session.selection == editor.selectedRange }
+            if !hasKeyboardDuringTheChange { editor.resignFirstResponder() }
+            session.replaceProperties([NoteProperty(key: "title", value: .text("Trip"))])
+            try await waitUntil("the property is gone") { editor.text == changed && session.text == changed }
+            XCTAssertEqual(editor.selectedRange, NSRange(location: placeWhenChanged, length: 0))
+            if !hasKeyboardDuringTheChange { editor.beginEditing() }
+
+            for _ in 0..<2 {
+                editor.undoManager?.undo()
+                try await waitUntil("Undo brings it back") { session.text == original }
+                XCTAssertEqual(editor.selectedRange, NSRange(location: place, length: 0), "after Undo")
+                editor.undoManager?.redo()
+                try await waitUntil("Redo takes it away") { session.text == changed }
+                XCTAssertEqual(editor.selectedRange, NSRange(location: placeWhenChanged, length: 0), "after Redo")
+            }
+        }
     }
 
     func testAddDetailsMakesAnEmptyFrontmatterWithItsHyphensIntact() async throws {
