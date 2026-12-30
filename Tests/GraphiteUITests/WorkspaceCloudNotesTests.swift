@@ -6,8 +6,8 @@
  *              that bases hear of them without the note being opened.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 29/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 import XCTest
@@ -24,16 +24,21 @@ final class WorkspaceCloudNotesTests: XCTestCase {
     private final class CloudFiles: Sendable {
         private let namesInTheCloud: Mutex<Set<String>>
         private let askedForNames = Mutex<[String]>([])
+        private let wasAskedOnTheMainThread = Mutex(false)
 
         init(_ names: Set<String>) { namesInTheCloud = Mutex(names) }
 
         var askedFor: [String] { askedForNames.withLock { names in names } }
+        var askedOnTheMainThread: Bool { wasAskedOnTheMainThread.withLock { wasAsked in wasAsked } }
 
         func arrive(_ name: String) { namesInTheCloud.withLock { names in _ = names.remove(name) } }
 
         var status: CloudFileStatus {
             CloudFileStatus(isNotDownloaded: { [self] location in isInTheCloud(location) }, isDatalessPlaceholder: { [self] location in isInTheCloud(location) },
-                            requestDownload: { [self] location in askedForNames.withLock { names in names.append(location.lastPathComponent) } })
+                            requestDownload: { [self] location in
+                                if Thread.isMainThread { wasAskedOnTheMainThread.withLock { wasAsked in wasAsked = true } }
+                                askedForNames.withLock { names in names.append(location.lastPathComponent) }
+                            })
         }
 
         private func isInTheCloud(_ location: URL) -> Bool { namesInTheCloud.withLock { names in names.contains(location.lastPathComponent) } }
@@ -79,7 +84,7 @@ final class WorkspaceCloudNotesTests: XCTestCase {
         let vault = try await openVault(files: ["Pizza.md": Self.restaurant, "Ramen.md": Self.restaurant, "Sushi.md": Self.restaurant, "Menu.pdf": "%PDF-1.4\n"], cloud: cloud)
         let versionBefore = vault.workspace.indexVersion
 
-        vault.workspace.startReadingNotesInTheCloud()
+        vault.workspace.startReadingNotesInTheCloud(asksAgain: true)
         try await reachNextLook(after: .seconds(2), in: vault)
         try await waitUntil("nothing arrived, so the pass waits longer") { vault.clock.pendingSleepDurations.contains(.seconds(5)) }
         XCTAssertEqual(cloud.askedFor, ["Ramen.md", "Sushi.md"], "Notes are asked for once each, and a PDF never.")
@@ -106,7 +111,7 @@ final class WorkspaceCloudNotesTests: XCTestCase {
         let cloud = CloudFiles(["Places.base"])
         let vault = try await openVault(files: ["Pizza.md": Self.restaurant, "Places.base": "views:\n  - type: table\n    name: Table\n"], cloud: cloud)
 
-        vault.workspace.startReadingNotesInTheCloud()
+        vault.workspace.startReadingNotesInTheCloud(asksAgain: true)
         await vault.workspace.cloudNoteReading?.value
 
         XCTAssertEqual(cloud.askedFor, ["Places.base"])
@@ -131,10 +136,42 @@ final class WorkspaceCloudNotesTests: XCTestCase {
         XCTAssertEqual(notesOnceArrived, ["Pizza.md", "Sushi.md"])
     }
 
+    /// Each asking is a call to the file provider, for up to 5,000 notes one after another.
+    func testNotesAndBasesAreAskedForAwayFromTheMainThread() async throws {
+        let cloud = CloudFiles(["Ramen.md", "Places.base"])
+        let vault = try await openVault(files: ["Ramen.md": Self.restaurant, "Places.base": "views:\n  - type: table\n    name: Table\n"], cloud: cloud)
+        vault.workspace.startReadingNotesInTheCloud(asksAgain: true)
+        try await waitUntil("both are asked for") { cloud.askedFor.sorted() == ["Places.base", "Ramen.md"] }
+        XCTAssertFalse(cloud.askedOnTheMainThread)
+    }
+
+    /// While a vault downloads, changes come every few seconds: each asked again for every note still in the cloud.
+    func testAChangeAsksOnlyForWhatWasNotAskedForSinceTheLastScan() async throws {
+        let cloud = CloudFiles(["Ramen.md", "Sushi.md", "Tofu.md"])
+        let vault = try await openVault(files: ["Ramen.md": Self.restaurant, "Sushi.md": Self.restaurant], cloud: cloud)
+        vault.workspace.startReadingNotesInTheCloud(asksAgain: true)
+        try await waitUntil("the pass waits for its first look") { vault.clock.pendingSleepDurations.contains(.seconds(2)) }
+        XCTAssertEqual(cloud.askedFor, ["Ramen.md", "Sushi.md"])
+
+        let newNote = vault.root.appendingPathComponent("Tofu.md")
+        try Data(Self.restaurant.utf8).write(to: newNote)
+        cloud.arrive("Sushi.md")
+        await vault.workspace.applyExternalChanges(ExternalChangeRefresh(changedLocations: [newNote, vault.root.appendingPathComponent("Sushi.md")],
+                                                                         root: vault.root, maximumFileCount: 200))
+        try await waitUntil("the new note is asked for") { cloud.askedFor.contains("Tofu.md") }
+        XCTAssertEqual(cloud.askedFor, ["Ramen.md", "Sushi.md", "Tofu.md"], "Ramen.md was asked for already.")
+        let stillInTheCloud: Set = [try VaultPath("Ramen.md"), try VaultPath("Tofu.md")]
+        try await waitUntil("what arrived is asked for again if it goes") { vault.workspace.filesAskedOfTheCloud == stillInTheCloud }
+
+        vault.workspace.startReadingNotesInTheCloud(asksAgain: true)
+        try await waitUntil("a scan asks for every note still there") { cloud.askedFor.count == 5 }
+        XCTAssertEqual(cloud.askedFor.suffix(2), ["Ramen.md", "Tofu.md"])
+    }
+
     func testClosingTheVaultEndsThePass() async throws {
         let cloud = CloudFiles(["Sushi.md"])
         let vault = try await openVault(files: ["Sushi.md": Self.restaurant], cloud: cloud)
-        vault.workspace.startReadingNotesInTheCloud()
+        vault.workspace.startReadingNotesInTheCloud(asksAgain: true)
         try await waitUntil("the pass waits for its first look") { vault.clock.pendingSleepDurations.contains(.seconds(2)) }
 
         vault.workspace.windowDidClose()

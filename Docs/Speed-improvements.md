@@ -93,6 +93,15 @@ How to read the figures:
 | The same with PDFs, iPhone and iPad, iOS 26.5 | 1,264 and 372 ms | 72 and 72 ms |
 | 1,000 notes in Graphite's own folder read in the background for a plugin that needs the whole vault, from the plugins' start, iPhone, iOS 26.5, load 64 ([section 29](Snappiness-iPhone-and-iPad-todo.md)) | 19.8 to 28.2 s | 16.2 to 17.9 s |
 | The same, iPad, iOS 26.5, load 60 | 20.1 to 22.4 s | 16.2 to 16.8 s |
+| A save's longest wait while 5,000 notes that arrived from iCloud together are read, iPhone and iPad, iOS 26.5 and 27.2, load 92 to 367 before and 56 to 267 now ([section 30](Snappiness-iPhone-and-iPad-todo.md)) | 14.0 to 17.9 s | 0.34 to 0.45 s |
+| The Backlinks panel of a note with 200 links to it, main thread, iPhone and iPad, iOS 27.2, load 346 to 367 ([section 31](Snappiness-iPhone-and-iPad-todo.md)) | 536 to 550 ms | 149 to 153 ms |
+| Every folder for Move to…, 340 folders with 32,000 files, iPhone and iPad, iOS 26.5 and 27.2, load 92 to 367 ([section 32](Snappiness-iPhone-and-iPad-todo.md)) | 160 to 185 ms | 41 to 58 ms |
+| Copying 3 separate runs of pages before they are deleted, a written notebook of 60 pages, on the Mac, load 15 ([section 33](Snappiness-iPhone-and-iPad-todo.md)) | 8.9 to 9.2 s | 3.9 to 4.0 s |
+| The same, 30 separate pages | 143 and 156 s | 16.4 and 16.5 s |
+| Opening a scan of 150 pages (73 MB), in the background before its first page, iPhone and iPad, iOS 26.5, load 92 before and 56 now ([section 34](Snappiness-iPhone-and-iPad-todo.md)) | 344 to 511 ms | 148 to 165 ms |
+| The same, iOS 27.2, load 346 to 367 before and 267 now | 469 to 515 ms | 191 to 211 ms |
+| The same with a notebook of 15,000 strokes, iOS 26.5, load 92 before and 56 now | 270 to 294 ms | 195 to 250 ms |
+| The same with that notebook, iOS 27.2, load 346 to 367 before and 267 now | 316 to 368 ms | 206 to 259 ms |
 
 The start is counted from the app's own first step. The loading of the system's libraries comes before it, and in a simulator that says nothing about a device.
 

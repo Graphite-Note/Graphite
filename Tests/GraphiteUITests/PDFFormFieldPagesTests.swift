@@ -7,8 +7,8 @@
  *              whose bytes name no widget is not read page by page, and a long one is read a part at a time.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 25/12/2026
+ * Version: 0.6
+ * Date: 30/12/2026
  */
 import XCTest
 import PDFKit
@@ -67,6 +67,23 @@ final class PDFFormFieldPagesTests: XCTestCase {
         XCTAssertTrue(PDFFormFieldPages.mayHoldFormFields(try Data(contentsOf: worksheet)))
         XCTAssertTrue(PDFFormFieldPages.mayHoldFormFields(Data("%PDF-1.7\n5 0 obj << /Type /ObjStm /N 3 >>".utf8)),
                       "Objects packed in an object stream are compressed, so their names are not in the bytes: the pages are read.")
+    }
+
+    /// The bytes are read once for all names: each is found wherever it stands, also after slashes, other names and at the end.
+    func testANameIsFoundAnywhereInTheBytesAndOnlyWhenItIsWhole() {
+        let kinds: Set<String> = ["Widget", "Sound", "Screen"]
+        for name in ["/Widget", "/Sound", "/Screen", "/ObjStm"] {
+            for text in ["\(name)", "\(name) >>", "/Subtype/Ink \(name)", "//\(name)", "/S/Sc/Wid\(name)", "/Subtype \(name)"] {
+                XCTAssertTrue(PDFAnnotationPages.mayHold(kinds, Data(text.utf8)), text)
+            }
+            for text in [String(name.dropLast()), String(name.dropFirst()), "/ \(name.dropFirst())", "/\(name.dropFirst().lowercased())"] {
+                XCTAssertFalse(PDFAnnotationPages.mayHold(kinds, Data(text.utf8)), text)
+            }
+        }
+        for text in ["", "/", "//", "Widget", "/Subtype /Ink /Movie"] { XCTAssertFalse(PDFAnnotationPages.mayHold(kinds, Data(text.utf8)), text) }
+        let partOfAFile = Data("/Widget /Ink".utf8)[8...] // Its first byte has not the index 0.
+        XCTAssertFalse(PDFAnnotationPages.mayHold(kinds, partOfAFile))
+        XCTAssertTrue(PDFAnnotationPages.mayHold(["Ink"], partOfAFile))
     }
 
     func testFieldsAreFoundOnEveryPartOfALongFileReadAPartAtATime() throws {

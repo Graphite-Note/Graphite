@@ -6,8 +6,8 @@
  *              telling the other windows' file lists (`VaultListings`) of an item made or deleted.
  *
  * Authors: Bahey Shalash
- * Version: 0.18
- * Date: 29/12/2026
+ * Version: 0.19
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -60,7 +60,7 @@ extension WorkspaceModel {
             if !files.isEmpty {
                 Task(priority: .utility) {
                     await refreshIndexAndRecordChange(for: files)
-                    startReadingNotesInTheCloud()
+                    startReadingNotesInTheCloud(asksAgain: false)
                 }
             }
             for folder in folders { startIndexing(.folder(folder)) }
