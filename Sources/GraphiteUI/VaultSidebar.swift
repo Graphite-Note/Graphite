@@ -6,8 +6,8 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.85
- * Date: 30/12/2026
+ * Version: 0.86
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -431,14 +431,6 @@ struct VaultSidebar: View {
     /// On the Mac the shown panel's options (•••) are in the row of the panels (`SidebarPanelOptionsMenu`).
     private var showsOptionsBesidePanels: Bool { DocumentToolbarLayout.Toolbar.current == .mac && workspace.store != nil }
 
-    /// Bookmark This Search, nil while the Bookmarks core plugin is off or the search is bookmarked already.
-    private var bookmarkSearchAction: (() -> Void)? {
-        let query = workspace.sidebarSearch.query
-        guard workspace.preferences.isEnabled(.bookmarks),
-              workspace.bookmarks.searchBookmark(for: query.trimmingCharacters(in: .whitespaces)) == nil else { return nil }
-        return { Task { await workspace.bookmarkSearch(query) } }
-    }
-
     /// Whether the panels are the Mac's navigator bar (`SidebarNavigatorBar`) rather than a segmented control.
     private var showsNavigatorBar: Bool { showsOptionsBesidePanels }
 
@@ -781,7 +773,7 @@ struct VaultSidebar: View {
                 SearchSortMenu(sortOrder: Binding(get: { workspace.preferences.searchSortOrder }, set: { sortOrder in
                     workspace.preferences.searchSortOrder = sortOrder
                     Task { await workspace.search() }
-                }), bookmarkSearch: bookmarkSearchAction)
+                }), bookmarkSearch: workspace.bookmarkSearchAction)
             }
         }
     }
@@ -799,20 +791,12 @@ struct VaultSidebar: View {
         }
     }
 
-    /// The search's suggestions stand in a menu under the field, which shows few rows.
-    private static let maximumSearchSuggestionCount = 8
-
     /// The vault's tags after `tag:`, its property names after `[`, and a property's values after `[name:`.
     private func findVaultSearchSuggestions(for query: String) async {
         guard let completion = SearchTermCompletion(query: query) else { vaultSearchSuggestions = []; return }
-        let suggestions = workspace.propertySuggestions
-        let found = switch completion {
-        case .tag(let tagQuery): await suggestions.values(of: "tags", matching: tagQuery, leavingOut: [])
-        case .propertyName(let nameQuery): await suggestions.names(matching: nameQuery, leavingOut: [])
-        case .propertyValue(let name, let valueQuery): await suggestions.values(of: name, matching: valueQuery, leavingOut: [])
-        }
+        let found = await workspace.propertySuggestions.forSearch(completing: completion)
         guard workspace.sidebarSearch.query == query else { return }
-        vaultSearchSuggestions = Array(found.prefix(Self.maximumSearchSuggestionCount))
+        vaultSearchSuggestions = found
     }
 
     /// Obsidian's search operators, offered while the query does not use one yet, and the vault's tags, names and values
