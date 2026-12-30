@@ -6,8 +6,8 @@
  *              app draws one: the picture, the name with a folder's tags or a note's icon, the date and the bookmark star.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 #if os(iOS)
@@ -26,7 +26,7 @@ struct LibraryGridTileContent: Equatable {
     let selection: LibraryTileSelection
 
     /// What stands before the name, with the space after it: the dots, or a note's icon.
-    var accessoryWidth: CGFloat {
+    @MainActor var accessoryWidth: CGFloat {
         if !tagColors.isEmpty { return CGFloat(tagColors.count) * (LibraryGridTileMetrics.tagDotSide + LibraryGridTileMetrics.accessorySpacing) }
         guard let iconSize = LibraryGridNoteIconView.size(of: noteIcon) else { return 0 }
         return iconSize.width + LibraryGridTileMetrics.accessorySpacing
@@ -66,7 +66,18 @@ final class LibraryGridCell: UICollectionViewCell {
     var displayedEntry: VaultEntry?
 
     /// Whether a drag is held over this folder.
-    var isDropTargeted = false { didSet { dropTargetView.isHidden = !isDropTargeted } }
+    var isDropTargeted = false { didSet { if isDropTargeted != oldValue { showDropTarget() } } }
+
+    /// The mark fades in behind a folder held under a drag, and the folder swells a little, as in Files.
+    private func showDropTarget() {
+        let scale = isDropTargeted && !GraphiteMotion.isReduced ? LibraryFolderSpringLoading.targetedArtworkScale : 1
+        dropTargetView.isHidden = !isDropTargeted
+        if !isDropTargeted { dropTargetView.alpha = 0 }
+        GraphiteMotion.animate(window == nil ? nil : GraphiteMotion.animation(for: .control)) { [dropTargetView, artworkView, isDropTargeted] in
+            dropTargetView.alpha = isDropTargeted ? 1 : 0
+            artworkView.transform = CGAffineTransform(scaleX: scale, y: scale)
+        }
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -76,6 +87,7 @@ final class LibraryGridCell: UICollectionViewCell {
         dropTargetView.layer.cornerRadius = Self.artworkCornerRadius
         dropTargetView.backgroundColor = .secondarySystemFill
         dropTargetView.isHidden = true
+        dropTargetView.alpha = 0
         markView.alpha = 0
         nameLabel.textAlignment = .center
         nameLabel.textColor = .label
@@ -111,7 +123,10 @@ final class LibraryGridCell: UICollectionViewCell {
         entry = nil
         content = nil
         isDropTargeted = false
-        for view in [contentView, markView, selectionMark] { view.layer.removeAllAnimations() }
+        for view in [contentView, markView, selectionMark, dropTargetView, artworkView] { view.layer.removeAllAnimations() }
+        dropTargetView.isHidden = true
+        dropTargetView.alpha = 0
+        artworkView.transform = .identity
         contentView.alpha = 1
         contentView.transform = .identity
         markView.alpha = 0
@@ -191,7 +206,10 @@ final class LibraryGridCell: UICollectionViewCell {
                                  height: metrics.sizing.artworkHeight + 2 * LibraryGridTileMetrics.artworkPadding)
         markView.frame = contentView.bounds
         dropTargetView.frame = artworkArea
-        artworkView.frame = artworkArea.insetBy(dx: LibraryGridTileMetrics.artworkPadding, dy: LibraryGridTileMetrics.artworkPadding)
+        // Placed by bounds and centre, which hold under the swelling of a drop target's picture; a frame does not.
+        let pictureArea = artworkArea.insetBy(dx: LibraryGridTileMetrics.artworkPadding, dy: LibraryGridTileMetrics.artworkPadding)
+        artworkView.bounds = CGRect(origin: .zero, size: pictureArea.size)
+        artworkView.center = CGPoint(x: pictureArea.midX, y: pictureArea.midY)
         selectionMark.place(inLowerCornerOf: artworkArea, isRightToLeft: isRightToLeft)
         layOutName(content, metrics: metrics, width: width)
         layOutSubtitle(metrics: metrics, width: width, top: metrics.nameTop + nameSize.height + LibraryGridTileMetrics.spacing)

@@ -6,7 +6,7 @@
  *              matches, drawn over the document and beside a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.28
+ * Version: 0.29
  * Date: 30/12/2026
  */
 
@@ -64,6 +64,8 @@ struct QuickPalette: View {
     /// Set when the arrow keys moved the selection, so Return chooses exactly that item.
     @State private var hasMovedSelection = false
     @State private var resultsHeight: CGFloat = 0
+    /// Whether anything was typed, after which the panel's changes of height move.
+    @State private var hasTypedQuery = false
     /// The height of the list with none of its rows left out, as last measured.
     @State private var fullResultsHeight: CGFloat = 0
     /// How many of the last rows `fitsItsRows` has left out so far.
@@ -186,6 +188,7 @@ struct QuickPalette: View {
             if !isStillUpdating, let submission = submissions.takeWaiting(for: query) { runSelected(placement: submission.placement) }
         }
         .onChange(of: rows.count) { _, count in selectedIndex = min(selectedIndex, max(count - 1, 0)) }
+        .onChange(of: query) { hasTypedQuery = true }
     }
 
     private var searchRow: some View {
@@ -272,8 +275,7 @@ struct QuickPalette: View {
                 scrollProxy.scrollTo(firstIdentifier)
             }
         }
-        // As tall as the results, up to a limit, instead of filling the screen.
-        .frame(height: min(max(resultsHeight, 52), maximumResultsHeight))
+        .modifier(PaletteResultsHeight(height: min(max(resultsHeight, 52), maximumResultsHeight), isAnimated: hasTypedQuery))
     }
 
     @ViewBuilder private func openElsewhereMenu(for item: PaletteItem) -> some View {
@@ -703,4 +705,17 @@ extension EnvironmentValues {
 struct DocumentRenameAction: Equatable {
     let rename: () -> Void
     static func == (leftAction: DocumentRenameAction, rightAction: DocumentRenameAction) -> Bool { true }
+}
+
+/// As tall as the results, up to a limit, instead of filling the screen. The panel's edge follows each query with a short
+/// spring, by touch only; the opening panel is sized at once.
+private struct PaletteResultsHeight: ViewModifier {
+    let height: CGFloat
+    let isAnimated: Bool
+
+    func body(content: Content) -> some View {
+        content.animation(isAnimated ? GraphiteMotion.commandAnimation(for: .control) : nil) { list in
+            list.frame(height: height)
+        }
+    }
 }

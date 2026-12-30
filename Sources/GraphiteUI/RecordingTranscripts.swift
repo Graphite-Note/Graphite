@@ -5,8 +5,8 @@
  * Description: The transcripts being written in a window: one recording at a time, with its progress, and the ones that wait.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -61,6 +61,22 @@ final class RecordingTranscripts {
         case transcribing(part: Double)
         case saved(VaultPath)
         case failed(RecordingTranscriptFailure)
+
+        /// The stage without its progress or its note: what the card changes its shape for.
+        enum Kind: Equatable {
+            case preparing, needsModel, downloading, transcribing, saved, failed
+        }
+
+        var kind: Kind {
+            switch self {
+            case .preparing: .preparing
+            case .needsModel: .needsModel
+            case .downloading: .downloading
+            case .transcribing: .transcribing
+            case .saved: .saved
+            case .failed: .failed
+            }
+        }
 
         var isWorking: Bool {
             switch self {

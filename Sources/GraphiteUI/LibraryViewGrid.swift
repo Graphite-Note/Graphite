@@ -5,8 +5,8 @@
  * Description: The tiles of the library's folder: a collection view on the iPad and the iPhone, SwiftUI's lazy grid on the Mac.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 26/12/2026
+ * Version: 0.5
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -63,7 +63,8 @@ extension LibraryView {
                 if let focusPath { withAnimation(GraphiteMotion.commandAnimation(for: .control)) { scrollProxy.scrollTo(focusPath) } }
             }
         }
-        .modifier(LibraryGridDragContainer(entries: entries, chosenRawPaths: selection.chosenPaths.map(\.rawValue)))
+        .modifier(LibraryGridDragContainer(entries: entries, chosenRawPaths: selection.chosenPaths.map(\.rawValue),
+                                           noteDragged: { [library] rawPaths in library.draggedRawPaths = Set(rawPaths) }))
         .modifier(LibraryDropDestination(folder: library.folder, actions: dropActions, isTargeted: $isDropTargeted))
     }
 

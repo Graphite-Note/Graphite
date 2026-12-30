@@ -6,7 +6,7 @@
  *              the Notion importer as a plugin, the progress card while it is imported, and the summary when it ends.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
+ * Version: 0.10
  * Date: 30/12/2026
  */
 
@@ -40,7 +40,7 @@ struct NoteAppImportSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("From", selection: $app) {
+                    Picker("From", selection: $app.animation(GraphiteMotion.animation(for: .control))) {
                         ForEach(ImportableNoteApp.allCases) { app in Text(app.choiceTitle).tag(app) }
                     }
                     .pickerStyle(.menu)

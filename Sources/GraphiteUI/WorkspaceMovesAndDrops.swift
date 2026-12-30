@@ -6,8 +6,8 @@
  *              and what a drop of dragged items on a folder or on a note in the reading view does.
  *
  * Authors: Bahey Shalash
- * Version: 0.14
- * Date: 29/12/2026
+ * Version: 0.15
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -51,16 +51,23 @@ extension WorkspaceModel {
         guard LibraryDropReader.canRead(providers) else { return false }
         Task {
             let sources = await LibraryDropReader.read(providers, vaultRoot: folderAccess?.root, draggedFileAddresses: draggedFileAddresses)
+            var addedNames: [String] = []
             for source in sources {
                 let endOfNote = NSRange(location: (session.text as NSString).length, length: 0)
                 switch source {
                 case .vaultItem(let rawPath):
                     guard let path = try? VaultPath(rawPath) else { continue } // A dragged name no vault path can hold links nothing.
                     await insertLink(to: path, into: session, at: endOfNote)
+                    addedNames.append(path.name)
                 case .file(let file):
-                    await importAttachment(from: file.location, into: session, at: endOfNote)
+                    if await importAttachment(from: file.location, into: session, at: endOfNote) { addedNames.append(file.location.lastPathComponent) }
                     DroppedFileBatch(files: [file]).discard()
                 }
+            }
+            // The end of a note is usually off screen, where nothing would show that the drop was taken.
+            if let confirmation = NoteEndDrop.confirmation(forAdded: addedNames) {
+                notice = confirmation
+                commitFeedback.play()
             }
         }
         return true

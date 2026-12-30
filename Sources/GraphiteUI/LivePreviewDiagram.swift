@@ -2,11 +2,11 @@
  * File: LivePreviewDiagram.swift
  * ------------------------------
  * Layer: UI
- * Description: A mermaid block in Live Preview, drawn over its concealed fence.
+ * Description: A mermaid block in Live Preview, drawn over its concealed fence, fading in when it is first laid out.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.4
- * Date: 19/11/2026
+ * Version: 0.5
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -39,7 +39,8 @@ struct LivePreviewDiagramView: View {
             .task(id: request) {
                 let prepared = await LivePreviewDiagramPreparation.prepared(for: request)
                 guard !Task.isCancelled else { return }
-                preparation = prepared
+                // Fades in once; a diagram laid out again for new code or a new text size changes at once.
+                withAnimation(preparation == nil ? GraphiteMotion.spring(for: .control) : nil) { preparation = prepared }
             }
     }
 

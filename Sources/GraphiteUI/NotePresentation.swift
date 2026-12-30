@@ -7,8 +7,8 @@
  *              the presentation started, and the Pencil's tool on it.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 24/12/2026
+ * Version: 0.7
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -61,6 +61,13 @@ final class NotePresentation: Identifiable {
     let clock: any ApplicationClock
     /// Counts the moves between slides, so the slide number shows for a moment after each one.
     private(set) var moveCount = 0
+    /// Counts the moves between the parts of one tall slide, which glide.
+    private(set) var partMoveCount = 0
+    /// The speed a drag let the slide go at, relative to the way left (`GestureMotion.relativeVelocity`); nil when the last
+    /// move was a key, a tap or a click.
+    private(set) var releaseVelocity: Double?
+    /// How far a finger has dragged the slide.
+    let slideDrag = SlideDrag()
     /// True once `end()` has run: the views that show the presentation close.
     private(set) var hasEnded = false
     /// Whether the slide is also shown on another display, which makes the device's screen the presenter's view.
@@ -111,6 +118,25 @@ final class NotePresentation: Identifiable {
     /// The part of the shown slide that is shown.
     var shownPart: Int { min(requestedPart, partCount - 1) }
 
+    /// The part the shown slide's screens draw: what was asked for until a screen has laid the slide out, so a move back
+    /// does not show the top of a tall slide first.
+    var drawnPart: Int { recordedParts?.slideIndex == position.index ? shownPart : requestedPart }
+
+    /// How the slide that is shown comes in: after a drag with the finger's speed, else the surface spring (none on the Mac).
+    var turnAnimation: Animation? {
+        releaseVelocity.map { velocity in GraphiteMotion.thrown(relativeVelocity: velocity) } ?? GraphiteMotion.commandAnimation(for: .surface)
+    }
+
+    /// Whether `move` leaves the shown slide rather than going to another part of it.
+    func turnsSlide(_ move: SlideMove) -> Bool {
+        switch move {
+        case .next: shownPart + 1 >= partCount && position.nextIndex != nil
+        case .previous: shownPart == 0 && position.index > 0
+        case .first: position.index > 0
+        case .last: position.nextIndex != nil
+        }
+    }
+
     /// Whether a move forward shows something new: the slide's next part or the next slide.
     var canMoveForward: Bool { shownPart + 1 < partCount || position.nextIndex != nil }
 
@@ -119,14 +145,17 @@ final class NotePresentation: Identifiable {
 
     /// Moves forward or back by a part of a slide taller than its canvas, then by a slide; the first and the
     /// last slide are shown from their top.
-    func move(_ move: SlideMove) {
+    func move(_ move: SlideMove, releaseVelocity: Double? = nil) {
         guard !hasEnded else { return }
+        self.releaseVelocity = releaseVelocity
         let shownPart = shownPart
         switch move {
         case .next where shownPart + 1 < partCount:
             requestedPart = shownPart + 1
+            partMoveCount += 1
         case .previous where shownPart > 0:
             requestedPart = shownPart - 1
+            partMoveCount += 1
         case .next, .previous, .first, .last:
             let returnsToTop = (move == .first || move == .last) && shownPart > 0
             guard position.apply(move) || returnsToTop else { return }

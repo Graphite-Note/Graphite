@@ -6,6 +6,8 @@ Created: 2026-12-30.
 
 Requested 2026-12-30: audit how Graphite behaves (bounce past the end, words that stretch when an abbreviation expands, toggles, springs instead of straight lines, curvature), then "fix it all, do it all".
 
+A second round the same day covered sheets, search, typing, pages and presenting (sections 10 and 11), on the request to keep finding and fixing until told to stop.
+
 The findings, with what happens today, what should happen, the fix and the file, are in `Docs/UX-aliveness-audit-2026-12-30.md`. The IDs in brackets below are that file's.
 
 ## Decisions
@@ -116,3 +118,34 @@ Issue: [#632](https://github.com/Graphite-Note/Graphite/issues/632)
 - [ ] Blocks in a note share one radius (C8)
 - [ ] Floating panels share two radii (C9)
 - [ ] A code block keeps its corner shape between writing and reading (C11)
+
+## 10. Search, sheets and waiting
+
+Issue: [#633](https://github.com/Graphite-Note/Graphite/issues/633)
+
+- [ ] Sidebar search keeps its last answer while the next is found (R1)
+- [ ] A drop onto a note being read shows where it goes and where it went (R2)
+- [ ] A plugin block keeps its room while it draws (R3)
+- [ ] The scan cover fades in and out (R4)
+- [ ] The community plugin list does not move under the finger (R5)
+- [ ] A plugin's Install button turns into progress and a tick (R6)
+- [ ] The quick switcher's panel resizes with a spring (R7)
+- [ ] A folder held under a drag in the library swells and opens (R8)
+- [ ] Spinners in sheets wait before showing (R9)
+- [ ] New Folder in the Move sheet slides open (R10)
+- [ ] A finished transcript card changes smoothly and is felt (R11)
+- [ ] The PDF export preview cross-fades between options (R12)
+- [ ] Choosing another app in Import cross-fades the form (R13)
+
+## 11. Typing, pages and presenting
+
+Issue: [#634](https://github.com/Graphite-Note/Graphite/issues/634)
+
+- [ ] The suggestion list keeps its side while open (E1)
+- [ ] The suggestion list stays where the query starts (E2)
+- [ ] Slides move with the finger (E3)
+- [ ] PDF page thumbnails travel when moved, added or deleted (E4)
+- [ ] An embedded PDF part keeps its room and fades in (E5, E8)
+- [ ] The selection bar leaves as it came (E6)
+- [ ] The iPhone's Aa and block panels slide over the keys (E7)
+- [ ] Presentation controls brighten when touched or hovered (E9)

@@ -6,8 +6,8 @@
  *              it also lists the headings and the commands behind ">" and ends a typed list with a search inside the notes.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -56,6 +56,7 @@ struct QuickSwitcher: View {
                 guard !Task.isCancelled else { return }
                 matches = foundMatches
                 matchedQuery = searchedQuery
+                headingMatches = QuickSwitcherHeadingRows.stillMatching(headingMatches, query: SwitcherQuery(searchedQuery).noteQuery)
                 // The phone lists the headings that hold the words too, so none needs a "#" typed. They follow the files:
                 // every heading of the vault is compared, which takes a while in a large one.
                 let foundHeadings = await headingLookup

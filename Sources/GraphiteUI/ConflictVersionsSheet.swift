@@ -5,7 +5,7 @@
  * Description: The sheet that lists the conflicting versions of a file that a sync service left, to keep or remove.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.11
+ * Version: 0.12
  * Date: 30/12/2026
  */
 
@@ -110,7 +110,7 @@ struct ConflictVersionsSheet: View {
                     versionSections
                 }
             }
-            .overlay { if !model.hasLoaded || model.isWorking { ProgressView() } }
+            .overlay { if !model.hasLoaded || model.isWorking { ProgressView().appearsAfterDelay() } }
             .navigationTitle("Versions of “\(fileName)”")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
@@ -263,7 +263,7 @@ struct ConflictVersionPreview: View {
     var body: some View {
         Group {
             switch content {
-            case nil: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            case nil: ProgressView().appearsAfterDelay().frame(maxWidth: .infinity, maxHeight: .infinity)
             case .note(let text, let comparison): notePreview(text: text, comparison: comparison)
             case .file(let location): ConflictVersionFilePreview(location: location, path: model.path)
             case .unavailable(let reason):
@@ -348,7 +348,7 @@ private struct ConflictVersionFilePreview: View {
                 } else if picture != nil {
                     FilePreviewPane(location: location)
                 } else {
-                    ProgressView()
+                    ProgressView().appearsAfterDelay()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

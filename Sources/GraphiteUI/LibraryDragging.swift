@@ -7,8 +7,8 @@
  *              (LibraryGridDragAndDrop.swift).
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import GraphiteCore
@@ -29,10 +29,15 @@ extension LibraryEntryPresentation {
 struct LibraryGridDragContainer: ViewModifier {
     let entries: LibraryEntryPresentation
     let chosenRawPaths: [String]
+    /// Told what a drag starts with, so a dragged folder does not open under itself.
+    let noteDragged: ([String]) -> Void
 
     func body(content: Content) -> some View {
         content
-            .dragContainer(for: VaultItemTransfer.self, itemID: \.path) { draggedPaths in draggedPaths.map(entries.draggedItem(forRawPath:)) }
+            .dragContainer(for: VaultItemTransfer.self, itemID: \.path) { draggedPaths in
+                noteDragged(draggedPaths)
+                return draggedPaths.map(entries.draggedItem(forRawPath:))
+            }
             .dragContainerSelection(chosenRawPaths)
     }
 }

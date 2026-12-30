@@ -72,7 +72,7 @@ final class PDFPictureToolbar {
     /// Keeps the bar beside the picture as the page scrolls or zooms, or as the picture changes.
     func followPicture() {
         guard isShown else { return }
-        if let rectangle = targetRect() { toolbar?.follow(rectangle) } else { dismiss() }
+        if let rectangle = targetRect() { toolbar?.follow(rectangle) } else { toolbar?.hide(animated: false) }
     }
 
     // MARK: The commands

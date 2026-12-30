@@ -125,7 +125,7 @@ struct TabOverviewCard: View {
         let relativeVelocity = GestureMotion.relativeVelocity(velocity: CGVector(dx: velocity, dy: 0), from: CGPoint(x: swipeOffset, y: 0),
                                                               to: CGPoint(x: end, y: 0))
         closeCount += 1
-        withAnimation(GraphiteMotion.thrown(relativeVelocity: relativeVelocity)) { swipeOffset = end } completion: { closeAfterSwipe() }
+        withAnimation(GraphiteMotion.thrownAway(relativeVelocity: relativeVelocity)) { swipeOffset = end } completion: { closeAfterSwipe() }
     }
 
     /// A tab whose file could not be saved stays open, so its card comes back; a closed tab's card is gone by then.

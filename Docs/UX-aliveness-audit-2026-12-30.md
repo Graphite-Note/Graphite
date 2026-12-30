@@ -650,3 +650,157 @@ The build slots were busy for long stretches and my last batch never started. No
 
 ## To check on a device
 In one run, opening a note highlighted the row and started the slide about 0.75 s later. This was a Debug build in the simulator; the open smoothness item in `Docs/iPhone-UX-todo.md` covers measuring it.
+
+---
+
+# Round 2 motion audit: sheets, search, progress, plugins, scanning, drops
+
+Read from code; nothing was built, run or seen on screen. Paths are under `Sources/GraphiteUI/`. Strongest first.
+
+### R1. Sidebar search blinks between "No matches" and a spinning "Searching…" on each letter
+- Platforms: iPhone, iPad, Mac
+- Today: while there are no results, `isSearching` is `searchedQuery != query` (`VaultSidebar.swift:755-757`), true from the keystroke until the typing pause and the search end. The row becomes a spinner with "Searching…" at once (`SidebarSearchEmptyState.swift:30`, `:50`), then "No matches" again. On the phone the whole no-results block with its wider-search rows is swapped out too (`SidebarSearchSuggestionList.swift:118-124`).
+- Should: the last answer stays while the next is found; the spinner shows only when a search is really slow.
+- Fix: keep the last settled state until the new search ends, and switch to `.searching` only after `DelayedAppearance.delaySeconds`. S.
+
+### R2. A picture or file dropped on a note being read gives no sign at all
+- Platforms: iPad, Mac, iPhone
+- Today: `.onDrop(..., isTargeted: nil)` (`MarkdownPane.swift:159`), so nothing lights while the drag is held. The item is added at the end of the note (`WorkspaceMovesAndDrops.swift:49-64`), usually off screen, with no scroll, notice or haptic. It looks as if the drop failed.
+- Should: the page shows it will take the item ("Add to end of note"), and afterwards shows where it went.
+- Fix: bind `isTargeted` to a ring or bottom label; after insertion scroll to the end or show a notice with a commit haptic. S to M.
+
+### R3. A plugin block collapses to a hairline, then jumps to its height
+- Platforms: iPhone, iPad, Mac (Reading view and embedded views)
+- Today: the "drawing" row is at least 44 pt, then `.drawn` uses `.frame(height: max(height, 1))` (`CommunityPluginReadingBlocks.swift:382`, `:428`). On a first drawing `height` is 0 until the web view measures (`:193`, `:197`), so the text below jumps up and then down.
+- Should: the placeholder keeps its room until the height is known, then the block grows once.
+- Fix: keep the spinner row, or `minimumTarget` height, while `height == 0`; fade the content in and animate the height with `.control`. S.
+
+### R4. The "Preparing the scan…" cover cuts in and cuts away
+- Platforms: iPhone, iPad
+- Today: a bare `if processing.isProcessing` over the note, with no transition or animation (`DocumentScanPresentation.swift:50`, `:60`). The dim and card appear in one frame as the scanner closes and vanish in one frame as the PDF embed lands. The New button also swaps to a spinner instantly (`NewItemPicker.swift:298`). No haptic on finishing.
+- Should: the dim fades, the card scales in, and both leave the same way, with a light tap when the page arrives.
+- Fix: `.transition(.opacity.combined(with: .scale(scale: 0.96)))` and `.animation(GraphiteMotion.animation(for: .surface), value: processing.isProcessing)`. S.
+
+### R5. Community plugin list moves under your finger while it loads
+- Platforms: iPhone, iPad, Mac
+- Today: the loading spinner is the first row of the list (`CommunityPluginSettings.swift:361`). Graphite's own plugins appear below it first (`:415`), and when Obsidian's directory arrives the spinner row is removed, so every row, with its Install button, jumps up one.
+- Should: rows already shown do not move.
+- Fix: put the spinner in the "Obsidian's Community Plugins" section, where its rows will arrive. S.
+
+### R6. Installing a plugin: the button blinks to a spinner and comes back as "Update"
+- Platforms: iPhone, iPad, Mac
+- Today: `installButton` swaps `ProgressView` for the button with no motion (`CommunityPluginSettings.swift:398-406`). On success it reads "Update", as if something newer were waiting; the only confirmation is a caption that appears under the description.
+- Should: the button stretches into progress, ticks ("Installed" with a check), then settles; a success haptic.
+- Fix: one button view with `contentTransition(.symbolEffect(.replace))` and a brief installed state; `HapticMoment.commit`. S.
+
+### R7. The quick switcher's panel snaps to a new height as you type, on the phone sometimes twice
+- Platforms: iPhone most, iPad, Mac
+- Today: the height is `min(max(resultsHeight, 52), max)` with no animation (`QuickPalette.swift:276`), so the panel's edge jumps with each result count. On the phone, files are stored first and headings later (`QuickSwitcher.swift:58`, `:63`), and until then the previous query's headings stay listed (`QuickSwitcherHeadings.swift:50-52`).
+- Should: the panel grows and shrinks with a short spring, once per query.
+- Fix: animate the frame height keyed on row ids (touch only, none under Reduce Motion); drop or publish headings together with the files. S.
+
+### R8. Holding a drag over a folder in the library never opens it, and its highlight snaps
+- Platforms: iPad, iPhone, Mac
+- Today: the file tree spring-opens a folder held under a drag (`FolderRowDrops.swift:48-55`); the library grid and tiles have no spring loading anywhere. The target mark is an instant `isHidden` toggle (`LibraryGridCell.swift:69`, `LibraryGridDragAndDrop.swift:119-123`, `LibraryTile.swift:89-91`).
+- Should: as in Files, the folder swells a little, and after a rest it opens so deeper folders can be reached.
+- Fix: spring the highlight and scale the artwork to about 1.06; a timed open using `FolderSpringLoading.delay`. S for the highlight, M for opening.
+
+### R9. Spinners flash in sheets for waits too short to notice
+- Platforms: iPhone, iPad, Mac
+- Today: undelayed spinners in Move (`MoveSheet.swift:90`), Versions (`ConflictVersionsSheet.swift:113`, `:266`), the PDF export preview (`NotePDFExportSheet.swift:164`) and Share (`NoteShareSheet.swift:81`). They blink while the sheet is still rising. The app already has `appearsAfterDelay()`.
+- Should: nothing for the first 0.3 s, then a fade.
+- Fix: add `.appearsAfterDelay()` to each. S.
+
+### R10. "New Folder" in the Move sheet makes the tree jump
+- Platforms: iPhone, iPad, Mac
+- Today: `askForNewFolder` opens the parent and inserts the name field without animation (`MoveSheet.swift:161-166`), and cancel removes it the same way (`:157`). The chevron beside it does animate the same opening.
+- Should: the rows part and the field slides out from under its folder.
+- Fix: wrap both in `withAnimation(GraphiteMotion.animation(for: .control))`. S.
+
+### R11. A finished transcript card changes in one frame
+- Platforms: iPhone, iPad, Mac
+- Today: the card animates only when it appears or leaves (`WindowActivity.swift:41`). From "Transcribing" to saved or failed, the bar vanishes, Cancel becomes Open and a cross, and the card's height changes, all as a cut with no haptic (`RecordingTranscriptSheet.swift:100-150`).
+- Should: the card resizes with a spring, the buttons cross-fade, and a tick is felt when it is saved.
+- Fix: `.animation(..., value: transcript.stage` kind`)` on the card, not on the progress fraction; success feedback on `.saved`. S.
+
+### R12. The PDF export preview flickers with each option
+- Platforms: iPhone, iPad, Mac
+- Today: each option change redraws (`NotePDFExport.swift:49`); the preview drops to half opacity in one frame (`NotePDFExportSheet.swift:177`) and the new pages replace the old as a cut. Tapping the Downscale stepper strobes it.
+- Should: the old pages stay, dim only if the wait is long, and cross-fade to the new ones; a change of orientation reshapes the page.
+- Fix: delay the dim by 0.3 s and animate opacity and `previewPages` with `.control`. S.
+
+### R13. Choosing another app in Import swaps the whole form as a cut
+- Platforms: iPhone, iPad, Mac
+- Today: the "From" picker switches between export steps, the Notion token form and the Airtable form with no animation (`NoteAppImportSheet.swift:43`, `:49`, `:72`).
+- Should: the old sections fade out and the new ones settle in.
+- Fix: a `Binding.animation(GraphiteMotion.animation(for: .control))` on the picker. S.
+
+---
+
+# Round 2: editor, reading blocks, PDF, presentation
+
+Read-only audit of the tree with round 1 built, from the code; nothing was built or run. Strongest first.
+Paths are under `Sources/GraphiteUI/`.
+
+## E1. The suggestion list jumps from above the line to below it while you type
+- Platforms: iPhone, iPad, Mac
+- Today: `CompletionPopup.swift:141` picks the side again at every keystroke from the current `itemCount`. Near the bottom of the screen (the usual place, above the keyboard) a long list opens above the cursor. As the query narrows to one or two results it "fits below" and jumps across the line, under the finger reaching for it. Nothing animates the move (`:65` animates `isVisible` only).
+- Should: the side is chosen once, when the list opens, and kept until it closes. The height changes from the edge at the cursor.
+- Fix: keep `opensAbove` with the open list (in `CompletionModel` or overlay state, reset when `isVisible` goes false) and pass it to `CompletionPopupPlacement` as a preference. Drop it only if that side has no room for one row. Test with the placement struct.
+- Effort: S
+
+## E2. The suggestion list slides right with every letter typed
+- Platforms: iPad, Mac (the iPhone's list fills the width)
+- Today: the editors pass the live caret (`NativeMarkdownEditor.swift:1201`, `NativeMarkdownEditorMac.swift:1168`), and `CompletionPopup.swift:137` sets `x = caret.minX - 12`. The whole list, names included, moves one glyph per keystroke and leaps left when the line wraps.
+- Should: it stays where the query starts (`[[`, `#`, `/`), as Obsidian and Xcode do.
+- Fix: keep the first caret x of the open list (same place as E1); or ask for the caret rect of the context's replacement start. It still follows scrolling in y.
+- Effort: S
+
+## E3. Slides cut from one to the next, and a swipe does not follow the finger
+- Platforms: iPad, iPhone, Mac, external display
+- Today: `NoteSlideView.swift:35` swaps the content with no transition; `PresentationTouchSurface.swift:122-134` uses `UISwipeGestureRecognizer`, so nothing moves until the finger has finished and then the slide is replaced. The later parts of a tall slide cut the same way instead of scrolling.
+- Should: the next slide comes from the right and the previous from the left, the drag carries the slide with it and keeps its speed, and it springs back if let go early. The first and last slides give a little. Parts of a tall slide glide up. Reduce Motion gives a short fade.
+- Fix: a direction-aware transition keyed on the slide index for keys, taps and the audience screen; replace the swipes with a pan that offsets the slide (one finger, or two while fingers draw). The Pencil's marks must move with their slide.
+- Effort: M (transition alone: S)
+
+## E4. PDF page thumbnails repaint in place when pages are moved, deleted or added
+- Platforms: iPad, iPhone, Mac
+- Today: rows are identified by page number (`PDFPagesSidebar.swift:81`, `ForEach(..., id: \.self)`) and no page command animates (`PDFPane.swift:728-757`). After a drag, Move Up or Down, Delete, Duplicate or Undo, the pictures in the rows just change, so you cannot see where the page went. During a drag only a blue line shows (`PDFPageListDrop.swift:368`); the dragged row stays at full strength and no room opens.
+- Should: the moved page travels to its place, deleted pages shrink away and the rest close up, new pages grow in. The dragged row dims and neighbours part at the insertion line.
+- Fix: identify rows by the page object (still lazy), animate on `pageListVersion` with `GraphiteMotion`, offset rows around `insertionIndex`.
+- Effort: M
+
+## E5. An embedded part of a PDF page shoves the text down when it arrives, again on each scroll back
+- Platforms: all, Reading view (Live Preview already keeps the block's height)
+- Today: `PDFEmbed.swift:120-121` holds 60 points with a spinner, then puts in the picture at its full height. `picture` is `@State` and the cache is in an actor (`PDFRegionPictures.swift`), so a view the lazy stack builds again starts at 60 points even when the picture is cached. The text under the finger jumps.
+- Should: the room is the picture's size before it is drawn, and the picture fades in, as image embeds do (`MarkdownPreview.swift:4362-4391`).
+- Fix: remember each place's part size and page width in a main-actor table (as `ReadingPictureShapes`), lay the placeholder out with `PDFRegionPictureLayout`, and fade in.
+- Effort: S
+
+## E6. The floating selection bar springs in but vanishes in one frame
+- Platforms: iPad, iPhone (lasso, pictures, shapes, on PDF pages and drawings)
+- Today: `FloatingSelectionToolbar.swift:96-105` scales and fades in; `hide()` at `:129-133` sets `isHidden` and `alpha = 0` at once. Tapping away or tapping the selection again cuts it.
+- Should: it shrinks and fades back with the same spring. Hiding while the selection is dragged or scrolled off can stay quick.
+- Fix: animate alpha and scale in `dismiss` with `.beginFromCurrentState`, set `isHidden` on completion, and keep `isShown` false as soon as hiding starts.
+- Effort: S
+
+## E7. The iPhone's Aa and block panels replace the keyboard in one frame
+- Platforms: iPhone
+- Today: `MarkdownTextViewKeyboardPanels.swift:36-42` sets `inputView` and calls `reloadInputViews()`; `PhoneKeyboardBar.swift:247` asks for no motion on first showing. Keys become panel, and panel becomes keys, as a cut.
+- Should: the panel rises from the bar over the keys and sinks again when the keyboard comes back.
+- Fix: after the reload, spring the panel's content up from a small offset with a fade (and fade out before restoring the keyboard). Nothing under Reduce Motion beyond the fade. Check on screen that the keyboard height does not move the note.
+- Effort: M
+
+## E8. A diagram in Live Preview and a PDF part pop in, while pictures fade
+- Platforms: all
+- Today: `LivePreviewDiagram.swift:39-55` goes from `Color.clear` to the drawn diagram with no animation; `PDFEmbed.swift:100-122` does the same from the spinner.
+- Should: the same fade into the kept room that pictures have. A diagram redrawn for an edit or a text size change does not fade again.
+- Fix: `withAnimation(GraphiteMotion.spring(for: .control))` on the first preparation only.
+- Effort: S
+
+## E9. The presentation's corner controls never brighten
+- Platforms: iPad, iPhone, Mac
+- Today: `NotePresentationScreen.swift:145-166` says "Faint until touched" but the opacity is a fixed 0.55, so a hovering pointer or Pencil, or a finger on End, gets only the button's own press on a faint button.
+- Should: full strength on hover or touch, fading back after a moment.
+- Fix: a hover and press state on the `HStack`, animated.
+- Effort: S

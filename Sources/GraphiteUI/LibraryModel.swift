@@ -5,7 +5,7 @@
  * Description: The library of one window: the folder shown as a grid, its listing, the filter, the
  *
  * Authors: Bahey Shalash
- * Version: 0.14
+ * Version: 0.15
  * Date: 30/12/2026
  */
 
@@ -57,6 +57,8 @@ final class LibraryModel {
     @ObservationIgnored private(set) var pendingArrival: LibraryArrivalSide?
     /// Where the tile of the file being opened stands in the window.
     @ObservationIgnored var openingTileFrame: CGRect?
+    /// What the grid's own drag carries: a folder among them does not open under it.
+    @ObservationIgnored var draggedRawPaths: Set<String> = []
     private(set) var items: [VaultEntry] = []
     /// Whether the folder shown has been listed: false from the moment it is chosen until its listing arrives (or fails),
     /// so a folder being listed is not shown as an empty one.

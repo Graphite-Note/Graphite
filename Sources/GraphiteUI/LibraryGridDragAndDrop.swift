@@ -6,8 +6,8 @@
  *              on its folder tiles and on the folder it shows.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 #if os(iOS)
@@ -31,7 +31,9 @@ extension LibraryGridController: UICollectionViewDragDelegate {
     /// What a drag that starts on `entry` carries.
     func draggedItems(from entry: VaultEntry) -> [UIDragItem] {
         guard let entries = inputs?.entries else { return [] }
-        return draggedEntries(from: entry).map { draggedEntry in
+        let dragged = draggedEntries(from: entry)
+        inputs?.library.draggedRawPaths = Set(dragged.map(\.path.rawValue))
+        return dragged.map { draggedEntry in
             let provider = NSItemProvider()
             let draggedItem = entries.draggedItem(forRawPath: draggedEntry.path.rawValue)
             provider.register(draggedItem)
@@ -46,6 +48,10 @@ extension LibraryGridController: UICollectionViewDragDelegate {
         guard let cell = collectionView?.visibleCells.lazy.compactMap({ cell in cell as? LibraryGridCell }).first(where: { cell in cell.entry?.path == path }),
               let snapshot = cell.contentView.snapshotView(afterScreenUpdates: false) else { return nil }
         return UIDragPreview(view: snapshot, parameters: Self.previewParameters(for: cell))
+    }
+
+    func collectionView(_ collectionView: UICollectionView, dragSessionDidEnd session: any UIDragSession) {
+        inputs?.library.draggedRawPaths = []
     }
 
     func collectionView(_ collectionView: UICollectionView, dragPreviewParametersForItemAt indexPath: IndexPath) -> UIDragPreviewParameters? {
@@ -69,6 +75,10 @@ final class LibraryGridDropping: NSObject, UIDropInteractionDelegate {
     private weak var grid: LibraryGridController?
     /// The folder tile the drag is over.
     private(set) var targetedFolder: VaultPath?
+    /// The rest before the targeted folder opens.
+    private var springLoading: Task<Void, Never>?
+    /// Times that rest; a test gives one it steps.
+    var clock: any ApplicationClock = LiveApplicationClock()
 
     init(grid: LibraryGridController) {
         self.grid = grid
@@ -119,7 +129,22 @@ final class LibraryGridDropping: NSObject, UIDropInteractionDelegate {
     private func mark(_ folder: VaultPath?) {
         guard folder != targetedFolder else { return }
         targetedFolder = folder
+        openAfterRest(folder)
         for case let cell as LibraryGridCell in grid?.collectionView?.visibleCells ?? [] { cell.isDropTargeted = folder != nil && cell.entry?.path == folder }
+    }
+
+    /// Opens a folder a drag rests on, as Files does, so the folders inside it can be reached.
+    private func openAfterRest(_ folder: VaultPath?) {
+        springLoading?.cancel()
+        springLoading = nil
+        guard let folder, let inputs = grid?.inputs, LibraryFolderSpringLoading.opens(folder, draggedRawPaths: inputs.library.draggedRawPaths) else { return }
+        springLoading = Task { [weak self, clock] in
+            do { try await clock.sleep(for: FolderSpringLoading.delay) } catch { return } // The drag moved on.
+            guard let self, self.targetedFolder == folder, let inputs = self.grid?.inputs,
+                  let entry = inputs.items.first(where: { entry in entry.path == folder }) else { return }
+            self.mark(nil)
+            inputs.actions.open(entry)
+        }
     }
 
     /// A tile scrolled on screen under a drag shows the mark if it is the folder's.

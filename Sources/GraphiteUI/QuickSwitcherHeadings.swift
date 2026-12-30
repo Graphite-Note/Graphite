@@ -6,8 +6,8 @@
  *              reached without typing "#".
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 01/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -20,6 +20,22 @@ enum QuickSwitcherHeadingRows {
     /// The most headings listed from one note.
     static let maximumPerNote = 2
     static let sectionTitle = "Headings"
+
+    /// The headings found for an earlier query that still hold every word of `query`, their matched characters found again:
+    /// shown with the files of the new query until its own headings arrive, so the panel changes its height once, and no
+    /// heading stays listed that the field no longer names.
+    static func stillMatching(_ headings: [QuickSwitcherHeadingMatch], query: String) -> [QuickSwitcherHeadingMatch] {
+        let trimmedQuery = query.trimmingCharacters(in: .whitespaces)
+        let words = trimmedQuery.split(separator: " ").map { word in VaultNameMatching.folded(String(word)) }
+        guard trimmedQuery.count >= 2 else { return [] }
+        return headings.filter { heading in
+            let text = VaultNameMatching.folded(heading.heading)
+            return words.allSatisfy { word in text.contains(word) }
+        }.map { heading in
+            QuickSwitcherHeadingMatch(path: heading.path, heading: heading.heading, score: heading.score,
+                                      matchedRanges: FuzzyMatcher.match(trimmedQuery, in: heading.heading)?.matchedRanges ?? [])
+        }
+    }
 
     /// The headings to list, in the order given, without a heading that only repeats the name of its note (the note itself is
     /// listed), with one row for a heading a note holds twice (rows need distinct identifiers) and at most `maximumPerNote` of one note.

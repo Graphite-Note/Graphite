@@ -7,8 +7,8 @@
  *              space it is given.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.6
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -27,6 +27,8 @@ struct NoteSlideView: View {
     var slideIndex = 0
     /// The part of a slide taller than its canvas that is shown (`SlideParts`).
     var part = 0
+    /// Counts the moves between parts, each of which glides.
+    var partMoveCount = 0
     /// Told how the slide's blocks fit its canvas, once they are laid out and whenever that changes.
     var recordParts: ((SlideParts) -> Void)?
     @Environment(\.noteTheme) private var theme
@@ -36,7 +38,7 @@ struct NoteSlideView: View {
             let canvasSize = canvasShape.canvasSize(in: geometry.size)
             let scale = Self.scale(fitting: canvasSize, in: geometry.size)
             NoteSlideCanvas(content: content, root: root, runsFromRightToLeft: runsFromRightToLeft, canvasSize: canvasSize, slideIndex: slideIndex, part: part,
-                            recordParts: recordParts)
+                            partMoveCount: partMoveCount, recordParts: recordParts)
                 .frame(width: canvasSize.width, height: canvasSize.height)
                 .scaleEffect(scale)
                 .frame(width: geometry.size.width, height: geometry.size.height)
@@ -87,6 +89,7 @@ struct NoteSlideCanvas: View {
     var slideIndex = 0
     /// The part of the blocks shown when they take more than one.
     var part = 0
+    var partMoveCount = 0
     var recordParts: ((SlideParts) -> Void)?
     /// The height of the blocks at full size, measured as they are laid out.
     @State private var contentHeight: CGFloat = 0
@@ -144,8 +147,10 @@ struct NoteSlideCanvas: View {
             SlideContinuationFade(fadesTop: isInParts && shownPart > 0, fadesBottom: isInParts && shownPart < parts.count - 1,
                                   fadeHeight: Self.continuationFadeHeight)
         }
+        // A tall slide's next part glides up; the Mac and Reduce Motion show it at once.
+        .animation(GraphiteMotion.commandAnimation(for: .surface), value: partMoveCount)
         .slideEnvironment(columnWidth: columnWidth, columnHeight: columnHeight)
-        .onChange(of: LaidOutSlide(slideIndex: slideIndex, parts: parts), initial: true) { _, laidOutSlide in
+        .onChange(of: LaidOutSlide(slideIndex: slideIndex, parts: parts, isRecorded: recordParts != nil), initial: true) { _, laidOutSlide in
             if contentHeight > 0 { recordParts?(laidOutSlide.parts) }
         }
     }
@@ -154,6 +159,8 @@ struct NoteSlideCanvas: View {
     private struct LaidOutSlide: Equatable {
         let slideIndex: Int
         let parts: SlideParts
+        /// A slide drawn beside the shown one records nothing until it is the one shown.
+        let isRecorded: Bool
     }
 }
 

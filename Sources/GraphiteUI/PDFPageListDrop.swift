@@ -4,11 +4,12 @@
  * Layer: UI
  * Description: A PDF dropped onto the page list of a PDF's sidebar: where its pages go (before the first page, between
  *              two pages, after the last), the line that shows it while dragging, reading the dropped PDFs, and
- *              inserting their pages as one undo step; a page of the list dragged to another place in it moves there.
+ *              inserting their pages as one undo step; a page of the list dragged to another place in it moves there, the
+ *              rows parting around the place and the dragged row dimmed.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 29/12/2026
+ * Version: 0.6
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -53,6 +54,12 @@ enum PDFPageListInsertion {
     }
 }
 
+/// A row of the page list as it is laid out: its page and its frame.
+struct PDFPageListRowFrame: Equatable {
+    let pageIndex: Int
+    let frame: CGRect
+}
+
 /// A drag of PDFs over the page list: the place its pages would go, which the line shows, and where the rows stand.
 /// The rows' frames are kept out of observation: they change as the list is laid out, which must not redraw the list.
 @MainActor
@@ -62,6 +69,23 @@ final class PDFPageListDropTargeting {
     var insertionIndex: Int?
     /// Each laid-out row's frame in the list's coordinates, by page index.
     @ObservationIgnored var rowFrames: [Int: CGRect] = [:]
+    /// Which row recorded each frame, so a row that goes does not take away the frame of the one now at its place.
+    @ObservationIgnored private var rowsByPageIndex: [Int: Int] = [:]
+    /// The page of this list being dragged, and whether the drag over the list is a page.
+    var draggedPageIndex: Int?
+    var carriesPage = false
+
+    func record(_ row: PDFPageListRowFrame, ofRow identifier: Int) {
+        rowFrames[row.pageIndex] = row.frame
+        rowsByPageIndex[row.pageIndex] = identifier
+    }
+
+    func forget(row identifier: Int) {
+        for (pageIndex, row) in rowsByPageIndex where row == identifier {
+            rowFrames[pageIndex] = nil
+            rowsByPageIndex[pageIndex] = nil
+        }
+    }
 
     func target(_ insertionIndex: Int?) {
         if self.insertionIndex != insertionIndex { self.insertionIndex = insertionIndex }
@@ -303,6 +327,14 @@ struct PDFPageListDropDelegate: DropDelegate {
     }
 
     func dropEntered(info: DropInfo) {
+        #if os(macOS)
+        targeting.carriesPage = NSPasteboard(name: dragPasteboard).types?.contains(.graphitePDFPage) == true
+        if let page = PDFPageListDropReader.draggedPage(on: NSPasteboard(name: dragPasteboard)), page.sessionIdentifier == session.identifier {
+            targeting.draggedPageIndex = page.pageIndex
+        }
+        #else
+        targeting.carriesPage = PDFPageListDropReader.carriesPage(info.itemProviders(for: PDFPageListDropReader.acceptedTypes))
+        #endif
         targeting.target(insertionIndex(for: info))
     }
 

@@ -4,11 +4,11 @@
  * Layer: UI
  * Description: The iPhone's writing panels in the keyboard's place: the note's text view, or the table cell's editor
  *              inside it, takes a panel as its input view, and a tap on the text, or the keyboard going away, brings the
- *              keyboard back.
+ *              keyboard back. The panel rises over the keys and sinks before they return.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 03/12/2026
+ * Version: 0.2
+ * Date: 30/12/2026
  */
 
 #if canImport(UIKit)
@@ -37,9 +37,26 @@ extension MarkdownTextView {
             if previousHost.isFirstResponder { previousHost.reloadInputViews() }
         }
         keyboardPanelHost = panel == nil ? nil : host
-        guard host.inputView !== panel else { return }
+        guard let panel else { return sinkKeyboardPanel(of: host) }
+        // One that was sinking comes back up.
+        guard host.inputView !== panel else { return KeyboardPanelMotion.settle(panel) }
         host.inputView = panel
-        if host.isFirstResponder { host.reloadInputViews() }
+        guard host.isFirstResponder else { return }
+        host.reloadInputViews()
+        KeyboardPanelMotion.raise(panel)
+    }
+
+    /// Sinks the panel `host` shows and then brings the keyboard back, unless a panel was asked for again meanwhile.
+    private func sinkKeyboardPanel(of host: UITextView) {
+        guard let panel = host.inputView else { return }
+        let restore = { [weak self, weak host] in
+            guard let self, let host, host.inputView === panel, keyboardPanelHost !== host else { return }
+            host.inputView = nil
+            if host.isFirstResponder { host.reloadInputViews() }
+            KeyboardPanelMotion.settle(panel)
+        }
+        guard host.isFirstResponder, panel.window != nil else { return restore() }
+        KeyboardPanelMotion.lower(panel, completion: restore)
     }
 
     /// A tap on the text while a panel is up: the keyboard comes back, and the bar's lit button goes out.
@@ -69,6 +86,35 @@ extension MarkdownTextView {
     func keyboardPanelHostDidEndEditing(_ cellEditor: UITextView) {
         if keyboardPanelHost === cellEditor { keyboardPanelDidClose() }
         builtPhoneKeyboardBar?.noteDidChange()
+    }
+}
+
+/// How a panel comes and goes: what is on it moves a little way up from the bar, or back down, as it fades. Under Reduce
+/// Motion it only fades. The panel itself stays where the keyboard's room is, so the note does not move.
+@MainActor
+enum KeyboardPanelMotion {
+    /// How far the panel's content travels.
+    static let offset: CGFloat = 44
+
+    static func raise(_ panel: UIView) {
+        place(panel, isShown: false)
+        UIView.animate(GraphiteMotion.spring(for: .control)) { settle(panel) }
+    }
+
+    static func lower(_ panel: UIView, completion: @escaping () -> Void) {
+        UIView.animate(GraphiteMotion.spring(for: .control), changes: { place(panel, isShown: false) }, completion: completion)
+    }
+
+    static func settle(_ panel: UIView) {
+        place(panel, isShown: true)
+    }
+
+    private static func place(_ panel: UIView, isShown: Bool) {
+        let transform = isShown || GraphiteMotion.isReduced ? CGAffineTransform.identity : CGAffineTransform(translationX: 0, y: offset)
+        for content in panel.subviews {
+            content.transform = transform
+            content.alpha = isShown ? 1 : 0
+        }
     }
 }
 

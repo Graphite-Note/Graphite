@@ -3,10 +3,10 @@
  * --------------------
  * Layer: UI
  * Description: A PDF embedded in a note: the viewer of its pages, or, for a link to a highlight or a rectangle, a picture
- *              of that part of the page, which opens the PDF there.
+ *              of that part of the page, which opens the PDF there. A part seen before has its room before it is drawn.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 30/12/2026
  */
 
@@ -46,6 +46,7 @@ struct PDFEmbed: View {
 
     /// The pictures drawn last, kept for every embed while notes are scrolled and rebuilt.
     private static let pictures = PDFRegionPictures()
+    private static let shapes = PDFRegionShapes()
 
     @Environment(\.embeddedFileChangeCounts) private var embeddedFileChangeCounts
     @Environment(\.embeddedFilesDrawingVersion) private var embeddedFilesDrawingVersion
@@ -72,7 +73,12 @@ struct PDFEmbed: View {
             guard let area else { return }
             let drawnPicture = await Self.pictures.picture(of: area, inFileAt: location)
             guard !Task.isCancelled else { return }
-            picture = drawnPicture
+            // Fades in the first time this part is drawn; one drawn before, or drawn again as its file changes, does not.
+            let isFirstDrawing = !isPrinted && Self.shapes.shape(of: area, inFileAt: location) == nil
+            if let drawnPicture {
+                Self.shapes.remember(drawnPicture, of: area, inFileAt: location)
+            }
+            withAnimation(isFirstDrawing ? GraphiteMotion.spring(for: .control) : nil) { picture = drawnPicture }
             isPictureUnavailable = drawnPicture == nil
         }
     }
@@ -100,11 +106,20 @@ struct PDFEmbed: View {
     private static let cornerRadius = GraphiteChrome.blockCornerRadius
 
     @ViewBuilder private func regionPicture(of place: PDFLinkPlace) -> some View {
-        if let picture {
+        // The size it is drawn at, or was when it was last seen: a lazy stack makes this view again as it scrolls back.
+        let shape = picture.map { picture in PDFRegionShape(partSize: picture.size, pageWidth: picture.shownPageWidth) }
+            ?? Self.shapes.shape(of: place, inFileAt: location)
+        if let shape {
             Button { follow(WikiLinkResolver.markdownTarget(for: path, fragment: place.fragment)) } label: {
                 VStack(alignment: .leading, spacing: 6) {
-                    PDFRegionPictureLayout(partSize: picture.size, pageWidth: picture.shownPageWidth) {
-                        Image(decorative: picture.image, scale: 1).resizable()
+                    PDFRegionPictureLayout(partSize: shape.partSize, pageWidth: shape.pageWidth) {
+                        ZStack {
+                            if let picture {
+                                Image(decorative: picture.image, scale: 1).resizable()
+                            } else {
+                                Rectangle().fill(.quaternary.opacity(0.4)).overlay { ProgressView() }.appearsAfterDelay()
+                            }
+                        }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
                     .overlay(RoundedRectangle(cornerRadius: Self.cornerRadius).strokeBorder(.separator))
@@ -115,7 +130,7 @@ struct PDFEmbed: View {
             }
             .buttonStyle(.plain)
             .help("Open \(path.name) here")
-            .accessibilityLabel(picture.text.isEmpty ? caption(of: place) : "\(picture.text), \(caption(of: place))")
+            .accessibilityLabel((picture?.text).flatMap { text in text.isEmpty ? nil : "\(text), \(caption(of: place))" } ?? caption(of: place))
             .accessibilityHint("Opens the PDF at this place")
         } else {
             ProgressView().frame(maxWidth: .infinity, minHeight: Self.placeholderHeight)
@@ -163,6 +178,37 @@ private struct PDFPageOnSlide: View {
             isUnreadable = drawnPicture == nil
         }
     }
+}
+
+/// The size of a drawn part of a page and of its page, in points.
+struct PDFRegionShape: Equatable {
+    let partSize: CGSize
+    let pageWidth: CGFloat
+}
+
+/// The sizes of the parts drawn, by file and place, asked as an embed is laid out.
+@MainActor
+final class PDFRegionShapes {
+    private static let rememberedPartCount = 500
+
+    private final class Entry {
+        let shape: PDFRegionShape
+        init(_ shape: PDFRegionShape) { self.shape = shape }
+    }
+
+    private let entries = NSCache<NSString, Entry>()
+
+    init() { entries.countLimit = Self.rememberedPartCount }
+
+    func shape(of place: PDFLinkPlace, inFileAt location: URL) -> PDFRegionShape? {
+        entries.object(forKey: Self.key(place, location))?.shape
+    }
+
+    func remember(_ picture: PDFRegionPicture, of place: PDFLinkPlace, inFileAt location: URL) {
+        entries.setObject(Entry(PDFRegionShape(partSize: picture.size, pageWidth: picture.shownPageWidth)), forKey: Self.key(place, location))
+    }
+
+    private static func key(_ place: PDFLinkPlace, _ location: URL) -> NSString { "\(location.path)#\(place.fragment)" as NSString }
 }
 
 /// Gives the picture of a part of a page the size it has with its whole page at the column's

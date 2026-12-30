@@ -5,8 +5,8 @@
  * Description: Settings > Community Plugins: turning plugins on for the vault, installing, browsing and removing them.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.16
- * Date: 23/12/2026
+ * Version: 0.17
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -341,6 +341,8 @@ struct CommunityPluginBrowser: View {
     @State private var loadingProblem: String?
     @State private var isLoading = true
     @State private var installingIdentifier: String?
+    /// The plugins installed or updated while the browser is open, whose buttons say so rather than offer an update.
+    @State private var installedIdentifiers: Set<String> = []
     @State private var outcomes: [String: String] = [:]
 
     private var host: CommunityPluginHost { workspace.communityPlugins }
@@ -358,7 +360,6 @@ struct CommunityPluginBrowser: View {
     var body: some View {
         NavigationStack {
             List {
-                if isLoading { ProgressView() }
                 if !matchingGraphiteEntries.isEmpty {
                     Section("Graphite") {
                         ForEach(matchingGraphiteEntries) { entry in row(for: entry) }
@@ -367,6 +368,8 @@ struct CommunityPluginBrowser: View {
                 Section {
                     if let loadingProblem { Text(loadingProblem).foregroundStyle(.secondary) }
                     ForEach(matchingEntries) { entry in row(for: entry) }
+                    // Where the directory's rows will arrive, so no row already shown moves when it goes.
+                    if isLoading { ProgressView().frame(maxWidth: .infinity) }
                 } header: {
                     if !graphiteEntries.isEmpty { Text("Obsidian's Community Plugins") }
                 }
@@ -396,14 +399,9 @@ struct CommunityPluginBrowser: View {
     }
 
     @ViewBuilder private func installButton(for entry: CommunityPluginDirectoryEntry) -> some View {
-        let isInstalled = host.inventory.plugins.contains { plugin in plugin.id == entry.id }
-        if installingIdentifier == entry.id {
-            ProgressView()
-        } else {
-            Button(isInstalled ? "Update" : "Install") { Task { await install(entry) } }
-                .buttonStyle(.bordered)
-                .disabled(installingIdentifier != nil)
-        }
+        let phase = CommunityPluginInstallPhase(isInstalled: host.inventory.plugins.contains { plugin in plugin.id == entry.id },
+                                                isInstalling: installingIdentifier == entry.id, wasJustInstalled: installedIdentifiers.contains(entry.id))
+        CommunityPluginInstallButton(phase: phase, isOtherInstalling: installingIdentifier != nil) { Task { await install(entry) } }
     }
 
     private func loadDirectory() async {
@@ -431,6 +429,7 @@ struct CommunityPluginBrowser: View {
             let compatibility = host.inventory.plugins.first { plugin in plugin.id == entry.id }?.compatibility
             var outcome = "Installed version \(installation.manifest.version)."
             if installation.isOlderReleaseForCompatibility { outcome += " An older release, because the newest needs a newer plugin API than Graphite provides." }
+            installedIdentifiers.insert(entry.id)
             outcomes[entry.id] = CommunityPluginTurningOn.installationOutcome(outcome, compatibility: compatibility,
                 isTurnedOn: host.enabledList.isEnabled(entry.id), isRunning: host.loadStates[entry.id] == .loaded)
         } catch {

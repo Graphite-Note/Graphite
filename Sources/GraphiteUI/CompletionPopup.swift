@@ -4,14 +4,16 @@
  * Layer: UI
  * Description: The list of link, tag, property and slash command suggestions beside the cursor: where it goes in the
  *              pane, as wide as the phone's screen on an iPhone, and how it springs in and out; on the Mac it is there
- *              at once, in rows of a menu's height.
+ *              at once, in rows of a menu's height. The side of the line and the left edge are chosen as the list opens
+ *              and held until it closes.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 30/12/2026
  */
 
 import SwiftUI
+import GraphiteCore
 
 /// Link suggestions over the note, next to the cursor. A view of its own: read in the pane's
 /// body, the suggestions, which change at every keystroke, rebuilt the whole pane. On a phone
@@ -25,20 +27,26 @@ struct CompletionPopupOverlay: View {
     /// The height of a row's line of text at the reader's text size: at the largest sizes a fixed 48-point row cut the
     /// suggestion's name off at its top and bottom on a phone (checked 2026-12-02). The iPad and the Mac keep the fixed row.
     @ScaledMetric(relativeTo: .body) private var scaledLineHeight = CompletionPopupPlacement.lineHeight
+    /// Where the open list was put, kept while it stays open.
+    @State private var listHold = CompletionListHold()
 
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .topLeading) {
                 if model.isVisible {
                     let isPhone = SettingsDevice.current == .phone
-                    let placement = CompletionPopupPlacement(caret: model.caretRect, paneSize: geometry.size, itemCount: model.items.count,
-                                                             fillsWidth: isPhone, topInset: phoneBarsCoveredInsets.top,
-                                                             bottomInset: phoneBarsCoveredInsets.bottom,
-                                                             rowHeight: isPhone ? CompletionPopupPlacement.rowHeight(lineHeight: scaledLineHeight)
-                                                                                : CompletionPopupPlacement.deviceRowHeight)
+                    let placement = listHold.placement(listStart: model.context?.listStart, caret: model.caretRect) { anchor in
+                        CompletionPopupPlacement(caret: model.caretRect, paneSize: geometry.size, itemCount: model.items.count,
+                                                 fillsWidth: isPhone, topInset: phoneBarsCoveredInsets.top,
+                                                 bottomInset: phoneBarsCoveredInsets.bottom,
+                                                 rowHeight: isPhone ? CompletionPopupPlacement.rowHeight(lineHeight: scaledLineHeight)
+                                                                    : CompletionPopupPlacement.deviceRowHeight, anchor: anchor)
+                    }
                     CompletionPopup(model: model, width: placement.frame.width, height: placement.frame.height)
                         .transition(Self.transition(opensAbove: placement.opensAbove))
                         .offset(x: placement.frame.minX, y: placement.frame.minY)
+                } else {
+                    let _ = listHold.release()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -86,17 +94,26 @@ struct CompletionPopupPlacement: Equatable {
     /// - Parameter bottomInset: The height the keyboard covers over it: the list never opens down behind the keyboard.
     /// - Parameter rowHeight: A row's height, larger than `rowHeight` at the larger text sizes. The list is never shorter
     ///   than one row, and may grow past its usual largest height to show two.
+    /// - Parameter anchor: Where this list was put when it opened. Its side of the line is kept while that side has room
+    ///   for a row, and its left edge stays by where the cursor was then.
     init(caret: CGRect, paneSize: CGSize, itemCount: Int, fillsWidth: Bool = false, topInset: CGFloat = 0, bottomInset: CGFloat = 0,
-         rowHeight: CGFloat = Self.rowHeight) {
+         rowHeight: CGFloat = Self.rowHeight, anchor: CompletionListAnchor? = nil) {
         let width = fillsWidth ? max(paneSize.width - 2 * Self.margin, Self.rowHeight) : CompletionPopup.width
         let largestHeight = max(CompletionPopup.maximumHeight, 2 * rowHeight + Self.padding)
         let wholeHeight = min(largestHeight, CGFloat(itemCount) * rowHeight + Self.padding)
         let roomBelow = paneSize.height - bottomInset - Self.margin - (caret.maxY + Self.gapToCaret)
         let roomAbove = caret.minY - Self.gapToCaret - Self.margin - topInset
-        let x = fillsWidth ? Self.margin : min(max(caret.minX - 12, Self.margin), max(paneSize.width - width - Self.margin, Self.margin))
+        let anchorX = anchor?.caretX ?? caret.minX
+        let x = fillsWidth ? Self.margin : min(max(anchorX - 12, Self.margin), max(paneSize.width - width - Self.margin, Self.margin))
         let height: CGFloat
         let y: CGFloat
-        if wholeHeight <= roomBelow || (wholeHeight > roomAbove && roomBelow >= roomAbove) {
+        let goesBelow: Bool
+        if let held = anchor, (held.opensAbove ? roomAbove : roomBelow) >= rowHeight {
+            goesBelow = !held.opensAbove
+        } else {
+            goesBelow = wholeHeight <= roomBelow || (wholeHeight > roomAbove && roomBelow >= roomAbove)
+        }
+        if goesBelow {
             height = min(wholeHeight, max(roomBelow, rowHeight))
             y = caret.maxY + Self.gapToCaret
             opensAbove = false
@@ -116,8 +133,8 @@ struct CompletionPopup: View {
     var width: CGFloat = CompletionPopup.width
     var height: CGFloat
     @Environment(\.accent) private var accent
-    static let width: CGFloat = 360
-    static let maximumHeight: CGFloat = 280
+    nonisolated static let width: CGFloat = 360
+    nonisolated static let maximumHeight: CGFloat = 280
     private var isPhone: Bool { SettingsDevice.current == .phone }
     #if canImport(UIKit)
     private static let secondaryColor = Color(uiColor: .secondaryLabel)

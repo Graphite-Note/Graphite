@@ -65,7 +65,7 @@ final class PhoneKeyboardPanelTableCellHostedTests: XCTestCase {
         try await waitUntil("the session has it") { self.tableLineCount(in: session.text) == tableLinesBefore + 1 }
 
         bar.showKeyboard()
-        XCTAssertNil(cell.inputView, "The lit button again: the cell editor's keyboard is back.")
+        try await waitUntil("the lit button again: the cell editor's keyboard is back") { cell.inputView == nil }
         XCTAssertNil(textView.keyboardPanelHost)
     }
 

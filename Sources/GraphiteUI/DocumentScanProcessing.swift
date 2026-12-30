@@ -12,6 +12,8 @@ import Observation
 final class DocumentScanProcessing {
     /// True from the scanner's result until the PDF has been saved, reported as failed or cancelled.
     private(set) var isProcessing = false
+    /// Counts the scans handed to `save` and finished, which the cover and the New button answer with a tap.
+    private(set) var savedScanCount = 0
 
     @ObservationIgnored private let wordRecognizer: ScannedPageWordRecognizer
     @ObservationIgnored private var processingTask: Task<Void, Never>?
@@ -37,6 +39,7 @@ final class DocumentScanProcessing {
                 let scan = try await builder.build(pageImages: pageImages)
                 try Task.checkCancellation()
                 await save(scan, scannedAt)
+                self?.savedScanCount += 1
             } catch is CancellationError {
                 // Cancelled by the person: nothing was written.
             } catch {

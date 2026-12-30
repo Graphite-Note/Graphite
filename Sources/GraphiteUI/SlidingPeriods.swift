@@ -31,6 +31,22 @@ enum PeriodSwipe {
     }
 }
 
+/// How far the finger or the slide has taken the pages.
+@MainActor @Observable
+private final class PeriodOffset {
+    var points: CGFloat = 0
+}
+
+private struct PeriodShift: ViewModifier {
+    let offset: PeriodOffset
+    /// Where the page stands while nothing moves it.
+    let rest: CGFloat
+
+    func body(content: Content) -> some View {
+        content.offset(x: offset.points + rest)
+    }
+}
+
 /// Draws the period at `position`, a count that goes up by one with each later month or week.
 struct SlidingPeriods<Page: View>: View {
     let position: Int
@@ -41,7 +57,8 @@ struct SlidingPeriods<Page: View>: View {
     /// The period drawn at rest, which is behind `position` while the pages slide.
     @State private var shownPosition: Int
     @State private var incomingPosition: Int?
-    @State private var offsetPoints: CGFloat = 0
+    /// Read only where the pages are moved, so that a finger's swipe does not build them again each frame.
+    @State private var offset = PeriodOffset()
     @State private var widthPoints: CGFloat = 0
     @State private var isSwiping = false
     @State private var releaseVelocity: CGFloat = 0
@@ -71,7 +88,7 @@ struct SlidingPeriods<Page: View>: View {
     #if !os(macOS)
     private var slidingPages: some View {
         page(shownPosition)
-            .offset(x: offsetPoints)
+            .modifier(PeriodShift(offset: offset, rest: 0))
             .overlay(alignment: .top) {
                 // The neighbours are made only while they can be seen.
                 if let incomingPosition {
@@ -92,7 +109,7 @@ struct SlidingPeriods<Page: View>: View {
     private func neighbour(_ position: Int, side: CGFloat) -> some View {
         page(position)
             .frame(width: widthPoints)
-            .offset(x: offsetPoints + side * widthPoints)
+            .modifier(PeriodShift(offset: offset, rest: side * widthPoints))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -101,12 +118,12 @@ struct SlidingPeriods<Page: View>: View {
         // A slide under way ends where it was going, and the next starts from there.
         if let incomingPosition {
             shownPosition = incomingPosition
-            offsetPoints = 0
+            offset.points = 0
         }
         guard newPosition != shownPosition, widthPoints > 0 else {
             shownPosition = newPosition
             incomingPosition = nil
-            offsetPoints = 0
+            offset.points = 0
             return
         }
         slideCount += 1
@@ -114,23 +131,23 @@ struct SlidingPeriods<Page: View>: View {
         incomingPosition = newPosition
         let end = newPosition > shownPosition ? -widthPoints : widthPoints
         let relativeVelocity = GestureMotion.relativeVelocity(velocity: CGVector(dx: releaseVelocity, dy: 0),
-                                                              from: CGPoint(x: offsetPoints, y: 0), to: CGPoint(x: end, y: 0))
+                                                              from: CGPoint(x: offset.points, y: 0), to: CGPoint(x: end, y: 0))
         let animation = releaseVelocity == 0 ? GraphiteMotion.animation(for: .surface) : GraphiteMotion.thrown(relativeVelocity: relativeVelocity)
         releaseVelocity = 0
         withAnimation(animation, completionCriteria: .logicallyComplete) {
-            offsetPoints = end
+            offset.points = end
         } completion: {
             guard thisSlide == slideCount else { return }
             shownPosition = newPosition
             incomingPosition = nil
-            offsetPoints = 0
+            offset.points = 0
         }
     }
 
     private var swipe: some UIGestureRecognizerRepresentable {
         HorizontalSwipeGesture(changed: { translation in
             isSwiping = true
-            offsetPoints = min(max(translation, -widthPoints), widthPoints)
+            offset.points = min(max(translation, -widthPoints), widthPoints)
         }, ended: finishSwipe)
     }
 
@@ -143,11 +160,11 @@ struct SlidingPeriods<Page: View>: View {
             return
         }
         let relativeVelocity = GestureMotion.relativeVelocity(velocity: CGVector(dx: velocity, dy: 0),
-                                                              from: CGPoint(x: offsetPoints, y: 0), to: .zero)
+                                                              from: CGPoint(x: offset.points, y: 0), to: .zero)
         withAnimation(GraphiteMotion.thrown(relativeVelocity: relativeVelocity), completionCriteria: .logicallyComplete) {
-            offsetPoints = 0
+            offset.points = 0
         } completion: {
-            if offsetPoints == 0 { isSwiping = false }
+            if offset.points == 0 { isSwiping = false }
         }
     }
     #endif
