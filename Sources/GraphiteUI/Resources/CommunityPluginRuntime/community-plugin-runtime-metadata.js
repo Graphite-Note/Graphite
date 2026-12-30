@@ -6,8 +6,8 @@
  *              plugin that needs it.
  *
  * Authors: Bahey Shalash
- * Version: 0.14
- * Date: 24/12/2026
+ * Version: 0.15
+ * Date: 29/12/2026
  */
 
 // Obsidian's `MetadataCache` for plugins: the headings, links, embeds, tags, sections,
@@ -40,6 +40,13 @@
     /// Asking for more unread notes than this means a plugin is going over the vault note by
     /// note (it would never get far one miss at a time), so the pass runs for it.
     const unreadNotesThatMeanAScan = 64;
+    /// A read without an answer for this long is overdue, as one that waits for a file provider can be without end: others
+    /// are read meanwhile, and its answer is still taken when it comes.
+    const overdueReadMilliseconds = 10000;
+    /// Each overdue read holds a thread of the app, which has a limited number for every file it reads. With this many
+    /// overdue the pass over the vault ends without the notes left, and with the second number no note is read until one answers.
+    const overdueReadsThatEndThePass = 8;
+    const overdueReadsThatHoldEveryRead = 16;
 
     // MARK: Parsing one note
 
@@ -641,6 +648,8 @@
             this.backgroundReadQueue = [];
             this.activeReadCount = 0;
             this.activeBackgroundReadCount = 0;
+            this.overdueReadCount = 0;
+            this.overdueReadMilliseconds = overdueReadMilliseconds;
             /// The newest read asked for each note whose read is queued or in flight.
             this.newestReadByFile = new Map();
             /// Notes read, or found unreadable (too large, not downloaded), since they last
@@ -898,7 +907,7 @@
                     if (remaining === 0) finish();
                 };
                 for (const note of notes) {
-                    const queuedRead = { file: note, isChange: false, completion: finishOne, isBackground: true };
+                    const queuedRead = { file: note, isChange: false, completion: finishOne, isBackground: true, isOverdue: false };
                     if (!this.newestReadByFile.has(note)) this.newestReadByFile.set(note, queuedRead);
                     this.backgroundReadQueue.push(queuedRead);
                 }
@@ -917,7 +926,8 @@
         readOnDemand(file) {
             if (!file || file.extension !== 'md' || !this.isFollowingNotes || this.readAttemptedPaths.has(file.path)) return false;
             const newestRead = this.newestReadByFile.get(file);
-            if (newestRead && !newestRead.isBackground) {
+            // A second read of a file whose first is overdue would only wait beside it.
+            if (newestRead && (!newestRead.isBackground || newestRead.isOverdue)) {
                 // A read for someone waiting (a block about to draw) is under way: the plugin that
                 // found no metadata meanwhile hears `changed` when it ends, as Obsidian, which has
                 // every note's metadata before plugins draw, never leaves one without it (Meta Bind
@@ -936,9 +946,12 @@
         }
 
         /// Reads these notes now, for one who waits for the answer (a base about to draw its
-        /// rows): the promise settles when every note was read, or found unreadable.
+        /// rows): the promise settles when every note was read, found unreadable, or is overdue; `changed` then tells of an
+        /// overdue one.
         readNow(files) {
-            const unread = (files || []).filter((file) => file && file.extension === 'md' && !this.metadataByPath.has(file.path) && !this.readAttemptedPaths.has(file.path));
+            const isOverdue = (file) => { const newestRead = this.newestReadByFile.get(file); return newestRead !== undefined && newestRead.isOverdue; };
+            const unread = (files || []).filter((file) => file && file.extension === 'md' && !this.metadataByPath.has(file.path)
+                && !this.readAttemptedPaths.has(file.path) && !isOverdue(file));
             return Promise.all(unread.map((file) => new Promise((resolve) => this.enqueueRead(file, false, resolve))));
         }
 
@@ -947,15 +960,34 @@
         /// the note before that (through the vault's `create` or `modify` event), so an older
         /// read never replaces the written text.
         enqueueRead(file, isChange, completion) {
-            const queuedRead = { file, isChange, completion, isBackground: false };
+            const queuedRead = { file, isChange, completion, isBackground: false, isOverdue: false };
             this.newestReadByFile.set(file, queuedRead);
             this.readQueue.push(queuedRead);
             this.pumpReadQueue();
         }
 
         pumpReadQueue() {
-            while (this.activeReadCount < concurrentNoteReads && this.readQueue.length > 0) this.startRead(this.readQueue.shift());
+            const mayRead = this.overdueReadCount < overdueReadsThatHoldEveryRead;
+            while (mayRead && this.activeReadCount < concurrentNoteReads && this.readQueue.length > 0) this.startRead(this.readQueue.shift());
+            // Whoever waits for a note held back goes on without it, and hears `changed` once it is read.
+            if (!mayRead) for (const queued of this.readQueue) { queued.isChange = true; this.complete(queued); }
+            if (this.overdueReadCount >= overdueReadsThatEndThePass) this.endPassWithoutTheNotesLeft();
             if (this.readQueue.length === 0 && this.backgroundReadQueue.length > 0) this.scheduleBackgroundRead();
+        }
+
+        /// The notes left count as done, so `resolved` comes, but not as read: a plugin that asks for one has it read.
+        endPassWithoutTheNotesLeft() {
+            for (const queued of this.backgroundReadQueue.splice(0)) {
+                if (this.newestReadByFile.get(queued.file) === queued) this.newestReadByFile.delete(queued.file);
+                this.complete(queued);
+            }
+        }
+
+        /// Tells whoever waits for this read that it is over for them, once.
+        complete(queued) {
+            const completion = queued.completion;
+            queued.completion = null;
+            if (completion) completion();
         }
 
         /// The next read of the pass, after its pause, when the person has been still for long
@@ -976,11 +1008,22 @@
         startRead(queued) {
             if (queued.isBackground) this.activeBackgroundReadCount += 1;
             this.activeReadCount += 1;
-            this.readNote(queued).catch((error) => console.warn('Graphite could not read “' + queued.file.path + '” for plugins.', error)).finally(() => {
+            const giveSlotBack = () => {
                 this.activeReadCount -= 1;
                 if (queued.isBackground) this.activeBackgroundReadCount -= 1;
+                this.complete(queued);
+            };
+            // The read stays the newest of its note, so its late answer counts unless a newer one was asked for.
+            const overdueTimer = globalScope.setTimeout(() => {
+                queued.isOverdue = true;
+                this.overdueReadCount += 1;
+                giveSlotBack();
+                this.pumpReadQueue();
+            }, this.overdueReadMilliseconds);
+            this.readNote(queued).catch((error) => console.warn('Graphite could not read “' + queued.file.path + '” for plugins.', error)).finally(() => {
+                globalScope.clearTimeout(overdueTimer);
                 if (this.newestReadByFile.get(queued.file) === queued) this.newestReadByFile.delete(queued.file);
-                if (queued.completion) queued.completion();
+                if (queued.isOverdue) this.overdueReadCount -= 1; else giveSlotBack();
                 this.pumpReadQueue();
             });
         }
@@ -997,7 +1040,8 @@
             if (this.vault.getFileByPath(file.path) !== file || !isNewestRead()) return;
             const metadata = new NoteParser(response.text).parse();
             this.metadataByPath.set(file.path, metadata);
-            if (queuedRead.isChange) {
+            // Nobody was told of an overdue note when its read was given up.
+            if (queuedRead.isChange || queuedRead.isOverdue) {
                 this.resolveLinksOf(file.path);
                 this.trigger('changed', file, response.text, metadata);
                 this.trigger('resolve', file);
