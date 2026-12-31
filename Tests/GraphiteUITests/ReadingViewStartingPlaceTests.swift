@@ -2,8 +2,8 @@
  * File: ReadingViewStartingPlaceTests.swift
  * -----------------------------------------
  * Layer: Tests
- * Description: The reading view of a long note starts at the line the editor was at when the note switched to reading, and a
- *              link to a heading of the note goes there.
+ * Description: The reading view of a long note starts at the line the editor was at when the note switched to reading, stays
+ *              there while text is added above it, and a link to a heading of the note goes there.
  *
  * Authors: Bahey Shalash
  * Version: 0.12
@@ -315,12 +315,33 @@ final class ReadingViewStartingPlaceTests: XCTestCase {
             position.record(CGRect(x: 0, y: 0, width: 300, height: 69), ofBlock: "text")
             let list = CGRect(x: 34, y: 48.25, width: 89, height: 20), text = CGRect(x: 68, y: 48.25, width: 55, height: 20)
             for (identity, frame, baseline) in [(6, list, CGFloat(60)), (8, text, 64.25)] {
-                position.record(frame, drawsLinesOfText: true, ofPart: identity, startingAt: 20, inBlock: "text")
-                position.recordFirstBaseline(baseline, ofPart: identity, startingAt: 20, inBlock: "text")
+                position.record(frame, drawsLinesOfText: true, ofPart: identity, startingAtLine: 2, inBlock: "text")
+                position.recordFirstBaseline(baseline, ofPart: identity, startingAtLine: 2, inBlock: "text")
             }
             let span = try XCTUnwrap(position.shownSpans().first { span in span.location == 20 })
             XCTAssertEqual(span.top + (try XCTUnwrap(span.firstBaseline)), 64.25, accuracy: 0.01, "The text's own line, attempt \(attempt)")
         }
+    }
+
+    /// A paragraph reports where it is drawn only when that changes, and text added above its block does not change it: the
+    /// paragraph kept the place it had in the note before (HUNT-1842).
+    func testAParagraphOfABlockThatMovedInTheNoteIsFoundWhereItIsNow() throws {
+        let position = ReadingPosition()
+        position.blockLocations = [ReadingBlockLocation(blockIdentifier: "text", noteOffset: 100, lineNoteOffsets: [100, 120], isText: true)]
+        position.record(CGRect(x: 0, y: 0, width: 300, height: 60), ofBlock: "text")
+        for (line, top) in [(1, CGFloat(0)), (2, 30)] {
+            position.record(CGRect(x: 0, y: top, width: 300, height: 20), drawsLinesOfText: true, ofPart: line, startingAtLine: line, inBlock: "text")
+        }
+        XCTAssertEqual(position.shownSpans().map(\.location), [100, 120])
+
+        position.blockLocations = [ReadingBlockLocation(blockIdentifier: "text", noteOffset: 116, lineNoteOffsets: [116, 136], isText: true)]
+        XCTAssertEqual(position.shownSpans().map(\.location), [116, 136])
+        // The block's last line is deleted, and its part has not said so yet.
+        position.blockLocations = [ReadingBlockLocation(blockIdentifier: "text", noteOffset: 116, lineNoteOffsets: [116], isText: true)]
+        XCTAssertEqual(position.shownSpans().map(\.location), [116])
+        // A run of Markdown whose parts are gone is told of as a whole.
+        for line in 1...2 { position.record(nil, drawsLinesOfText: true, ofPart: line, startingAtLine: line, inBlock: "text") }
+        XCTAssertEqual(position.shownSpans().map(\.bottom), [60])
     }
 
     /// With Reduce Motion a jump to the next heading and back shows the first heading at the very place it had. The stack
@@ -467,6 +488,54 @@ final class ReadingViewStartingPlaceTests: XCTestCase {
                 unchangedSince = .now
             }
             return unchangedSince.duration(to: .now) >= .seconds(1)
+        }
+    }
+
+    /// Scrolls the note's reading view to its middle until the text at the top begins with `start`, adds `lines` in
+    /// `place` as another place of the note does, and answers how far the text that was in sight moved.
+    private func movementOfTheTextInSight(of note: String, startingWith start: String, adding lines: [String], after place: String) async throws -> Double {
+        let (window, session, position) = try await showReadingPane(of: note)
+        try await waitUntilTheViewStandsStill(in: window, position)
+        let scrollView = try readingScrollView(in: window)
+        let middle = (scrollView.documentView?.frame.height ?? 0) / 2
+        var spanInSight: NoteViewSpan?
+        for step in 0..<8 where spanInSight == nil {
+            scrollView.contentView.scroll(to: NSPoint(x: 0, y: middle + CGFloat(step) * 20))
+            scrollView.reflectScrolledClipView(scrollView.contentView)
+            try await waitUntilTheViewStandsStill(in: window, position)
+            let first = try XCTUnwrap(position.shownSpans().filter { span in span.top > 0 }.min { first, second in first.top < second.top })
+            if (note as NSString).substring(from: first.location).hasPrefix(start) { spanInSight = first }
+        }
+        let textInSight = try XCTUnwrap(spanInSight, "No text at the top starts with \(start).")
+        XCTAssertGreaterThan(position.shownVerticalOffset, 1000)
+
+        let visibleTop = position.visibleTop
+        var lengthAdded = 0
+        for line in lines {
+            let text = session.text as NSString
+            let location = NSMaxRange(text.range(of: place)) + lengthAdded
+            session.takeTextMadeElsewhere(text.replacingCharacters(in: NSRange(location: location, length: 0), with: line))
+            lengthAdded += line.utf16.count
+            // The reading view shows the line, and has settled.
+            try await waitUntil("the text in sight is laid out again") {
+                window.contentView?.layoutSubtreeIfNeeded()
+                return position.shownSpans().contains { span in span.location == textInSight.location + lengthAdded }
+            }
+            try await waitUntilTheViewStandsStill(in: window, position)
+        }
+        XCTAssertEqual(position.visibleTop, visibleTop, accuracy: 0.5, "What the places are measured from.")
+        let span = try XCTUnwrap(position.shownSpans().first { span in span.location == textInSight.location + lengthAdded })
+        return span.top - textInSight.top
+    }
+
+    /// Text typed on the other side of a split, in a section far above: the blocks are counted from the note's start, and the
+    /// text read moved down by all that was added (HUNT-1842).
+    func testTextAddedInASectionAboveLeavesTheTextInSightWhereItIs() async throws {
+        let note = (0..<60).map { number in "## Section \(number)\n\nNotes for section \(number), a line of text.\n\n" }.joined()
+        for start in ["## Section", "Notes for section"] {
+            let movement = try await movementOfTheTextInSight(of: note, startingWith: start, adding: ["One more line.\n\n", "## One more section\n\n", "Its text.\n\n"],
+                                                              after: "## Section 2\n\n")
+            XCTAssertEqual(movement, 0, accuracy: 2, start)
         }
     }
 
