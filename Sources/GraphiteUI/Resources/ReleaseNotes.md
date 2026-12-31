@@ -2,6 +2,17 @@
 
 ## 1.0.3
 
+### 2026-12-31 03:10
+
+- Changed: A base that lists every file opens sooner.
+- Changed: Adding a file to a canvas finds it from the first letter.
+- Changed [iPad, iPhone]: Moving or recoloring a lot of handwriting in a PDF with the lasso is quicker.
+- Changed [Mac]: Files and Tags change places at once, and the file list keeps its place.
+- Fixed [iPad]: A squeeze of Apple Pencil Pro opens the tool palette while you draw in a note.
+- Fixed [iPad]: Double tap and squeeze work in a drawing with the tool bar hidden.
+- Fixed: In Reading, the text you are reading stays put when text is added in a section above it, also when you switch back to writing.
+- Fixed: Switching between Reading and editing several times no longer leaves the note at another place.
+
 ### 2026-12-31 01:11
 
 - Changed: Folders open and close, files appear, leave and move, and library tiles slide into place instead of jumping.
