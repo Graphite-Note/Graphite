@@ -202,6 +202,7 @@ struct PDFPagesSidebar: View {
                 // The row dims while this drag is over the list.
                 .onAppear { pageListDrop.draggedPageIndex = pageIndex }
         }
+        .modifier(PDFPageDragEnd(targeting: pageListDrop))
     }
 
     @ViewBuilder private func pageMenu(for pageIndex: Int, isBookmarked: Bool) -> some View {
@@ -439,4 +440,20 @@ extension UTType {
     /// Used only for drags inside Graphite. Like the vault item and tab types, it must be
     /// declared in the app's Info.plist for drops to accept it.
     static let graphitePDFPage = UTType(exportedAs: "com.graphite.study.pdf-page", conformingTo: .data)
+}
+
+/// Forgets the dragged page with its drag, or a page of another PDF dragged over the list later would dim that row.
+/// Before iOS 27 nothing says when a drag has ended, and the page is kept until the next one.
+private struct PDFPageDragEnd: ViewModifier {
+    let targeting: PDFPageListDropTargeting
+
+    func body(content: Content) -> some View {
+        if #available(iOS 27.0, macOS 26.0, *) {
+            content.onDragSessionUpdated { drag in
+                if case .ended = drag.phase { targeting.draggedPageIndex = nil }
+            }
+        } else {
+            content
+        }
+    }
 }
