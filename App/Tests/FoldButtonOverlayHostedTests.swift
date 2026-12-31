@@ -3,7 +3,8 @@
  * ----------------------------------------
  * Layer: Tests
  * Description: The chevrons beside a note's headings and list items stay with their lines while the lines are typed in, and
- *              fold the section of the line they are beside.
+ *              fold the section of the line they are beside. An unfold's slide keeps the old page over the note until its
+ *              pictures are taken.
  *
  * Authors: Bahey Shalash
  * Version: 0.1
@@ -53,6 +54,45 @@ final class FoldButtonOverlayHostedTests: XCTestCase {
 
     private func chevron(labelled label: String) -> UIButton? {
         overlay.chevronsByKey.values.first { chevron in chevron.accessibilityLabel == label }
+    }
+
+    /// The slide's pictures are taken by screen updates, and each shows the window as it is at that moment. The page as it
+    /// was must still cover the note at every one, or an empty page is on screen for a frame.
+    func testTheOldPageCoversTheNoteAtEveryScreenUpdateOfAnUnfold() throws {
+        let shown = try showTextView("")
+        let window = try XCTUnwrap(shown.window)
+        shown.removeFromSuperview()
+        let textView = ScreenUpdateTextView(frame: shown.frame, textContainer: nil)
+        textView.font = .systemFont(ofSize: 17)
+        textView.text = "# One\n# Two\nmore\n"
+        window.addSubview(textView)
+        textView.layoutIfNeeded()
+        textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
+        var coveredAtUpdates: [Bool] = []
+        textView.willUpdateScreen = { [weak textView] in
+            guard let textView else { return }
+            let cover = window.subviews.drop { view in view !== textView }.dropFirst().first
+            coveredAtUpdates.append(cover.map { cover in
+                cover.frame == textView.frame && cover.backgroundColor != nil
+                    && cover.subviews.contains { picture in picture.frame.size == textView.bounds.size }
+            } ?? false)
+        }
+        let following = (textView.text as NSString).range(of: "# Two").location
+        let slide = FoldSlide()
+        slide.run(headerLocation: 0, followingLocation: following, isFolding: false, in: textView, pageColor: .systemBackground) {
+            // Room between the two headings, as a section that is shown again takes.
+            let room = NSMutableParagraphStyle()
+            room.paragraphSpacingBefore = 150
+            textView.textStorage.addAttribute(.paragraphStyle, value: room, range: NSRange(location: following, length: 5))
+        }
+        if UIAccessibility.isReduceMotionEnabled {
+            XCTAssertEqual(coveredAtUpdates, [], "Under Reduce Motion the page changes at once, with no pictures.")
+            XCTAssertTrue(window.subviews.last === textView, "Nothing is laid over the note.")
+        } else {
+            XCTAssertFalse(coveredAtUpdates.isEmpty, "The page after the unfold is pictured.")
+            XCTAssertEqual(coveredAtUpdates, coveredAtUpdates.map { _ in true }, "The old page covers the note at every screen update.")
+        }
+        slide.end()
     }
 
     func testAHeadingKeepsItsChevronWhileItIsTyped() throws {
@@ -109,6 +149,15 @@ final class FoldButtonOverlayHostedTests: XCTestCase {
         place(in: textView)
         XCTAssertTrue(ellipses().isEmpty)
         XCTAssertNotNil(chevron(labelled: "Fold Two"))
+    }
+}
+/// A text view that says when a picture of it is about to update the screen.
+private final class ScreenUpdateTextView: UITextView {
+    var willUpdateScreen: (() -> Void)?
+
+    override func snapshotView(afterScreenUpdates afterUpdates: Bool) -> UIView? {
+        if afterUpdates { willUpdateScreen?() }
+        return super.snapshotView(afterScreenUpdates: afterUpdates)
     }
 }
 #endif
