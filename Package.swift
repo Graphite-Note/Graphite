@@ -19,6 +19,8 @@ let package = Package(
     products: [
         .library(name: "GraphiteUI", targets: ["GraphiteUI"]),
         .library(name: "GraphiteCore", targets: ["GraphiteCore"]),
+        // Read by the separate PostgreSQL Mirror program (https://github.com/Graphite-Note/PostgreSQLMirror).
+        .library(name: "GraphiteIndex", targets: ["GraphiteIndex"]),
         .library(name: "GraphiteApple", targets: ["GraphiteApple"]),
         .executable(name: "GraphiteBenchmarks", targets: ["GraphiteBenchmarks"]),
         // The `graphite` command for Terminal, scripts and agents (Docs/Agent-CLI.md), a download of its own beside the app.
