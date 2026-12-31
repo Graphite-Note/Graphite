@@ -10,8 +10,8 @@ Last updated: 2026-12-31.
 
 - **Built:** a note open on both sides of a split, or in several windows, has one history of Undo, Graphite's own (`NoteHistory`), as on the Mac: Undo and Redo go in the order of the edits whichever side made them, typing of two sides is never one step, the side asked goes to the change and the other keeps its cursor and place, and a side opened later undoes what was typed before. The history also outlives the text view, for as long as the note's session is open.
 - **Changed with it:** typing over a selection is one step (it was a step for each letter), and Undo of a word composed with an input method takes back that word alone (it took line breaks with it).
-- **Automated:** `NoteUndoOnBothSidesHostedTests` (10) and `NoteHistoryInEditorHostedTests` (7) on iPad simulators with iOS 27.2 and 26.5, `NoteHistoryTests` (15) on the Mac.
-- **Not established:** a real iPad or iPhone, an iPhone simulator, dictation, a real Japanese or Chinese keyboard, shaking to undo, and two real windows.
+- **Automated:** `NoteUndoOnBothSidesHostedTests` (10) and `NoteHistoryInEditorHostedTests` (7) on iPad simulators with iOS 27.2 and 26.5 and an iPhone simulator with 27.2, `NoteHistoryTests` (15) on the Mac.
+- **Not established:** a real iPad or iPhone, autocorrection, dictation, a real Japanese or Chinese keyboard, shaking to undo, and two real windows.
 
 ## Apple Pencil's squeeze and double tap in the drawing editor: 2026-12-31
 

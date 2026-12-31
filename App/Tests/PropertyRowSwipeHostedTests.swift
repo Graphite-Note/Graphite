@@ -6,7 +6,7 @@
  *              long one removes the property, one Undo brings it back, and scrolling over the rows removes nothing.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 31/12/2026
  */
 
@@ -161,8 +161,8 @@ final class PropertyRowSwipeHostedTests: SettingsHostedTestCase {
     private func name(_ key: String) -> NSObject? { find(in: controller) { object in object.accessibilityLabel == key } }
 
     /// A swipe the row must answer, by showing Remove or by leaving. Synthesized touches sometimes reach no gesture of the
-    /// panel at first (every time on iOS 26, now and then in the iPad's reading view); a finger's first swipe after a
-    /// launch does, as was checked by hand on both. So a swipe that reached nothing is made once more, and the report says so.
+    /// panel at first (now and then in the iPad's reading view; on iOS 26 every time until `askViews` came before them); a
+    /// finger's first swipe after a launch does, as was checked by hand on both. So a swipe that reached nothing is made once more, and the report says so.
     private func swipeAside(_ key: String, byShareOfWidth share: CGFloat) async throws {
         try await swipe(key, byShareOfWidth: share)
         var looks = 0
@@ -193,7 +193,9 @@ final class PropertyRowSwipeHostedTests: SettingsHostedTestCase {
         }
         let row = try rowExtent(of: key, in: window), rowWidth = row.upperBound - row.lowerBound
         let start = CGPoint(x: row.lowerBound + rowWidth * (share < 0 ? 0.9 : 0.4), y: frame.midY)
-        await SynthesizedTouches(window: window).drag(from: start, to: CGPoint(x: start.x + rowWidth * share, y: start.y + 3))
+        let touches = SynthesizedTouches(window: window)
+        touches.askViews(at: start)
+        await touches.drag(from: start, to: CGPoint(x: start.x + rowWidth * share, y: start.y + 3))
     }
 
     /// From where to where a closed row goes: from its symbol, which stands before the name (the iPhone's reading view has
