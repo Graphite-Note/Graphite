@@ -2,6 +2,15 @@
 
 ## 1.0.3
 
+### 2026-12-31 05:30
+
+- Changed: Another vault fades in, and a property's tags and items move into place when one is added or removed.
+- Changed [iPad, iPhone]: Writing in a drawing with a lot of ink no longer stalls after a pause.
+- Changed [iPad, iPhone]: Copying a lot of handwriting with the lasso is quicker.
+- Fixed: Dragging a page of one PDF over another PDF's page list no longer dims a page there.
+- Fixed: The camera preview of a recording can be caught while it moves.
+- Fixed [iPhone]: A note renamed in Reading keeps its name in the top bar.
+
 ### 2026-12-31 03:10
 
 - Changed: A base that lists every file opens sooner.
