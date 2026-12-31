@@ -49,7 +49,7 @@ The second command does everything on its own if the first is skipped. `--dry-ru
 
 The script builds `origin/main` from a clean export, or the pushed commit given with `--commit`. Use the commit of the App Store upload to give both channels the same code. It stops when the app is over its size budget (see below), when the signature, sandbox, hardened runtime or an entitlement is not as expected, when Apple refuses the app, and when GitHub serves a file with another checksum than the one built. If the release was created but the tap was not updated, `--publish` again updates the tap alone.
 
-The first release is over the size budget, and that is accepted for it alone (decided 2026-12-22, `Docs/Homebrew-todo.md`). Add `--allow-size-growth` to both commands above for that release. The script takes the option up to 88.8 MB, measured on the archive and again on the signed app, and refuses it once a GitHub release has the app's zip. TestFlight's check and `scripts/app-size-budget.json` are unchanged.
+The first release, 1.0.3 of 2026-12-31, was over the size budget, which was accepted for it alone (decided 2026-12-22, `Docs/Homebrew-todo.md`). The script's `--allow-size-growth` was for that release: it is refused now that a GitHub release has the app's zip. The next release has to fit the budget. TestFlight's check and `scripts/app-size-budget.json` are unchanged.
 
 Do not replace the zip of a published release: everybody's checksum check would fail. Release a new version instead.
 
