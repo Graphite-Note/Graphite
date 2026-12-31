@@ -1317,6 +1317,24 @@ final class ReadingPosition {
     /// The view goes elsewhere: a scroll by hand, or a place of its own.
     func endComeback() { comeback = nil }
 
+    /// Where the text at the top is in `build`, when the note changed above it; nil when the view stays as it is.
+    func placeKept(from oldText: String, in build: ReadingBlocksCache.Build) -> ReadingPlaceLeft? {
+        guard shownVerticalOffset > 1 else { return nil }
+        return (comeback?.place ?? placeLeft)?.place(afterChangeFrom: oldText, blockLocations, to: build.key.source, build.blockLocations)
+    }
+
+    /// Starts the way back to the text that was at the top, in a view that stays.
+    func beginComeback(to place: ReadingPlaceLeft) {
+        placeLeft = place
+        comeback = ReadingReturn(place: place)
+    }
+
+    /// Ends it, with the place as it stands now.
+    func finishComeback() {
+        comeback = nil
+        rememberPlaceAfterThisTurn()
+    }
+
     /// Where a jump to a block from far off starts its scroll, nil for a block near enough to scroll to from where the
     /// view is, or while it is unknown where that is.
     func approach(toBlock identifier: String) -> ReadingJumpApproach? {
@@ -1332,9 +1350,10 @@ final class ReadingPosition {
 
     /// The height of the part of the view below `visibleTop`.
     var visibleHeight: CGFloat = 0
-    /// The parts of each run of Markdown (its paragraphs, lists and their items, tables), by the note's character each
-    /// starts at and by the part's identity, as a list and its first item start at the same character, with their frames
-    /// in the block's own coordinates.
+    /// The parts of each run of Markdown (its paragraphs, lists and their items, tables), by the line of the run each
+    /// starts at and by the part's identity, as a list and its first item start at the same line, with their frames
+    /// in the block's own coordinates. Not by the note's character: a part reports again only when its frame changes,
+    /// and text added above the block moves every character in it and no frame (HUNT-1842).
     private var partFrames: [String: [Int: [Int: ReadingPartFrame]]] = [:]
     /// Where each part's first baseline is in the block's coordinates, by block, character and identity.
     private var partBaselines: [String: [Int: [Int: CGFloat]]] = [:]
@@ -1346,15 +1365,15 @@ final class ReadingPosition {
     /// The coordinate space a run of Markdown sets around its text, in which its parts report their frames.
     static let partCoordinateSpaceName = "GraphiteReadingBlockParts"
 
-    func record(_ frame: CGRect?, drawsLinesOfText: Bool, ofPart partIdentity: Int, startingAt noteLocation: Int, inBlock identifier: String) {
-        partFrames[identifier, default: [:]][noteLocation, default: [:]][partIdentity] = frame.map { frame in
+    func record(_ frame: CGRect?, drawsLinesOfText: Bool, ofPart partIdentity: Int, startingAtLine startLine: Int, inBlock identifier: String) {
+        partFrames[identifier, default: [:]][startLine, default: [:]][partIdentity] = frame.map { frame in
             ReadingPartFrame(frame: frame, drawsLinesOfText: drawsLinesOfText)
         }
-        if frame == nil { partBaselines[identifier]?[noteLocation]?[partIdentity] = nil }
+        if frame == nil { partBaselines[identifier]?[startLine]?[partIdentity] = nil }
     }
 
-    func recordFirstBaseline(_ baseline: CGFloat, ofPart partIdentity: Int, startingAt noteLocation: Int, inBlock identifier: String) {
-        partBaselines[identifier, default: [:]][noteLocation, default: [:]][partIdentity] = baseline
+    func recordFirstBaseline(_ baseline: CGFloat, ofPart partIdentity: Int, startingAtLine startLine: Int, inBlock identifier: String) {
+        partBaselines[identifier, default: [:]][startLine, default: [:]][partIdentity] = baseline
     }
 
     func recordFirstBaseline(_ firstBaseline: CGFloat, ofBlock identifier: String) {
@@ -1366,14 +1385,11 @@ final class ReadingPosition {
     func partFrameReceiver(forBlock identifier: String, text: String) -> TextBlockFrameReceiver? {
         guard let location = blockLocations.first(where: { location in location.blockIdentifier == identifier }),
               location.lineNoteOffsets.count == ObsidianMarkdownParser.lineCount(of: text) else { return nil }
-        let lineNoteOffsets = location.lineNoteOffsets
         return TextBlockFrameReceiver(identifier: identifier, coordinateSpaceName: Self.partCoordinateSpaceName) { [weak self] startLine, partIdentity, change in
-            guard startLine >= 1, startLine <= lineNoteOffsets.count else { return }
-            let partLocation = lineNoteOffsets[startLine - 1]
             switch change {
             case .frame(let frame, let drawsLinesOfText):
-                self?.record(frame, drawsLinesOfText: drawsLinesOfText, ofPart: partIdentity, startingAt: partLocation, inBlock: identifier)
-            case .firstBaseline(let baseline): self?.recordFirstBaseline(baseline, ofPart: partIdentity, startingAt: partLocation, inBlock: identifier)
+                self?.record(frame, drawsLinesOfText: drawsLinesOfText, ofPart: partIdentity, startingAtLine: startLine, inBlock: identifier)
+            case .firstBaseline(let baseline): self?.recordFirstBaseline(baseline, ofPart: partIdentity, startingAtLine: startLine, inBlock: identifier)
             }
         }
     }
@@ -1384,34 +1400,40 @@ final class ReadingPosition {
         blockLocations.flatMap { location -> [NoteViewSpan] in
             guard let frame = blockFrames[location.blockIdentifier] else { return [] }
             // A run of Markdown by its parts, when they told where they are: the run as a whole would join its paragraphs.
-            guard let parts = partFrames[location.blockIdentifier], !parts.isEmpty else {
+            guard let parts = partFrames[location.blockIdentifier],
+                  parts.values.contains(where: { framesByIdentity in !framesByIdentity.isEmpty }) else {
                 // From the block's text on: a heading whose room above it is under the top edge is whole, and the one read.
                 let roomAbove = blockRoomAbove[location.blockIdentifier] ?? 0
                 let firstBaseline = location.isText ? blockBaselines[location.blockIdentifier].map { baseline in Double(baseline - roomAbove) } : nil
                 return [NoteViewSpan(location: location.noteOffset, top: frame.minY + roomAbove - visibleTop, bottom: frame.maxY - visibleTop,
                                      isText: location.isText, firstBaseline: firstBaseline)]
             }
-            return partSpans(of: parts, baselines: partBaselines[location.blockIdentifier] ?? [:], blockTop: frame.minY)
+            return partSpans(of: parts, baselines: partBaselines[location.blockIdentifier] ?? [:], lineNoteOffsets: location.lineNoteOffsets,
+                             blockTop: frame.minY)
         }
     }
 
     /// A run of Markdown's parts as spans: at each character the innermost part starting there, a list's first item
     /// rather than the list, each ending where the next begins. A list of one item is as tall as the item's text, and
     /// says the bullet's baseline is its first one: of two as tall as each other the narrower is the text.
-    private func partSpans(of parts: [Int: [Int: ReadingPartFrame]], baselines: [Int: [Int: CGFloat]], blockTop: CGFloat) -> [NoteViewSpan] {
-        let innermost = parts.compactMap { partLocation, framesByIdentity -> (location: Int, identity: Int, part: ReadingPartFrame)? in
-            framesByIdentity.min { first, second in
+    private func partSpans(of parts: [Int: [Int: ReadingPartFrame]], baselines: [Int: [Int: CGFloat]], lineNoteOffsets: [Int],
+                           blockTop: CGFloat) -> [NoteViewSpan] {
+        let innermost = parts.compactMap { startLine, framesByIdentity -> (startLine: Int, identity: Int, part: ReadingPartFrame)? in
+            // A line the block had before it was edited.
+            guard lineNoteOffsets.indices.contains(startLine - 1) else { return nil }
+            return framesByIdentity.min { first, second in
                 let tallerBy = first.value.frame.height - second.value.frame.height
                 return abs(tallerBy) < 0.5 ? first.value.frame.width < second.value.frame.width : tallerBy < 0
-            }.map { identity, part in (partLocation, identity, part) }
-        }.sorted { first, second in first.location < second.location }
+            }.map { identity, part in (startLine, identity, part) }
+        }.sorted { first, second in first.startLine < second.startLine }
         return innermost.enumerated().map { index, entry in
             let frame = entry.part.frame
             let nextTop = index + 1 < innermost.count ? innermost[index + 1].part.frame.minY : .infinity
             let bottom = nextTop > frame.minY ? min(frame.maxY, nextTop) : frame.maxY
             let isText = entry.part.drawsLinesOfText
-            return NoteViewSpan(location: entry.location, top: blockTop + frame.minY - visibleTop, bottom: blockTop + bottom - visibleTop, isText: isText,
-                                firstBaseline: isText ? baselines[entry.location]?[entry.identity].map { baseline in Double(baseline - frame.minY) } : nil)
+            return NoteViewSpan(location: lineNoteOffsets[entry.startLine - 1], top: blockTop + frame.minY - visibleTop,
+                                bottom: blockTop + bottom - visibleTop, isText: isText,
+                                firstBaseline: isText ? baselines[entry.startLine]?[entry.identity].map { baseline in Double(baseline - frame.minY) } : nil)
         }
     }
 
@@ -1784,8 +1806,10 @@ struct MarkdownPreview: View {
                 let cachedBuild = ReadingBlocksCache.Build(key: key, blocks: build.blocks, hasMissingEmbeds: hasMissingEmbeds,
                                                           blockLocations: build.blockLocations, foldKeys: build.foldKeys, pageLook: build.pageLook,
                                                           inlineAudioLocations: build.inlineAudioLocations)
+                let placeKept = placeKept(in: cachedBuild)
                 if blocks.isEmpty { showAtPlaceLeft(cachedBuild) } else { show(cachedBuild) }
                 blocksCache?.lastBuild = cachedBuild
+                if let placeKept { await stay(at: placeKept) }
             } catch is CancellationError {
             } catch {
                 errorMessage.report(error)
@@ -1811,7 +1835,7 @@ struct MarkdownPreview: View {
     private func follow(_ viewport: ReadingViewport) {
         let formerViewport = scrollState.viewport
         scrollState.viewport = viewport
-        let isHoldingTop = hasRestoredPosition && pendingRestorationOffset == nil && isPlacingShownText != true
+        let isHoldingTop = hasRestoredPosition && pendingRestorationOffset == nil && isPlacingShownText != true && savedPosition?.comeback == nil
         if !isHoldingTop || topHold.isPaused {
             scrollState.jumpToTheEnd.end()
         } else if scrollState.jumpToTheEnd.isShort(from: formerViewport.verticalOffset, end: formerViewport.maximumVerticalOffset,
@@ -1988,6 +2012,24 @@ struct MarkdownPreview: View {
         case .showBlock(let anchor): scrollProxy.scrollTo(block, anchor: anchor)
         case .scroll(let verticalOffset): scrollPosition.scrollTo(y: verticalOffset)
         case .arrived: break
+        }
+    }
+
+    /// Where the text being read is in a build of the note changed above it; nil while the view is on its way elsewhere.
+    private func placeKept(in build: ReadingBlocksCache.Build) -> ReadingPlaceLeft? {
+        guard !blocks.isEmpty, hasRestoredPosition, pendingRestorationOffset == nil, isPlacingShownText != true, !topHold.isPaused,
+              !scrollState.isScrolledByHand, !scrollState.isReturningFromBelowTheText, let shownBuildKey else { return nil }
+        return savedPosition?.placeKept(from: shownBuildKey.source, in: build)
+    }
+
+    /// Goes back to the text that was at the top, which the blocks above it moved as they changed.
+    private func stay(at place: ReadingPlaceLeft) async {
+        savedPosition?.beginComeback(to: place)
+        defer { savedPosition?.finishComeback() }
+        for _ in 0..<ReadingReturn.mostSteps {
+            do { try await headingScrollClock.sleep(for: Self.headingApproachDelay) } catch { return }
+            guard savedPosition?.comeback != nil else { return }
+            comebackLayoutCount += 1
         }
     }
 

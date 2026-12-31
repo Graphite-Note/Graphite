@@ -2,11 +2,12 @@
  * File: ReadingPlaceLeft.swift
  * ----------------------------
  * Layer: UI
- * Description: The text at the top of the reading view when its tab was left, and the way back to it.
+ * Description: The text at the top of the reading view when its tab was left, or when the note changed above it, and the way
+ *              back to it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 29/12/2026
+ * Version: 0.11
+ * Date: 30/12/2026
  */
 
 import CoreGraphics
@@ -32,6 +33,24 @@ struct ReadingPlaceLeft: Equatable {
     func anchor(inViewWithHeight viewHeight: CGFloat) -> UnitPoint {
         guard viewHeight > 0, abs(viewHeight - blockHeight) > 1 else { return .top }
         return UnitPoint(x: 0, y: distanceBelowTop / (viewHeight - blockHeight))
+    }
+}
+
+extension ReadingPlaceLeft {
+    /// The same block's place after the note changed above it. The blocks are numbered from the note's start, so a line added
+    /// there gives the text in sight another block (HUNT-1842). Nil for a change in the block or below it, which leaves the
+    /// view where it is, and where the block is not found again.
+    func place(afterChangeFrom oldText: String, _ oldLocations: [ReadingBlockLocation], to newText: String,
+               _ newLocations: [ReadingBlockLocation]) -> ReadingPlaceLeft? {
+        let oldSource = oldText as NSString, newSource = newText as NSString
+        guard let oldIndex = oldLocations.firstIndex(where: { location in location.blockIdentifier == blockIdentifier }),
+              let change = TextDifference.changedRanges(from: oldSource, to: newSource),
+              NSMaxRange(change.replacedRange) <= oldLocations[oldIndex].noteOffset else { return nil }
+        // Nothing changed from the block on, so as many blocks come after it as before.
+        let newIndex = newLocations.count - (oldLocations.count - oldIndex)
+        guard newLocations.indices.contains(newIndex),
+              newLocations[newIndex].noteOffset == oldLocations[oldIndex].noteOffset + newSource.length - oldSource.length else { return nil }
+        return ReadingPlaceLeft(blockIdentifier: newLocations[newIndex].blockIdentifier, distanceBelowTop: distanceBelowTop, blockHeight: blockHeight)
     }
 }
 

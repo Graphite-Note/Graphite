@@ -68,6 +68,32 @@ final class ViewModeSwitchPlaceHostedTests: XCTestCase {
         }
     }
 
+    /// The note grows above the text being read, as when it is typed in on another device or in another window. The reading
+    /// view told of its paragraphs where they had been in the note before, and the editor went to other text (HUNT-1842).
+    func testTextAddedAboveWhileReadingLeavesTheLineReadThroughTheSwitch() async throws {
+        let pane = try await ViewModeSwitchHostedWindow.open(for: self)
+        try await pane.scrollEditor(to: "K140", occurrence: 1, distanceIntoLine: -20)
+        pane.session.viewMode = .reading
+        try await pane.settle(quietSteps: 100)
+        let shortParagraph = "K101 A short paragraph."
+        XCTAssertTrue(pane.session.text.contains(shortParagraph))
+        let addedText = String(repeating: " Words added above the text being read.", count: 20)
+        let lastBlockOffset = try XCTUnwrap(pane.session.readingPosition.blockLocations.last?.noteOffset)
+        pane.session.takeTextMadeElsewhere(pane.session.text.replacingOccurrences(of: shortParagraph, with: shortParagraph + addedText))
+        // The reading view waits for a pause in the changes before it draws them.
+        try await waitUntil("the reading view shows the added text") {
+            pane.session.readingPosition.blockLocations.last?.noteOffset == lastBlockOffset + addedText.utf16.count
+        }
+        try await pane.settle(quietSteps: 100)
+
+        let drawnOtherwise = ViewModeSwitchDemoVault.markersOutsideParagraphs.union(ViewModeSwitchDemoVault.markersInCode)
+        let before = try pane.markerPositions().filter { marker, y in y >= pane.readTop && !drawnOtherwise.contains(marker) }
+        pane.session.viewMode = .livePreview
+        try await pane.settle(quietSteps: 100)
+        let after = try pane.markerPositions()
+        XCTAssertTrue(Self.lineRule.showsLinesRead(of: before, readTop: pane.readTop, in: after), "\(before) before, then \(after)")
+    }
+
     /// Scrolls Live Preview so the line holding `text` (its `occurrence`-th) is `distanceIntoLine` points above the
     /// pane's top, or to the note's end without a text, and switches through `switchSequence`.
     private func checkSwitches(scrolledTo text: String?, distanceIntoLine: CGFloat, occurrence: Int = 1,
