@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-31 17:50
+
+- Fixed [Mac]: Click above, below, between or beside photos in a note and the cursor goes there. The photos stay as they are, and the note no longer jumps.
+- Changed: The picture above a note is called a banner everywhere, as its property is. It was a cover in the menus.
+
 ### 2026-12-31 13:25
 
 - Changed: Renaming a property in the whole vault, and moving or renaming a note that many others link to, is much quicker.
