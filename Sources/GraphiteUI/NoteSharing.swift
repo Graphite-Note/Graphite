@@ -6,8 +6,8 @@
  *              cancellation, and the temporary folder removed once it has gone.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 21/12/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -16,13 +16,15 @@ import UniformTypeIdentifiers
 import GraphiteCore
 import GraphiteApple
 
-/// What sharing reads of the vault a note is in. Nothing here writes a file of the vault but `saveOpenDocuments`, which
-/// saves what is being typed, as Graphite does by itself a moment later.
+/// What sharing reads of the vault a note is in. Nothing here writes a file of the vault but `saveNote` and
+/// `saveOtherDocuments`, which save what is being typed, as Graphite does by itself a moment later.
 struct NoteShareSource {
     let note: VaultPath
     let vaultRoot: URL
-    /// Saves the open documents, so the files shared have the last edits. Throws only when the shared note is not saved.
-    let saveOpenDocuments: @MainActor () async throws -> Void
+    /// Saves the shared note, so that its file has the last edits.
+    let saveNote: @MainActor () async throws -> Void
+    /// Saves the other open documents, which the note may embed. One that cannot be saved says so in its own pane.
+    let saveOtherDocuments: @MainActor () async -> Void
     /// The note's text; nil for a file too large, or not text.
     let noteText: @MainActor () async throws -> String?
     /// An embedded note's or canvas's text; nil when it cannot be read.
@@ -90,6 +92,8 @@ final class NoteSharing {
     private let source: NoteShareSource
     private var noteText: String?
     private var preparation: Task<Void, Never>?
+    /// Under way while the forms are offered: a PDF full of ink takes seconds to save, and only a ZIP or a PDF needs it.
+    private var otherSaves: Task<Void, Never>?
 
     init(source: NoteShareSource) {
         self.source = source
@@ -97,13 +101,14 @@ final class NoteSharing {
 
     var title: String { source.note.stem }
 
-    /// Saves and reads the note, then offers the forms it can go in.
+    /// Saves and reads the note, then offers the forms it can go in while the other open documents are saved.
     func readNote() async {
         guard case .reading = phase else { return }
-        do { try await source.saveOpenDocuments() } catch {
+        do { try await source.saveNote() } catch {
             phase = .failed(message: NoteShareWording.unsavedNote)
             return
         }
+        otherSaves = Task { [source] in await source.saveOtherDocuments() }
         do { noteText = try await source.noteText() } catch {
             phase = .failed(message: NoteShareWording.unreadableNote)
             return
@@ -165,14 +170,27 @@ final class NoteSharing {
             switch form {
             case .markdownFile:
                 show(SharedNoteParcel(form: form, location: try source.note.url(in: source.vaultRoot), text: noteText, temporaryFolder: nil))
-            case .noteWithAttachments: try await prepareArchive()
-            case .pdf: try await preparePDF()
+            case .noteWithAttachments:
+                try await waitForOtherSaves()
+                try await prepareArchive()
+            case .pdf:
+                try await waitForOtherSaves()
+                try await preparePDF()
             }
         } catch is CancellationError {
             phase = .choosing
         } catch {
             phase = .failed(message: NoteShareWording.failure(making: form, error))
         }
+    }
+
+    /// The files the note embeds have their last edits once this returns. Stopping the preparation ends the wait at once; the saves go on.
+    private func waitForOtherSaves() async throws {
+        guard let otherSaves else { return }
+        let (saved, end) = AsyncStream.makeStream(of: Never.self)
+        Task { await otherSaves.value; end.finish() }
+        for await _ in saved {}
+        try Task.checkCancellation()
     }
 
     private func prepareArchive() async throws {

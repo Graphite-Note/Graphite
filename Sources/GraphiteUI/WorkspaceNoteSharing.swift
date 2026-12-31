@@ -6,8 +6,8 @@
  *              reads of the vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 29/12/2026
+ * Version: 0.5
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -64,14 +64,16 @@ extension WorkspaceModel {
         guard let root = folderAccess?.root, let store else { return nil }
         return NoteShareSource(
             note: note, vaultRoot: root,
-            saveOpenDocuments: { [weak self] in
+            saveNote: { [weak self] in
                 guard let self else { return }
                 let sessions = openNotesOfEveryWindow(at: note)
                 for session in sessions { session.takeInEverythingTyped() }
                 // The windows' sessions of a note are one text: the first save is every window's, and one that waits for an
                 // answer about two versions refuses, in whichever window it is.
                 for session in sessions { try await session.save() }
-                // The note may embed any other document.
+            },
+            saveOtherDocuments: { [weak self] in
+                guard let self else { return }
                 try? await saveOpenDocuments() // A failed save is shown in the document's own pane.
                 await saveDocumentsOfOtherWindows()
                 try? await saveEditsInEveryWindow(of: [.root]) // The PDFs of other windows, which are not among those.

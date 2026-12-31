@@ -8,7 +8,7 @@
  *              program may write meanwhile.
  *
  * Authors: Bahey Shalash
- * Version: 0.20
+ * Version: 0.21
  * Date: 31/12/2026
  */
 
@@ -368,10 +368,11 @@ public struct AtomicFileWriter: Sendable {
 
 public extension AtomicFileWriter {
     /// Copies another file into place, reading the source under coordination too.
+    /// - Parameter flushesDriveCache: As for `write(_:to:expecting:flushesDriveCache:)`.
     @discardableResult
-    func copy(from source: URL, to destination: URL, expecting: WriteExpectation) throws -> FileRevision {
+    func copy(from source: URL, to destination: URL, expecting: WriteExpectation, flushesDriveCache: Bool = true) throws -> FileRevision {
         try SpecialFile.refuse(source)
-        return try replace(destination, expecting: expecting) { staging in
+        return try replace(destination, expecting: expecting, flushesDriveCache: flushesDriveCache) { staging in
             var coordinationError: NSError?
             var copyResult: Result<Void, Error>?
             makeCoordinator().coordinate(readingItemAt: source, options: [], error: &coordinationError) { coordinatedSource in
