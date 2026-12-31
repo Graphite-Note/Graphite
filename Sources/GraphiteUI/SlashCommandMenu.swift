@@ -7,8 +7,8 @@
  *              own edit, as one edit.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -157,7 +157,8 @@ enum SlashCommandList {
                 let title = menuEntry.titleOutsideSubmenu ?? menuEntry.title
                 guard isEnabled, !leftOutTitles.contains(title) else { continue }
                 entries.append(SlashCommandEntry(identifier: "menu-\(entries.count)-" + title, title: title,
-                                                 systemImage: menuEntry.systemImage ?? headingSymbol, otherName: menuEntry.otherName, action: .menuItem(perform)))
+                                                 systemImage: menuEntry.systemImage ?? headingSymbol, otherName: menuEntry.otherName,
+                                                 action: .menuItem(perform)))
             case .submenu(let children), .group(let children):
                 appendActions(of: children, to: &entries, leavingOut: leftOutTitles)
             }
