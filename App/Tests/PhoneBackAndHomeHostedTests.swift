@@ -7,8 +7,8 @@
  *              goes back to the note left.
  *
  * Authors: Bahey Shalash
- * Version: 1.0
- * Date: 30/12/2026
+ * Version: 1.1
+ * Date: 31/12/2026
  */
 
 #if os(iOS)
@@ -181,6 +181,11 @@ final class PhoneBackAndHomeHostedTests: SettingsHostedTestCase {
         _ = try await element(in: controller, "Third in the file list") { object in object.accessibilityLabel?.contains("Third") == true }
         await workspace.open(try VaultPath(first))
         _ = try await homeButton(in: controller)
+        // Home is found before the note is in front, and before the list is told of it and pictured: a finger swipes once
+        // the list's page has left the screen.
+        try await waitUntil("the list's page gone behind the note", timeoutSeconds: 10) {
+            self.find(in: controller) { object in object.accessibilityLabel?.contains("Third") == true } == nil
+        }
         let window = try XCTUnwrap(window)
         let anchor = try XCTUnwrap(swipeAnchors(in: window).first)
         let width = window.bounds.width
