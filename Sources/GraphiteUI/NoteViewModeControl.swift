@@ -10,11 +10,14 @@
  *              Mac the control keeps room at its ends, so the pill sits inside the toolbar's glass with an even gap.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 18/12/2026
+ * Version: 0.9
+ * Date: 31/12/2026
  */
 
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 /// One of the control's three choices.
 struct NoteViewModeSegment: Identifiable, Equatable {
@@ -175,10 +178,31 @@ struct NoteViewModeSymbol: View {
     var weight: Font.Weight = .regular
 
     var body: some View {
-        Image(systemName: segment.symbolName)
-            .font(.system(size: pointSize * segment.symbolScale, weight: weight))
-            .offset(x: pointSize * segment.symbolOffset.width, y: pointSize * segment.symbolOffset.height)
+        symbol.offset(x: pointSize * segment.symbolOffset.width, y: pointSize * segment.symbolOffset.height)
     }
+
+    /// By name, or on the Mac as an image, which spares its toolbar the search for the name (`ToolbarSymbolLabel`).
+    @ViewBuilder private var symbol: some View {
+        #if os(macOS)
+        let configuration = NSImage.SymbolConfiguration(pointSize: pointSize * segment.symbolScale, weight: Self.weights[weight] ?? .regular)
+        if let image = NSImage(systemSymbolName: segment.symbolName, accessibilityDescription: nil)?.withSymbolConfiguration(configuration) {
+            Image(nsImage: image)
+        } else {
+            namedSymbol
+        }
+        #else
+        namedSymbol
+        #endif
+    }
+
+    private var namedSymbol: some View {
+        Image(systemName: segment.symbolName).font(.system(size: pointSize * segment.symbolScale, weight: weight))
+    }
+
+    #if os(macOS)
+    /// The weights the control and the tour's picture of it draw with.
+    private static let weights: [Font.Weight: NSFont.Weight] = [.regular: .regular, .medium: .medium, .semibold: .semibold]
+    #endif
 }
 
 /// A segment's button: drawn by its label alone, and telling the control when a finger lands on it or leaves it, which

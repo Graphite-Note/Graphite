@@ -6,8 +6,8 @@
  *              Graph View while the Mac's sidebar is hidden.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 29/12/2026
+ * Version: 0.10
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -68,7 +68,7 @@ struct NewDocumentMenuButton: View {
 
     var body: some View {
         Menu { newDocumentMenuItems } label: {
-            Label("New Note", systemImage: "square.and.pencil")
+            ToolbarSymbolLabel(title: "New Note", systemImage: "square.and.pencil")
         } primaryAction: {
             actions.create(.note)
         }
@@ -131,7 +131,7 @@ struct LinksInspectorToolbarButton: View {
     @Binding var isShown: Bool
 
     var body: some View {
-        Button(Self.title(on: SettingsDevice.current), systemImage: Self.systemImage(on: SettingsDevice.current)) { isShown.toggle() }
+        Button(Self.title(on: SettingsDevice.current), toolbarSymbol: Self.systemImage(on: SettingsDevice.current)) { isShown.toggle() }
             // The system draws it in the bar, where no bubble can be pointed: the VoiceOver hint alone, and its own tooltip,
             // which names the keyboard shortcut.
             .explained(SettingsDevice.current == .phone ? .linksAndOutline : .inspector, showsOnLongPress: false, setsHelp: false)

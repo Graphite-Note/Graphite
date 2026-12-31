@@ -8,8 +8,8 @@
  *              on a card.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 1.11
- * Date: 30/12/2026
+ * Version: 1.12
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -73,7 +73,7 @@ struct DocumentModeToggle: View {
                 .accessibilityAddTraits(isWriting ? .isSelected : [])
             } else {
                 Toggle(isOn: $isWriting) {
-                    Label("Write", systemImage: meaning.symbolName)
+                    ToolbarSymbolLabel(title: "Write", systemImage: meaning.symbolName)
                 }
                 .toggleStyle(.button)
                 // The toolbar's buttons are neutral; the toggle in use takes the accent.

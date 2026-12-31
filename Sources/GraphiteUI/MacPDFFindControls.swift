@@ -7,8 +7,8 @@
  *              Find in PDF, Find Next and Find Previous.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 31/12/2026
  */
 
 #if os(macOS)
@@ -22,7 +22,7 @@ struct PDFFindToolbarButton: View {
     let finder: MacPDFTextFinder
 
     var body: some View {
-        Button("Find in PDF", systemImage: "doc.text.magnifyingglass") { finder.isBarShown ? finder.closeBar() : finder.showBar() }
+        Button("Find in PDF", toolbarSymbol: "doc.text.magnifyingglass") { finder.isBarShown ? finder.closeBar() : finder.showBar() }
             .help("Find in PDF", command: .findInNote)
     }
 }

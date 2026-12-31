@@ -153,6 +153,7 @@ The start is counted from the app's own first step. The loading of the system's 
 | From the start of the app to a note a key can be typed in ([section 9](Snappiness-Mac-todo.md)) | 779 ms | 683 ms |
 | Starting with a note in front, processor instructions up to the first window ([section 12](Snappiness-Mac-todo.md)) | 5.19 billion | 4.83 billion |
 | Starting with a note in front until its text is there, a small and a large vault ([section 13](Snappiness-Mac-todo.md)) | 714 and 708 ms | 661 and 640 ms |
+| Starting with a note in front, the longest stop of the main thread after its text ([section 19](Snappiness-Mac-todo.md)) | 151 ms | 117 ms |
 | The same start until the text is there, the toolbar's buttons after it, on a loaded Mac ([section 14](Snappiness-Mac-todo.md)) | 993 and 1,190 ms | 812 and 1,019 ms |
 | From Files to Tags in the sidebar, 3,174 tags, on a loaded Mac ([section 16](Snappiness-Mac-todo.md)) | 243 ms | 84 ms |
 | Starting with a note in front until its text is there, a small and a large vault, on a quiet Mac ([section 18](Snappiness-Mac-todo.md)) | 600 and 581 ms | 584 and 576 ms |

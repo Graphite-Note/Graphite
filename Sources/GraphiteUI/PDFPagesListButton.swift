@@ -6,8 +6,8 @@
  *              menu of that PDF's writing guides.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 30/12/2026
+ * Version: 0.5
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -25,7 +25,7 @@ struct PDFPagesListButton: View {
 
     var body: some View {
         let title = viewer.showsPagesList ? "Hide Pages" : "Show Pages"
-        Button(title, systemImage: "square.grid.2x2") {
+        Button(title, toolbarSymbol: "square.grid.2x2") {
             withAnimation(GraphiteMotion.commandAnimation(for: .control)) { viewer.showsPagesList.toggle() }
         }
         .help(title)

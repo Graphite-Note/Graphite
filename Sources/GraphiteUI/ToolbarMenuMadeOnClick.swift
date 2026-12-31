@@ -6,8 +6,8 @@
  *              folded into the bar's overflow menu, at the pointer.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 19/12/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 
 #if os(macOS)
@@ -31,7 +31,7 @@ struct ToolbarMenuMadeOnClick<Content: View>: View {
     @Environment(\.toolbarMenuPresentation) private var presentation
 
     var body: some View {
-        Button(title, systemImage: systemImage) {
+        Button(title, toolbarSymbol: systemImage) {
             presentation.present(ToolbarMenuOpening.menu(of: content(), in: environment), NSApp.currentEvent)
         }
     }
