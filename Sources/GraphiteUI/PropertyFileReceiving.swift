@@ -6,8 +6,8 @@
  *              pictures and files from other apps, which are saved in the vault first.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 29/12/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -29,11 +29,13 @@ enum PropertyFileProblem: LocalizedError {
 enum PropertyFileReceiving {
     /// - Parameter draggedFileAddresses: The addresses the Mac's drag gives (`PDFPageListDropReader`), by which a file of the
     ///   vault dragged from the Finder is known without a copy.
+    /// - Parameter webPicture: The picture of a web page the Mac's drag carries (`MacDroppedFiles.startReadingWebPicture`).
     static func receive(_ providers: [NSItemProvider], into pick: PropertyPicturePick, pictures: PropertyPictureAccess,
-                        draggedFileAddresses: [URL] = []) async {
+                        draggedFileAddresses: [URL] = [], webPicture: Task<[DroppedFile], Never>? = nil) async {
         // A file the Finder drags has no suggested name either, but an address.
         let areUnnamed = draggedFileAddresses.isEmpty && providers.allSatisfy { provider in provider.suggestedName == nil }
-        let sources = await LibraryDropReader.read(providers, vaultRoot: pictures.vaultRoot, draggedFileAddresses: draggedFileAddresses)
+        let sources = await LibraryDropReader.read(providers, vaultRoot: pictures.vaultRoot, draggedFileAddresses: draggedFileAddresses,
+                                                   webPicture: webPicture)
         var files: [PropertyAddedFile] = []
         for provider in providers {
             guard let picture = await NotePictureDragItem.load(from: provider), let path = await pictures.fileOfPicture(picture) else { continue }

@@ -5,8 +5,8 @@
  * Description: What a paste or a drop on the Mac adds to a note besides text.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 31/12/2026
  */
 
 #if os(macOS)
@@ -64,6 +64,11 @@ enum MacPastedAttachment: Equatable {
         let hasAddress = pasteboard.availableType(from: [.URL]) != nil
         guard !hasText || hasAddress, let (data, fileExtension) = imageData(on: pasteboard) else { return [] }
         return [.file(data: data, stem: WorkspaceModel.pastedImageStem(at: now), fileExtension: fileExtension)]
+    }
+
+    /// The bytes of the picture on the pasteboard as they are, a TIFF when it has no other.
+    static func pictureData(on pasteboard: NSPasteboard) -> Data? {
+        (keptImageTypes.map(\.type) + [.tiff]).lazy.compactMap { type in pasteboard.data(forType: type) }.first
     }
 
     private static func imageData(on pasteboard: NSPasteboard) -> (Data, String)? {

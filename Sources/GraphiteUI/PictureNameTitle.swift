@@ -57,7 +57,10 @@ struct PictureNameTitle: View {
             }
         }
         .foregroundStyle(.white)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 2)
         .frame(minHeight: GraphiteChrome.minimumTarget)
+        .background { PictureViewerBacking(shape: RoundedRectangle(cornerRadius: 12)) }
         .contentShape(Rectangle())
     }
 }
@@ -83,8 +86,7 @@ private struct PictureNameField: View {
             }
             .padding(.horizontal, 12)
             .frame(minHeight: GraphiteChrome.minimumTarget)
-            .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
-            .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+            .background { PictureViewerBacking(shape: RoundedRectangle(cornerRadius: 12), whiteOpacity: 0.16) }
             if let problem = naming.model.problem {
                 Text(problem)
                     .font(.footnote)

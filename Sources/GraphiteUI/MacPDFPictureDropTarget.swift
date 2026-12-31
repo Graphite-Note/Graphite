@@ -7,8 +7,8 @@
  *              a protected or signed PDF takes none, and a dropped PDF file is refused with the reason in the banner.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 31/12/2026
  */
 
 #if os(macOS)
@@ -134,7 +134,8 @@ final class MacPDFPictureDropTarget {
             return true
         }
         let imageOnPasteboard = Self.imageData(on: pasteboard)
-        Task { await placePictures(from: pasteboard, imageOnPasteboard: imageOnPasteboard, at: location) }
+        // Promised files can only be asked for during the drop.
+        Task.immediate { await placePictures(from: pasteboard, imageOnPasteboard: imageOnPasteboard, at: location) }
         return true
     }
 

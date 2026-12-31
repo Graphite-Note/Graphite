@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-31.
 
+## Pictures' names and property pictures in the running Mac app: 2026-12-31
+
+[Inline-images-todo.md](Inline-images-todo.md) section 5, [Property-editing-todo.md](Property-editing-todo.md) sections 4 and 5.
+
+- **Automated:** `MacPropertyPicturesInAppHostedTests` (3), which do nothing unless `TEST_RUNNER_GRAPHITE_MAC_PROPERTY_PICTURES` is set, in a copy of the Mac app with a made-up vault. `MacWebPictureDropTests`, `MacPromisedFilesTests` and the additions to `MacPropertyRowDropTests` and `PictureNameTitleMacTests` hold the three faults found; the four written for them fail without the fixes.
+- **Real drags between two apps:** photos from Photos and a PDF from Files on an iPhone simulator, photos on an iPad simulator.
+- **Not established:** a drag by hand over the Mac's screen from Photos, a browser or the file list, and thumbnails of files in iCloud Drive itself (a stand-in file provider was used).
+
 ## A privacy policy, and reports of community plugins: 2026-12-31
 
 [App-Review-todo.md](App-Review-todo.md).

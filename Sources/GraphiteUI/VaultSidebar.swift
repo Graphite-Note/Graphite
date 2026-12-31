@@ -6,7 +6,7 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.86
+ * Version: 0.87
  * Date: 31/12/2026
  */
 
@@ -1128,7 +1128,7 @@ private struct VaultEntryRow: View, Equatable {
             withAnimation(GraphiteMotion.animation(for: .control)) { isExpanded.wrappedValue.toggle() }
         })
         .contextMenu { VaultEntryMenu(entry: entry, workspace: workspace, requestCreation: requestCreation) }
-        .modifier(FolderRowDrops(folder: entry.path, receive: workspace.receiveDrop, clock: workspace.clock, contents: contents, isExpanded: isExpanded))
+        .modifier(FolderRowDrops(folder: entry.path, receive: workspace.receiveDrag, clock: workspace.clock, contents: contents, isExpanded: isExpanded))
         // Lists again once the filter is cleared, for a folder opened while filtering, which listed nothing.
         .task(id: "\(isExpanded.wrappedValue)-\(filter.isFiltering)-\(workspace.listings.everyFolderVersion)-\(workspace.listings.folderVersions[entry.path] ?? 0)-\(workspace.vaultSettings.fileSortOrder.rawValue)") {
             // While filtering, a folder shows what the vault's names hold (`FileTreeNameIndex`): nothing is listed.
@@ -1167,7 +1167,7 @@ private struct VaultEntryRow: View, Equatable {
         .modifier(FileRowContextMenu(entry: entry, displayName: workspace.preferences.displayName(for: entry.path),
                                      menu: VaultEntryMenu(entry: entry, workspace: workspace, requestCreation: requestCreation),
                                      reading: { [workspace] dynamicTypeSize in workspace.linkPreviewReading(at: dynamicTypeSize) }))
-        .modifier(FileRowDrops(file: entry.path, receive: workspace.receiveDrop, contents: contents))
+        .modifier(FileRowDrops(file: entry.path, receive: workspace.receiveDrag, contents: contents))
     }
 
     /// The extension after the name, muted so the name reads first: always for files other

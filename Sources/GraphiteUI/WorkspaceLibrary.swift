@@ -5,8 +5,8 @@
  * Description: What the library view reads from and asks of a window.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.25
- * Date: 29/12/2026
+ * Version: 0.26
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -61,7 +61,7 @@ extension WorkspaceModel {
                        importFiles: { [weak self] sources, folder in Task { await self?.importFiles(from: sources, into: folder) } },
                        importFromAnotherApp: { [weak self] folder in self?.chooseNoteAppExport(into: folder) },
                        createNoteFromTemplate: { [weak self] in self?.requestNewNoteFromTemplate() },
-                       receiveDrop: { [weak self] providers, folder in self?.receiveDrop(providers, into: folder) ?? false },
+                       receiveDrop: { [weak self] providers, folder in self?.receiveDrag(providers, into: folder) ?? false },
                        saveScannedNotebook: scannedNotebookSaver(),
                        reportProblem: { [weak self] message in self?.errorMessage = message },
                        savePicture: pictureSaver(), canTakePhoto: Self.canTakePhotos,
@@ -125,10 +125,11 @@ extension WorkspaceModel {
     /// Takes a drop on the library, a folder tile or the back button: vault items move into the
     /// folder through `move(_:into:)` (the file tree's own moves) and files from other apps are
     /// copied in through `importFiles`, which removes the staged copies when it has no more use for them.
-    func receiveDrop(_ providers: [NSItemProvider], into folder: VaultPath) -> Bool {
+    /// - Parameter webPicture: The picture of a web page the drag carries (`LibraryDropReader.draggedWebPicture()`).
+    func receiveDrop(_ providers: [NSItemProvider], into folder: VaultPath, webPicture: Task<[DroppedFile], Never>? = nil) -> Bool {
         guard LibraryDropReader.canRead(providers) else { return false }
         Task {
-            let sources = await LibraryDropReader.read(providers, vaultRoot: folderAccess?.root)
+            let sources = await LibraryDropReader.read(providers, vaultRoot: folderAccess?.root, webPicture: webPicture)
             guard !sources.isEmpty else {
                 errorMessage = "The dropped files could not be read, so nothing was added."
                 return
@@ -141,6 +142,11 @@ extension WorkspaceModel {
             await importFiles(from: batch.locations, into: folder, stagedCopies: batch)
         }
         return true
+    }
+
+    /// `receiveDrop(_:into:webPicture:)` for the drag let go on a view now, whose own pasteboard gives a web page's picture.
+    func receiveDrag(_ providers: [NSItemProvider], into folder: VaultPath) -> Bool {
+        receiveDrop(providers, into: folder, webPicture: LibraryDropReader.draggedWebPicture())
     }
 
     /// The file list's and the library's sort order, Obsidian's "Sort order" setting.

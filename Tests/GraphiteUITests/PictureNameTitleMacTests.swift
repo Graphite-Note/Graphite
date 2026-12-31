@@ -3,11 +3,11 @@
  * ------------------------------------
  * Layer: Tests
  * Description: The picture's name in the Mac's zoom: a menu, and a field that has the arrow keys and Escape while it is typed in,
- *              over a picture that stays as it is while its file is renamed.
+ *              over a picture that stays as it is while its file is renamed, and all of it readable on a white picture.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 29/12/2026
+ * Version: 0.3
+ * Date: 31/12/2026
  */
 
 #if os(macOS)
@@ -44,20 +44,20 @@ final class PictureNameTitleMacTests: XCTestCase {
         }
     }
 
-    private func picture(blue: CGFloat) throws -> Data {
-        let context = try XCTUnwrap(CGContext(data: nil, width: 1_600, height: 1_000, bitsPerComponent: 8, bytesPerRow: 0,
+    private func picture(_ color: CGColor, height: Int = 1_000) throws -> Data {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 1_600, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                               space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.setFillColor(CGColor(red: 0.2, green: 0.4, blue: blue, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: 1_600, height: 1_000))
+        context.setFillColor(color)
+        context.fill(CGRect(x: 0, y: 0, width: 1_600, height: CGFloat(height)))
         return try XCTUnwrap(NSBitmapImageRep(cgImage: try XCTUnwrap(context.makeImage())).representation(using: .png, properties: [:]))
     }
 
     /// The viewer open on the first of a note's two pictures, once that is read.
-    private func openViewer() async throws -> (WorkspaceModel, NSWindow, NSView) {
+    private func openViewer(boat: CGColor = CGColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1), boatHeight: Int = 1_000) async throws -> (WorkspaceModel, NSWindow, NSView) {
         _ = NSApplication.shared
         let vault = try TemporaryVault.make(prefix: "PictureNameTitle", files: ["Note.md": "![[Boat.png]]\n\n![[Tent.png]]\n"], for: self).root
-        try picture(blue: 0.8).write(to: vault.appendingPathComponent("Boat.png"))
-        try picture(blue: 0.1).write(to: vault.appendingPathComponent("Tent.png"))
+        try picture(boat, height: boatHeight).write(to: vault.appendingPathComponent("Boat.png"))
+        try picture(CGColor(red: 0.2, green: 0.4, blue: 0.1, alpha: 1)).write(to: vault.appendingPathComponent("Tent.png"))
         let indexFolder = try TemporaryVault.make(prefix: "PictureNameTitleIndex", for: self).root
         let index = try VaultIndex(databaseURL: indexFolder.appendingPathComponent("index.sqlite"))
         _ = try await index.reconcile(root: vault)
@@ -158,6 +158,40 @@ final class PictureNameTitleMacTests: XCTestCase {
             Self.wordsSaid(in: view).contains { said in said.contains("already in this folder") }
         }
         try await waitUntil("the field keeps the keyboard and the name") { (window.firstResponder as? NSTextView)?.string == "Tent" }
+    }
+
+    /// Seen in the running app on 2026-12-31: over a white picture the white name and the white buttons were gone.
+    func testTheNameAndTheButtonsCanBeReadOnAWhitePicture() async throws {
+        HostedAccessibility.turnOn(for: self)
+        // As wide for its height as the window, so it is behind the name and every button.
+        let (_, window, view) = try await openViewer(boat: CGColor(gray: 1, alpha: 1), boatHeight: 1_066)
+        let elements = HostedAccessibility.elements(in: view)
+        let picture = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: picture)
+        // 4.5 to 1 for words, 3 to 1 for symbols (WCAG 2.2, 1.4.3 and 1.4.11).
+        for (label, leastContrast) in [("Boat.png", 4.5), ("Close", 3), ("More", 3), ("Next", 3)] {
+            let element = try XCTUnwrap(elements.first { element in element.label.hasPrefix(label) && element.role.contains("Button") }, label)
+            let screenFrame = try XCTUnwrap(element.screenFrame, label)
+            let frame = view.convert(window.convertFromScreen(screenFrame), from: nil)
+            XCTAssertGreaterThanOrEqual(try Self.contrast(in: frame, of: picture, showing: view), leastContrast, label)
+        }
+    }
+
+    /// The contrast between the lightest point of an area, its words, and what most of the area is, their background.
+    private static func contrast(in frame: CGRect, of picture: NSBitmapImageRep, showing view: NSView) throws -> Double {
+        let scale = CGFloat(picture.pixelsWide) / view.bounds.width
+        // The middle, inside a circle's or a capsule's corners.
+        let area = frame.insetBy(dx: frame.width * 0.2, dy: frame.height * 0.2)
+        var luminances: [Double] = []
+        for row in Int(area.minY * scale)..<Int(area.maxY * scale) {
+            for column in Int(area.minX * scale)..<Int(area.maxX * scale) {
+                let color = try XCTUnwrap(picture.colorAt(x: column, y: row)?.usingColorSpace(.sRGB))
+                luminances.append(AccentLegibility.relativeLuminance(red: color.redComponent, green: color.greenComponent, blue: color.blueComponent))
+            }
+        }
+        luminances.sort()
+        let words = try XCTUnwrap(luminances.last), background = luminances[luminances.count / 2]
+        return AccentLegibility.contrast(betweenLuminance: words, and: background)
     }
 }
 #endif

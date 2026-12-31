@@ -160,6 +160,7 @@
 				GraphiteTestSupport/FakePhotoLibrary.swift,
 				GraphiteTestSupport/FakeRecordingTranscriber.swift,
 				GraphiteTestSupport/GeneratedCourseVault.swift,
+				GraphiteTestSupport/HostedAccessibility.swift,
 				GraphiteTestSupport/InvisibleWindow.swift,
 				GraphiteTestSupport/IsolatedDeviceState.swift,
 				GraphiteTestSupport/LoopbackWebServer.swift,

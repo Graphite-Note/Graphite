@@ -6,8 +6,8 @@
  *              and what a drop of dragged items on a folder or on a note in the reading view does.
  *
  * Authors: Bahey Shalash
- * Version: 0.15
- * Date: 30/12/2026
+ * Version: 0.16
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -46,11 +46,14 @@ extension WorkspaceModel {
     /// as a drop on the editor does. False when nothing in the drop can be used.
     /// - Parameter draggedFileAddresses: The files the drag names on the Mac. SwiftUI hands over a file the Finder drags by
     ///   its type alone (HUNT-395), and one of the vault was copied beside itself.
+    /// - Parameter webPicture: The picture of a web page the drag carries (`LibraryDropReader.draggedWebPicture()`).
     func receiveDrop(_ providers: [NSItemProvider], intoNote session: MarkdownSession,
-                     draggedFileAddresses: [URL] = PDFPageListDropReader.draggedFileAddresses()) -> Bool {
+                     draggedFileAddresses: [URL] = PDFPageListDropReader.draggedFileAddresses(),
+                     webPicture: Task<[DroppedFile], Never>? = nil) -> Bool {
         guard LibraryDropReader.canRead(providers) else { return false }
         Task {
-            let sources = await LibraryDropReader.read(providers, vaultRoot: folderAccess?.root, draggedFileAddresses: draggedFileAddresses)
+            let sources = await LibraryDropReader.read(providers, vaultRoot: folderAccess?.root, draggedFileAddresses: draggedFileAddresses,
+                                                       webPicture: webPicture)
             var addedNames: [String] = []
             for source in sources {
                 let endOfNote = NSRange(location: (session.text as NSString).length, length: 0)

@@ -5,10 +5,13 @@
  * Description: Reads what a drop on the library carries from its item providers.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 29/12/2026
+ * Version: 0.13
+ * Date: 31/12/2026
  */
 
+#if os(macOS)
+import AppKit
+#endif
 import Foundation
 import UniformTypeIdentifiers
 import GraphiteCore
@@ -73,7 +76,10 @@ enum LibraryDropReader {
     ///   file from outside to it: copied in, rather than moving whatever has that path here.
     /// - Parameter draggedFileAddresses: The addresses the drag's own pasteboard gives (`PDFPageListDropReader`), for a drop
     ///   that links the vault's files where they are: such a file is given as the vault's item, without reading it.
-    static func read(_ providers: [NSItemProvider], vaultRoot: URL? = nil, draggedFileAddresses: [URL] = []) async -> [LibraryDropSource] {
+    /// - Parameter webPicture: The picture of a web page the drag carries (`draggedWebPicture()`), taken in place of its provider.
+    static func read(_ providers: [NSItemProvider], vaultRoot: URL? = nil, draggedFileAddresses: [URL] = [],
+                     webPicture: Task<[DroppedFile], Never>? = nil) async -> [LibraryDropSource] {
+        if let webPicture { return await webPicture.value.map { file in .file(file) } }
         // The addresses are in the items' order; with an item that has none, which is whose is not known.
         let addresses: [URL?] = draggedFileAddresses.count == providers.count ? draggedFileAddresses : providers.map { _ in nil }
         // Every item starts loading at once: loaded one after another, the later items of a Finder drop on the
@@ -91,6 +97,16 @@ enum LibraryDropReader {
             if let source = await reading.value { sources.append(source) }
         }
         return sources
+    }
+
+    /// Starts reading the picture of a web page a drag over the Mac's windows carries (`MacDroppedFiles.startReadingWebPicture`);
+    /// nil for any other drag, and on the iPad, whose item providers load it. To be called while the drop is performed.
+    static func draggedWebPicture() -> Task<[DroppedFile], Never>? {
+        #if os(macOS)
+        MacDroppedFiles.startReadingWebPicture(from: NSPasteboard(name: .drag))
+        #else
+        nil
+        #endif
     }
 
     private static func source(of provider: NSItemProvider, vaultRoot: URL?) async -> LibraryDropSource? {

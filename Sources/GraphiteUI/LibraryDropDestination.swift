@@ -6,8 +6,8 @@
  *              for a folder or the vault's root, and the ring drawn while a drag is held over them.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 29/12/2026
+ * Version: 0.3
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -38,7 +38,7 @@ struct LibraryDropDestination: ViewModifier {
 extension WorkspaceModel {
     /// Takes drops on the file list outside any folder or file into the vault's root.
     func rootDropDestination(isTargeted: Binding<Bool>) -> LibraryDropDestination {
-        LibraryDropDestination(folder: .root, actions: LibraryDropActions(receive: receiveDrop), isTargeted: isTargeted)
+        LibraryDropDestination(folder: .root, actions: LibraryDropActions(receive: receiveDrag), isTargeted: isTargeted)
     }
 }
 

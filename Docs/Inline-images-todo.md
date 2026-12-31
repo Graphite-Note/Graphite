@@ -124,20 +124,21 @@ Requested 2026-12-29: "when you click on the picture … you cannot copy the tit
 
 Decisions (2026-12-29):
 
-- The name at the top of the picture viewer is a menu, as a document's title is on iOS: the whole name, Rename…, Copy Name, Copy Link, and Use as Cover. More keeps Remove from Note and Delete Picture….
+- The name at the top of the picture viewer is a menu, as a document's title is on iOS: the whole name, Rename…, Copy Name, Copy Link, and Use as Banner. More keeps Remove from Note and Delete Picture….
 - Rename… turns the name into a field in its place, with the extension shown after it and never edited. Links in notes follow under the vault's own setting, with no question of its own. A name that is taken or cannot be used is said under the field, and the keyboard stays. Undo is offered where the picture is shown.
 - Copy Link writes `[[picture.jpg]]` in the vault's link format, as the file menus' Copy Link does, which a property takes as its value.
-- The held picture's menu offers the same: Copy with Image, Link and Name in it, Rename…, and Use as Cover.
-- Use as Cover is not offered where the cover cannot be edited (the reading view), nor any of these for a picture from the web.
+- The held picture's menu offers the same: Copy with Image, Link and Name in it, Rename…, and Use as Banner.
+- Use as Banner is not offered where the cover cannot be edited (the reading view), nor any of these for a picture from the web.
 
-- [ ] The name's menu in the viewer with Copy Name, Copy Link and Use as Cover, on the iPhone, the iPad and the Mac.
-  Built 2026-12-29 (`PictureNameTitle`, `WorkspacePictureNaming.swift`): the menu's header is the whole name; a video offers the two copies only. `PictureNamingTests` (what is offered, the cover's property), `PictureNamingHostedTests.testTheNamesCommandsCopyTheNameAndALinkAProperyTakes`; opened and used on an iPhone and an iPad simulator. Open: the menu clicked in the Mac app.
+- [x] The name's menu in the viewer with Copy Name, Copy Link and Use as Banner, on the iPhone, the iPad and the Mac.
+  Built 2026-12-29 (`PictureNameTitle`, `WorkspacePictureNaming.swift`): the menu's header is the whole name; a video offers the two copies only. `PictureNamingTests` (what is offered, the cover's property), `PictureNamingHostedTests.testTheNamesCommandsCopyTheNameAndALinkAProperyTakes`; opened and used on an iPhone and an iPad simulator.
+  Done 2026-12-31: the menu used in the running Mac app (`MacPropertyPicturesInAppHostedTests.testTheMenuOfTheNameInTheViewer`, behind the switch `GRAPHITE_MAC_PROPERTY_PICTURES`), in a copy of the app with a made-up vault: posted clicks opened it, and arrow keys and Return chose Copy Name, Copy Link, Use as Banner and Rename…; the file, the note's embed and its cover followed the new name, and Undo was offered. Its pictures showed the white name and buttons unreadable over a white picture: they now stand on a dark ground (`PictureViewerBacking`), on the iPhone and the iPad too. Test: `PictureNameTitleMacTests.testTheNameAndTheButtonsCanBeReadOnAWhitePicture`. The clicks were the app's own events, not a hand on the mouse.
 - [x] Rename in place in the viewer, which stays on the picture with its place in the note, and Undo.
   Done 2026-12-29: `PictureNaming` holds what is typed; the viewer follows the moved file (`PictureFileMove`) without reading it again. A name with `#`, `^`, `|` or brackets is refused, as links to it would break; the typed name stays when the vault's question about links is cancelled. `PictureNamingTests`, `PictureNameTitleMacTests` (the Mac's zoom kept, Escape and the arrow keys, a taken name), `PictureNamingHostedTests` (five photos without a size: zoom, page and place kept, one line high, Undo from the note). Return or a tap beside the field renames, Close and Escape cancel.
 - [x] The same commands in the menu of a held picture and in VoiceOver's actions.
   Done 2026-12-29: `PictureCommand` and `PictureMenuOrder`; Rename… opens the viewer with the field active. The photos of a grid had none of the picture's commands for VoiceOver, and now have all. Photos side by side on the iPad and the Mac, all called "Image" until now, are called by their names, as in the grid. `PictureNamingTests`, `PictureNamingHostedTests.testTheHeldPhotosMenuNamesTheSameCommands` (menu and actions of a grid's photo). VoiceOver itself was not run.
 - [x] Looked at with real touches on the iPhone.
-  Done 2026-12-29 in an iPhone simulator, with a made-up note of five photos without a size: the menu with a short and a long name, a taken name, a rename finished by Return and by a tap beside the field, Undo over the picture and over the note, Use as Cover, and a held photo's Copy and Rename…. It showed the field as tall as the screen, which is fixed and tested.
+  Done 2026-12-29 in an iPhone simulator, with a made-up note of five photos without a size: the menu with a short and a long name, a taken name, a rename finished by Return and by a tap beside the field, Undo over the picture and over the note, Use as Banner, and a held photo's Copy and Rename…. It showed the field as tall as the screen, which is fixed and tested.
 
 ## 6. The photos stay as they are when the cursor comes
 
