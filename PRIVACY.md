@@ -25,7 +25,7 @@ You can refuse each of these, or withdraw it later in the system's settings. Not
 | Photos | Saving pictures from Graphite to your photo library. |
 | Calendars and reminders | Showing events beside daily notes, making notes from them, and copying dated notes or tasks you choose to Calendar or Reminders. If those sync, their provider receives the copies. |
 | Location | Centering a map on where you are. Graphite does not store it. |
-| Local network | Reaching a PostgreSQL server you set up, in versions with PostgreSQL Mirror. |
+| Local network | Pages and pictures your notes show from servers on your own network, community plugins that connect to such servers, and a PostgreSQL server you set up, in versions with PostgreSQL Mirror. |
 
 Transcripts of recordings are made on your device. Apple may provide the speech model for your language as a download.
 

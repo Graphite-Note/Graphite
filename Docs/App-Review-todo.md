@@ -21,12 +21,16 @@ Read in the [App Review Guidelines](https://developer.apple.com/app-store/review
 
 ## 1. Privacy policy
 
+Issue: [#668](https://github.com/Graphite-Note/Graphite/issues/668)
+
 - [x] `PRIVACY.md`, written from the app's code: what stays on the device, each permission, each feature that uses the internet and what it sends. Settings › General › About links to it. Done 2026-12-31: `ProjectAddresses.privacyPolicy` and the link, tested in `CommunityPluginReportTests`, seen on an iPhone simulator. The address opens once the file is on `main`.
 - [ ] The policy's address and the App Privacy answers in App Store Connect.
 - ~~A private address for questions about privacy.~~ Dropped 2026-12-31: GitHub is enough.
-- [ ] The lines about PostgreSQL Mirror and the local network taken out once no supported version has the mirror ([#265](https://github.com/Graphite-Note/Graphite/issues/265)).
+- [ ] The lines about PostgreSQL Mirror taken out once no supported version has the mirror ([#265](https://github.com/Graphite-Note/Graphite/issues/265)).
 
 ## 2. Community plugins
+
+Issue: [#669](https://github.com/Graphite-Note/Graphite/issues/669)
 
 - [x] Report on each installed plugin, and Report Plugin and View on GitHub on each plugin of the browser. Done 2026-12-31: `CommunityPluginReport`, `CommunityPluginAboutMenu` and the form `plugin_report.yml`, tested in `CommunityPluginReportTests` (8), seen on an iPhone and an iPad simulator with iOS 26.5. Report Plugin was followed on the iPhone as far as GitHub's sign-in. The filled-in form itself can be checked only once it is on `main`.
 - [x] Settings, the browser and the question before plugins run say that Graphite does not check plugins and that they have no age rating. Done 2026-12-31: seen in Settings and the browser on an iPhone and an iPad simulator. The question is covered by a test only.
