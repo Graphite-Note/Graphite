@@ -25,6 +25,8 @@ public struct FileRecoveryStore: Sendable {
     public static let maximumSnapshotsPerNote = 200
     /// Notes larger than this are not copied, to keep the history small.
     public static let maximumSnapshotBytes = 2 * 1_048_576
+    /// Of a copy still being written, whose name is hidden and is no date.
+    private static var unfinishedCopyExtension: String { "tmp" }
 
     public let directory: URL
     /// One lock for every store: each window that has the vault open makes its own. Keep the interval check,
@@ -73,7 +75,7 @@ public struct FileRecoveryStore: Sendable {
         var writtenNames: [URL] = []
         let writtenCopies = notes.compactMap { note -> URL? in
             let data = Data(note.text.utf8), noteDirectory = directory(for: note.path)
-            let writtenCopy = noteDirectory.appendingPathComponent(".\(UUID().uuidString).tmp")
+            let writtenCopy = noteDirectory.appendingPathComponent(".\(UUID().uuidString).\(Self.unfinishedCopyExtension)")
             do {
                 guard try isWorthCopying(note.text, holding: data, into: noteDirectory, at: date, minimumInterval: 0) else { return nil }
                 if let writtenName = try nameNoteDirectory(noteDirectory, of: note.path) { writtenNames.append(writtenName) }
@@ -158,6 +160,7 @@ public struct FileRecoveryStore: Sendable {
         func isOld(_ snapshot: Snapshot) -> Bool { now.timeIntervalSince(snapshot.date) > historyLength }
         guard FileManager.default.fileExists(atPath: directory.path) else { return }
         for noteDirectory in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
+            removeUnfinishedCopies(in: noteDirectory, now: now)
             guard let listed = try? snapshots(inNoteDirectory: noteDirectory), // Not listed: looked at again next time.
                   listed.isEmpty || listed.contains(where: isOld) else { continue }
             Self.mutationLock.lock()
@@ -168,6 +171,16 @@ public struct FileRecoveryStore: Sendable {
             if let remaining = try? self.snapshots(inNoteDirectory: noteDirectory), remaining.isEmpty { // Not listed: kept.
                 try? FileManager.default.removeItem(at: noteDirectory)
             }
+        }
+    }
+
+    /// What `takeSnapshots` was writing when the app ended, before it had its name. A day later no copy is still being written.
+    private func removeUnfinishedCopies(in noteDirectory: URL, now: Date) {
+        let files = try? FileManager.default.contentsOfDirectory(at: noteDirectory, includingPropertiesForKeys: [.contentModificationDateKey]) // Next time.
+        for file in files ?? [] where file.lastPathComponent.hasPrefix(".") && file.pathExtension == Self.unfinishedCopyExtension {
+            guard let date = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, // Not known: next time.
+                  now.timeIntervalSince(date) > 86_400 else { continue }
+            try? FileManager.default.removeItem(at: file) // Next time.
         }
     }
 

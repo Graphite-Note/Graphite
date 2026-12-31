@@ -182,6 +182,23 @@ final class FileRecoveryTests: XCTestCase {
         XCTAssertEqual(try foundCopies.map { copy in try store.text(of: copy) }, ["kept"])
     }
 
+    func testWhatACrashLeftOfACopyIsRemovedADayLater() throws {
+        let store = FileRecoveryStore(directory: directory)
+        let path = try VaultPath("Lecture.md"), start = Date(timeIntervalSince1970: 1_800_000_000)
+        try store.takeSnapshot(of: "kept", for: path, at: start, minimumInterval: 0)
+        let noteDirectory = try XCTUnwrap(store.snapshots(for: path).first).location.deletingLastPathComponent()
+        let leftover = noteDirectory.appendingPathComponent(".\(UUID().uuidString).tmp")
+        try Data("half a".utf8).write(to: leftover)
+        try FileManager.default.setAttributes([.modificationDate: start], ofItemAtPath: leftover.path)
+
+        try store.pruneSnapshots(olderThan: 86_400 * 7, now: start.addingTimeInterval(3_600))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: leftover.path), "It may still be written.")
+        try store.pruneSnapshots(olderThan: 86_400 * 7, now: start.addingTimeInterval(86_400 * 2))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: leftover.path))
+        XCTAssertEqual(try store.snapshots(for: path).map { copy in try store.text(of: copy) }, ["kept"])
+        XCTAssertEqual(try store.recoverableNotes().map(\.path), [path])
+    }
+
     func testPrunesOldSnapshotsAndFollowsMoves() throws {
         let store = FileRecoveryStore(directory: directory)
         let path = try VaultPath("Old.md")

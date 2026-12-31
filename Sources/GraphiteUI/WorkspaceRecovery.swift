@@ -57,7 +57,9 @@ extension WorkspaceModel {
             guard let self, let session, self.preferences.isEnabled(.fileRecovery), let fileRecovery = self.fileRecovery else { return }
             let path = session.path
             let interval = replacement == .bySave ? self.snapshotInterval : 0
-            self.workOnRecoveryCopies { _ = try? fileRecovery.takeSnapshot(of: replacedText, for: path, minimumInterval: interval) }
+            // Dated now, not when its turn comes: a copy of the text that replaces it may be made meanwhile, and is the newer one.
+            let replacedAt = WallClock.currentDate()
+            self.workOnRecoveryCopies { _ = try? fileRecovery.takeSnapshot(of: replacedText, for: path, at: replacedAt, minimumInterval: interval) }
         }
     }
 
@@ -79,6 +81,8 @@ extension WorkspaceModel {
         // Notes only: pictures and PDFs in the folder must not use up the limit.
         let notes = paths.filter { path in DocumentKind(path: path) == .markdown }.sorted()
         let copiedNotes = notes.prefix(Self.maximumNotesCopiedBeforeDeletion)
+        // The text an open note had before the save that a deletion begins with: its copy comes before the last text's.
+        await latestRecoveryWork?.value
         let date = WallClock.currentDate()
         var hasNewCopies = false
         // A group's texts are in memory together, and its copies are ordered on the drive together.
