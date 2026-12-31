@@ -6,8 +6,8 @@
  *              and the place in the note it is told.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 31/12/2026
  */
 
 #if os(macOS)
@@ -115,6 +115,8 @@ extension NativeMarkdownEditor.Coordinator {
             scrollToTop(of: min(characterLocation, textLength), in: textView)
         case .keepingShownText(let snapshot, let granularity):
             (textView as? MarkdownMacTextView)?.roomAddedForShownText = 0
+            // Another switch, held for its own second, also when it shows the same text as the one before.
+            shownTextHold = nil
             keepShownText(snapshot, granularity, in: textView)
         }
     }

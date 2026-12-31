@@ -6,8 +6,8 @@
  *              text still through a switch of view (NoteViewSwitchPlacement). Shared by the iPad's and the Mac's editor.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 25/12/2026
+ * Version: 0.5
+ * Date: 31/12/2026
  */
 
 import CoreGraphics
@@ -36,7 +36,8 @@ struct EditorShownTextHold {
     /// How far the scroll offset may move without a scroll: the views align it to device pixels.
     private static let scrollAllowance: CGFloat = 1
 
-    /// A hold of the same text keeps its deadline: placing it again does not extend it.
+    /// A hold of the same text keeps its deadline: placing it again does not extend it. A new switch lets go of the hold before
+    /// it first (`performPendingJumpIfReady`): it can show the very same text, whose deadline has long passed.
     static func placed(_ snapshot: NoteViewSwitchSnapshot, _ granularity: EditorSwitchSpans.Granularity, scrollOffset: CGFloat,
                        replacing previous: EditorShownTextHold?, now: Duration) -> EditorShownTextHold {
         let deadline = previous.flatMap { hold in hold.snapshot == snapshot ? hold.deadline : nil } ?? now + duration

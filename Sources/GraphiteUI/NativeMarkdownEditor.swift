@@ -2432,6 +2432,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 scrollToTop(of: min(characterLocation, textView.textStorage.length), distanceIntoLine: distanceIntoLine, in: textView)
             case .keepingShownText(let snapshot, let granularity):
                 (textView as? MarkdownTextView)?.roomAddedForShownText = 0
+                // Another switch, held for its own second, also when it shows the same text as the one before.
+                shownTextHold = nil
                 keepShownText(snapshot, granularity, in: textView)
             }
         }

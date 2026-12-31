@@ -94,6 +94,21 @@ final class ViewModeSwitchPlaceHostedTests: XCTestCase {
         XCTAssertTrue(Self.lineRule.showsLinesRead(of: before, readTop: pane.readTop, in: after), "\(before) before, then \(after)")
     }
 
+    /// A switch back to the same text took over the deadline of the switch before it, long passed: the first block to take
+    /// another height ended the hold, and moved the text being read.
+    func testASwitchToTheTextOfAnEarlierSwitchHoldsItForItsOwnSecond() async throws {
+        let pane = try await ViewModeSwitchHostedWindow.open(for: self)
+        try await pane.scrollEditor(to: "K140", occurrence: 1, distanceIntoLine: -20)
+        let textView = try XCTUnwrap(pane.editor), coordinator = try XCTUnwrap(textView.delegate as? NativeMarkdownEditor.Coordinator)
+        let snapshot = try XCTUnwrap(coordinator.switchSnapshot(of: textView, .paragraphs))
+        let start = coordinator.switchClock.now
+        coordinator.shownTextHold = EditorShownTextHold(snapshot: snapshot, granularity: .paragraphs, deadline: start - .seconds(5),
+                                                        scrollOffset: textView.contentOffset.y)
+        coordinator.pendingJump = .keepingShownText(snapshot, .paragraphs)
+        coordinator.performPendingJumpIfReady(in: textView)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(coordinator.shownTextHold).deadline, start + EditorShownTextHold.duration)
+    }
+
     /// Scrolls Live Preview so the line holding `text` (its `occurrence`-th) is `distanceIntoLine` points above the
     /// pane's top, or to the note's end without a text, and switches through `switchSequence`.
     private func checkSwitches(scrolledTo text: String?, distanceIntoLine: CGFloat, occurrence: Int = 1,
