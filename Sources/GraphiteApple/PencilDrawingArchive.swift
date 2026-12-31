@@ -7,8 +7,8 @@
  *              that ink again with their path, transform, mask and random seed.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 31/12/2026
  */
 import Foundation
 import PencilKit
@@ -22,7 +22,8 @@ import GraphiteCore
 public enum PencilDrawingArchive {
     /// The indexes of the drawing's monoline strokes, to keep beside its archive.
     public static func monolineStrokeIndexes(of drawing: PKDrawing) -> IndexSet {
-        IndexSet(drawing.strokes.indices.filter { strokeIndex in drawing.strokes[strokeIndex].ink.inkType == .monoline })
+        let strokes = drawing.strokes // PencilKit makes the whole list again each time it is asked.
+        return IndexSet(strokes.indices.filter { strokeIndex in strokes[strokeIndex].ink.inkType == .monoline })
     }
 
     /// The drawing archived in `strokeData`, with monoline ink again on the strokes at `monolineStrokeIndexes`.

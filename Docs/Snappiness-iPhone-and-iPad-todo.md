@@ -938,8 +938,68 @@ What is left of a large lasso change on iOS 27 is mostly PDFKit's: it looks up t
 
 M-11 holds: the ink is standard `/Ink`, and its `/M` is what PDFKit writes. Checked 2026-12-31 on top of main ae738590: 112 package tests of ink and annotations on the Mac, and 38 hosted tests of the lasso, the stacking order, writing over ink and undo across tabs on four simulators (iPhone and iPad, iOS 26.5 and 27.2), all without a failure, and every check script. Not checked: a physical device.
 
+## 37. A drawing with much ink: a pause in the writing no longer holds the screen
+
+Issue: [#651](https://github.com/Graphite-Note/Graphite/issues/651)
+
+Five seconds after the last stroke in a drawing its draft is kept, for a crash. For that the ink is archived on the main thread, with a list of the strokes written with the monoline pen, which PencilKit's archive forgets. That list was made by reading `PKDrawing.strokes` once for every stroke, and PencilKit makes the whole list again each time it is read, so twice the strokes took four times as long. The same happened again at Done, and for ink copied with the lasso.
+
+- [x] The strokes are read once.
+  Done 2026-12-31: `PencilDrawingArchive.monolineStrokeIndexes(of:)`, and the same in `PDFSignatureInk` for the strokes of a signature on a page, which was not timed. Tests: `PencilDrawingArchiveTests` and the signature tests hold the results as they were.
+
+Making the list for a drawing, before and now within the same runs, medians (2026-12-31, release build, simulators):
+
+| Strokes | iOS 26.5, load 95, before | Now | iOS 27.2, load 716 to 732, before | Now |
+| --- | --- | --- | --- | --- |
+| 500 | 15 and 17 ms | 0.1 ms | 21 and 22 ms | 0.1 ms |
+| 1,000 | 58 and 61 ms | 0.1 ms | 86 and 86 ms | 0.1 ms |
+| 2,000 | 251 and 291 ms | 0.2 ms | 370 and 370 ms | 0.3 ms |
+| 4,000 | 1,024 and 1,084 ms | 0.4 to 0.5 ms | 1,429 and 1,447 ms | 0.7 ms |
+
+PencilKit's archive itself takes 8 to 13 ms for 4,000 strokes, up to 77 the first time, and stays on the main thread.
+
+Checked 2026-12-31: 38 package tests on the Mac (archives of drawings, signatures, templates), and hosted tests on four simulators (iPhone and iPad, iOS 26.5 and 27.2): the lasso, monoline ink and stickers, 43 on each without a failure. `PDFsSideBySideHostedTests` passed on both iPads and its 7 tests failed on both iPhones: the class is for the iPad only, and failed on an iPhone in the release check of 765bbf0d too, before this change. Every check script passed. Not checked: a physical device.
+
+## 38. The lasso: copied ink and screenshots no longer wait for their picture
+
+Issue: [#652](https://github.com/Graphite-Note/Graphite/issues/652)
+
+Copy and Cut put the ink on the pasteboard, and a picture of it for apps that take no ink. The picture was drawn and packed as a PNG first, on the main thread, and Take Screenshot packed its picture before the share sheet came.
+
+- [x] The ink is copied at once, and its picture follows from the background.
+  Done 2026-12-31: `LassoPasteboard.copy(_:thenPicture:)` and `LassoAreaCapture.inkImage`. The picture joins the ink unless something else was copied meanwhile. A selection with pictures or page shapes in it is copied as before, as there the picture is what is pasted. Tests: `InkSelectionTests.testCopiedInkCanBePastedAtOnceAndItsPictureFollows`.
+- [x] A screenshot is packed while the share sheet comes up.
+  Done 2026-12-31: `LassoPasteboard.copyScreenshot`. Paste after Take Screenshot pastes it, as before (#410): `InkSelectionTests.testTakeScreenshotCopiesThePictureSoPasteRightAfterPastesIt`.
+
+The main thread's time, before and now, 7 rounds each, medians on the iPhone and the iPad (2026-12-31, release build, simulators; before includes the list of section 37):
+
+| What | iOS 26.5, load 95, before | Now | iOS 27.2, load 716 to 732, before | Now |
+| --- | --- | --- | --- | --- |
+| Copying 50 strokes | 57 and 56 ms | 5 and 6 ms | 70 and 69 ms | 14 and 12 ms |
+| Copying 400 strokes | 138 and 135 ms | 11 and 10 ms | 169 and 170 ms | 20 and 20 ms |
+| Copying 1,200 strokes | 287 and 275 ms | 24 and 25 ms | 406 and 388 ms | 41 and 39 ms |
+| Copying a screenshot, by its area's ink | 19 to 33 ms | under 0.1 ms | 24 to 48 ms | under 0.1 ms |
+
+The first screenshot of a run still took 3 to 10 ms. Drawing the screenshot itself stays on the main thread, as it draws the page under the ink, and was not timed.
+
+The checks are those of section 37.
+
+## 39. The quick switcher on the iPhone: one template is enough
+
+Issue: [#653](https://github.com/Graphite-Note/Graphite/issues/653)
+
+Each time the quick switcher opens on an iPhone it listed the whole Templates folder on the main thread, only to learn whether to offer New from Template.
+
+- [x] It stops at the first template.
+  Done 2026-12-31: `WorkspaceModel.hasTemplateFile`. Tests: `SettingsChangedElsewhereTests` and `WorkspaceTemplatesVaultSwitchTests` (a folder with a template, and one whose settings cannot be read).
+
+Main thread, 9 rounds each, medians on the four simulators (2026-12-31, load 95 and 716 to 732): with 100 templates 9 to 13 ms before and 0.3 to 0.4 now, with 500 43 to 66 ms before and 0.3 to 0.5 now, with 5 less than 1 ms both.
+
+The checks are those of section 37.
+
 ## Measured without a gain, not kept
 
+- 2026-12-31, a step of a scroll or a pinch in a drawing, on four simulators (load 134 and 296): its paper is drawn again in 1.6 to 2.2 ms when ruled, 2.1 to 2.9 when squared and 0.9 to 5.4 when dotted, most with the whole width in view. All dots as one shape took longer (4.5 ms instead of 2.4, on the Mac). The ink's bounds, read at each step of a pinch, take 0.5 ms with 1,000 strokes and 1.9 to 2.0 with 4,000.
 - 2026-12-31, one file added to a large flat folder, and the colors of the graph's groups, on the main thread, four simulators (load 314 and 647):
   The file tree's rows take 0.4 to 0.7 ms with 5,000 files and 1.6 to 2.8 with 20,000.
   Three groups are matched against every note in 3 ms with 5,000 notes and 12 to 14 with 20,000; with a search for a tag among them 15 to 17 and 61 to 67. That is once as the graph opens and at each letter typed into a group's search, less than a frame up to 5,000 notes.

@@ -7,8 +7,8 @@
  *              what can be pasted on a page or a drawing.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 27/12/2026
+ * Version: 0.5
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -282,15 +282,15 @@ extension LassoCanvasContent {
 @MainActor
 enum LassoAreaCapture {
     /// Pixels per point of the drawing: 288 per inch on a PDF page, enough for print.
-    static let preferredPixelsPerPoint: CGFloat = 4
+    nonisolated static let preferredPixelsPerPoint: CGFloat = 4
     /// The longest side of a picture, in pixels; a larger area is drawn at a lower scale.
-    static let maximumSidePixels: CGFloat = 6_000
+    nonisolated static let maximumSidePixels: CGFloat = 6_000
     /// The most pixels in a picture: 24 megapixels, under 100 MB while it is drawn.
-    static let maximumPixelCount: CGFloat = 24_000_000
+    nonisolated static let maximumPixelCount: CGFloat = 24_000_000
 
     /// The scale an area is drawn at: the preferred one, or what the screen shows when that
     /// is finer, kept under the limits.
-    static func pixelsPerPoint(for region: CGRect, screenPixelsPerPoint: CGFloat) -> CGFloat {
+    nonisolated static func pixelsPerPoint(for region: CGRect, screenPixelsPerPoint: CGFloat) -> CGFloat {
         guard region.width > 0, region.height > 0 else { return 1 }
         let wanted = max(preferredPixelsPerPoint, screenPixelsPerPoint)
         let sideLimit = maximumSidePixels / max(region.width, region.height)
@@ -325,8 +325,18 @@ enum LassoAreaCapture {
         return turned(upright, quarterTurnsClockwise: content?.lassoDisplayQuarterTurns ?? 0)
     }
 
+    /// The picture of ink alone, as `image(of:drawing:content:screenPixelsPerPoint:)` draws it, away from the main thread.
+    nonisolated static func inkImage(of region: CGRect, drawing: PKDrawing, quarterTurnsClockwise: Int, screenPixelsPerPoint: CGFloat) -> UIImage? {
+        let region = region.integral
+        guard !region.isNull, !region.isInfinite, region.width >= 1, region.height >= 1 else { return nil }
+        let scale = pixelsPerPoint(for: region, screenPixelsPerPoint: screenPixelsPerPoint)
+        var inkImage: UIImage?
+        UITraitCollection(userInterfaceStyle: .light).performAsCurrent { inkImage = drawing.image(from: region, scale: scale) }
+        return inkImage.map { image in turned(image, quarterTurnsClockwise: quarterTurnsClockwise) }
+    }
+
     /// The image turned clockwise by quarter turns, drawn afresh so PNG data keeps the turn.
-    static func turned(_ image: UIImage, quarterTurnsClockwise: Int) -> UIImage {
+    nonisolated static func turned(_ image: UIImage, quarterTurnsClockwise: Int) -> UIImage {
         let turns = ((quarterTurnsClockwise % 4) + 4) % 4
         guard turns != 0 else { return image }
         let size = turns % 2 == 1 ? CGSize(width: image.size.height, height: image.size.width) : image.size
@@ -458,11 +468,34 @@ enum LassoPasteboard {
     private static let rememberedScreenshotCount = 8
 
     /// Puts a screenshot on the pasteboard as a PNG, in place of what was there, so it is pasted
-    /// as a picture on a page, in a drawing and in a note, at the size of its area.
+    /// as a picture on a page, in a drawing and in a note, at the size of its area. The PNG is made
+    /// away from the main thread, while the share sheet comes up.
     static func copyScreenshot(_ image: UIImage) {
-        rememberScreenshot(image)
-        guard let pngData = image.pngData() else { return }
-        copy([UTType.png.identifier: pngData])
+        copyPicture(besides: [:]) { image }
+    }
+
+    /// Copies ink at once, so it can be pasted here right away, and adds its picture for other apps once that is made.
+    /// - Returns: The work on the picture, which a test waits for.
+    @discardableResult
+    static func copy(_ inkRepresentations: [String: Data], thenPicture makePicture: @escaping @Sendable () -> UIImage?) -> Task<Void, Never> {
+        copy(inkRepresentations)
+        return copyPicture(besides: inkRepresentations, makePicture)
+    }
+
+    /// Makes a picture and its PNG away from the main thread and copies it with `representations`, unless something else
+    /// was copied meanwhile.
+    @discardableResult
+    private static func copyPicture(besides representations: [String: Data], _ makePicture: @escaping @Sendable () -> UIImage?) -> Task<Void, Never> {
+        let pasteboard = pasteboard, changeCount = pasteboard.changeCount
+        return Task {
+            let made = await Task.detached(priority: .userInitiated) { () -> (picture: UIImage, pngData: Data)? in
+                guard let picture = makePicture(), let pngData = picture.pngData() else { return nil }
+                return (picture, pngData)
+            }.value
+            guard let made, pasteboard === self.pasteboard, pasteboard.changeCount == changeCount else { return }
+            rememberScreenshot(made.picture)
+            copy(representations.merging([UTType.png.identifier: made.pngData]) { copied, _ in copied })
+        }
     }
 
     static func rememberScreenshot(_ image: UIImage) {
