@@ -8,8 +8,8 @@
  *              program may write meanwhile.
  *
  * Authors: Bahey Shalash
- * Version: 0.19
- * Date: 30/12/2026
+ * Version: 0.20
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -335,7 +335,7 @@ public struct AtomicFileWriter: Sendable {
     /// one. Plain `fsync` leaves the data in the drive's cache on Apple platforms. File
     /// systems without barriers fall back to `fsync`. The file is opened for reading: both
     /// flushes work on any descriptor, and a copy of a read-only file keeps its permissions.
-    private static func flushBeforeLaterWrites(_ staging: URL) throws {
+    static func flushBeforeLaterWrites(_ staging: URL) throws {
         let handle = try FileHandle(forReadingFrom: staging)
         defer { try? handle.close() }
         if fcntl(handle.fileDescriptor, F_BARRIERFSYNC) == -1 { try handle.synchronize() }

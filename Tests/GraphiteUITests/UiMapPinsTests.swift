@@ -10,8 +10,8 @@
  *              every marker again.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 29/12/2026
+ * Version: 0.7
+ * Date: 31/12/2026
  */
 
 #if os(macOS)
@@ -250,8 +250,36 @@ final class UiMapPinsTests: XCTestCase {
         XCTAssertTrue(mapView.annotations.contains { annotation in annotation === lausanneMarker }, "The marker itself moved; the markers were not built again.")
         XCTAssertEqual(mapView.region.center.latitude, regionBefore.center.latitude, accuracy: 0.0001, "The camera stays where it was.")
         shown.notes.append(PlacedNote(path: try VaultPath("Lima.md"), coordinate: try XCTUnwrap(BaseCoordinate(latitude: -12.0464, longitude: -77.0428))))
-        try await waitUntil("a third note builds the markers again") { mapView.annotations.filter { annotation in annotation is PlacedNoteAnnotation }.count == 3 }
-        XCTAssertFalse(mapView.annotations.contains { annotation in annotation === lausanneMarker })
+        try await waitUntil("a third note is on the map") { mapView.annotations.filter { annotation in annotation is PlacedNoteAnnotation }.count == 3 }
+        XCTAssertTrue(mapView.annotations.contains { annotation in annotation === lausanneMarker }, "The markers of the other notes stay.")
+    }
+
+    /// A letter in the map's filter built every marker again, 0.7 seconds with 5,000 places on an iPad.
+    func testAFilterTakesOffAndAddsOnlyTheMarkersOfTheNotesItChanges() async throws {
+        func note(_ name: String, _ latitude: Double, icon: NoteIcon? = nil) throws -> PlacedNote {
+            PlacedNote(path: try VaultPath("\(name).md"), coordinate: try XCTUnwrap(BaseCoordinate(latitude: latitude, longitude: 7)), icon: icon)
+        }
+        let shown = ShownNotes()
+        shown.notes = [try note("Bern", 46.9), try note("Lausanne", 46.5), try note("Zurich", 47.4)]
+        let (mapView, _) = try await show(ShownNotesHost(shown: shown))
+        func markers() -> [String: PlacedNoteAnnotation] {
+            Dictionary(mapView.annotations.compactMap { annotation in annotation as? PlacedNoteAnnotation }.map { marker in (marker.path.stem, marker) },
+                       uniquingKeysWith: { first, _ in first })
+        }
+        try await waitUntil("the notes are on the map") { markers().count == 3 }
+        let before = markers()
+
+        shown.notes = [try note("Lausanne", 46.5, icon: .emoji("⛵️")), try note("Zurich", 47.2)]
+        try await waitUntil("Bern is off the map") { markers()["Bern"] == nil }
+        XCTAssertIdentical(markers()["Lausanne"], before["Lausanne"], "A note in both lists keeps its marker.")
+        XCTAssertEqual(markers()["Lausanne"]?.icon, .emoji("⛵️"))
+        XCTAssertEqual(markers()["Zurich"]?.coordinate.latitude, 47.2, "A note that moved meanwhile stands at its new place.")
+
+        shown.notes = [try note("Bern", 46.9), try note("Lausanne", 46.5), try note("Zurich", 47.2)]
+        try await waitUntil("Bern is back") { markers()["Bern"] != nil }
+        XCTAssertIdentical(markers()["Lausanne"], before["Lausanne"])
+        XCTAssertEqual(mapView.annotations.filter { annotation in annotation is PlacedNoteAnnotation }.count, 3)
+        XCTAssertNil(markers()["Lausanne"]?.icon)
     }
 
     func testDraggingOneMarkerOfANoteWithSeveralPlacesMovesThatPlaceAndUndoPutsItBack() async throws {

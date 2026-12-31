@@ -6,14 +6,14 @@
  *              temporary vault folders: renames and moves, windows on two vaults, versions, recovery.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 29/12/2026
+ * Version: 0.9
+ * Date: 31/12/2026
  */
 
 import Synchronization
 import XCTest
 import PDFKit
-import GraphiteCore
+@testable import GraphiteCore
 import GraphiteIndex
 @testable import GraphiteUI
 import GraphiteTestSupport
@@ -572,6 +572,108 @@ final class FilesAndSavedDataTests: XCTestCase {
         await workspace.snapshotBeforeDeleting(paths)
         let fileRecovery = try XCTUnwrap(workspace.fileRecovery)
         XCTAssertEqual(try fileRecovery.snapshots(for: try VaultPath("Course/Lecture.md")).count, 1)
+    }
+
+    /// The copies share one flush of the drive's cache at the end, which one that fails must not cut short.
+    func testACopyThatFailsLeavesTheOthersOfTheFolder() async throws {
+        let names = (0..<40).map { number in "Course/Lecture \(number).md" }
+        let (workspace, _) = try await makeWorkspace(files: Dictionary(uniqueKeysWithValues: names.map { name in (name, "Text of \(name)") }))
+        workspace.preferences.setEnabled(.fileRecovery, true)
+        let fileRecovery = try XCTUnwrap(workspace.fileRecovery)
+        // A file where the note's folder of copies belongs: nothing can be written in it.
+        let refused = try VaultPath(names[20])
+        try fileRecovery.takeSnapshot(of: "earlier", for: refused, minimumInterval: 0)
+        let folder = try XCTUnwrap(fileRecovery.snapshots(for: refused).first).location.deletingLastPathComponent()
+        try FileManager.default.removeItem(at: folder)
+        try Data().write(to: folder)
+
+        await workspace.snapshotBeforeDeleting(try names.map(VaultPath.init))
+        let copied = names.filter { name in name != refused.rawValue }
+        XCTAssertEqual(Set(try fileRecovery.recoverableNotes().map(\.path.rawValue)), Set(copied))
+        for name in copied { XCTAssertEqual(try fileRecovery.snapshots(for: try VaultPath(name)).map { copy in try fileRecovery.text(of: copy) }, ["Text of \(name)"]) }
+    }
+
+    /// Notes that are only in iCloud are downloaded for their copies, after the notes on this device are read; one that cannot
+    /// be downloaded goes without a copy, and takes no other's with it.
+    func testNotesOnlyInICloudAreDownloadedForTheirCopiesAfterTheOthers() async throws {
+        let notesHere = (0..<40).map { number in "Course/Lecture \(number).md" }
+        // Before the lectures by name, so that a group read in one go would begin with them.
+        let notesInTheCloud = (0..<5).map { number in "Course/Cloud \(number).md" }
+        let names = notesHere + notesInTheCloud
+        let (workspace, vault) = try await makeWorkspace(files: Dictionary(uniqueKeysWithValues: names.map { name in (name, "Text of \(name)") }))
+        workspace.preferences.setEnabled(.fileRecovery, true)
+        let fileRecovery = try XCTUnwrap(workspace.fileRecovery)
+        let filesRead = Mutex<[String]>([])
+        workspace.store = VaultStore(root: vault, isOnlyInTheCloud: { location in location.lastPathComponent.hasPrefix("Cloud") }, readContents: { location in
+            filesRead.withLock { names in names.append(location.lastPathComponent) }
+            if location.lastPathComponent == "Cloud 2.md" { throw CocoaError(.ubiquitousFileUnavailable) }
+            return try Data(contentsOf: location)
+        })
+
+        await workspace.snapshotBeforeDeleting(try names.map(VaultPath.init))
+
+        let copied = names.filter { name in name != "Course/Cloud 2.md" }
+        XCTAssertEqual(Set(try fileRecovery.recoverableNotes().map(\.path.rawValue)), Set(copied))
+        for name in copied { XCTAssertEqual(try fileRecovery.snapshots(for: try VaultPath(name)).map { copy in try fileRecovery.text(of: copy) }, ["Text of \(name)"]) }
+        let readings = filesRead.withLock { names in names }
+        let firstDownload = try XCTUnwrap(readings.firstIndex { name in name.hasPrefix("Cloud") })
+        XCTAssertEqual(firstDownload, 27, "The notes here of the first group of 32 are read before the first download.")
+        XCTAssertEqual(Set(readings).count, names.count, "Every note is asked for.")
+    }
+
+    /// Deleting saves an open note first, and the copy of the text it had waits its turn: it was made after the copy of the
+    /// last text and dated later, so the text before was offered as the newest version.
+    func testTheLastTextOfANoteSavedAsItIsDeletedIsItsNewestCopy() async throws {
+        let (workspace, _) = try await makeWorkspace(files: ["Lecture.md": "saved", "Other.md": ""])
+        workspace.preferences.setEnabled(.fileRecovery, true)
+        let fileRecovery = try XCTUnwrap(workspace.fileRecovery)
+        let lecture = try VaultPath("Lecture.md")
+        await workspace.open(lecture)
+        let note = try XCTUnwrap(workspace.markdownSession)
+        // Copies asked for earlier and not made yet.
+        for number in 0..<40 {
+            let earlier = try VaultPath("Earlier \(number).md")
+            workspace.workOnRecoveryCopies { _ = try? fileRecovery.takeSnapshot(of: "text", for: earlier, minimumInterval: 0) }
+        }
+        note.text = "saved and typed"
+        try await note.save()
+
+        await workspace.snapshotBeforeDeleting([lecture])
+
+        XCTAssertEqual(try fileRecovery.snapshots(for: lecture).map { copy in try fileRecovery.text(of: copy) }, ["saved and typed", "saved"])
+    }
+
+    /// The notes are copied in groups, and an open one of the last group is saved while a note of an earlier one is downloaded.
+    func testTheLastTextOfANoteSavedWhileOthersAreCopiedIsItsNewestCopy() async throws {
+        let names = (0..<80).map { number in "Course/Lecture \(number).md" } + ["Course/Notes.md"]
+        let (workspace, vault) = try await makeWorkspace(files: Dictionary(uniqueKeysWithValues: names.map { name in (name, "saved") }))
+        workspace.preferences.setEnabled(.fileRecovery, true)
+        let fileRecovery = try XCTUnwrap(workspace.fileRecovery)
+        let openNote = try VaultPath("Course/Notes.md")
+        await workspace.open(openNote)
+        let note = try XCTUnwrap(workspace.markdownSession)
+        let isDownloading = Mutex(false), downloadMayEnd = DispatchSemaphore(value: 0)
+        // The 45th by name, in the second group of 32; the open note is in the third.
+        let nameInTheCloud = URL(fileURLWithPath: names[..<80].sorted()[44]).lastPathComponent
+        workspace.store = VaultStore(root: vault, isOnlyInTheCloud: { location in location.lastPathComponent == nameInTheCloud }, readContents: { location in
+            if location.lastPathComponent == nameInTheCloud {
+                isDownloading.withLock { isDownloading in isDownloading = true }
+                _ = downloadMayEnd.wait(timeout: .now() + 30) // Ended by the test; the time is for one that fails before.
+            }
+            return try Data(contentsOf: location)
+        })
+
+        let paths = try names.map(VaultPath.init)
+        let copying = Task { await workspace.snapshotBeforeDeleting(paths) }
+        try await waitUntil { isDownloading.withLock { isDownloading in isDownloading } }
+        note.text = "saved and typed"
+        try await note.save()
+        downloadMayEnd.signal()
+        _ = await copying.value
+        await workspace.latestRecoveryWork?.value
+
+        XCTAssertEqual(try fileRecovery.snapshots(for: openNote).map { copy in try fileRecovery.text(of: copy) }, ["saved and typed", "saved"])
+        XCTAssertEqual(try fileRecovery.recoverableNotes().count, names.count)
     }
 
     func testTheNotesLeftWithoutACopyAreCounted() async throws {

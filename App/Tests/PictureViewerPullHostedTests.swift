@@ -6,8 +6,8 @@
  *              far from the picture the note showed, and let go too early.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 28/12/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 
 #if os(iOS)
@@ -147,6 +147,23 @@ final class PictureViewerPullHostedTests: XCTestCase {
         page.enlargesToFit = true
         page.image = Self.blueImage(side: 1_000)
         XCTAssertEqual(page.shownImageFrame(in: page).width, 352, accuracy: 0.5)
+    }
+
+    /// The viewer makes its pages anew once the note's pictures are found, which decoded the picture tapped a second time.
+    func testAPageMadeAnewWaitsForTheDecodingUnderWay() async throws {
+        let fileLocation = URL(fileURLWithPath: "/picture.png")
+        let content = ZoomedPictureContent(image: try XCTUnwrap(Self.blueImage(side: 8).cgImage), isDrawing: false)
+        var decodings: [CheckedContinuation<ZoomedPictureContent, any Error>] = []
+        let images = PictureGalleryImages(decode: { _ in try await withCheckedThrowingContinuation { decoding in decodings.append(decoding) } })
+        var pagesShown: [String] = []
+        images.load(fileLocation) { _ in pagesShown.append("the page before") }
+        try await waitUntil("the picture is being decoded") { decodings.count == 1 }
+        images.load(fileLocation) { picture in pagesShown.append(picture == nil ? "a failure" : "the page made anew") }
+        try await expectThroughout(seconds: 0.1, "the file is decoded once") { decodings.count == 1 }
+        decodings.removeFirst().resume(returning: content)
+        try await waitUntil("the picture is shown") { !pagesShown.isEmpty }
+        XCTAssertEqual(pagesShown, ["the page made anew"])
+        XCTAssertNotNil(images.picture(at: fileLocation))
     }
 
     // MARK: Helpers

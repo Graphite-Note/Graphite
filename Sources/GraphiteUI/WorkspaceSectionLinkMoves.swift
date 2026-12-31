@@ -8,8 +8,8 @@
  *              (WorkspaceRecordedDrawings.swift), was written during.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -46,7 +46,7 @@ extension WorkspaceModel {
     ///
     /// - Returns: The PDFs written, by their path after the move, and what could not be done.
     func relinkSectionPictures(in pdfs: Set<VaultPath>, after moves: [VaultPath: VaultPath]) async -> (written: [VaultPath], problems: [String]) {
-        let rewrite: (String) -> String? = { address in SectionLink.address(address, following: moves) }
+        let rewrite: @Sendable (String) -> String? = { address in SectionLink.address(address, following: moves) }
         var written: [VaultPath] = []
         var problems: [String] = []
         // Every open one: a link taken back by Undo is in no file, and Redo writes it again.
@@ -84,18 +84,24 @@ extension WorkspaceModel {
     }
 
     /// Rewrites the section pictures of a PDF that is not open; false when it has none to change.
-    private func relinkSectionPictures(inClosedPDFAt path: VaultPath, rewriting rewrite: (String) -> String?) async throws -> Bool {
+    private func relinkSectionPictures(inClosedPDFAt path: VaultPath, rewriting rewrite: @escaping @Sendable (String) -> String?) async throws -> Bool {
         guard let store else { return false }
         let location = try path.url(in: store.root)
-        // A signed PDF would lose its signature's validity: it keeps its links, as Graphite keeps it unchanged.
-        guard !PDFStructureInspection.hasDigitalSignature(in: location) else { throw SectionLinkError.pdfNotChangeable }
         let snapshot = try await store.read(path)
-        guard let document = PDFDocument(data: snapshot.data), !document.isLocked, document.allowsDocumentChanges else {
-            throw SectionLinkError.pdfNotChangeable
-        }
-        let edits = PDFPageManager.sectionLinkEdits(in: document, rewriting: rewrite)
+        // Away from the main thread, which a long handwritten PDF held for a second.
+        let edits = try await Task.detached(priority: .userInitiated) {
+            try Self.sectionLinkEdits(inPDFAt: location, holding: snapshot.data, rewriting: rewrite)
+        }.value
         guard !edits.isEmpty else { return false }
         _ = try await PDFFileService(writer: store.writer).save(url: location, revision: snapshot.revision, edits: edits)
         return true
+    }
+
+    /// The edits that give a closed PDF's section pictures their notes' new places. Reads every annotation of the PDF.
+    nonisolated private static func sectionLinkEdits(inPDFAt location: URL, holding data: Data, rewriting rewrite: (String) -> String?) throws -> [PDFEdit] {
+        // A signed PDF would lose its signature's validity: it keeps its links, as Graphite keeps it unchanged.
+        guard !PDFStructureInspection.hasDigitalSignature(in: location), let document = PDFDocument(data: data), !document.isLocked,
+              document.allowsDocumentChanges else { throw SectionLinkError.pdfNotChangeable }
+        return PDFPageManager.sectionLinkEdits(in: document, rewriting: rewrite)
     }
 }
