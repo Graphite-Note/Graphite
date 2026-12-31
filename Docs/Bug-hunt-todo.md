@@ -5873,6 +5873,7 @@ Found and left open:
   Cause: each window has a document of its own, and only the file joins the two.
   Nothing is lost, but one version must be chosen or saved as a copy. Two smaller things come from the same: a change taken from the other window empties the canvas's Undo (traced), and when pages are added above in one window, the other stays at its page number and so shows the page before. One shared document per file, as notes have, would solve it; that is a decision to be made.
   Partly done 2026-12-30: a canvas in several windows is one board now, and another window's change is no longer asked about. Another window's edit still empties the canvas's Undo, now at once. For a PDF, a window takes the pages another window saved when no page was changed in both. It is still asked about when both changed one page, changed the pages, their turn or the outline, when unsaved edits name no page (ink recordings), or when a PDF embedded in a note saved the version. Tests: `SharedNoteAcrossWindowsTests`, `PDFChangedOnAnotherDeviceTests`.
+  Decided 2026-12-31: one shared document for all windows is not built for now. The item stays open.
 - [ ] **HUNT-1842** (low, ui, measured) The reading view of a note still moves when text is typed above it in another place, by one section after three lines. `Sources/GraphiteUI/MarkdownPreview.swift`.
   Cause: its blocks are laid out only as they come into sight.
   Holding a block there is a larger change, shared with the iPad and the iPhone.
