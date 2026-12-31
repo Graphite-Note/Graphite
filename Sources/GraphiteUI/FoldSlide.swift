@@ -7,8 +7,8 @@
  *              motion is made of pictures of the page before and after, laid over the note while it lasts.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 30/12/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 
 import CoreGraphics
@@ -81,27 +81,25 @@ final class FoldSlide {
     private var cover: UIView?
 
     /// Makes `change`, which folds or unfolds the section whose line starts at `headerLocation` and after which the line at
-    /// `followingLocation` comes, and slides the page to its new shape. Only `change` under Reduce Motion, or while the
-    /// line is not in sight or the change scrolls the page.
+    /// `followingLocation` comes, and slides the page to its new shape. The folded line stays where it is on screen. Only
+    /// `change` under Reduce Motion, while the line is not in sight, or where the page has to scroll.
     func run(headerLocation: Int, followingLocation: Int, isFolding: Bool, in textView: UITextView, pageColor: UIColor,
              change: () -> Void) {
         end()
         let height = textView.bounds.height
-        guard !GraphiteMotion.isReduced, textView.window != nil, let container = textView.superview,
-              let headerBefore = Self.lineFrame(at: headerLocation, in: textView)?.maxY, headerBefore > 0, headerBefore < height,
-              let pictureBefore = textView.snapshotView(afterScreenUpdates: false) else { return change() }
+        guard textView.window != nil, let headerBefore = Self.lineFrame(at: headerLocation, in: textView)?.maxY,
+              headerBefore > 0, headerBefore < height else { return change() }
+        guard !GraphiteMotion.isReduced, let container = textView.superview,
+              let pictureBefore = textView.snapshotView(afterScreenUpdates: false) else {
+            change()
+            return Self.layOut(textView, keepingLineAt: headerLocation, endingAt: headerBefore)
+        }
         let followingBefore = Self.lineFrame(at: followingLocation, in: textView)?.minY ?? height
         // The page as it was stays over the note while the note takes its new shape under it.
-        let cover = UIView(frame: textView.frame)
-        cover.clipsToBounds = true
-        cover.isUserInteractionEnabled = false
-        cover.accessibilityElementsHidden = true
-        // The page's colour hides the note under the cover; the text view itself is clear.
-        cover.backgroundColor = pageColor
-        cover.addSubview(pictureBefore)
+        let cover = Self.cover(of: textView, showing: pictureBefore, pageColor: pageColor)
         container.insertSubview(cover, aboveSubview: textView)
         change()
-        Self.layOut(textView)
+        Self.layOut(textView, keepingLineAt: headerLocation, endingAt: headerBefore)
         // Where the page had to scroll, as at the end of a note, it changes at once: on an iPhone a picture of the page after
         // a scroll is black under the status bar.
         guard let headerAfter = Self.lineFrame(at: headerLocation, in: textView)?.maxY, abs(headerAfter - headerBefore) <= 0.5 else {
@@ -133,6 +131,18 @@ final class FoldSlide {
         cover = nil
     }
 
+    /// What lies over the note while a fold slides, showing `picture` to start with.
+    private static func cover(of textView: UITextView, showing picture: UIView, pageColor: UIColor) -> UIView {
+        let cover = UIView(frame: textView.frame)
+        cover.clipsToBounds = true
+        cover.isUserInteractionEnabled = false
+        cover.accessibilityElementsHidden = true
+        // The page's colour hides the note under the cover; the text view itself is clear.
+        cover.backgroundColor = pageColor
+        cover.addSubview(picture)
+        return cover
+    }
+
     /// Puts the plan's slices on the cover, each where it starts, and returns what takes each to where it ends.
     private static func add(_ plan: FoldSlidePlan, to cover: UIView, pictures: [UIView?], of textView: UITextView,
                             pageColor: UIColor) -> [() -> Void] {
@@ -160,6 +170,27 @@ final class FoldSlide {
         textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
         textView.setNeedsLayout()
         textView.layoutIfNeeded()
+    }
+
+    /// Lays the page out and puts the line at `location` back where it ended on screen. The layout can keep the lines
+    /// below in place instead, as when a section just jumped to is unfolded, and the line that was tapped would leave the
+    /// screen. At the end of a note the page cannot keep it there and the line moves as far as it has to.
+    private static func layOut(_ textView: UITextView, keepingLineAt location: Int, endingAt end: CGFloat) {
+        layOut(textView)
+        if let ending = lineFrame(at: location, in: textView)?.maxY, abs(ending - end) <= 0.5 { return }
+        guard let textLayoutManager = textView.textLayoutManager, let contentManager = textLayoutManager.textContentManager,
+              let textLocation = contentManager.location(contentManager.documentRange.location, offsetBy: location),
+              let throughLine = NSTextRange(location: contentManager.documentRange.location, end: textLocation) else { return }
+        textLayoutManager.ensureLayout(for: throughLine)
+        guard let fragment = textLayoutManager.textLayoutFragment(for: textLocation) else { return }
+        let insets = textView.textContainerInset
+        let contentHeight = max(textView.contentSize.height,
+                                textLayoutManager.usageBoundsForTextContainer.maxY + insets.top + insets.bottom)
+        let lowest = -textView.adjustedContentInset.top
+        let highest = max(lowest, contentHeight - textView.bounds.height + textView.adjustedContentInset.bottom)
+        let offset = min(max(lowest, fragment.layoutFragmentFrame.maxY + insets.top - end), highest)
+        textView.setContentOffset(CGPoint(x: textView.contentOffset.x, y: offset), animated: false)
+        layOut(textView)
     }
 
     /// The frame of the laid-out paragraph starting at `location`, from the top of the visible note.

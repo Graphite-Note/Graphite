@@ -36,7 +36,7 @@ Issue: [#625](https://github.com/Graphite-Note/Graphite/issues/625)
 - [ ] Jumping to a heading glides while editing, as in Reading view (S2)
 - [ ] A fold straight after a jump shows the photos further down in its slide: its picture is taken before they have appeared, so they are missing or pale until it ends
 - [ ] The last line under an iPhone's bottom bar is not doubled while a fold slides. Tried 2026-12-31: ending the slide's cover at the bottom inset. The line above the bar stayed doubled, where the system's fade starts, and photos were cut hard at the bar, so it was dropped
-- [ ] Unfolding the first section after a jump to it keeps its heading on screen: the page keeps the lines below in place instead, and the heading leaves the top (the same in the version before the slide)
+- [x] Unfolding a section just jumped to keeps its heading on screen. Done 2026-12-31: the layout after a fold kept the lines below in place, so the fold now puts the tapped line back where it was (`FoldSlide`). Tested by `NoteEditorPlaceAndGuardHostedTests.testUnfoldingASectionJustJumpedToKeepsItsHeadingAtTheTop` (failed before, passes on the iPad and iPhone simulators) and filmed on the iPad simulator; not checked on a device or iPhone Duo
 
 ## 3. Zoom, glide and camera
 

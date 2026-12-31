@@ -5,8 +5,8 @@
  * Description: The iPad's note editor keeps its place through mode, width, fold and appearance changes, and its edits leave properties and folds whole.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 22/12/2026
+ * Version: 0.11
+ * Date: 31/12/2026
  */
 
 #if os(iOS)
@@ -182,6 +182,34 @@ final class NoteEditorPlaceAndGuardHostedTests: XCTestCase {
             return Date.now >= end
         }
         XCTAssertLessThan(furthestFromTop, 1, "The note stays at its top.")
+    }
+
+    // MARK: Unfolding after a jump
+
+    /// A section folded before a jump to it: opening it keeps its heading where the jump put it, and does not follow the
+    /// lines below it down the page.
+    func testUnfoldingASectionJustJumpedToKeepsItsHeadingAtTheTop() async throws {
+        let paragraph = "A line with enough words in it to wrap over several lines at any width the note is shown at."
+        let lines = String(repeating: paragraph + "\n\n", count: 14)
+        let text = "# Title\n\n" + lines + "## Folded\n\n" + lines + "## Following\n\n" + lines + lines
+        let (editor, session) = try await openNote(text)
+        let coordinator = try coordinator(of: editor)
+        let location = (text as NSString).range(of: "## Folded").location
+        let section = try XCTUnwrap(NoteFolding.regions(in: session.text).first { region in region.headerRange.location == location })
+        coordinator.toggleFold(section.key, in: editor)
+        coordinator.scrollToTop(of: location, in: editor)
+        try await waitUntil { editor.layoutIfNeeded(); return coordinator.topCharacter(of: editor) == location }
+        // The time the jump keeps its line has passed, as it has by the time a person taps the arrow.
+        let tapped = Date.now.addingTimeInterval(HeadingJumpPin.settleSeconds)
+        try await waitUntil("the time a jump keeps its line has passed") { Date.now >= tapped }
+        coordinator.toggleFold(section.key, in: editor)
+        XCTAssertFalse(session.foldedKeys.contains(section.key))
+        try await expectThroughout(seconds: 1, "the heading stays the line at the top") {
+            editor.layoutIfNeeded()
+            let top = coordinator.topCharacter(of: editor)
+            if top != location { XCTFail("The line at the top starts at \(top ?? -1), not at the heading's \(location).") }
+            return top == location
+        }
     }
 
     // MARK: HUNT-062
