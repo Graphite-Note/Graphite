@@ -8,8 +8,8 @@
  *              phone's layout in a compact width and the name written as the author of what is added to a PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 29/12/2026
+ * Version: 0.12
+ * Date: 31/12/2026
  */
 
 #if os(iOS)
@@ -148,7 +148,8 @@ final class SettingsPagesHostedTests: SettingsHostedTestCase {
         }
         let field = try XCTUnwrap(nameField)
         XCTAssertEqual(field.text, "", "No name is chosen by default.")
-        _ = try await element(in: controller, "the footer of the name field") { object in
+        // Last on a phone's page, below what the list has made of itself (since Privacy Policy is above it).
+        _ = try await elementScrolling(in: controller, "the footer of the name field") { object in
             self.texts(of: object).contains { text in text.contains("author of the ink, highlights, text boxes and pictures you add to PDFs") }
         }
         if isPhone {
