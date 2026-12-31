@@ -53,8 +53,7 @@ struct AttachCommand: Sendable {
     let tool: CommandLineTool
 
     func run(_ arguments: [String]) async throws -> CommandLineTool.Result {
-        let commandArguments = try CommandArguments(arguments, flagNames: WriteOptions.flagNames.union(["--no-embed"]),
-                                                    valueNames: WriteOptions.valueNames.union(["--to", "--name", "--line"]))
+        let commandArguments = try CommandArguments(arguments, options: CommandName.attach.acceptedOptions)
         let options = try WriteOptions(commandArguments, tool: tool)
         guard commandArguments.paths.count == 1, let notePath = commandArguments.value(of: "--to") else {
             throw CommandFailure("Name one file and the note with --to. `graphite help attach` explains.")

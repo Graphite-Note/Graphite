@@ -6,8 +6,8 @@
  *              from outside is passed in.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 25/12/2026
+ * Version: 0.3
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -22,7 +22,7 @@ struct CommandLineTool: Sendable {
     }
 
     /// Raised with every release of the command.
-    static let version = "0.1.1"
+    static let version = "0.1.2"
 
     static let usage = """
         graphite \(version): checks and changes an Obsidian or Graphite vault.
@@ -31,6 +31,7 @@ struct CommandLineTool: Sendable {
         graphite move <item> <new path>      Moves or renames a file or folder and rewrites the links to it.
         graphite attach <file> --to <note>   Copies a file to the attachment folder and embeds it in a note.
         graphite pdf <operation> <file.pdf>  Deletes, duplicates, rotates, moves or inserts pages.
+        graphite completions zsh|bash|fish   Prints a script that completes these in that shell.
         graphite help [command]              Shows this text, or a command's options.
         graphite version                     Shows the version.
 
@@ -51,14 +52,19 @@ struct CommandLineTool: Sendable {
         guard let name = arguments.first else { return Result(errorOutput: Self.usage, exitCode: .failure) }
         let commandArguments = Array(arguments.dropFirst())
         do {
-            switch name {
-            case "check": return try await CheckCommand(tool: self).run(commandArguments)
-            case "move": return try await MoveCommand(tool: self).run(commandArguments)
-            case "attach": return try await AttachCommand(tool: self).run(commandArguments)
-            case "pdf": return try await PDFCommand(tool: self).run(commandArguments)
-            case "help", "--help", "-h": return Result(output: Self.help(for: commandArguments.first), exitCode: .success)
-            case "version", "--version": return Result(output: Self.version + "\n", exitCode: .success)
-            default: throw CommandFailure("Unknown command “\(name)”. `graphite help` lists the commands.")
+            guard let command = CommandName(rawValue: Self.aliases[name] ?? name) else {
+                throw CommandFailure("Unknown command “\(name)”. `graphite help` lists the commands.")
+            }
+            switch command {
+            case .check: return try await CheckCommand(tool: self).run(commandArguments)
+            case .move: return try await MoveCommand(tool: self).run(commandArguments)
+            case .attach: return try await AttachCommand(tool: self).run(commandArguments)
+            case .pdf: return try await PDFCommand(tool: self).run(commandArguments)
+            case .completions: return try CompletionsCommand().run(commandArguments)
+            case .help:
+                let explained = commandArguments.first.flatMap(CommandName.init(rawValue:))
+                return Result(output: explained?.usage ?? Self.usage, exitCode: .success)
+            case .version: return Result(output: Self.version + "\n", exitCode: .success)
             }
         } catch let failure as CommandFailure {
             return Result(errorOutput: "graphite: \(failure.message)\n", exitCode: .failure)
@@ -67,15 +73,7 @@ struct CommandLineTool: Sendable {
         }
     }
 
-    private static func help(for command: String?) -> String {
-        switch command {
-        case "check": CheckCommand.usage
-        case "move": MoveCommand.usage
-        case "attach": AttachCommand.usage
-        case "pdf": PDFCommand.usage
-        default: usage
-        }
-    }
+    private static let aliases = ["--help": "help", "-h": "help", "--version": "version"]
 
     func location(ofArgument path: String) -> URL {
         URL(filePath: (path as NSString).expandingTildeInPath, relativeTo: currentDirectory).withoutDotSegments

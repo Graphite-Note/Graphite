@@ -10,6 +10,10 @@ brew install graphite-note/tap/graphite-cli
 
 It needs a Mac with Apple silicon. `brew upgrade graphite-cli` updates it, after `brew update`. Without Homebrew, the zip is on [the releases page](https://github.com/Graphite-Note/Graphite/releases); it is signed and notarized.
 
+## Completing with the Tab key
+
+In zsh, bash and fish, Tab completes the commands, their options, the fixed words (PDF operations, shell names) and paths: folders where a folder is meant, notes after `--to`, PDFs where a PDF is meant. Homebrew installs the scripts with the command, from version 0.1.2 on. The shell has to read Homebrew's completions, which [Homebrew explains](https://docs.brew.sh/Shell-Completion). Without Homebrew, `graphite completions zsh`, `bash` or `fish` prints the script, and `graphite help completions` shows how to load it. Bash is the one macOS comes with (3.2) or later, without the bash-completion package.
+
 ## Building it
 
 ```bash

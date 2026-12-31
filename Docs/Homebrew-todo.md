@@ -87,7 +87,8 @@ Issue: [#517](https://github.com/Graphite-Note/Graphite/issues/517)
 - [x] Graphite's README and `Agent-CLI.md` say how to install it. Done 2026-12-24.
 - [x] A second version arrives with `brew upgrade graphite-cli`.
   Done 2026-12-25: https://github.com/Graphite-Note/Graphite/releases/tag/graphite-cli-0.1.1, from main a0b14c49. In a separate Homebrew the published 0.1.0 became the published 0.1.1 through the skill's `update-skill.sh --now`, which runs that command, and the copied skill was replaced too. `brew test` and `brew audit --strict` pass.
-- [ ] Shell completions, if the tool can print them.
+- [x] Shell completions, if the tool can print them.
+  Done 2026-12-31: `graphite completions zsh|bash|fish`, written from the same declarations of commands and options the parser reads, and `generate_completions_from_executable` in the formula. The command is 0.1.2, and people get the completions with that release, which is not made yet. `ShellCompletionTests` (10): every declared command and option is offered and named by the help, and Tab completes commands, options, fixed words and paths in `zsh -f` and in macOS's bash 3.2 without a configuration. Not checked: fish, which was not installed, and the formula in Homebrew (only `ruby -c`).
 
 ## Decisions
 

@@ -72,8 +72,7 @@ struct CheckCommand: Sendable {
     }
 
     private func request(from arguments: [String]) throws(CommandFailure) -> Request {
-        let options = try CommandArguments(arguments, flagNames: ["--json", "--skip-outside-vault"],
-                                           valueNames: ["--vault", "--baseline", "--save-baseline"])
+        let options = try CommandArguments(arguments, options: CommandName.check.acceptedOptions)
         guard !options.paths.isEmpty else { throw CommandFailure("Name a file or folder to check. `graphite help check` lists the options.") }
         let savedBaseline = options.value(of: "--save-baseline"), comparedBaseline = options.value(of: "--baseline")
         guard savedBaseline == nil || comparedBaseline == nil else {

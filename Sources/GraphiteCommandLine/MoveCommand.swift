@@ -58,8 +58,7 @@ struct MoveCommand: Sendable {
     let tool: CommandLineTool
 
     func run(_ arguments: [String]) async throws -> CommandLineTool.Result {
-        let commandArguments = try CommandArguments(arguments, flagNames: WriteOptions.flagNames.union(["--allow-incomplete"]),
-                                                    valueNames: WriteOptions.valueNames)
+        let commandArguments = try CommandArguments(arguments, options: CommandName.move.acceptedOptions)
         let options = try WriteOptions(commandArguments, tool: tool)
         guard commandArguments.paths.count == 2 else { throw CommandFailure("Name what to move and its new path. `graphite help move` explains.") }
         let source = tool.location(ofArgument: commandArguments.paths[0]), destination = tool.location(ofArgument: commandArguments.paths[1])

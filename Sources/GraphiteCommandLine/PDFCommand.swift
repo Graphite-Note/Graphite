@@ -50,8 +50,7 @@ struct PDFCommand: Sendable {
     let tool: CommandLineTool
 
     func run(_ arguments: [String]) async throws -> CommandLineTool.Result {
-        let commandArguments = try CommandArguments(arguments, flagNames: WriteOptions.flagNames.union(["--counterclockwise"]),
-                                                    valueNames: WriteOptions.valueNames.union(["--pages", "--page", "--to", "--from", "--at"]))
+        let commandArguments = try CommandArguments(arguments, options: CommandName.pdf.acceptedOptions)
         let options = try WriteOptions(commandArguments, tool: tool)
         guard commandArguments.paths.count == 2 else { throw CommandFailure("Name an operation and one PDF. `graphite help pdf` lists them.") }
         let operation = commandArguments.paths[0], location = tool.location(ofArgument: commandArguments.paths[1])
@@ -82,13 +81,16 @@ struct PDFCommand: Sendable {
             guard indexes.count == 1 else { throw CommandFailure("\(option) takes one page.") }
             return indexes[0]
         }
-        switch operation {
-        case "delete": return [.delete(pages: try pages())]
+        guard let knownOperation = PDFOperation(rawValue: operation) else {
+            throw CommandFailure("Unknown operation “\(operation)”: use delete, duplicate, rotate, move or insert.")
+        }
+        switch knownOperation {
+        case .delete: return [.delete(pages: try pages())]
         // From the last page to the first, so a copy does not shift the pages still to come.
-        case "duplicate": return try pages().reversed().map { page in .duplicate(page: page) }
-        case "rotate": return try pages().map { page in .rotate(page: page, clockwise: !arguments.has("--counterclockwise")) }
-        case "move": return [.move(from: try page("--page", maximum: pageCount), to: try page("--to", maximum: pageCount))]
-        case "insert":
+        case .duplicate: return try pages().reversed().map { page in .duplicate(page: page) }
+        case .rotate: return try pages().map { page in .rotate(page: page, clockwise: !arguments.has("--counterclockwise")) }
+        case .move: return [.move(from: try page("--page", maximum: pageCount), to: try page("--to", maximum: pageCount))]
+        case .insert:
             let insertionIndex = try page("--at", maximum: pageCount + 1)
             guard let sourcePath = arguments.value(of: "--from") else { throw CommandFailure("insert needs the other PDF with --from.") }
             let source = tool.location(ofArgument: sourcePath)
@@ -96,7 +98,6 @@ struct PDFCommand: Sendable {
             case .success(let data): return [.insert(data: data, at: insertionIndex)]
             case .failure(let reason): throw CommandFailure("\(source.path(percentEncoded: false)) cannot be read: \(DiagnosticPresenter.reason(for: reason)).")
             }
-        default: throw CommandFailure("Unknown operation “\(operation)”: use delete, duplicate, rotate, move or insert.")
         }
     }
 

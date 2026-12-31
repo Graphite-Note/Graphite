@@ -64,8 +64,12 @@ final class VaultLock: Sendable {
 
 /// The options every command that writes takes.
 struct WriteOptions: Sendable {
-    static let flagNames: Set<String> = ["--dry-run", "--json"]
-    static let valueNames: Set<String> = ["--expect-hash", "--vault"]
+    static let declarations = [
+        CommandOption("--dry-run", nil, "Say what would change, and change nothing"),
+        CommandOption("--expect-hash", .text, "Refuse when the file is not the one with this hash"),
+        CommandOption("--json", nil, "Print one JSON object"),
+        CommandOption("--vault", .folder, "The vault, when no folder above the file holds .obsidian")
+    ]
     static let usage = """
           --dry-run                   Say what would change, and change nothing.
           --expect-hash <SHA-256>     Refuse when the file is not the one with this hash (shasum -a 256 <file>).
