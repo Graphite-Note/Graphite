@@ -6,8 +6,8 @@
  *              its text, a page that stays where it is as the keyboard rises, and one picture of a row lifted alone.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 30/12/2026
+ * Version: 0.5
+ * Date: 31/12/2026
  */
 
 #if os(iOS)
@@ -78,8 +78,10 @@ final class NoteMotionPhoneHostedTests: XCTestCase {
     func testAnotherNoteWrittenInAsTheKeyboardGoesDownHasOnlyTheKeyboardBelowIt() async throws {
         let keyboard = KeyboardFrameReader(), otherText = "# Other\n\nOne line.\n\nAnother line.\n"
         let hosted = try await HostedNoteEditor.open("# Short\n\nOne line.\n", otherNotes: ["Other.md": otherText], for: self)
-        hosted.editor.beginEditing()
-        try await waitUntil("the keyboard is below the note") { !keyboard.frame.isNull && !keyboard.isMoving && hosted.editor.isFirstResponder }
+        func keyboardRoom() -> CGFloat {
+            hosted.window.bounds.maxY - hosted.window.convert(keyboard.frame, from: hosted.window.screen.coordinateSpace).minY
+        }
+        try await showKeyboard(of: hosted.editor) { !keyboard.frame.isNull && !keyboard.isMoving && keyboardRoom() > 0 }
         await hosted.workspace.open(try VaultPath("Other.md"), placement: .currentTab)
         var shown: MarkdownTextView?
         try await waitUntil("the other note's editor") {
@@ -97,15 +99,25 @@ final class NoteMotionPhoneHostedTests: XCTestCase {
         guard UIDevice.current.userInterfaceIdiom == .phone else {
             return try await waitUntil("the keyboard has come back") { !keyboard.isMoving && other.isFirstResponder }
         }
-        func keyboardRoom() -> CGFloat {
-            hosted.window.bounds.maxY - hosted.window.convert(keyboard.frame, from: hosted.window.screen.coordinateSpace).minY
-        }
         // Looked at together: on a busy Mac the old keyboard's leaving is told late, and the keyboard can stand before the
         // layout that takes in its room.
         try await waitUntil("the keyboard has come back and the note keeps its room", timeoutSeconds: 5) {
             !keyboard.isMoving && keyboardRoom() > 0 && abs(other.contentInset.bottom - keyboardRoom()) <= 1
         }
         XCTAssertEqual(other.contentInset.bottom, keyboardRoom(), accuracy: 1, "No more room below than the keyboard and its bar take.")
+    }
+
+    /// Starts editing until the keyboard is on screen. A simulator that has run other tests can give the editor the keys and
+    /// show no keyboard, whose hidden frame is told all the same; asking again brings it.
+    private func showKeyboard(of editor: MarkdownTextView, until isShown: () -> Bool) async throws {
+        for _ in 0..<3 {
+            editor.beginEditing()
+            let deadline = Date.now.addingTimeInterval(3)
+            try await waitUntil("the keyboard shows or the time to ask again comes") { isShown() || Date.now >= deadline }
+            if isShown() { return }
+            editor.resignFirstResponder()
+        }
+        XCTFail("No keyboard showed, so it cannot go down.")
     }
 
     /// The system scrolls to the cursor by itself too, and the note stood 56 points higher than the keyboard needs.

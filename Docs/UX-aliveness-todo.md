@@ -161,7 +161,7 @@ A third look, 2026-12-31, at what the first two rounds had not: vault switching,
 
 - [ ] Another vault fades in instead of cutting (V1)
 - [ ] A property's chips shrink away and the others move up (V2)
-- [ ] A tap on the next chip's cross right after removing one removes it too: on an iPhone the second tap did nothing until the chips had settled (seen 2026-12-31, the same in version 66)
+- ~~A tap on the next chip's cross right after removing one removes it too.~~ Dropped 2026-12-31: the chips are still moving then, and the leaving chip taking the tap is what keeps a passing one from being removed. Tried letting the tap through on an iPhone simulator: two taps 0.13 s apart removed a third tag that was sliding past. A tap after the chips have settled removes the chip under it
 - [ ] Welcome tour pictures fade in (V3)
 - [ ] Deciding about conflicting versions moves and is felt (V4)
 - [ ] The split divider and tour columns glide when iPhone Duo's pose changes (V5)
