@@ -6,8 +6,8 @@
  *              of a PDF share, and Split Right carrying the focused file to the new side.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 24/12/2026
+ * Version: 0.8
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -162,6 +162,14 @@ extension WorkspaceModel {
         }
     }
 
+    /// Whether the window is split and the side in use has a file and nothing of it to show yet. The other side's buttons stay in the
+    /// toolbar meanwhile.
+    var isSideInUseLoadingItsFirstFile: Bool {
+        guard layout.isSplit, layout.activeTab.path != nil else { return false }
+        let documentInUse = activeDocument
+        return documentInUse.loadedPath == nil && documentInUse.loadFailure == nil
+    }
+
     /// Opens a side on the right showing the focused tab's note or PDF, as Obsidian's Split right does, or turns a
     /// split one above the other side by side (`TabLayout.split`, `split(_:)`).
     func splitRight() { split(.sideBySide) }
@@ -183,5 +191,28 @@ extension WorkspaceModel {
         guard !wasSplit, layout.isSplit, let shownPath, Self.opensOnBothSides(shownPath), shownDocument.loadedPath == shownPath,
               shownDocument.markdownSession != nil || shownDocument.pdfSession != nil else { return }
         layout.show(shownPath, inTab: layout.activeTab.id, recordsHistory: true)
+    }
+
+    /// Opens a second side with the file. Its tab names the file at once, as Split Right's does: with an empty tab there first, that
+    /// tab's page showed and the toolbar lost the buttons of the document beside it, all of it undone when the file came.
+    /// - Returns: The tab with the file, or nil when it could not be opened: the side then goes away again.
+    func openOnNewSide(_ path: VaultPath, pdfPageIndex: Int?) async -> UUID? {
+        let tabBeside = layout.activeTab.id
+        var newLayout = layout
+        let newTabID = newLayout.tabForOpeningInOtherGroup()
+        newLayout.show(path, inTab: newTabID, recordsHistory: true)
+        layout = newLayout
+        // Asked for last: a file asked for before it stays behind.
+        _ = documentsOnTheirWay.beginFilling(newTabID, whileInFront: newTabID)
+        // The document beside it stays open, so its save holds nothing back.
+        saveInBackground(tabBeside)
+        if await load(path, into: newTabID, pdfPageIndex: pdfPageIndex, recordsHistory: true) { return newTabID }
+        // Unless the tab asks for the file's password, or shows or waits for something else asked for there meanwhile.
+        if let document = tabDocuments[newTabID], layout.tab(withID: newTabID)?.path == path, document.loadedPath == nil, !document.isOpening,
+           document.loadFailure?.needsPassword != true {
+            layout.closeTab(newTabID)
+            removeTabDocuments([newTabID])
+        }
+        return layout.tabID(showing: path)
     }
 }

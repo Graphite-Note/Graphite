@@ -518,6 +518,36 @@ What it costs: the views of the file tree's rows on screen stay in memory while 
 
 Checked on 46b29891 (the branch `landing-pdfs-and-plugins-ready-sooner`): 156 tests of the sidebar and the file tree in Release, and 374 of the workspace, its windows and its toolbar. The colour and the weight of the symbols were set after that run and are only type-checked and seen in pictures of a copy of their style. Not checked: VoiceOver, for which the rows are buttons in no table any more, and the switch by hand in the app.
 
+## 17. A note opened in a new window or on a new side is read at once
+
+Issue: [#655](https://github.com/Graphite-Note/Graphite/issues/655)
+
+- [x] A window opened to show a file has that file in its tab from the start. Done 2026-12-31: `WindowTabsToRestore.file`. `OpenInNewWindowTests` and `MacWindowToolbarAndSidebarTests`: the file is in its tab before the vault's settings and index are read, the document's buttons are made once and after the text, and a window for a file that is gone says so over an empty tab. A window opened at a heading, a block or a page still opens the file after the vault, and so does one for a file that a plugin may show in its own view.
+- [x] A file opened on a new side of the window names the new tab at once, as Split Right does. Done 2026-12-31: `openOnNewSide`. `WorkspaceModelOpeningTests`: the file is in the tab when the side appears, and a side for a file that cannot be opened goes away again. The buttons of the note beside it stay in the toolbar meanwhile. This changes the iPad too, where it was not timed.
+
+Before, both began with an empty tab. The new window read the vault's settings, index and list of files before it began to read its note, so a large vault made it wait longest. The new side showed the page of an empty tab and took the document's buttons out of the toolbar, and put both back when the note came.
+
+Measured 2026-12-31 in a Release build with its own bundle identifier and generated vaults, before (142c5d99) and after in turns; the large vault has 26,943 notes. Medians, with the lowest and the highest:
+
+| From asking until the note's text is there | Before | After | Sooner in | Load average |
+| --- | --- | --- | --- | --- |
+| First new window, small vault | 369 ms (344 to 427) | 282 ms (230 to 333) | 8 of 8 | 10 to 14 |
+| First new window, large vault | 674 ms (535 to 1,064) | 219 ms (204 to 242) | 4 of 4 | 13 to 29 |
+| First new side, small vault | 264 ms (215 to 487) | 184 ms (148 to 313) | 8 of 8 | 24 to 649 |
+| Later new sides, small vault | 203 ms (185 to 465) | 171 ms (135 to 275) | 14 of 16 | 24 to 649 |
+| First new side, large vault | 394 ms (221 to 521) | 247 ms (219 to 404) | 2 of 4 | 370 to 641 |
+| Later new sides, large vault | 307 ms (223 to 452) | 224 ms (196 to 234) | 7 of 8 | 370 to 641 |
+
+A first new window takes 2.50 billion processor instructions until its text, before 3.47, and with the large vault 1.83 billion, before 7.56. Its document buttons come after the text, at 330 and 304 ms; before, they came with it. The window itself appears no sooner (94 and 97 ms), and closing a side takes as long as before.
+
+A second run of the new window, on 3b2f14d9 with the small vault and a load average of 14 to 19, was slower both before and after: 609 ms (394 to 626) before and 372 ms (263 to 477) after, sooner in 6 of 6. Only the first new window after a start was timed.
+
+The rows of the new side in the large vault were measured while other work loaded the Mac heavily. The first of them says little.
+
+Pictures of the window as it opens show the note without the page "No file is open" before it, which came with a second set of buttons in the toolbar for a moment. A picture in the note fades into its place after the text. On a new side the tab with the file's name comes first and the text after it.
+
+Checked on 3b2f14d9: 386 tests of the workspace, its windows, its tabs and its toolbar in Release. Joined with 04d64b3a, the changed files and tests type-check for the Mac and for iOS. Not run: the hosted tests, and the iPad by hand.
+
 ## Known and not repaired
 
 - **A note can come late while macOS hands out no files.** Every file is read under file coordination, which one system process grants to all programs. On 2026-12-25 at 04:10 it granted nothing to any program for 26 seconds, `xcodebuild` among those waiting. Between 01:00 and 04:16 that night 6,324 of 370,786 grants took over 100 ms; nearly all were asked for by Graphite's own test runs. With other work on the Mac a grant took 34 to 38 ms, with little about 1 ms, and the read itself 0.05 ms. Meanwhile the window shows the wheel under the note's name (seen in a copy of the app with its files held from outside: empty at 0.45 s, the wheel at 0.7 s). Reading a file without the grant would end the wait, and was not built: the files are to be read under coordination (`OBJECTIVE.md`, "Safety and interoperability"). At 07:46 the same day, with the load average at up to 75, a note of one line in a test's vault came after 17.8 seconds. To be opened again when such a wait is seen on a Mac that runs none of these tests.

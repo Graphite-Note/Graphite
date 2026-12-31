@@ -5,8 +5,8 @@
  * Description: Opening the vault a window shows, one request after another.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -39,8 +39,18 @@ extension WorkspaceModel {
         // A window opened for one file, or on an empty tab, opens its vault for that even when it shows it already.
         if await finishOpeningVaultShownAtFirst(), currentVaultIdentifier == vaultIdentifier, file == nil, tabs != .none { return }
         guard let vault = vaultLibrary.vault(withIdentifier: vaultIdentifier) else { return await restoreVaultNow() }
-        await reopen(vault, tabs: tabs)
+        await reopen(vault, tabs: tabsAtFirst(tabs, showing: file, atFragment: fragment, inVault: vaultIdentifier))
+        // A file that shows already comes to the front there, as one chosen again.
         if let file, currentVaultIdentifier == vaultIdentifier { await open(file, atFragment: fragment) }
+    }
+
+    /// The tabs a window opened for `file` lays out: one with the file, so that it is read beside the rest of the vault. The file is
+    /// opened after that, and not shown first, at a place in it, which it would jump to, and where a plugin may show it in its own view.
+    private func tabsAtFirst(_ tabs: WindowTabsToRestore, showing file: VaultPath?, atFragment fragment: String?,
+                             inVault vaultIdentifier: UUID) -> WindowTabsToRestore {
+        guard tabs == .none, let file, fragment?.isEmpty != false,
+              !processServices.communityPluginHosts.mayShowInPluginView(file, inVault: vaultIdentifier) else { return tabs }
+        return .file(file)
     }
 
     /// Opens a file at what follows the `#` of a bookmark to it, or of a link opened in a new window: a heading or
@@ -98,5 +108,15 @@ extension WorkspaceModel {
     /// signed in and iCloud Drive is on for Graphite. Found off the main thread.
     func isApplicationICloudFolderAvailable() async -> Bool {
         (try? await ApplicationICloudFolder.documentsFolderInBackground()) != nil // a failure means it is not available
+    }
+}
+
+extension WindowTabsToRestore {
+    /// Whether the window takes up its vault where it was left, instead of showing something new from it.
+    var returnsToWhatWasLeft: Bool {
+        switch self {
+        case .vaultsLast, .window: true
+        case .none, .file: false
+        }
     }
 }

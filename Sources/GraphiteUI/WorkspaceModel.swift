@@ -5,7 +5,7 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.189
+ * Version: 0.190
  * Date: 30/12/2026
  */
 
@@ -685,7 +685,8 @@ final class WorkspaceModel {
         guard store === vaultStore else { return }
         layOutTabs(tabs, reopening: layoutOfVaultReopened, isVaultAskedFor: identifier == nil || identifier == vaultIdentifier)
         tellAboutNamesKept()
-        await finishOpeningVault(vaultIdentifier, settingsReading: settingsReading.ofEveryFile, restoresTabs: tabs != .none && !isReopeningWithOwnLayout)
+        await finishOpeningVault(vaultIdentifier, settingsReading: settingsReading.ofEveryFile,
+                                 restoresTabs: tabs.returnsToWhatWasLeft && !isReopeningWithOwnLayout)
     }
 
     /// Makes a vault the one the window shows, before its tabs are laid out.
@@ -715,13 +716,24 @@ final class WorkspaceModel {
         case .vaultsLast where layoutOfVaultReopened != nil: restoreTabLayout(layoutOfVaultReopened, isVaultReopened: true)
         case .vaultsLast: restoreTabLayout(nil)
         case .window(let windowLayout): restoreTabLayout(windowLayout)
-        case .none:
+        case .file(let path) where isVaultAskedFor && fileExistsInVault(path): layOutTab(showing: path)
+        case .none, .file:
             documentsOnTheirWay.waitForFile(ofRestoredTab: nil)
             layoutVaultIdentifier = currentVaultIdentifier
             // Kept with the window even if nothing opens in it: a relaunch showed the vault's last tabs in a window left empty.
             tabsToKeepDidChange()
         }
         showFrontFilePlaceInFileTree()
+    }
+
+    /// The one tab of a window opened to show a file, which its view then loads, as that of a restored tab.
+    private func layOutTab(showing path: VaultPath) {
+        var newLayout = TabLayout()
+        newLayout.show(path, inTab: newLayout.activeTab.id, recordsHistory: true)
+        layout = newLayout
+        documentsOnTheirWay.waitForFile(ofRestoredTab: newLayout.activeTab.id)
+        layoutVaultIdentifier = currentVaultIdentifier
+        saveTabLayout()
     }
 
     /// What follows the tabs, while the documents already show.
@@ -1006,9 +1018,9 @@ final class WorkspaceModel {
             }
         }
         if let existingTabID = tabAlreadyShowing(path, placement: placement, takesFocus: takesFocus) {
-            await show(path, inTabAlreadyShowingIt: existingTabID, pdfPageIndex: pdfPageIndex, takesFocus: takesFocus)
-            return existingTabID
+            return await show(path, inTabAlreadyShowingIt: existingTabID, pdfPageIndex: pdfPageIndex, takesFocus: takesFocus)
         }
+        if placement == .otherGroup, !layout.isSplit { return await openOnNewSide(path, pdfPageIndex: pdfPageIndex) }
         let existingTabIDs = Set(layout.allTabs.map(\.id))
         let previousTabID = layout.activeTab.id
         let previousFocusedGroupID = layout.focusedGroupID
@@ -1045,7 +1057,8 @@ final class WorkspaceModel {
     }
 
     /// Brings the tab that has the file to the front, or only into view, at the page asked for in a PDF.
-    private func show(_ path: VaultPath, inTabAlreadyShowingIt tabID: UUID, pdfPageIndex: Int?, takesFocus: Bool) async {
+    /// - Returns: That tab.
+    private func show(_ path: VaultPath, inTabAlreadyShowingIt tabID: UUID, pdfPageIndex: Int?, takesFocus: Bool) async -> UUID {
         openDocumentChoiceCount += 1
         if takesFocus {
             activateTab(tabID)
@@ -1061,6 +1074,7 @@ final class WorkspaceModel {
         } else {
             await load(path, into: tabID, pdfPageIndex: pdfPageIndex, recordsHistory: false)
         }
+        return tabID
     }
 
     /// Saves every open note and PDF, before files move and when the app leaves the screen.

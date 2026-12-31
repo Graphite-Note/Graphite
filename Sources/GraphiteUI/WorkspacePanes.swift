@@ -7,8 +7,8 @@
  *              tab bar, and the document of its active tab.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.77
- * Date: 30/12/2026
+ * Version: 0.78
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -241,11 +241,7 @@ private struct TabGroupPane: View {
     /// Whether the focused side has a file and nothing of it to show yet. Without a toolbar from this side, Split Right took
     /// Draw, the view control and Inspector out of the bar until the new side had read its note.
     private var keepsToolbarForSideStillLoading: Bool {
-        guard showsBothGroups, !isFocused else { return false }
-        let focusedTab = workspace.layout.focusedGroup.activeTab
-        guard focusedTab.path != nil else { return false }
-        let document = workspace.document(for: focusedTab.id)
-        return document.loadedPath == nil && document.loadFailure == nil
+        showsBothGroups && !isFocused && workspace.isSideInUseLoadingItsFirstFile
     }
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.sideBarsEdge) private var sideBarsEdge
