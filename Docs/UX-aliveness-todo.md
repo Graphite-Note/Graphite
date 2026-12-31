@@ -34,6 +34,9 @@ Issue: [#625](https://github.com/Graphite-Note/Graphite/issues/625)
 - [ ] A heading or list fold in the editing view slides (F2, A7)
 - [ ] The editor's fold arrow turns (M5)
 - [ ] Jumping to a heading glides while editing, as in Reading view (S2)
+- [ ] A fold straight after a jump shows the photos further down in its slide: its picture is taken before they have appeared, so they are missing or pale until it ends
+- [ ] The last line under an iPhone's bottom bar is not doubled while a fold slides
+- [ ] Unfolding the first section after a jump to it keeps its heading on screen: the page keeps the lines below in place instead, and the heading leaves the top (the same in the version before the slide)
 
 ## 3. Zoom, glide and camera
 
