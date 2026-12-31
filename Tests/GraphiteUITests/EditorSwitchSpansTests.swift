@@ -6,8 +6,8 @@
  *              the paragraphs below the screen.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 
 #if os(macOS)
@@ -15,6 +15,7 @@ import AppKit
 import XCTest
 import GraphiteCore
 @testable import GraphiteUI
+import GraphiteTestSupport
 
 @MainActor
 final class EditorSwitchSpansTests: XCTestCase {
@@ -60,7 +61,30 @@ final class EditorSwitchSpansTests: XCTestCase {
         }
     }
 
-    /// Just restyled, the paragraphs on screen wait for their layout, and the walk must still end below them.
+    /// The second switch took over the deadline of the first, passed by then: the first block to take another height ended the
+    /// hold, and the note was left 351 points from the text read.
+    func testASwitchToTheTextOfAnEarlierSwitchHoldsItForItsOwnSecond() async throws {
+        let fixture = try await makeFixture()
+        defer { fixture.tearDown() }
+        let clock = ManualClock()
+        fixture.coordinator.switchClock = clock
+        fixture.scrollToTop(ofCharacter: (fixture.textView.string as NSString).range(of: "Paragraph 500.").location)
+        fixture.textView.layoutSubtreeIfNeeded()
+        let snapshot = try XCTUnwrap(fixture.coordinator.switchSnapshot(of: fixture.textView, .paragraphs))
+        for switchNumber in 1...2 {
+            fixture.coordinator.pendingJump = .keepingShownText(snapshot, .paragraphs)
+            fixture.coordinator.performPendingJumpIfReady(in: fixture.textView)
+            let hold = try XCTUnwrap(fixture.coordinator.shownTextHold)
+            XCTAssertEqual(hold.deadline, clock.now + EditorShownTextHold.duration, "Switch \(switchNumber)")
+            // Placed again for a block's new height, the text is not held for longer.
+            clock.advance(by: .milliseconds(300))
+            fixture.coordinator.keepHeldShownText(in: fixture.textView)
+            XCTAssertEqual(fixture.coordinator.shownTextHold?.deadline, hold.deadline, "Switch \(switchNumber)")
+            clock.advance(by: .seconds(5))
+        }
+    }
+
+    /// Just restyled, the paragraph on screen wait for their layout, and the walk must still end below them.
     func testReadingWhatIsShownAfterARestyleEndsBelowTheScreen() async throws {
         let fixture = try await makeFixture()
         defer { fixture.tearDown() }

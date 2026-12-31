@@ -5,8 +5,8 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.114
- * Date: 30/12/2026
+ * Version: 0.115
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -2372,6 +2372,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 scrollToTop(of: min(characterLocation, textView.textStorage.length), distanceIntoLine: distanceIntoLine, in: textView)
             case .keepingShownText(let snapshot, let granularity):
                 (textView as? MarkdownTextView)?.roomAddedForShownText = 0
+                // Another switch, held for its own second, also when it shows the same text as the one before.
+                shownTextHold = nil
                 keepShownText(snapshot, granularity, in: textView)
             }
         }
