@@ -5,8 +5,8 @@
  * Description: Evaluates a base's formulas and filters over file records.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 30/12/2026
+ * Version: 0.10
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -48,7 +48,9 @@ public final class BaseEvaluator {
     public let thisRecord: BaseFileRecord?
     private let provider: any BaseRecordProvider
     private let parsedFormulas: [String: Result<BaseExpression, BaseExpressionError>]
-    private var recordsByPath: [VaultPath: BaseFileRecord]
+    private let knownRecords: [BaseFileRecord]
+    /// Made when a file's record is first asked for: a table of names and properties over a whole vault never asks.
+    private lazy var recordsByPath = Dictionary(knownRecords.map { record in (record.path, record) }, uniquingKeysWith: { firstRecord, _ in firstRecord })
     private var missingRecordPaths: Set<VaultPath> = []
     private var parsedSources: [String: Result<BaseExpression, BaseExpressionError>] = [:]
     private var formulaResults: [FormulaKey: Result<BaseValue, BaseExpressionError>] = [:]
@@ -111,7 +113,7 @@ public final class BaseEvaluator {
         var records = knownRecords
         if let thisRecord { records.append(thisRecord) }
         self.provider = provider ?? BaseInMemoryRecordProvider(records: records)
-        recordsByPath = Dictionary(records.map { record in (record.path, record) }, uniquingKeysWith: { firstRecord, _ in firstRecord })
+        self.knownRecords = records
         var formulasByName: [String: Result<BaseExpression, BaseExpressionError>] = [:]
         for formula in formulas {
             formulasByName[formula.name] = Result { try BaseExpression.parse(formula.sourceText) }.mapError { error in
@@ -496,13 +498,13 @@ public final class BaseEvaluator {
         lazy var record = self.record(at: path)
         switch name {
         // As in Obsidian, a note's name has no extension and any other file's has; `fullname` always has it.
-        case "name": return .string((path.name as NSString).pathExtension.lowercased() == "md" ? path.stem : path.name)
+        case "name": return .string(path.fileExtension == "md" ? path.stem : path.name)
         case "fullname": return .string(path.name)
         case "basename": return .string(path.stem)
         case "path": return .string(path.rawValue)
         case "folder": return .string(path.parent.rawValue.isEmpty ? "/" : path.parent.rawValue)
         // In small letters, as Obsidian keeps it: `file.ext == "jpg"` finds a camera's IMG_1.JPG.
-        case "ext": return .string((path.name as NSString).pathExtension.lowercased())
+        case "ext": return .string(path.fileExtension)
         case "file": return .file(path)
         case "size": return record.map { record in .number(Double(record.size)) } ?? .null
         case "ctime": return record.map { record in .date(BaseDate(date: record.createdDate, hasTime: true)) } ?? .null

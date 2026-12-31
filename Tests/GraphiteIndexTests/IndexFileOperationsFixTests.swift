@@ -5,8 +5,8 @@
  * Description: Regression tests for moves and renames that must not corrupt, skip or misreport
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 01/11/2026
+ * Version: 0.5
+ * Date: 31/12/2026
  */
 
 import XCTest
@@ -277,5 +277,12 @@ final class IndexFileOperationsFixTests: XCTestCase {
         XCTAssertNil(VaultIndex.decodedScalarNode(#"{"sequence":{"_0":[]}}"#))
         XCTAssertNil(VaultIndex.decodedScalarNode(#"{"scalar":{"text":"a","isPlain":true}} "#))
         XCTAssertNil(VaultIndex.decodedScalarNode(#"{"scalar":{"text":"a"}}"#))
+        XCTAssertEqual(VaultIndex.decodedScalarNode(#"{"scalar":{"isPlain":true,"text":""}}"#), .scalar(text: "", isPlain: true))
+        XCTAssertEqual(VaultIndex.decodedScalarNode(#"{"scalar":{"isPlain":true,"text":"\/Übungen\/日本 👩‍🏫\/"}}"#),
+                       .scalar(text: "/Übungen/日本 👩‍🏫/", isPlain: true), "Only the backslashes go, in text of any alphabet.")
+        XCTAssertNil(VaultIndex.decodedScalarNode(#"{"scalar":{"isPlain":true,"text":"a\\/b"}}"#), "An escaped backslash falls back, also before a slash.")
+        XCTAssertNil(VaultIndex.decodedScalarNode(#"{"scalar":{"isPlain":true,"text":"a\"#), "Text that ends in the middle is read no further.")
+        XCTAssertNil(VaultIndex.decodedScalarNode(#"{"scalar":{"isPlain":true,"text":"a"#))
+        XCTAssertNil(VaultIndex.decodedScalarNode(""))
     }
 }
