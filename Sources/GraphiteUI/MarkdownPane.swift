@@ -949,7 +949,7 @@ struct MarkdownPane: View {
                 noteState.iconPickerRequest = NoteIconPickerRequest(currentIcon: NoteIconEditing.icon(in: session.text))
             }
             // Cover beside Icon…, which the Mac's menus lacked (persona review 2026-12-14).
-            Menu("Cover", menuSymbol: PageLookKind.cover.systemImage) {
+            Menu("Banner", menuSymbol: PageLookKind.cover.systemImage) {
                 ForEach(NoteCoverSource.allCases, id: \.self) { source in
                     Button(source.title, menuSymbol: source.systemImage) { noteState.picturePurpose = .cover; noteState.coverSource = source }
                 }

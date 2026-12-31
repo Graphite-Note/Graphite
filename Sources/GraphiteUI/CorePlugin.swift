@@ -51,7 +51,7 @@ enum CorePlugin: String, CaseIterable, Identifiable, Codable {
         case .postgreSQLMirror: "PostgreSQL Mirror"
         case .pagePreview: "Page Preview"
         case .slides: "Slides"
-        case .pageLook: "Icons, Covers and Columns"
+        case .pageLook: "Icons, Banners and Columns"
         case .mathSnippets: "Math Snippets"
         case .recordingTranscripts: "Recording Transcripts"
         }
@@ -102,7 +102,7 @@ enum CorePlugin: String, CaseIterable, Identifiable, Codable {
         case .slides:
             "Presents a note as slides, separated by \u{201C}---\u{201D}, full screen or on an external display, "
                 + "with Apple Pencil's laser and ink that fades."
-        case .pageLook: "Shows a note's icon beside its name, its banner as a cover in reading view, and multi-column callouts as columns."
+        case .pageLook: "Shows a note's icon beside its name, its banner across the top, and multi-column callouts as columns."
         case .mathSnippets:
             "Expands short triggers into LaTeX as you type, with the snippets and settings of the LaTeX Suite plugin for Obsidian: "
                 + "@a becomes \\alpha and x/y a fraction, and Tab goes through the places to fill in."

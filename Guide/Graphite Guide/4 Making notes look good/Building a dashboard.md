@@ -6,13 +6,13 @@ banner: "[[Cover - Signals and Sound.png]]"
 
 A dashboard is a note that opens a part of your vault: a few words, a list of links, a table that fills itself. Headings and lists are enough for one, and most pages of this guide have nothing more: see [[Balcony Garden]] or [[Campus Courier]].
 
-If you like pages as Notion makes them, a note can also have a cover, an icon, columns and colours. This page shows how. Take the one or two you like; a page with all of them soon gets busy. They are ordinary Markdown, so the same file opens in Obsidian and in any text editor.
+If you like pages as Notion makes them, a note can also have a banner, an icon, columns and colours. This page shows how. Take the one or two you like; a page with all of them soon gets busy. They are ordinary Markdown, so the same file opens in Obsidian and in any text editor.
 
 The steps build [[Signals and Sound]], the example course's page, the one page of the guide that has them all. Each step shows what to type in a grey box (**Copy this**), then what Graphite draws from it (**What you see**). Open the finished page beside this one with **Split Right** ([[Library and list]]) to compare.
 
-The cover, the large icon and the icons before links are drawn in the **reading view**: ⟦iphone ipad duo: tap⟧⟦mac: click⟧ the book in the note's **View** control⟦mac:  (or press ⌘E)⟧. Live Preview, where you write, shows the columns, colours and callouts, ⟦iphone duo: and draws the cover and icon too.⟧⟦ipad mac: and lists the cover and icon as properties.⟧
+The banner, the large icon and the icons before links are drawn in the **reading view**: ⟦iphone ipad duo: tap⟧⟦mac: click⟧ the book in the note's **View** control⟦mac:  (or press ⌘E)⟧. Live Preview, where you write, shows the columns, colours and callouts, ⟦iphone duo: and draws the banner and icon too.⟧⟦ipad mac: and lists the banner and icon as properties.⟧
 
-## 1. A cover and an icon
+## 1. A banner and an icon
 
 Both are [[Tags and properties|properties]] at the top of the note. `banner` names a picture of your vault; `icon` is an emoji.
 
@@ -27,12 +27,12 @@ banner: "[[Cover - Signals and Sound.png]]"
 
 **What you see**
 
-This note has a cover and an icon of its own: look at its top, in the reading view. The cover runs across the page, and the icon sits over its lower left. The button at the cover's right folds it to a thin strip.
+This note has a banner and an icon of its own: look at its top, in the reading view. The banner runs across the page, and the icon sits over its lower left. The button at the banner's right folds it to a thin strip.
 
 ⟦ipad mac: - **More** › **Icon…** sets the icon for you, with an emoji field and 64 symbols.⟧⟦iphone duo: - Tap **Add Property** under a new note's title (or in its Properties panel) and choose **Icon**: an emoji, or a picture from your vault, Photos or Files.⟧
 - An icon can also be a picture of your vault: `icon: "[[Solar boat.svg]]"`, as [[Solar Boat Team]] has.
-- Any picture makes a cover: a photo, a screenshot, a gradient. Wide pictures work best, since the cover is cut to the width of the window.
-⟦iphone duo: - For the cover, tap **Add Property** and choose **Cover** to pick a picture from your vault, Photos or Files; the cover's own menu changes or removes it.⟧
+- Any picture makes a banner: a photo, a screenshot, a gradient. Wide pictures work best, since the banner is cut to the width of the window.
+⟦iphone duo: - For the banner, tap **Add Property** and choose **Banner** to pick a picture from your vault, Photos or Files; the banner's own menu changes or removes it.⟧
 
 ## 2. A quote and a callout
 
@@ -250,8 +250,8 @@ $$
 1. Make a folder for the subject, and a note in it with the folder's name: that note is the dashboard.
 2. Say in a line or two what the page is for (step 2), and list the notes it opens.
 3. Add a base for anything with a date or a status (step 6), and fold what is rarely read (step 7).
-4. Then, if you still want them: a cover and an icon (step 1), columns (step 3), a colour (step 5).
+4. Then, if you still want them: a banner and an icon (step 1), columns (step 3), a colour (step 5).
 
 To see a finished page as plain text, open it and tap `</>` (**Source**) in the note's **View** control.
 
-Coming from Notion? The import writes exactly this Markdown: covers, icons, columns, link lists with icons, coloured text, callouts and databases as bases. An imported Notion page and a dashboard built by hand are the same kind of note. See [[Moving in from Notion]].
+Coming from Notion? The import writes exactly this Markdown: banners, icons, columns, link lists with icons, coloured text, callouts and databases as bases. An imported Notion page and a dashboard built by hand are the same kind of note. See [[Moving in from Notion]].

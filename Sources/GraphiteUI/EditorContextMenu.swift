@@ -83,6 +83,8 @@ struct EditorContextMenuEntry {
     var highlightSwatch: HighlightColor?
     /// The title where the entry is listed apart from its submenu, as a `/` lists it; nil where `title` says enough by itself.
     var titleOutsideSubmenu: String?
+    /// Another name a `/` finds the entry under, as people know it from elsewhere; never shown.
+    var otherName: String?
 
     static func action(_ title: String, _ systemImage: String? = nil, isEnabled: Bool = true,
                        perform: @escaping @MainActor () -> Void) -> EditorContextMenuEntry {

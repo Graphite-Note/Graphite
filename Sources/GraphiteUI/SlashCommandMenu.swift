@@ -7,8 +7,8 @@
  *              own edit, as one edit.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/11/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -30,6 +30,8 @@ struct SlashCommandEntry {
     let title: String
     let systemImage: String
     var shortcut: String?
+    /// Another name the entry is found under (`EditorContextMenuEntry.otherName`).
+    var otherName: String?
     let action: Action
 }
 
@@ -155,7 +157,8 @@ enum SlashCommandList {
                 let title = menuEntry.titleOutsideSubmenu ?? menuEntry.title
                 guard isEnabled, !leftOutTitles.contains(title) else { continue }
                 entries.append(SlashCommandEntry(identifier: "menu-\(entries.count)-" + title, title: title,
-                                                 systemImage: menuEntry.systemImage ?? headingSymbol, action: .menuItem(perform)))
+                                                 systemImage: menuEntry.systemImage ?? headingSymbol, otherName: menuEntry.otherName,
+                                                 action: .menuItem(perform)))
             case .submenu(let children), .group(let children):
                 appendActions(of: children, to: &entries, leavingOut: leftOutTitles)
             }
@@ -166,11 +169,15 @@ enum SlashCommandList {
     /// first, as the command palette ranks them, equal scores keeping their order.
     static func ranked(_ entries: [SlashCommandEntry], query: String) -> [(entry: SlashCommandEntry, match: FuzzyMatcher.Match?)] {
         guard !query.isEmpty else { return entries.map { entry in (entry, nil) } }
-        let matched = entries.enumerated().compactMap { position, entry in
-            FuzzyMatcher.match(query, in: entry.title).map { match in (position: position, entry: entry, match: match) }
+        typealias Candidate = (position: Int, score: Double, entry: SlashCommandEntry, match: FuzzyMatcher.Match?)
+        let matched = entries.enumerated().compactMap { position, entry -> Candidate? in
+            if let match = FuzzyMatcher.match(query, in: entry.title) { return (position, match.score, entry, match) }
+            // The other name's letters are not the title's, so none is highlighted.
+            guard let otherName = entry.otherName, let match = FuzzyMatcher.match(query, in: otherName) else { return nil }
+            return (position, match.score, entry, nil)
         }
         return matched.sorted { leftMatch, rightMatch in
-            leftMatch.match.score != rightMatch.match.score ? leftMatch.match.score > rightMatch.match.score : leftMatch.position < rightMatch.position
+            leftMatch.score != rightMatch.score ? leftMatch.score > rightMatch.score : leftMatch.position < rightMatch.position
         }.map { candidate in (candidate.entry, candidate.match) }
     }
 

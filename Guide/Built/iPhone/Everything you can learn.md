@@ -39,7 +39,7 @@ Every task this guide teaches, in plain words, grouped by what you are trying to
 | Insert anything by typing `/` | | [[Editing faster]] | [[Practice note]] |
 | Move a paragraph or turn it into a heading or a callout | | [[Editing faster]] | [[Practice note]] |
 | Find and replace a word | | [[Editing faster]] | |
-| Make a page like a Notion page, with a cover, an icon and columns | | [[Building a dashboard]] | [[Signals and Sound]] |
+| Make a page like a Notion page, with a banner, an icon and columns | | [[Building a dashboard]] | [[Signals and Sound]] |
 
 ## PDFs and recordings
 

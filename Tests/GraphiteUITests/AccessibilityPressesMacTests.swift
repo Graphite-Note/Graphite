@@ -187,13 +187,13 @@ final class AccessibilityPressesMacTests: XCTestCase {
 
     func testACoversButtonsShowWithoutAPointerWhileVoiceOverIsOn() async throws {
         let withoutVoiceOver = show(cover())
-        _ = try await element("the cover", in: withoutVoiceOver) { element in element.label == "Cover" }
+        _ = try await element("the cover", in: withoutVoiceOver) { element in element.label == "Banner" }
         XCTAssertFalse(HostedAccessibility.elements(in: withoutVoiceOver).contains { element in element.label == "Reposition" })
 
         try HostedAccessibility.claimVoiceOverIsOn(for: self)
         let withVoiceOver = show(cover())
         _ = try await element("Reposition", in: withVoiceOver) { element in element.isButton && element.label == "Reposition" }
-        _ = try await element("Change Cover", in: withVoiceOver) { element in element.label == "Change Cover" }
+        _ = try await element("Change Banner", in: withVoiceOver) { element in element.label == "Change Banner" }
     }
 
     func testAnOpenHeadingsFoldButtonShowsWithoutAPointerWhileVoiceOverIsOn() async throws {

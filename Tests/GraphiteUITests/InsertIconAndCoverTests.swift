@@ -42,7 +42,7 @@ final class InsertIconAndCoverTests: XCTestCase {
         openIcon()
         XCTAssertTrue(openedIconPicker)
 
-        let cover = try XCTUnwrap(entry("Cover", in: entries))
+        let cover = try XCTUnwrap(entry("Banner", in: entries))
         guard case .submenu(let sources) = cover.content else { return XCTFail("Cover lists the picture's sources") }
         XCTAssertEqual(sources.map(\.title), NoteCoverSource.allCases.map(\.title))
         for source in sources { if case .action(_, let choose) = source.content { choose() } }
@@ -63,7 +63,7 @@ final class InsertIconAndCoverTests: XCTestCase {
             commandEdit: { _, _, _ in nil }, noteText: { text as NSString }), paletteCommands: { [] })
         let query = try XCTUnwrap(SlashCommandTrigger.query(in: text as NSString, cursor: (text as NSString).length))
         let items = source.items(for: query)
-        for title in ["Icon…", "Cover from Photos", "Cover from Files", "Cover from Vault"] {
+        for title in ["Icon…", "Banner from Photos", "Banner from Files", "Banner from Vault"] {
             let item = try XCTUnwrap(items.first { item in item.title == title }, "\(title) is listed: \(items.map(\.title))")
             let edits = try await item.makeEdits(.slashCommand(query))
             XCTAssertEqual(edits.map(\.range), [NSRange(location: 6, length: 1)], "\(title) takes the / out.")
@@ -73,9 +73,24 @@ final class InsertIconAndCoverTests: XCTestCase {
         XCTAssertEqual(coverSources, NoteCoverSource.allCases)
     }
 
+    /// The banner is called a cover in Notion, and was in Graphite until 2026-12-31: `/cover` finds it, under its own name.
+    func testASlashFindsTheBannerWhenCoverIsTyped() {
+        var menuActions = actions()
+        menuActions.addIcon = {}
+        menuActions.addCover = { _ in }
+        let entries = SlashCommandList.entries(
+            menuEntries: EditorContextMenuContent.slashMenuEntries(actions: menuActions, editorActions: EditorActions()), paletteCommands: [])
+        let banners: Set = ["Banner from Photos", "Banner from Files", "Banner from Vault"]
+        for query in ["cover", "cov", "banner"] {
+            // For its own name the shorter titles rank first, so the order is not compared.
+            XCTAssertEqual(Set(SlashCommandList.ranked(entries, query: query).prefix(3).map(\.entry.title)), banners, "/\(query)")
+        }
+        XCTAssertTrue(SlashCommandList.ranked(entries, query: "cover").first.map { found in found.match == nil } ?? false, "No letter of the title is highlighted.")
+    }
+
     func testWithoutThePickersInsertListsNeither() {
         let entries = EditorContextMenuContent.insertMenuEntries(actions: actions(), editorActions: EditorActions())
         XCTAssertNil(entry("Icon…", in: entries))
-        XCTAssertNil(entry("Cover", in: entries))
+        XCTAssertNil(entry("Banner", in: entries))
     }
 }

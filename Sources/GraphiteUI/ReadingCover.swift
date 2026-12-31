@@ -189,7 +189,7 @@ struct ReadingCoverView: View {
                 .overlay(alignment: isExpanded ? .bottomTrailing : .trailing) { foldButton }
                 .animation(GraphiteMotion.animation(for: .control), value: isExpanded)
                 .accessibilityElement(children: .contain)
-                .accessibilityLabel("Cover")
+                .accessibilityLabel("Banner")
                 .task(id: cover) { await load() }
         }
     }
@@ -226,7 +226,7 @@ struct ReadingCoverView: View {
         .buttonStyle(.pressedFeedback)
         .padding(.vertical, isExpanded ? 8 : 2)
         .padding(.trailing, buttonTrailingInset)
-        .accessibilityLabel(isExpanded ? "Hide Cover" : "Show Cover")
+        .accessibilityLabel(isExpanded ? "Hide Banner" : "Show Banner")
     }
 
     private func setExpanded(_ expands: Bool) {

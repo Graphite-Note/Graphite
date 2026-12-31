@@ -70,7 +70,7 @@ struct CalloutColumnsLayout: Layout {
 }
 
 extension EnvironmentValues {
-    /// Whether callouts take the layouts of Modular CSS Layout (`CalloutLayout`): on while the Icons, Covers and
+    /// Whether callouts take the layouts of Modular CSS Layout (`CalloutLayout`): on while the Icons, Banners and
     /// Columns core plugin is, where the reading view and Live Preview are drawn.
     @Entry var drawsCalloutLayouts = false
 }

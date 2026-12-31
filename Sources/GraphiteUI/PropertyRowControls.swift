@@ -241,7 +241,7 @@ struct PropertyPageLookValue: View {
                 Button("Change Emoji", systemImage: "face.smiling", action: actions.addEmoji)
                 Button("Remove", systemImage: "trash", role: .destructive, action: remove)
             case .cover:
-                Section("Change Cover") {
+                Section("Change Banner") {
                     ForEach(NoteCoverSource.allCases) { source in
                         Button(source.title, systemImage: source.systemImage) { actions.addCover(source) }
                     }
@@ -266,7 +266,7 @@ struct PropertyPageLookValue: View {
                 VaultPictureThumbnail(location: vaultPath?.pictureLocation(in: vaultRoot), size: CGSize(width: 48, height: 30))
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Cover, \(name)")
+            .accessibilityLabel("Banner, \(name)")
         }
     }
 }

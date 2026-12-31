@@ -2,7 +2,7 @@
  * File: NoteIconCatalog.swift
  * ---------------------------
  * Layer: UI
- * Description: The icons of a window's vault by note path, read from the index while the Icons, Covers and Columns
+ * Description: The icons of a window's vault by note path, read from the index while the Icons, Banners and Columns
  *              core plugin is on, for the file list, tabs, the quick switcher, links and Library mode.
  *
  * Authors: Bahey Shalash
@@ -107,7 +107,7 @@ struct NoteIconLinkPrefixes: Equatable, Sendable {
 }
 
 extension EnvironmentValues {
-    /// The window's note icons; nil while the Icons, Covers and Columns core plugin is off.
+    /// The window's note icons; nil while the Icons, Banners and Columns core plugin is off.
     @Entry var noteIcons: NoteIconCatalog? = nil
 }
 
@@ -126,7 +126,7 @@ struct NoteIconSource {
     let reloadKey: String
 }
 
-/// The Icons, Covers and Columns core plugin's part of a window: owns the window's `NoteIconCatalog` while the plugin is
+/// The Icons, Banners and Columns core plugin's part of a window: owns the window's `NoteIconCatalog` while the plugin is
 /// on and reads it again when `source` says the icons may have changed, and tells the notes to lay callouts out as the
 /// plugin does. Off, there is no catalog and no query. `source` is read here rather than by the window's root view,
 /// which then does not draw again each time the index changes.

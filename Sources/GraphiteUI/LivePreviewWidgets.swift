@@ -19,7 +19,7 @@ import Textual
 struct LivePreviewEnvironment {
     /// Where callouts keep the person's expansion.
     var calloutFoldNote: (store: CalloutFoldStore, notePath: String)? = nil
-    /// Whether callouts take Modular CSS Layout's layouts (`CalloutLayout`), while the Icons, Covers and Columns core plugin is on.
+    /// Whether callouts take Modular CSS Layout's layouts (`CalloutLayout`), while the Icons, Banners and Columns core plugin is on.
     var drawsCalloutLayouts = false
     let root: URL
     let textSize: Double

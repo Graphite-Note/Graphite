@@ -74,7 +74,7 @@ struct ReadingConfiguration: Equatable, Sendable {
     var diagramFontPostScriptName: String?
     /// Whether the note's `banner` property is drawn as a cover above its title (`ReadingCover`).
     var drawsCover = false
-    /// Whether the Icons, Covers and Columns core plugin is on: the note's `icon` property is drawn large above its title
+    /// Whether the Icons, Banners and Columns core plugin is on: the note's `icon` property is drawn large above its title
     /// (`ReadingPageHeader`) and lines that each link to a note are drawn one per line (`CompactLinkLines`).
     var drawsPageLook = false
     /// The emoji put before links to notes that have one as their icon; none while icons are off.

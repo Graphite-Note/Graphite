@@ -212,14 +212,14 @@ final class MacPropertyAddPageLookTests: XCTestCase {
         // The field's prompt, "Property name", can be read once the field no longer fades in over Add Property.
         _ = try await frameOfDrawnWord("name", in: hosting)
         let iconFrame = try await frameOfDrawnWord("Icon", in: hosting)
-        let coverFrame = try await frameOfDrawnWord("Cover", in: hosting)
+        let coverFrame = try await frameOfDrawnWord("Banner", in: hosting)
         try savePicture(of: hosting, named: "add-property-icon-and-cover")
         XCTAssertEqual(iconFrame.midY, coverFrame.midY, accuracy: 4, "The two chips stand on one line under the field.")
         XCTAssertLessThan(iconFrame.minX, coverFrame.minX, "The icon first, as in the phone's sheet.")
 
         try click(at: CGPoint(x: iconFrame.midX, y: iconFrame.midY), in: hosting)
         try await waitUntil("the icon picker is asked for") { recorder.emojiPickerOpenings == 1 }
-        try await waitUntil("the name field closes") { try !self.drawnWords(in: hosting).contains { drawn in drawn.text == "Cover" } }
+        try await waitUntil("the name field closes") { try !self.drawnWords(in: hosting).contains { drawn in drawn.text == "Banner" } }
         XCTAssertEqual(recorder.coverSources, [])
     }
 
@@ -229,12 +229,12 @@ final class MacPropertyAddPageLookTests: XCTestCase {
         let withCover = showAddingPanel(properties: [NoteProperty(key: "banner", value: .text("[[Sunset.png]]"))],
                                         pageLookActions: actions(recording: recorder), recorder: recorder)
         _ = try await frameOfDrawnWord("Icon", in: withCover)
-        XCTAssertFalse(try drawnWords(in: withCover).contains { drawn in drawn.text == "Cover" }, "The note has its cover.")
+        XCTAssertFalse(try drawnWords(in: withCover).contains { drawn in drawn.text == "Banner" }, "The note has its cover.")
 
         let withoutPageLook = showAddingPanel(properties: [NoteProperty(key: "status", value: .text("done"))], pageLookActions: nil, recorder: recorder)
         _ = try await frameOfDrawnWord("Cancel", in: withoutPageLook)
         let drawn = try drawnWords(in: withoutPageLook).map(\.text)
-        XCTAssertFalse(drawn.contains { text in text == "Icon" || text == "Cover" },
+        XCTAssertFalse(drawn.contains { text in text == "Icon" || text == "Banner" },
                        "Where the note draws neither, neither is offered: \(drawn)")
     }
 

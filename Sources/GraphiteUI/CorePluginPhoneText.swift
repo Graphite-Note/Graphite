@@ -52,7 +52,7 @@ extension CorePlugin {
     var phoneTitle: String {
         switch self {
         case .drawings: "Drawings"
-        case .pageLook: "Emoji, Covers and Columns"
+        case .pageLook: "Emoji, Banners and Columns"
         case .backlinks, .outgoingLinks, .outline, .properties, .tags, .wordCount, .colors, .audioRecorder, .bases, .slashCommands,
              .templates, .dailyNotes, .calendar, .calendarCopy, .footnotes, .fileRecovery, .bookmarks, .graph, .map, .canvas, .notebookImport,
              .postgreSQLMirror, .pagePreview, .slides, .noteAppImport, .mathSnippets, .recordingTranscripts: title
@@ -91,7 +91,7 @@ extension CorePlugin {
         case .noteAppImport: "Imports notes from Notion, Evernote, Bear, Google Keep and other apps, with their files."
         case .pagePreview: "Shows a note when you touch and hold a link to it."
         case .slides: "Presents a note as full-screen slides."
-        case .pageLook: "Shows a note's emoji, its cover picture, and callouts side by side as columns."
+        case .pageLook: "Shows a note's emoji, its banner picture, and callouts side by side as columns."
         case .mathSnippets: "Turns short triggers into math as you type, as LaTeX Suite does in Obsidian."
         case .recordingTranscripts: "Writes what was said in a recording into a note, on this phone. Each time plays it from there."
         }

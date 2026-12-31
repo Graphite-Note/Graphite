@@ -122,7 +122,7 @@ final class UiEditorRenderedBlockReuseTests: XCTestCase {
         let before = LivePreviewWidgetSignature(environment: try environment(), accentHex: "#7c3aed", notePath: "Note.md")
         let changes: [(name: String, apply: (inout LivePreviewEnvironment) -> Void)] = [
             ("Code Theme", { environment in environment.codeColorTheme = .dracula }),
-            ("Icons, Covers and Columns", { environment in environment.drawsCalloutLayouts = true }),
+            ("Icons, Banners and Columns", { environment in environment.drawsCalloutLayouts = true }),
             ("Strict Line Breaks", { environment in environment.usesStrictLineBreaks = true }),
             ("Readable Line Length", { environment in environment.embeddedImageColumnWidth = 700 }),
             ("Drawings", { environment in environment.editDrawing = { _ in } })
