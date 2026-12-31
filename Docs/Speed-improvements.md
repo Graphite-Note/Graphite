@@ -4,7 +4,7 @@ What got faster or lighter since 2026-12-21, with the figures from before and af
 
 A change that makes Graphite faster or lighter adds its row here in the commit that ticks its item, once it is on `main`. The README is changed with it when the change moves a figure the README shows.
 
-Last updated: 2026-12-31, for main 645ae912, the sizes for a84c1d10. The README's figures for the Mac, with their conditions, are in [Implementation coverage](Coverage.md).
+Last updated: 2026-12-31, for main dd4517e4, the sizes for a84c1d10. The README's figures for the Mac, with their conditions, are in [Implementation coverage](Coverage.md).
 
 How to read the figures:
 

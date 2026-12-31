@@ -164,7 +164,7 @@ Some of what got faster since 21 December 2026:
 | --- | --- | --- |
 | Starting until the note in front is there, iPhone and iPad | 0.80 and 0.90 s | 0.63 and 0.65 s |
 | Scrolling tables, links and code, work per frame, iPhone and iPad | 14 to 20 ms | 2 to 4 ms |
-| First letter in the filter of 30,000 files, iPhone and iPad | 1.5 and 1.8 s | 0.2 and 0.3 s |
+| Share… on a note until its choices show, with new ink in a PDF of 60 written pages beside it, iPhone and iPad | 2.9 and 3.1 s | at once (3 ms) |
 | From Reading back to writing in a note of 1,500 sections, longest stop, iPhone and iPad | 0.38 to 0.63 and 0.49 to 0.50 s | 0.04 to 0.06 and 0.07 to 0.08 s |
 | Scrolling up past 36 photos in a note, frames in which the text or a photo jumps, iPad | 135 to 148 of 734 | none |
 | A pause while writing in a drawing with 4,000 strokes, the stop for the copy kept in case of a crash, iPhone and iPad | 1.1 and 1.0 s | 0.01 s |
@@ -174,7 +174,7 @@ Some of what got faster since 21 December 2026:
 | Opening a PDF on the Mac | 257 ms | 112 ms |
 | Deleting 30 separate pages of a written notebook of 60, the copy kept for Undo, on the Mac | 143 and 156 s | 16 s |
 
-Notes with big tables, splits, canvases, formulas, bases, the graph, the map's filter, the quick switcher, scans, exporting a note to PDF, deleting a folder and the first reading of a vault got faster too. [Speed improvements](Docs/Speed-improvements.md) lists all of it with the figures, and what got slower.
+Notes with big tables, splits, canvases, formulas, bases, the graph, the filters of the file list and the map, the quick switcher, scans, exporting a note to PDF, renaming a property or a much-linked note, deleting a folder and the first reading of a vault got faster too. [Speed improvements](Docs/Speed-improvements.md) lists all of it with the figures, and what got slower.
 
 <sub>Medians, before and after in turns on one Mac. The iPhone and iPad figures are from simulators, not devices.</sub>
 
