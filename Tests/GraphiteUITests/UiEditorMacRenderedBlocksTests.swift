@@ -6,8 +6,8 @@
  *              their concealed source, as the iPad does.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.19
- * Date: 30/12/2026
+ * Version: 0.20
+ * Date: 31/12/2026
  */
 
 #if os(macOS)
@@ -401,15 +401,15 @@ final class UiEditorMacRenderedBlocksTests: XCTestCase {
         }
     }
 
-    /// Clicks beside and between the pictures of a line put the cursor there, and what is typed lands there
-    /// (Docs/Inline-images-todo.md section 2). What the view does with a click is called: SwiftUI's taps in a block's view do not
+    /// Clicks beside and between the pictures of a line put the cursor there, and what is typed gets a line of its own there
+    /// (Docs/Inline-images-todo.md section 6). What the view does with a click is called: SwiftUI's taps in a block's view do not
     /// answer clicks sent to a test's window, a formula's no more than these.
     func testAClickBesideOrBetweenPicturesPutsTheCursorThere() async throws {
         let line = "![[first.png|150]] ![[second.png|150]]"
         let clicks: [(name: String, point: ([CGRect]) -> CGPoint, expected: String)] = [
-            ("beside the last", { frames in CGPoint(x: frames[1].maxX + 60, y: frames[1].midY) }, line + "typed"),
+            ("beside the last", { frames in CGPoint(x: frames[1].maxX + 60, y: frames[1].midY) }, line + "\n\ntyped"),
             ("between the two", { frames in CGPoint(x: (frames[0].maxX + frames[1].minX) / 2, y: frames[0].midY) },
-             "![[first.png|150]]typed ![[second.png|150]]")
+             "![[first.png|150]]\n\ntyped\n\n![[second.png|150]]")
         ]
         for click in clicks {
             let (coordinator, textView, hostingView, frames) = try await makeEditor(showingTwoPicturesOn: line)
@@ -427,7 +427,7 @@ final class UiEditorMacRenderedBlocksTests: XCTestCase {
         try XCTUnwrap(hostingView.blockMenu?.context.placeCaretBesidePicture)(CGPoint(x: frames[1].minX - 1, y: frames[1].midY))
         try await awaitConditionAfterLayout { textView.selectedRange().location > 0 }
         type("typed", in: textView, coordinator)
-        XCTAssertEqual(textView.string, "Before.\n\n![[first.png|150]] ![[gone.png|150]] typed![[second.png|150]]\n\nAfter.\n")
+        XCTAssertEqual(textView.string, "Before.\n\n![[first.png|150]] ![[gone.png|150]]\n\ntyped\n\n![[second.png|150]]\n\nAfter.\n")
     }
 
     /// Return after a click between two pictures makes the same room as the menu's commands.

@@ -6,8 +6,8 @@
  *              finger's tap in the page around them, an arrow key, and photos just added.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 30/12/2026
+ * Version: 0.3
+ * Date: 31/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -336,6 +336,17 @@ final class CursorAtPicturesHostedTests: XCTestCase {
         XCTAssertEqual(note.editor.selectedRange, NSRange(location: below - 1, length: 0))
     }
 
+    /// The place behind the last photo is before the space; the key used to find no gap further on and stay there.
+    func testTheRightArrowLeavesALineThatEndsWithASpace() async throws {
+        let line = "Text\n\(Self.row) "
+        let note = try await openNote("\(line)\nEnd\n", rows: [5])
+        note.edit(at: (line as NSString).length - 1)
+        XCTAssertEqual(note.held?.gap.index, 5)
+        note.coordinator.run(.key(.moveCursor(.right)), in: note.editor)
+        XCTAssertNil(note.held)
+        XCTAssertEqual(note.editor.selectedRange, NSRange(location: (line as NSString).length + 1, length: 0))
+    }
+
     func testTheCursorStandsBesideThePhotosAgainAfterSourceMode() async throws {
         let note = try await openNote("Text\n\(Self.row)\nEnd\n", rows: [5])
         note.edit(at: 5)
@@ -418,7 +429,7 @@ final class CursorAtPicturesHostedTests: XCTestCase {
 
         func cursorFrame() throws -> CGRect {
             let position = try XCTUnwrap(editor.selectedTextRange?.start)
-            return coordinator.pictureGridCaretFrame(for: position, in: editor) ?? editor.caretRect(for: position)
+            return coordinator.pictureGridCaretFrame(at: editor.selectedRange.location, in: editor) ?? editor.caretRect(for: position)
         }
 
         func edit(at location: Int) {

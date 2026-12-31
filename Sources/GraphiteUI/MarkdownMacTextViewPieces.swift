@@ -5,8 +5,8 @@
  * Description: Keys, Cut and Paste on a selection of several pieces in the Mac's note editor, each one edit for all pieces.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 
 #if os(macOS)
@@ -30,7 +30,9 @@ extension MarkdownMacTextView {
     }
 
     override func deleteBackward(_ sender: Any?) { if !replaceSelectedPieces(with: "") { super.deleteBackward(sender) } }
-    override func deleteForward(_ sender: Any?) { if !replaceSelectedPieces(with: "") { super.deleteForward(sender) } }
+    override func deleteForward(_ sender: Any?) {
+        if !replaceSelectedPieces(with: ""), !deleteForwardBetweenPictures() { super.deleteForward(sender) }
+    }
     override func deleteWordBackward(_ sender: Any?) { if !replaceSelectedPieces(with: "") { super.deleteWordBackward(sender) } }
     override func deleteWordForward(_ sender: Any?) { if !replaceSelectedPieces(with: "") { super.deleteWordForward(sender) } }
     override func deleteToBeginningOfLine(_ sender: Any?) { if !replaceSelectedPieces(with: "") { super.deleteToBeginningOfLine(sender) } }
@@ -46,6 +48,7 @@ extension MarkdownMacTextView {
     }
 
     override func pasteAsPlainText(_ sender: Any?) {
+        if pastingPasteboard.string(forType: .string) != nil { makeRoomBetweenPictures() }
         if let pastedText = pastingPasteboard.string(forType: .string), replaceSelectedPieces(with: pastedText) { return }
         super.pasteAsPlainText(sender)
     }
@@ -55,6 +58,19 @@ extension MarkdownMacTextView {
         if selectedRanges.count > 1, !hasMarkedText(), let coordinator = delegate as? NativeMarkdownEditor.Coordinator,
            coordinator.configuration.editingBehavior.continuesLists, coordinator.runOnEachSelection(.indent, in: self) { return }
         super.insertTab(sender)
+    }
+
+    /// A web address pasted over selected text links the text to it, as in Obsidian.
+    func linkSelectedText(to pastedText: String) -> Bool {
+        if let keyCommandOwner, keyCommandOwner.linkSelectedPieces(to: pastedText, in: self) { return true }
+        guard selectedRanges.count == 1, selectedRange().length > 0,
+              let edit = MarkdownEditing.linkingSelection(to: pastedText, in: string as NSString, selection: selectedRange()) else { return false }
+        if shouldChangeText(in: edit.range, replacementString: edit.replacement) {
+            replaceCharacters(in: edit.range, with: edit.replacement)
+            didChangeText()
+            setSelectedRange(edit.selectionAfter)
+        }
+        return true
     }
 }
 

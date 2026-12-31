@@ -5,8 +5,8 @@
  * Description: One history of Undo for a note open in several places on the Mac: each editor takes in the others' steps.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 31/12/2026
  */
 
 #if os(macOS)
@@ -32,7 +32,7 @@ extension NativeMarkdownEditor.Coordinator {
             // what can be redone, and the next Undo would only take the formatting back.
             self.styling.forgetVisitedCodeBlock()
             guard let textView else { return }
-            self.publishHistoryStep(change, in: textView)
+            self.takeInHistoryStepBesidePictures(change, in: textView) { self.publishHistoryStep(change, in: textView) }
         }
     }
 
@@ -68,6 +68,10 @@ extension NativeMarkdownEditor.Coordinator {
 
     /// Shows the text the session got without this editor: each step as one in the history here, and what is left as an edit.
     func showTextFromElsewhere(in textView: NSTextView) {
+        keepingCursorBesidePictures(in: textView) { takeInTextFromElsewhere(in: textView) }
+    }
+
+    private func takeInTextFromElsewhere(in textView: NSTextView) {
         isTakingInSteps = true
         for step in session.stepsMadeElsewhere.takeWaitingSteps() {
             switch step.change {

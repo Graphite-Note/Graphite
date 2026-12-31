@@ -6,7 +6,7 @@
  *              iPhone and the iPad the pictures' own edges count too, as a finger cannot hit the few points between two.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 31/12/2026
  */
 
@@ -27,17 +27,15 @@ enum NoteWritingPlace: Equatable {
     /// On the line an edit makes room for.
     case newLine(MarkdownTextEdit)
 
-    /// The place for a tap at `place` of the line of pictures at `lineLocation`. On the iPhone and the iPad a line that holds
-    /// nothing but pictures keeps showing them, and the cursor stands in one of its gaps, or on the empty line above or below
-    /// them. The Mac, and a line with text among its pictures, get a cursor in the text.
+    /// The place for a tap or a click at `place` of the line of pictures at `lineLocation`. A line that holds nothing but
+    /// pictures keeps showing them, and the cursor stands in one of its gaps, or on the empty line above or below them. A line
+    /// with text among its pictures gets a cursor in the text.
     init(_ place: PictureCaretPlace, besideLineAt lineLocation: Int, in source: NSString) {
-        #if os(iOS)
         if let locations = PictureGap.locations(onLineAt: lineLocation, in: source) {
             let gap = PictureGap(at: place, pictureCount: locations.count - 1)
             self = Self(gap, among: locations, besideLineAt: lineLocation, in: source)
             return
         }
-        #endif
         self = .caret(place.caretLocation(onLineAt: lineLocation, in: source))
     }
 

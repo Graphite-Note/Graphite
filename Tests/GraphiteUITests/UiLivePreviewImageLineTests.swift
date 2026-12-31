@@ -3,13 +3,13 @@
  * ---------------------------------------
  * Layer: Tests
  * Description: A line of image embeds, or of images among text, is drawn in Live Preview as pictures side by
- *              side at their sizes (HUNT-323); with the cursor on it, only the embed the cursor is in shows its
+ *              side at their sizes (HUNT-323); once its Markdown shows, only the embed the cursor is in shows its
  *              source and the others stay pictures; a list item's pictures stand beside its bullet, wrapping
  *              under the first (issue #102).
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 30/12/2026
+ * Version: 0.7
+ * Date: 31/12/2026
  */
 
 import XCTest
@@ -495,7 +495,10 @@ final class UiLivePreviewImageLineTests: XCTestCase {
         return (coordinator, textView, scrollView)
     }
 
+    /// Moves the cursor as after Edit Source: one that comes to a line of nothing but pictures stands beside them otherwise
+    /// (CursorAtPicturesMacTests).
     private func moveCursor(to selection: NSRange, in textView: NSTextView, _ coordinator: NativeMarkdownEditor.Coordinator) {
+        coordinator.showSourceOfPictures(at: selection.location, in: textView)
         textView.setSelectedRange(selection)
         coordinator.textViewDidChangeSelection(Notification(name: NSTextView.didChangeSelectionNotification, object: textView))
     }

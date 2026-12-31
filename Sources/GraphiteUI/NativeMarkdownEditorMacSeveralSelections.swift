@@ -5,8 +5,8 @@
  * Description: Bold, colours, links, headings, lists, indentation and moved lines on a selection of several pieces on the Mac: every piece takes it.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.6
+ * Date: 31/12/2026
  */
 
 #if os(macOS)
@@ -57,7 +57,7 @@ extension NativeMarkdownEditor.Coordinator {
     func offerCommandsOnEachSelection(of textView: NSTextView) {
         session.runOnEachSelection = { [weak self, weak textView] command in
             guard let self, let textView else { return false }
-            return self.runOnEachSelection(command, in: textView)
+            return self.runBetweenPictures(command, in: textView) || self.runOnEachSelection(command, in: textView)
         }
     }
 }
