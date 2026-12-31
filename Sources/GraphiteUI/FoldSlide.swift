@@ -96,6 +96,8 @@ final class FoldSlide {
         cover.clipsToBounds = true
         cover.isUserInteractionEnabled = false
         cover.accessibilityElementsHidden = true
+        // The page's colour hides the note under the cover; the text view itself is clear.
+        cover.backgroundColor = pageColor
         cover.addSubview(pictureBefore)
         container.insertSubview(cover, aboveSubview: textView)
         change()
@@ -104,8 +106,13 @@ final class FoldSlide {
         let followingAfter = Self.lineFrame(at: followingLocation, in: textView)?.minY ?? height
         let plan = FoldSlidePlan(isFolding: isFolding, height: height, headerBottomBefore: headerBefore, headerBottomAfter: headerAfter,
                                  followingTopBefore: followingBefore, followingTopAfter: followingAfter)
+        // Every picture is taken while the old page still covers the note: taking one after a layout shows the screen as it
+        // is at that moment, which with the old page already gone was an empty one for a frame.
+        let pictures = plan.slices.map { slice in
+            slice.picture == .beforeTheFold ? pictureBefore : textView.snapshotView(afterScreenUpdates: true)
+        }
         pictureBefore.removeFromSuperview()
-        let moves = Self.add(plan, to: cover, pictureBefore: pictureBefore, of: textView, pageColor: pageColor)
+        let moves = Self.add(plan, to: cover, pictures: pictures, of: textView, pageColor: pageColor)
         guard !moves.isEmpty else { return cover.removeFromSuperview() }
         self.cover = cover
         GraphiteMotion.animate(GraphiteMotion.animation(for: .control), changes: {
@@ -120,14 +127,11 @@ final class FoldSlide {
     }
 
     /// Puts the plan's slices on the cover, each where it starts, and returns what takes each to where it ends.
-    private static func add(_ plan: FoldSlidePlan, to cover: UIView, pictureBefore: UIView, of textView: UITextView,
+    private static func add(_ plan: FoldSlidePlan, to cover: UIView, pictures: [UIView?], of textView: UITextView,
                             pageColor: UIColor) -> [() -> Void] {
         let width = textView.bounds.width
         cover.frame = CGRect(x: textView.frame.minX, y: textView.frame.minY + plan.top, width: width, height: textView.bounds.height - plan.top)
-        // The page's colour hides the note under the cover; the text view itself is clear.
-        cover.backgroundColor = pageColor
-        return plan.slices.compactMap { slice -> (() -> Void)? in
-            let picture = slice.picture == .beforeTheFold ? pictureBefore : textView.snapshotView(afterScreenUpdates: true)
+        return zip(plan.slices, pictures).compactMap { slice, picture -> (() -> Void)? in
             guard let picture else { return nil }
             let clip = UIView(frame: CGRect(x: 0, y: slice.top + slice.startOffset - plan.top, width: width, height: slice.bottom - slice.top))
             clip.clipsToBounds = true
