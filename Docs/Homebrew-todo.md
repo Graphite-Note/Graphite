@@ -2,7 +2,7 @@
 
 Created: 2026-12-22.
 
-Status, 2026-12-25: the `graphite` command 0.1.1 is published and installs with Homebrew. The app is not published; its script, cask and documents are ready, and the next step is a new complete run of the script (section 3).
+Status, 2026-12-31: the app's first release, Graphite 1.0.3, and the `graphite` command 0.1.1 are published and install with Homebrew. Open: the app opened in an account that never had Graphite, with iCloud Drive (sections 1 and 3), changing between the copies (section 4) and a second version.
 
 ## Request
 
@@ -20,6 +20,7 @@ Issue: [#512](https://github.com/Graphite-Note/Graphite/issues/512)
 - [x] A build signed with Developer ID keeps every entitlement of `App/Graphite.entitlements`, iCloud Drive's included, and `spctl -a -vv` and `stapler validate` accept it.
   Done 2026-12-22 with a stand-in: an empty program with Graphite's bundle identifier and entitlements, signed, notarized and stapled by the script. `spctl` answers "accepted, source=Notarized Developer ID". Graphite itself passed the same day (section 2).
 - [ ] The notarized app opens, and its iCloud Drive folder works. The first half is tried in a second macOS account (`Homebrew.md`, "Trying a build without touching the installed Graphite").
+  Partly 2026-12-31: macOS accepts the published app at its start, with its entitlements and its provisioning profile. The app was held before its first instruction, so its window was not seen. A program that claims iCloud without a profile is refused by the same check.
 
 ### 2. The release script and the cask
 
@@ -43,9 +44,12 @@ Issue: [#514](https://github.com/Graphite-Note/Graphite/issues/514)
   Done 2026-12-22: accepted for the first release only, see Decisions. Tried with `--dry-run`, made-up apps and a stand-in for `gh`: 50 MB passes without the option, 87.6 MB stops without it and passes with it, 90 MB stops with it, and the option is refused when a release has the app's zip or GitHub does not answer. The signed and notarized app has 87.9 MB.
 - [x] The repository `Graphite-Note/homebrew-tap`.
   Done 2026-12-22: https://github.com/Graphite-Note/homebrew-tap, public, with the README of `Homebrew/README.md` and a note that the first release is not out yet. The first `--publish` replaces that README and adds the cask.
-- [ ] The first GitHub release with the notarized zip, and the cask in the tap. The note in `Homebrew/README.md` that the app is not out yet goes first: the script stops while it is there.
+- [x] The first GitHub release with the notarized zip, and the cask in the tap. The note in `Homebrew/README.md` that the app is not out yet goes first: the script stops while it is there.
+  Done 2026-12-31: https://github.com/Graphite-Note/Graphite/releases/tag/v1.0.3, from 3544a4b7, the code of TestFlight's version 72. The app has 57.4 MB and the zip 27 MB. The program has 52.5 MB against its budget of 46.6 MB, so the first release's exception was used. The public zip has the checksum of the cask and is accepted as "Notarized Developer ID".
 - [ ] `brew audit --cask --online graphite-note/tap/graphite` passes against the published release.
+  Partly 2026-12-31: `brew audit --cask --strict` passes without `--online`, which asks the keychain for a GitHub token (section 6).
 - [ ] A Mac or a macOS account that never had Graphite installs it with `brew install --cask graphite-note/tap/graphite`, and it opens without a warning.
+  Partly 2026-12-31: installed with this command in a separate Homebrew with a separate `--appdir`. The installed app carries the download mark and `spctl` accepts it. It was not opened.
 - [ ] A second version arrives with `brew upgrade --cask graphite`.
 
 ### 4. Changing between Homebrew, the App Store and TestFlight
@@ -63,7 +67,8 @@ Issue: [#516](https://github.com/Graphite-Note/Graphite/issues/516)
 
 - [x] The tap's README (`Homebrew/README.md`) explains installing, updating, removing and changing between the copies.
   Done 2026-12-22: each command was run with the stand-in app.
-- [ ] Graphite's own README offers Homebrew beside TestFlight. Its Install section has the command since 2026-12-22 and says that it works once the first release is out: remove that sentence, and "Not published yet" at the end of the README, with the release.
+- [x] Graphite's own README offers Homebrew beside TestFlight. Its Install section has the command since 2026-12-22 and says that it works once the first release is out: remove that sentence, and "Not published yet" at the end of the README, with the release.
+  Done 2026-12-31, with the release.
 - [ ] The section on changing between the copies is corrected with what section 4 finds.
 
 ### 6. The command-line tool
