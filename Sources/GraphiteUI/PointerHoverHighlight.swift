@@ -7,8 +7,8 @@
  *              pointer), and the look of a button that is a whole row of a list.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -69,17 +69,21 @@ private struct MacHoverHighlight<HighlightShape: Shape>: ViewModifier {
     }
 }
 
-/// The list row's background while the pointer is over the row, drawn where the list draws its selection.
+/// The row's background while the pointer is over the row, drawn where the list draws its selection: the list's own row
+/// background, or in `MacSidebarRows` one as wide as the list's.
 private struct MacRowHoverHighlight: ViewModifier {
     @State private var isPointerOver = false
+    @Environment(\.macSidebarRowHeight) private var stackRowHeight
     /// The inset of a sidebar list's selection from the row's edges.
-    static let horizontalInset: CGFloat = 10
+    static let horizontalInset = MacSidebarRowMetrics.highlightInset
     static let cornerRadius: CGFloat = 6
 
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
+            .macSidebarRow()
             .contentShape(Rectangle())
+            .background { if isPointerOver && stackRowHeight != nil { hoverBackground.padding(.horizontal, -MacSidebarRowMetrics.contentInset) } }
             .onHover { isOver in isPointerOver = isOver }
             .listRowBackground(isPointerOver ? hoverBackground : nil)
     }

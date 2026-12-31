@@ -470,6 +470,54 @@ Checked on main b58d4f77: `DocumentsOnTheirWayTests`, `MacWindowToolbarAndSideba
 
 Not checked: VoiceOver by hand, and a vault in iCloud.
 
+## 15. A file to put on a canvas is looked for at the first letter
+
+Issue: [#647](https://github.com/Graphite-Note/Graphite/issues/647)
+
+- [x] The window that adds a note or a picture to a canvas searches at each letter, and says "No Results" only when the search has found nothing. Done 2026-12-31: `CanvasFileSearch` keeps the words the list answers, and `CanvasFilePicker` shows the message for those words alone. `CanvasFilePickerTests`: the first letter of an existing name never says that it is missing, a name nobody has does, an answer for older words does not replace the newer one, and a search that fails says nothing is missing.
+
+Each letter waited 150 ms before its search began. Without files opened lately, the window said "No Results" during that wait, for a file that is there. The window is the same on iPhone, iPad and Mac.
+
+The wait was meant to save searches while someone types. Measured on the Mac with an index of 100,000 generated files, 15 searches for each word, load average 21 to 25: finding a note takes 8 to 26 ms and a picture 6 to 38 ms (the medians of the words); the slowest, the single letter "s" among pictures, 69 ms (63 to 74). A new letter ends the search before it. So the wait took longer than the search, and it is gone. These are the times of the search in the index; the window itself was not timed.
+
+Words typed while the vault still opens are looked for once its index is there; before, they stayed without an answer until the next letter.
+
+Checked on 46b29891 (the branch `landing-pdfs-and-plugins-ready-sooner`): `CanvasFilePickerTests` among 243 tests of the workspace, its windows and its tabs, in Release; the changed files type-check for iOS. Not run: the hosted tests, and the window by hand on a device.
+
+## 16. Files and Tags change places without either being made in full
+
+Issue: [#648](https://github.com/Graphite-Note/Graphite/issues/648)
+
+- [x] Tags and Properties in the Mac's sidebar are rows in a lazy stack with the look of the system's sidebar list at each of its three sizes. Done 2026-12-31: `MacSidebarRows`. `MacSidebarRowsTests`: symbols, names and numbers stand where the list puts them, of 3,000 rows only those on screen are made, neither panel makes a table and a search still does. `TagsViewLayoutMacTests` lays out 3,000 nested tags in it.
+- [x] The file tree is kept while Tags, Properties, a search or another panel takes its place, and comes back with its rows and its place in the list. Done 2026-12-31: `KeptFileTree`. What changed meanwhile shows as it does while the tree is there. The sidebar owns the tree, so it goes with the window; another vault has a tree of its own, and so has a sidebar whose tree left while a name was typed. `MacFileTreeKeptTests`.
+
+Measured on the Mac with `PerformanceBenchmarkTests.testSwitchingViewsInAVaultOfTheOwnersSize`: one Release build with a switch for the old way, a generated vault of 32,800 files with 3,174 tags and three open folders, eight runs in turns of 12 switches each way, load average 53 to 299. Medians of 48 switches, with the lowest and the highest:
+
+| Switch | Before | After |
+| --- | --- | --- |
+| Files to Tags, until the tags show | 243 ms (56 to 580) | 84 ms (25 to 224) |
+| The same, the main thread's processor time until it is quiet | 239 ms (121 to 352) | 86 ms (29 to 1,332) |
+| Tags to Files, until the open folders show | 261 ms (131 to 655) | 50 ms (18 to 87) |
+| The same, the main thread's processor time until it is quiet | 221 ms (120 to 743) | 56 ms (17 to 201) |
+
+The medians of the four runs with the change are all below those of the four without it: 35 to 130 ms against 174 to 315 to the tags, 23 to 61 against 191 to 362 back. The Mac was busy, so the times on a quiet Mac are shorter. After a few switches of either kind the main thread took from 2 to 46 seconds to count as quiet, during which it worked little; the highest times of the processor are from those.
+
+A SwiftUI list on the Mac makes only the rows on screen, but works for each of the others too. In a small program with a row like the panel's, processor instructions each time the panel appears:
+
+| Rows | Sidebar list | Lazy stack, the same 25 rows on screen | AppKit's table, 33 rows on screen |
+| --- | --- | --- | --- |
+| 40 | 334 million | | |
+| 1,000 | 522 million | 190 million | 249 million |
+| 3,000 | 902 million | not measured | 249 million |
+
+A stack of 34 rows took the same 250 million at 40, 1,000 and 3,000 rows. So AppKit's table would gain nothing over it.
+
+The look was compared in pictures of real windows, light and dark: the symbols are those of the list to the pixel at the middle size, in the Mac's accent colour, and grey in a window behind others. One thing is new: "Still reading the vault; more tags may appear." shows under the rows, where the list leaves it out.
+
+What it costs: the views of the file tree's rows on screen stay in memory while another panel shows; how much was not measured.
+
+Checked on 46b29891 (the branch `landing-pdfs-and-plugins-ready-sooner`): 156 tests of the sidebar and the file tree in Release, and 374 of the workspace, its windows and its toolbar. The colour and the weight of the symbols were set after that run and are only type-checked and seen in pictures of a copy of their style. Not checked: VoiceOver, for which the rows are buttons in no table any more, and the switch by hand in the app.
+
 ## Known and not repaired
 
 - **A note can come late while macOS hands out no files.** Every file is read under file coordination, which one system process grants to all programs. On 2026-12-25 at 04:10 it granted nothing to any program for 26 seconds, `xcodebuild` among those waiting. Between 01:00 and 04:16 that night 6,324 of 370,786 grants took over 100 ms; nearly all were asked for by Graphite's own test runs. With other work on the Mac a grant took 34 to 38 ms, with little about 1 ms, and the read itself 0.05 ms. Meanwhile the window shows the wheel under the note's name (seen in a copy of the app with its files held from outside: empty at 0.45 s, the wheel at 0.7 s). Reading a file without the grant would end the wait, and was not built: the files are to be read under coordination (`OBJECTIVE.md`, "Safety and interoperability"). At 07:46 the same day, with the load average at up to 75, a note of one line in a test's vault came after 17.8 seconds. To be opened again when such a wait is seen on a Mac that runs none of these tests.

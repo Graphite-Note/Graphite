@@ -6,8 +6,8 @@
  *              delete), drag and drop, and creating files in a folder.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.85
- * Date: 30/12/2026
+ * Version: 0.86
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -84,6 +84,10 @@ struct VaultSidebar: View {
     @State private var vaultSearchSuggestions: [PropertySuggestions.Suggestion] = []
     /// The file "Reveal Current File" scrolls to once the folders above it have listed their contents.
     @State private var fileToReveal: FileToReveal?
+    #if os(macOS)
+    /// The file tree while another panel takes its place.
+    @State private var keptFileTree = KeptFileTree()
+    #endif
     /// The phone's reveal of the open note scrolls only when its row is off screen, so the list stays where it was left.
     @State private var revealsOnlyOffScreenRow = false
     /// When a phone's files last came back from a note or from a list shown in their place, for the tap on Settings that was
@@ -427,14 +431,6 @@ struct VaultSidebar: View {
     /// On the Mac the shown panel's options (•••) are in the row of the panels (`SidebarPanelOptionsMenu`).
     private var showsOptionsBesidePanels: Bool { DocumentToolbarLayout.Toolbar.current == .mac && workspace.store != nil }
 
-    /// Bookmark This Search, nil while the Bookmarks core plugin is off or the search is bookmarked already.
-    private var bookmarkSearchAction: (() -> Void)? {
-        let query = workspace.sidebarSearch.query
-        guard workspace.preferences.isEnabled(.bookmarks),
-              workspace.bookmarks.searchBookmark(for: query.trimmingCharacters(in: .whitespaces)) == nil else { return nil }
-        return { Task { await workspace.bookmarkSearch(query) } }
-    }
-
     /// Whether the panels are the Mac's navigator bar (`SidebarNavigatorBar`) rather than a segmented control.
     private var showsNavigatorBar: Bool { showsOptionsBesidePanels }
 
@@ -577,25 +573,24 @@ struct VaultSidebar: View {
         Group {
             #if os(macOS)
             if showsNativeFileTree {
-                MacFileTree(workspace: workspace, typography: typography, fileToReveal: $fileToReveal) { kind, directory in
-                    creation = workspace.creationSheet(kind, in: directory)
-                }
+                MacFileTree(workspace: workspace, typography: typography, fileToReveal: $fileToReveal, keptTree: keptFileTree, requestCreation: requestCreation)
             } else if workspace.isFileTreeOnItsWay(in: panel, isReopening: vaultNameBeingRestored != nil) {
                 SidebarWaitingForFiles(isVaultOpen: workspace.store != nil).modifier(workspace.rootDropDestination(isTargeted: $isRootDropTargeted))
+            } else if showsRowsWithoutList {
+                movingDropsToRoot(MacSidebarRows { listContent })
             } else {
-                swiftUIList
+                movingDropsToRoot(swiftUIList)
             }
             #else
             if let library, showsLibrary {
-                let requestCreation = { (kind: CreationKind, directory: VaultPath?) in creation = workspace.creationSheet(kind, in: directory) }
                 // The document shows once the file is open, as from the list, so a phone does not slide in the note it
                 // had before and swap it for the new one after the slide.
                 LibraryView(library: library, vault: workspace.libraryVault,
                             actions: workspace.libraryActions(openFile: { path in Task { await workspace.open(path); showDocument() } },
                                                               requestCreation: requestCreation),
-                            entries: workspace.libraryEntryPresentation { kind, directory in requestCreation(kind, directory) })
+                            entries: workspace.libraryEntryPresentation { kind, directory in requestCreation(kind, in: directory) })
             } else {
-                swiftUIList
+                movingDropsToRoot(swiftUIList)
             }
             #endif
         }
@@ -630,6 +625,11 @@ struct VaultSidebar: View {
         workspace.store != nil && workspace.sidebarSearch.query.isEmpty && panel == .files
             && workspace.pickedSidebarFiles == nil && !workspace.listings.rootEntries.isEmpty
     }
+
+    /// Tags and Properties, whose rows are buttons without a selection and can be thousands.
+    private var showsRowsWithoutList: Bool {
+        workspace.store != nil && workspace.sidebarSearch.query.isEmpty && (panel == .tags || panel == .properties)
+    }
     #endif
 
     private var swiftUIList: some View {
@@ -641,11 +641,15 @@ struct VaultSidebar: View {
         // Denser than the system's sidebar on a touch screen, as Obsidian's file explorer, with room for a finger; the Mac takes
         // the system's sidebar row size, as its AppKit file tree does.
         .environment(\.defaultMinListRowHeight, FileTreeMetrics.rowHeight(for: horizontalSizeClass))
-        // Dropping on the list outside any folder or file moves the item to the vault's root;
-        // a file from another app (Files, Photos, Safari, Mail) is copied there.
-        .modifier(workspace.rootDropDestination(isTargeted: $isRootDropTargeted))
-        .overlay { FileListRootDropRing(isListTargeted: isRootDropTargeted, contents: workspace.fileTreeContents) }
     }
+
+    /// Dropping on a list outside any folder or file moves the item to the vault's root; a file from another app is copied there.
+    private func movingDropsToRoot(_ list: some View) -> some View {
+        list.modifier(workspace.rootDropDestination(isTargeted: $isRootDropTargeted))
+            .overlay { FileListRootDropRing(isListTargeted: isRootDropTargeted, contents: workspace.fileTreeContents) }
+    }
+
+    private func requestCreation(_ kind: CreationKind, in directory: VaultPath?) { creation = workspace.creationSheet(kind, in: directory) }
 
     /// The files picked while the list picks several of them; nil while choosing a file opens it.
     private var pickedFilesShown: Set<VaultPath>? {
@@ -735,7 +739,7 @@ struct VaultSidebar: View {
                         BookmarkRows(bookmarks: bookmarks, fileListDepth: 1, workspace: workspace, overview: overview, expandedGroups: expandedGroups)
                     }
                 }
-                FileTreeRows(workspace: workspace) { kind, directory in creation = workspace.creationSheet(kind, in: directory) }
+                FileTreeRows(workspace: workspace, requestCreation: requestCreation)
             }
     }
 
@@ -769,7 +773,7 @@ struct VaultSidebar: View {
                 SearchSortMenu(sortOrder: Binding(get: { workspace.preferences.searchSortOrder }, set: { sortOrder in
                     workspace.preferences.searchSortOrder = sortOrder
                     Task { await workspace.search() }
-                }), bookmarkSearch: bookmarkSearchAction)
+                }), bookmarkSearch: workspace.bookmarkSearchAction)
             }
         }
     }
@@ -782,25 +786,17 @@ struct VaultSidebar: View {
             workspace.revealFolder(folder)
         } menu: {
             VaultEntryMenu(entry: VaultEntry(path: folder, isDirectory: true, size: 0, modified: .distantPast), workspace: workspace,
-                           requestCreation: { kind, directory in creation = workspace.creationSheet(kind, in: directory) },
+                           requestCreation: requestCreation,
                            actionWillRun: workspace.takeKeyboardFromNote(forUndoOf:))
         }
     }
 
-    /// The search's suggestions stand in a menu under the field, which shows few rows.
-    private static let maximumSearchSuggestionCount = 8
-
     /// The vault's tags after `tag:`, its property names after `[`, and a property's values after `[name:`.
     private func findVaultSearchSuggestions(for query: String) async {
         guard let completion = SearchTermCompletion(query: query) else { vaultSearchSuggestions = []; return }
-        let suggestions = workspace.propertySuggestions
-        let found = switch completion {
-        case .tag(let tagQuery): await suggestions.values(of: "tags", matching: tagQuery, leavingOut: [])
-        case .propertyName(let nameQuery): await suggestions.names(matching: nameQuery, leavingOut: [])
-        case .propertyValue(let name, let valueQuery): await suggestions.values(of: name, matching: valueQuery, leavingOut: [])
-        }
+        let found = await workspace.propertySuggestions.forSearch(completing: completion)
         guard workspace.sidebarSearch.query == query else { return }
-        vaultSearchSuggestions = Array(found.prefix(Self.maximumSearchSuggestionCount))
+        vaultSearchSuggestions = found
     }
 
     /// Obsidian's search operators, offered while the query does not use one yet, and the vault's tags, names and values

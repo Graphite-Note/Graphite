@@ -6,8 +6,8 @@
  *              the Mac's main thread.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 29/12/2026
+ * Version: 0.5
+ * Date: 30/12/2026
  */
 
 #if os(macOS)
@@ -40,8 +40,7 @@ final class TagsViewLayoutMacTests: XCTestCase {
         }
         overview.hasLoadedTags = true
         let defaults = try IsolatedDeviceState.make(prefix: "TagsViewLayoutMacTests", for: self).preferences
-        let list = List { VaultTagsList(workspace: WorkspaceModel(), overview: overview) }
-            .listStyle(.sidebar)
+        let list = MacSidebarRows { VaultTagsList(workspace: WorkspaceModel(), overview: overview) }
             .defaultAppStorage(defaults)
 
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
@@ -54,16 +53,8 @@ final class TagsViewLayoutMacTests: XCTestCase {
         window.displayIfNeeded()
         let elapsed = ContinuousClock.now - start
 
-        XCTAssertNotNil(Self.firstOutlineView(in: window.contentView), "The tags are in the sidebar's outline list.")
         // Measured 2026-11-10 on the development Mac: 10.5 s with a disclosure group per tag, 0.3 s with flat rows.
         SharedRunner.assertWithinTimingBudget(elapsed, isLessThan: .milliseconds(1_500), "Laying out the Tags view took \(elapsed).")
-    }
-
-    private static func firstOutlineView(in view: NSView?) -> NSOutlineView? {
-        guard let view else { return nil }
-        if let outlineView = view as? NSOutlineView { return outlineView }
-        for subview in view.subviews { if let found = firstOutlineView(in: subview) { return found } }
-        return nil
     }
 }
 #endif

@@ -6,8 +6,8 @@
  *              is being typed, and the query each suggestion writes.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -68,5 +68,20 @@ enum SearchTermCompletion: Equatable {
     /// A name or value in quotes when it holds a space or a character the search reads as syntax.
     static func quotedIfNeeded(_ text: String) -> String {
         text.contains(where: { character in " :[]()\"".contains(character) }) ? "\"" + text.replacingOccurrences(of: "\"", with: "") + "\"" : text
+    }
+}
+
+extension PropertySuggestions {
+    /// The search's suggestions stand in a menu under the field, which shows few rows.
+    private static let maximumSearchSuggestionCount = 8
+
+    /// What the vault has for the search term being typed: its tags, its property names or one property's values.
+    func forSearch(completing completion: SearchTermCompletion) async -> [Suggestion] {
+        let found = switch completion {
+        case .tag(let query): await values(of: "tags", matching: query, leavingOut: [])
+        case .propertyName(let query): await names(matching: query, leavingOut: [])
+        case .propertyValue(let name, let query): await values(of: name, matching: query, leavingOut: [])
+        }
+        return Array(found.prefix(Self.maximumSearchSuggestionCount))
     }
 }

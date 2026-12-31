@@ -5,8 +5,8 @@
  * Description: The Mac's file tree on AppKit's outline view, with its dragging and dropping.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.13
- * Date: 29/12/2026
+ * Version: 0.14
+ * Date: 30/12/2026
  */
 
 #if os(macOS)
@@ -27,21 +27,18 @@ struct MacFileTree: NSViewRepresentable {
     let typography: NoteTypography
     /// A file to show, with the folders above it expanded; set back to nil once shown.
     @Binding var fileToReveal: FileToReveal?
+    let keptTree: KeptFileTree
     let requestCreation: (CreationKind, VaultPath) -> Void
     @Environment(\.noteIcons) private var noteIcons
 
     func makeCoordinator() -> FileTreeController {
-        FileTreeController(workspace: workspace)
+        keptTree.controller(forVault: workspace.currentVaultIdentifier) { FileTreeController(workspace: workspace) }
     }
 
-    func makeNSView(context: Context) -> NSScrollView {
-        workspace.registerFileTreeNaming(context.coordinator)
-        return context.coordinator.makeScrollView()
-    }
+    func makeNSView(context: Context) -> NSScrollView { context.coordinator.enterSidebar() }
 
     static func dismantleNSView(_ scrollView: NSScrollView, coordinator: FileTreeController) {
-        coordinator.workspace.unregisterFileTreeNaming(coordinator)
-        coordinator.workspace.fileTreeKeyboardSelection = []
+        coordinator.leaveSidebar()
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
@@ -96,6 +93,10 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
     /// The person opened or closed a folder while filtering, which the filter records (`FileTreeFilter`).
     var filterExpansionChanged: (VaultPath, Bool) -> Void = { _, _ in }
     private(set) var outlineView: FileTreeOutlineView?
+    private(set) var scrollView: NSScrollView?
+    /// Whether the sidebar shows the tree now, and the vault it was made for (`KeptFileTree`).
+    var isInSidebar = false
+    let vaultIdentifier: UUID?
     /// What the outline shows; while filtering, the tree's rows as they were before it.
     private(set) var state = State()
     /// The rows shown while the Files panel's filter narrows the tree, in place of the tree's own.
@@ -148,6 +149,7 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
 
     init(workspace: WorkspaceModel) {
         self.workspace = workspace
+        vaultIdentifier = workspace.currentVaultIdentifier
     }
 
     func makeScrollView() -> NSScrollView {
@@ -188,6 +190,7 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
         scrollView.autohidesScrollers = true
         // The sidebar's material shows through, as behind SwiftUI's sidebar list.
         scrollView.drawsBackground = false
+        self.scrollView = scrollView
         return scrollView
     }
 

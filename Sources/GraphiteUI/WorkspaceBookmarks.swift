@@ -5,8 +5,8 @@
  * Description: Bookmarks of the workspace: reading, changing and opening them.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 30/12/2026
+ * Version: 0.12
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -74,6 +74,13 @@ extension WorkspaceModel {
         await updateBookmarks { bookmarks in
             if bookmarks.searchBookmark(for: trimmedQuery) == nil { bookmarks.add(.search(trimmedQuery)) }
         }
+    }
+
+    /// Bookmark This Search, nil while the Bookmarks core plugin is off or the search is bookmarked already.
+    var bookmarkSearchAction: (() -> Void)? {
+        let query = sidebarSearch.query
+        guard preferences.isEnabled(.bookmarks), bookmarks.searchBookmark(for: query.trimmingCharacters(in: .whitespaces)) == nil else { return nil }
+        return { Task { await self.bookmarkSearch(query) } }
     }
 
     /// Removes a bookmark. A group goes with all the bookmarks in it, so its removal can be taken back, and so can a
