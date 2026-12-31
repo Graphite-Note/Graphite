@@ -2,6 +2,16 @@
 
 ## 1.0.3
 
+### 2027-01-01 00:20
+
+- Fixed: The name and buttons over a picture can be read when the picture is white.
+- Fixed [Mac]: A picture dragged from a web page is added when you drop it on a property, a folder or a note in Reading.
+- Fixed [Mac]: Photos and Mail files dropped on a note, the file list or a PDF are read safely.
+- Fixed [iPad, iPhone]: A note keeps scrolling to your cursor when a change arrives from its other side in a split.
+- Fixed [Mac]: A copied picture, such as a screenshot, can be pasted into a note.
+- Fixed [Mac]: The toolbar no longer shows buttons twice after you switch vaults.
+- Fixed [Mac]: Back from another vault, the file list shows the open note with the files around it.
+
 ### 2026-12-31 22:00
 
 - Added: Settings links to Graphite's privacy policy, and a community plugin can be reported from Settings and from the plugin browser.
