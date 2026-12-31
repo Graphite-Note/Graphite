@@ -5,8 +5,8 @@
  * Description: Vector drawings as one-page PDF files, with the editing data in the document's metadata.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 24/12/2026
+ * Version: 0.3
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -32,16 +32,19 @@ public enum PDFDrawingFile {
     private static let pageSizeTolerance = 0.01
 
     public static func encode(_ drawing: VectorDrawing, payload: DrawingPayload?) throws -> Data {
-        let documentWithoutMetadata = try render(drawing, metadata: nil)
-        guard let payload else { return documentWithoutMetadata }
-        let digest = try pageContentDigests(of: documentWithoutMetadata).withResources
+        guard let payload else { return try render(drawing, metadata: nil) }
+        // Drawing the page takes most of the time, so it is drawn once: the page's digest belongs into the metadata, which
+        // is put into the finished file in place of a packet without editing data.
+        let documentWithoutPayload = try render(drawing, metadata: metadataPacket(payloadElement: ""))
+        let digest = try pageContentDigests(of: documentWithoutPayload).withResources
         let digestedPayload = payload.replacingVisibleContentDigest(digest)
-        let encodedPayload = try digestedPayload.encoded().base64EncodedString()
-        let documentWithMetadata = try render(drawing, metadata: Data(metadataPacket(encodedPayload: encodedPayload).utf8))
+        let metadata = metadataPacket(payloadElement: payloadElement(encodedPayload: try digestedPayload.encoded().base64EncodedString()))
+        // A system that writes PDFs in another form gets the page drawn again, with the metadata in it from the start.
+        let documentWithMetadata = try PDFDocumentMetadataReplacement.replacingMetadata(of: documentWithoutPayload, with: metadata)
+            ?? render(drawing, metadata: metadata)
         guard documentWithMetadata.count <= maximumFileBytes else { throw GraphiteError.oversized("This drawing is too complex for a PDF file.") }
-        // Core Graphics writes the same page content for the same drawing commands. Reading
-        // the finished file back the way every later open does checks that and the
-        // metadata together, so callers need not verify it again.
+        // Reading the finished file back the way every later open does checks the page and
+        // the metadata together, so callers need not verify it again.
         guard readMetadata(documentWithMetadata).payload == digestedPayload else {
             throw GraphiteError.invalidFile("The PDF drawing could not be verified. Nothing was saved.")
         }
@@ -51,7 +54,7 @@ public enum PDFDrawingFile {
     /// The file with other editing data for the same page, which stays byte for byte as it is: `payload` is what the file's
     /// own was read as, with other recordings.
     static func replacingPayload(in fileData: Data, with payload: DrawingPayload) throws -> Data {
-        let packet = Data(metadataPacket(encodedPayload: try payload.encoded().base64EncodedString()).utf8)
+        let packet = metadataPacket(payloadElement: payloadElement(encodedPayload: try payload.encoded().base64EncodedString()))
         guard let rewritten = PDFDocumentMetadataReplacement.replacingMetadata(of: fileData, with: packet) else {
             throw DrawingRecordingError.savedByAnotherApp
         }
@@ -131,19 +134,22 @@ public enum PDFDrawingFile {
         return output as Data
     }
 
-    private static func metadataPacket(encodedPayload: String) -> String {
-        """
+    private static func payloadElement(encodedPayload: String) -> String { payloadStart + encodedPayload + payloadEnd }
+
+    /// The document's XMP packet, with the element that holds the editing data or nothing in its place.
+    private static func metadataPacket(payloadElement: String) -> Data {
+        Data("""
         <?xpacket begin="\u{FEFF}" id="W5M0MpCehiHzreSzNTczkc9d"?>
         <x:xmpmeta xmlns:x="adobe:ns:meta/">
         <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
         <rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:graphite="urn:graphite:drawing:1">
         <xmp:CreatorTool>Graphite</xmp:CreatorTool>
-        \(payloadStart)\(encodedPayload)\(payloadEnd)
+        \(payloadElement)
         </rdf:Description>
         </rdf:RDF>
         </x:xmpmeta>
         <?xpacket end="w"?>
-        """
+        """.utf8)
     }
 
     /// Digests of what a page shows. Drawings saved before resources were covered store

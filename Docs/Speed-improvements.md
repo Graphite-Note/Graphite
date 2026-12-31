@@ -128,6 +128,10 @@ How to read the figures:
 | The same, iOS 27.2 | 154 and 243 ms | 127 and 167 ms |
 | A 12-megapixel photo opened from a note of several pictures, iPhone (iOS 27.2, load 416 before and 128 now) and iPad (iOS 26.5, load 244 and 38) ([section 42](Snappiness-iPhone-and-iPad-todo.md)) | 94 to 115 and 92 to 117 ms | 74 to 78 and 48 to 50 ms |
 | Renaming a note that a closed PDF of 300 written pages links to, main thread, iPhone (iOS 27.2, load 416) and iPad (iOS 26.5, load 244) ([section 43](Snappiness-iPhone-and-iPad-todo.md)) | 948 and 1,073 ms | not on the main thread |
+| Making the PDF of a 6-page scan with its words, iPhone and iPad, iOS 27.2, load 61 and 298 ([section 45](Snappiness-iPhone-and-iPad-todo.md)) | 14.0 and 14.9 s | 7.6 and 8.4 s |
+| The same, iOS 26.5, load 436 and 817 | 23.7 and 24.4 s | 14.1 and 13.8 s |
+| Saving a drawing of 4,000 strokes kept as PDF, iPhone and iPad, iOS 27.2, load 190 and 93 ([section 46](Snappiness-iPhone-and-iPad-todo.md)) | 2.0 and 2.1 s | 1.3 and 1.3 s |
+| The same, iOS 26.5, load 110 and 169 | 1.5 and 1.6 s | 1.0 and 1.0 s |
 
 The start is counted from the app's own first step. The loading of the system's libraries comes before it, and in a simulator that says nothing about a device.
 

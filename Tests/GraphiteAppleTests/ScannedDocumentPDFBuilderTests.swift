@@ -87,14 +87,44 @@ final class ScannedDocumentPDFBuilderTests: XCTestCase {
 
     func testAPageWhoseRecognitionFailedIsStillWrittenWithoutText() async throws {
         struct RecognitionFailure: Error {}
-        let failingOnSecondPage = ScannedPageWordRecognizer.failing(onCallNumber: 2, error: RecognitionFailure(), words: Self.knownWords)
+        // Pages are recognized side by side, so the page is told by its width and not by when it is asked for.
+        let failingOnSecondPage = ScannedPageWordRecognizer { image in
+            if image.width == 620 { throw RecognitionFailure() }
+            return Self.knownWords
+        }
         let scan = try await ScannedDocumentPDFBuilder(wordRecognizer: failingOnSecondPage)
-            .build(pageImages: [try Self.blankImage(width: 600, height: 800), try Self.blankImage(width: 600, height: 800)])
+            .build(pageImages: [try Self.blankImage(width: 600, height: 800), try Self.blankImage(width: 620, height: 800)])
         let document = try XCTUnwrap(PDFDocument(data: scan.data))
         XCTAssertEqual(document.pageCount, 2)
         XCTAssertEqual(scan.pageIndicesWithoutRecognizedText, [1])
         XCTAssertTrue(try XCTUnwrap(document.page(at: 0)?.string).contains("alpha"))
         XCTAssertTrue((document.page(at: 1)?.string ?? "").isEmpty)
+    }
+
+    /// Two pages are recognized at once and no more, and each word stays on its own page when a later page is done first.
+    func testPagesRecognizedSideBySideKeepTheirOrderAndTheirWords() async throws {
+        let progress = RecognitionProgress()
+        let recognizer = ScannedPageWordRecognizer { image in
+            let pageNumber = image.width - 600
+            await progress.begin()
+            // The first page takes longer than the two after it. Bounded, so that recognizing one by one fails and does not hang.
+            if pageNumber == 0 { for _ in 0..<1_000_000 where await !progress.hasFinished(2) { await Task.yield() } }
+            await progress.finish(pageNumber)
+            return [ScannedPageWord(text: "page\(pageNumber)", normalizedBounds: CGRect(x: 0.1, y: 0.8, width: 0.2, height: 0.04))]
+        }
+        let images = try (0..<5).map { pageNumber in try Self.blankImage(width: 600 + pageNumber, height: 800) }
+
+        let scan = try await ScannedDocumentPDFBuilder(wordRecognizer: recognizer).build(pageImages: images)
+
+        let document = try XCTUnwrap(PDFDocument(data: scan.data))
+        let texts = (0..<document.pageCount).map { index in document.page(at: index)?.string?.trimmingCharacters(in: .whitespacesAndNewlines) }
+        XCTAssertEqual(texts, (0..<5).map { pageNumber in "page\(pageNumber)" })
+        XCTAssertEqual(scan.recognizedWordCount, 5)
+        XCTAssertEqual(scan.pageIndicesWithoutRecognizedText, [])
+        let order = await progress.finished, mostAtOnce = await progress.mostAtOnce
+        XCTAssertEqual(Array(order.prefix(2)), [1, 2], "Both are done while the first page is still being recognized.")
+        XCTAssertEqual(order.sorted(), [0, 1, 2, 3, 4])
+        XCTAssertEqual(mostAtOnce, 2)
     }
 
     func testCancellingStopsTheScanWithoutAPDF() async throws {
@@ -205,19 +235,13 @@ final class ScannedDocumentPDFBuilderTests: XCTestCase {
     }
 }
 
-private extension ScannedPageWordRecognizer {
-    /// Gives `words` on every call but the numbered one, which throws `error`.
-    static func failing(onCallNumber failingCallNumber: Int, error: any Error, words: [ScannedPageWord]) -> ScannedPageWordRecognizer {
-        let callCounter = CallCounter()
-        return ScannedPageWordRecognizer { _ in
-            if await callCounter.next() == failingCallNumber { throw error }
-            return words
-        }
-    }
-}
+/// Which pages were recognized, in the order they were done, and how many at once.
+private actor RecognitionProgress {
+    private(set) var finished: [Int] = []
+    private(set) var mostAtOnce = 0
+    private var underWay = 0
 
-/// Counts the recognizer's calls.
-private actor CallCounter {
-    private var count = 0
-    func next() -> Int { count += 1; return count }
+    func begin() { underWay += 1; mostAtOnce = max(mostAtOnce, underWay) }
+    func finish(_ pageNumber: Int) { underWay -= 1; finished.append(pageNumber) }
+    func hasFinished(_ pageNumber: Int) -> Bool { finished.contains(pageNumber) }
 }

@@ -1096,8 +1096,55 @@ On iOS 26.5, thousands of markers that come back at once still stop the map for 
 
 Checked for sections 41 to 44 (2026-12-31): 21 package tests of the core and 81 of the interface that concern them, 18 hosted tests (the viewer's, the map's) and `DeletedFolderCopiesHostedTests` on each of four simulators, iPhone and iPad with iOS 27.2 and 26.5. Not checked: a physical iPhone or iPad, and notes that are really in iCloud, which a stand-in replaces in the test.
 
+## 45. A scan waited for each page's words in turn
+
+Issue: [#661](https://github.com/Graphite-Note/Graphite/issues/661)
+
+A scanned document is written once the words on all its pages are recognized, one page after another, behind a progress overlay.
+
+- [x] Two pages are recognized at a time.
+  Done 2026-12-31: `ScannedDocumentPDFBuilder.build(pageImages:)`. The pages are written in their own order, each with its own words, and Cancel stops as before at the next page. Tests: `ScannedDocumentPDFBuilderTests.testPagesRecognizedSideBySideKeepTheirOrderAndTheirWords` (a first page that is done last; never more than two at once) and the eleven there before.
+
+A document of 6 pages, 300 dots per inch, medians of three rounds each way in turn on one build, the same words found (2026-12-31, release build, simulators, which recognize without a Neural Engine):
+
+| Device | Load | Before | Now |
+| --- | --- | --- | --- |
+| iPhone, iOS 27.2 | 61 | 14.0 s | 7.6 s |
+| iPad, iOS 27.2 | 298 | 14.9 s | 8.4 s |
+| iPhone, iOS 26.5 | 436 | 23.7 s | 14.1 s |
+| iPad, iOS 26.5 | 817 | 24.4 s | 13.8 s |
+
+With the Neural Engine, as devices have one, recognizing alone takes 2.5 s for one page at a time, 1.7 s for two and 1.6 s for three (on the Mac, load 115 to 230, up to 610, 624 and 666 MB of memory in use), so two are the most. Not timed on a physical iPhone or iPad.
+
+## 46. A drawing kept as a PDF was drawn twice for each save
+
+Issue: [#662](https://github.com/Graphite-Note/Graphite/issues/662)
+
+The drawing's editing data holds a digest of its page. The page was drawn once to learn it, and again with the data.
+
+- [x] The page is drawn once, and the editing data put into the finished file.
+  Done 2026-12-31: `PDFDrawingFile.encode`, with the replacement that a drawing's recordings already use (`PDFDocumentMetadataReplacement`). The file is read back before it is saved, as before (invariant M-18). Tests: `VectorDrawingTests.testEditingDataIsPutIntoThePageDrawnOnce` (the page's digest is that of the drawing without editing data) and the tests of drawings as PDF, with pictures, papers and recordings.
+
+Making the file, medians of five rounds each way in turn on one build (2026-12-31, release build, simulators, load 93 to 190), off the main thread, before the editor closes:
+
+| Strokes | iPhone 27.2, before | Now | iPad 27.2, before | Now | iPhone 26.5, before | Now | iPad 26.5, before | Now |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 50 | 31 ms | 21 ms | 29 ms | 20 ms | 22 ms | 14 ms | 27 ms | 18 ms |
+| 600 | 294 ms | 194 ms | 337 ms | 216 ms | 209 ms | 132 ms | 279 ms | 180 ms |
+| 4,000 | 2.0 s | 1.3 s | 2.1 s | 1.3 s | 1.5 s | 1.0 s | 1.6 s | 1.0 s |
+
+It applies only where drawings are kept as PDF (Settings); PNG is the default. The file is about 1 % smaller.
+
+Checked for sections 45 and 46 (2026-12-31): 123 package tests that concern them. Not checked: a physical iPhone or iPad.
+
 ## Measured without a gain, not kept
 
+- 2026-12-31, found by reading the code and then timed on four simulators (load 110 to 433), with nothing in them worth a change:
+  - Done on a drawing until its embed is in the note: 17 to 33 ms with 50 strokes, 87 to 93 with 600, no frame above 33 ms. 3,000 files in the vault's root add 30 to 37 ms.
+  - Files brought into a note together: 15 to 24 ms each, 3 MB a file. A row of 12 pictures: 0.15 to 0.23 s.
+  - The picture viewer's list of a note's 120 pictures: 50 to 73 ms, in short steps.
+  - The local map's notes around one: 0.2 ms in a vault of 20,000.
+  - The file of a drawing of 4,000 strokes as SVG (0.4 s) and PNG (0.5 s): the time is spread over outlines, text and archive, none of it done twice.
 - 2026-12-31, places found by reading the code and then timed (iPhone on iOS 27.2 at load 416, iPad on iOS 26.5 at load 244), with nothing in them worth a change:
   - Moving 50 files into a folder at once: 0.7 to 1.0 s, about 15 to 20 ms a file, with no frame above 18 ms.
   - Parts of a PDF embedded in a note: ten named by their place in 41 to 46 ms, and in 143 ms from a PDF of 300 pages with 18,000 strokes. Ten that name an annotation took 0.6 and 1.0 s there (22 and 116 MB), as the file is searched for each, 46 and 198 ms. All of it runs away from the main thread, and a part drawn once is kept.
