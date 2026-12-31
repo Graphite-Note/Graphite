@@ -50,7 +50,7 @@ Notes are written in Markdown, a few simple marks that Graphite turns into headi
 
 ## Pages that open a subject
 
-Make one page for a course, a project or a home: a few words, the links you need, and a live table of its notes. Headings and lists are enough. If you like pages as Notion makes them, add a cover, columns or a colour, and pages you bring over from Notion keep theirs.
+Make one page for a course, a project or a home: a few words, the links you need, and a live table of its notes. Headings and lists are enough. If you like pages as Notion makes them, add a banner, columns or a colour, and pages you bring over from Notion keep theirs.
 
 **See it:** [[Balcony Garden]], [[Campus Courier]], and [[Signals and Sound]] with everything on · **Learn how:** [[Building a dashboard]], [[Moving in from Notion]]
 

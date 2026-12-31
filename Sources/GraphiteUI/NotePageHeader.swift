@@ -4,7 +4,7 @@
  * Layer: UI
  * Description: The cover and icon above a note's title in Live Preview, drawn as the reading view draws them (the cover
  *              across the page, the icon large over its lower edge). A tap on either opens Change and Remove on the
- *              iPhone and the iPad, the Mac shows Change Cover and Reposition while the pointer is over the cover and
+ *              iPhone and the iPad, the Mac shows Change Banner and Reposition while the pointer is over the cover and
  *              offers them on a right click. Reposition moves the picture up and down, by a drag, the Mac's arrow keys
  *              or VoiceOver, written where the cover plugins read it.
  *
@@ -146,7 +146,7 @@ private struct NotePageIcon: View {
     }
 }
 
-/// The cover across the text view. A tap opens Change Cover, Reposition and Remove; while repositioning, a vertical drag
+/// The cover across the text view. A tap opens Change Banner, Reposition and Remove; while repositioning, a vertical drag
 /// moves the picture and Save writes where it stops.
 struct NotePageCover: View {
     let banner: NoteBanner
@@ -161,7 +161,7 @@ struct NotePageCover: View {
     @State private var pullPoints: Double = 0
     @GestureState private var isDraggingCover = false
     @State private var savedCount = 0
-    /// The Mac's Change Cover and Reposition, shown while the pointer is over the cover.
+    /// The Mac's Change Banner and Reposition, shown while the pointer is over the cover.
     @State private var showsCoverButtons = false
     /// With VoiceOver on, the Mac's buttons always show: it has no pointer to bring over the cover.
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverEnabled
@@ -196,7 +196,7 @@ struct NotePageCover: View {
         }
         .sensoryFeedback(HapticMoment.snap.sensoryFeedback, trigger: pullPoints != 0) { _, isPast in isPast }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Cover")
+        .accessibilityLabel("Banner")
         .task(id: banner.source) { await load() }
     }
 
@@ -213,7 +213,7 @@ struct NotePageCover: View {
         } else {
             Rectangle().fill(.quaternary)
                 .transition(.opacity)
-                .overlay { if didFail { Label("Cover not found", systemImage: "photo").font(.footnote).foregroundStyle(.secondary) } }
+                .overlay { if didFail { Label("Banner not found", systemImage: "photo").font(.footnote).foregroundStyle(.secondary) } }
         }
     }
 
@@ -252,14 +252,14 @@ struct NotePageCover: View {
     #endif
 
     @ViewBuilder private var coverMenuItems: some View {
-        Section("Change Cover") {
+        Section("Change Banner") {
             ForEach(NoteCoverSource.allCases) { source in
                 Button(source.title, systemImage: source.systemImage) { actions.addCover(source) }
             }
         }
         Button("Reposition", systemImage: "arrow.up.and.down", action: beginRepositioning)
             .disabled(image == nil)
-        Button("Remove Cover", systemImage: "trash", role: .destructive, action: actions.removeCover)
+        Button("Remove Banner", systemImage: "trash", role: .destructive, action: actions.removeCover)
     }
 
     private func beginRepositioning() {
@@ -267,12 +267,12 @@ struct NotePageCover: View {
     }
 
     #if os(macOS)
-    /// The Mac's cover takes no click: Change Cover and Reposition show at its lower right while the pointer is over it,
+    /// The Mac's cover takes no click: Change Banner and Reposition show at its lower right while the pointer is over it,
     /// as Notion shows them, and a right click offers them with Remove.
     @ViewBuilder private var coverMenu: some View {
         if showsCoverButtons || isVoiceOverEnabled {
             HStack(spacing: 6) {
-                Menu { coverMenuItems } label: { Text("Change Cover") }
+                Menu { coverMenuItems } label: { Text("Change Banner") }
                     .plainMenuLabel()
                     .modifier(CoverButtonLook())
                     .fixedSize()
@@ -292,8 +292,8 @@ struct NotePageCover: View {
             Color.clear.contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Cover")
-        .accessibilityHint("Shows Change Cover, Reposition and Remove")
+        .accessibilityLabel("Banner")
+        .accessibilityHint("Shows Change Banner, Reposition and Remove")
     }
     #endif
 
@@ -303,7 +303,7 @@ struct NotePageCover: View {
                 .background(.regularMaterial, in: Capsule())
                 .allowsHitTesting(false)
                 .accessibilityElement()
-                .accessibilityLabel("Cover Position")
+                .accessibilityLabel("Banner Position")
                 .accessibilityValue((repositionedFocus ?? banner.verticalFocus).formatted(.percent.precision(.fractionLength(0))))
                 .accessibilityHint("Moves the picture up and down")
                 .accessibilityAdjustableAction { direction in

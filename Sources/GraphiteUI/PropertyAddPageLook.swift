@@ -24,7 +24,7 @@ enum PageLookKind: CaseIterable, Identifiable, Hashable {
     var title: String {
         switch self {
         case .icon: "Icon"
-        case .cover: "Cover"
+        case .cover: "Banner"
         }
     }
 
@@ -55,7 +55,7 @@ enum PageLookKind: CaseIterable, Identifiable, Hashable {
     private var names: [String] {
         switch self {
         case .icon: ["icon", "emoji"]
-        case .cover: ["cover", "banner"]
+        case .cover: ["banner", "cover"]
         }
     }
 
@@ -159,7 +159,7 @@ struct PropertyAddPageLookChip: View {
                 PropertyKindChipLabel(title: kind.title, systemImage: kind.systemImage)
             }
             .plainMenuLabel()
-            .accessibilityLabel("Add a Cover")
+            .accessibilityLabel("Add a Banner")
         }
     }
 }
@@ -176,7 +176,7 @@ struct PropertyAddPageLookChoices: View {
                 ForEach(kinds) { kind in PropertyAddPageLookChip(kind: kind, choose: choose) }
             }
             .padding(.top, 6)
-            .help("Adds the note's icon or cover, drawn above its title")
+            .help("Adds the note's icon or banner, drawn above its title")
         }
     }
 }

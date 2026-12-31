@@ -17,7 +17,7 @@ These folders show the kinds of things people keep in a vault, all made up for t
 
 ## Pages that open a subject
 
-One page for a course, a team or a project, with its links and a table of its notes. Three are headings and lists. [[Signals and Sound]] also has a cover, icons, columns and colours, to show what they look like: [[Building a dashboard]] makes it step by step.
+One page for a course, a team or a project, with its links and a table of its notes. Three are headings and lists. [[Signals and Sound]] also has a banner, icons, columns and colours, to show what they look like: [[Building a dashboard]] makes it step by step.
 
 | Page | What it is | Start at |
 | --- | --- | --- |

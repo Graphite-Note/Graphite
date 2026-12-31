@@ -31,10 +31,10 @@ final class MacNoteMoreMenuCoverTests: XCTestCase {
         let madeMenus = MadeToolbarMenus()
         let window = try madeMenus.show(workspace, for: self)
         addTeardownBlock { @MainActor in if let sheet = window.attachedSheet { window.endSheet(sheet) } }
-        let menu = try await madeMenus.menu(ofItem: "More", withEntry: "Cover", in: window)
+        let menu = try await madeMenus.menu(ofItem: "More", withEntry: "Banner", in: window)
         let titles = menu.items.map(\.title)
         let iconIndex = try XCTUnwrap(titles.firstIndex(of: "Icon…"), "••• offers \(titles)")
-        let coverIndex = try XCTUnwrap(titles.firstIndex(of: "Cover"))
+        let coverIndex = try XCTUnwrap(titles.firstIndex(of: "Banner"))
         XCTAssertEqual(coverIndex, iconIndex + 1, "Cover stands beside Icon….")
         let sources = try XCTUnwrap(menu.items[coverIndex].submenu, "Cover is a submenu of where the picture comes from.")
         XCTAssertEqual(sources.items.map(\.title).filter { title in !title.isEmpty }, NoteCoverSource.allCases.map(\.title))

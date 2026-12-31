@@ -62,7 +62,7 @@ extension WorkspaceModel {
     func usePicture(_ picture: VaultPath, for session: MarkdownSession, purpose: NotePicturePurpose = .cover) {
         // Saving takes a moment; a note closed or reopened meanwhile has a session of its own.
         guard isOpenHere(session) else {
-            let made = purpose == .cover ? "the cover" : "the icon"
+            let made = purpose == .cover ? "the banner" : "the icon"
             errorMessage = "“\(picture.rawValue)” was saved, but its note is no longer open, so it was not made \(made)."
             return
         }
@@ -89,9 +89,9 @@ extension WorkspaceModel {
         }
     }
 
-    /// The file name a picked cover is saved under: "Trip to Lisbon cover".
+    /// The file name a picked cover is saved under: "Trip to Lisbon banner".
     static func coverStem(for note: VaultPath) -> String {
-        "\(note.stem) cover"
+        "\(note.stem) banner"
     }
 
     /// The file name a picked icon is saved under: "Trip to Lisbon icon".

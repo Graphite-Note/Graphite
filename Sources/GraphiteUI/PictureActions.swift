@@ -47,7 +47,7 @@ enum PictureCommand: CaseIterable, Hashable {
         case .copyLink: "Copy Link"
         case .copyName: "Copy Name"
         case .rename: VaultEntryAction.rename.title(otherSideTitle: otherSideTitle)
-        case .useAsCover: "Use as Cover"
+        case .useAsCover: "Use as Banner"
         }
     }
 

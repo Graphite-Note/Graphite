@@ -27,7 +27,7 @@ Every note in this part shows the Markdown in a grey box (**Copy this**), then w
 | [[Web pages in notes]] | a web page inside a note |
 | [[Editing faster]] | typing `/` to insert anything, moving blocks by their handle, find and replace, sorting tables |
 | [[Presenting and exporting]] | a note as slides, as a PDF, on paper, its pictures in Photos |
-| [[Building a dashboard]] | a page that opens a subject, and the cover, icon, columns and colours it can have |
+| [[Building a dashboard]] | a page that opens a subject, and the banner, icon, columns and colours it can have |
 
 **Three ways to see a note.** **Live Preview** shows the formatting while you write, and reveals the characters only around the cursor. The **reading view** shows the finished note. **Source** shows the plain text. ⟦iphone ipad mac: The **View** control at the top of every note has a button for each⟧⟦duo: The view button beside every note lists all three⟧: a book for Reading, a page with a pen for Live Preview and `</>` for Source⟦mac:  (⌘E also switches to Reading and back)⟧. Try all three on this note.
 

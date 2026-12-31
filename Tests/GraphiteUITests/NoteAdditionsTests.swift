@@ -79,7 +79,7 @@ final class NoteAdditionsTests: XCTestCase {
     /// name is left to the field's own Return.
     func testReturnInTheMacsAndTheIPadsFieldOnTheIconsOrTheCoversNameChoosesThem() {
         let both: [PageLookKind] = [.icon, .cover]
-        XCTAssertEqual(PropertyAddRows.pageLookChoice(typed: "Cover", pageLooks: both, on: .mac), .cover(.files))
+        XCTAssertEqual(PropertyAddRows.pageLookChoice(typed: "Banner", pageLooks: both, on: .mac), .cover(.files))
         XCTAssertEqual(PropertyAddRows.pageLookChoice(typed: "banner", pageLooks: both, on: .pad), .cover(.photos))
         XCTAssertEqual(PropertyAddRows.pageLookChoice(typed: "emoji", pageLooks: both, on: .mac), .icon)
         XCTAssertNil(PropertyAddRows.pageLookChoice(typed: "cov", pageLooks: both, on: .mac), "a part of a name adds nothing on Return")
@@ -150,6 +150,6 @@ final class NoteAdditionsTests: XCTestCase {
     }
 
     func testAPickedCoverIsNamedAfterItsNote() throws {
-        XCTAssertEqual(WorkspaceModel.coverStem(for: try VaultPath("Trips/Lisbon.md")), "Lisbon cover")
+        XCTAssertEqual(WorkspaceModel.coverStem(for: try VaultPath("Trips/Lisbon.md")), "Lisbon banner")
     }
 }

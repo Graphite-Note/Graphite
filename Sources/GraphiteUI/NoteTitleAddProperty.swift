@@ -65,7 +65,7 @@ struct NoteTitleAddProperty: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint("Adds an icon, a cover or another property")
+                .accessibilityHint("Adds an icon, a banner or another property")
                 .transition(.opacity)
             }
         }

@@ -1838,7 +1838,7 @@ extension WorkspaceModel {
     }
 }
 
-/// The index answers the Icons, Covers and Columns core plugin's catalog.
+/// The index answers the Icons, Banners and Columns core plugin's catalog.
 extension VaultIndex: NoteIconLookup {}
 
 /// A vault's index as a window takes it into use.

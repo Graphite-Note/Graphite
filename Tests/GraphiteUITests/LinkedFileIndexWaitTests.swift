@@ -108,7 +108,7 @@ final class LinkedFileIndexWaitTests: XCTestCase {
         XCTAssertEqual(location, try VaultPath("Attachments/Photo.png").url(in: vault))
     }
 
-    /// The cover of the first note shown in a new vault stayed "Cover not found" (2026-12-22).
+    /// The cover of the first note shown in a new vault stayed "Banner not found" (2026-12-22).
     func testACoverWaitsForTheScanToFindItsPicture() async throws {
         let (workspace, index, vault) = try makeUnreadWorkspace(files: ["Start here.md": "Welcome.", "Attachments/Cover.png": "A picture."])
         let note = try VaultPath("Start here.md")

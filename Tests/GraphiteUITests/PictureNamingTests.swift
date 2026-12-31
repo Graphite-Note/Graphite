@@ -44,14 +44,14 @@ final class PictureNamingTests: XCTestCase {
                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
         let items = actions.blockMenuItems(for: ZoomablePictureFrame(path: picture, frame: .zero, isEditableDrawing: false,
                                                                      shownImage: shownImage))
-        XCTAssertEqual(items.map(\.title), ["Zoom In", "Save Image to Photos", "Copy", "Rename…", "Use as Cover"])
+        XCTAssertEqual(items.map(\.title), ["Zoom In", "Save Image to Photos", "Copy", "Rename…", "Use as Banner"])
         XCTAssertEqual(items[2].children.map(\.title), ["Image", "Link", "Name"])
         items[2].children.dropFirst().forEach { item in item.action?() }
         items.suffix(2).forEach { item in item.action?() }
         XCTAssertEqual(performed, ["link Boat.png", "name Boat.png", "rename Boat.png", "cover Boat.png"])
 
         XCTAssertEqual(actions.offeredCommands(for: picture).map(actions.title(of:)),
-                       ["Zoom In", "Save Image to Photos", "Copy Link", "Copy Name", "Rename…", "Use as Cover"], "VoiceOver's actions say the whole command.")
+                       ["Zoom In", "Save Image to Photos", "Copy Link", "Copy Name", "Rename…", "Use as Banner"], "VoiceOver's actions say the whole command.")
         let read = pictureActions(naming: withoutCover)
         XCTAssertEqual(read.offeredCommands(for: picture), [.zoomIn, .saveToPhotos, .copyLink, .copyName, .rename])
         let link = try XCTUnwrap(GraphiteOpenLink.zoomedImageLink(path: picture))
@@ -271,7 +271,7 @@ final class PictureNamingTests: XCTestCase {
         XCTAssertEqual(naming.commands, [.rename, .copyName, .copyLink, .useAsCover])
         naming.perform(.useAsCover)
         XCTAssertTrue(session.text.hasPrefix("---\nbanner: \"[[Tent.png]]\"\n---\n"), session.text)
-        XCTAssertEqual(workspace.notice, "“Tent.png” is now the cover of “Note”.")
+        XCTAssertEqual(workspace.notice, "“Tent.png” is now the banner of “Note”.")
         await workspace.viewedImageGallery?.reading?.value
         try XCTUnwrap(workspace.removalOfViewedPicture()?.remove)()
         XCTAssertNil(workspace.errorMessage)

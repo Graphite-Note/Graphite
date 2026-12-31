@@ -82,7 +82,7 @@ extension WorkspaceModel {
         usePicture(path, for: session)
         guard !session.text.isExactly(textBefore) else { return } // Refused, and said so, or the cover already.
         commitFeedback.play()
-        let message = "“\(path.name)” is now the cover of “\(session.path.stem)”."
+        let message = "“\(path.name)” is now the banner of “\(session.path.stem)”."
         notice = message
         AccessibilityNotification.Announcement(message).post()
         readNoteOfViewedPictureAgain() // The new property moved the pictures below it.
