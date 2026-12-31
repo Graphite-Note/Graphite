@@ -298,7 +298,8 @@ Decisions (2026-12-22):
   Done 2026-12-30: the Mac's pages looked at in pictures of its window; one finger's pull adds a page to a notebook being read (`PDFPullToAddPageHostedTests`).
 - [x] Passages for a device that follow each other are all kept. `scripts/build-device-guides.py` kept only the first, so in the published guides the steps for putting a piece of a note on a slide stopped at "While reading," (iPad, Mac, iPhone Duo), *Canvas* had only its first step (iPhone, iPad, iPhone Duo), and *Library and list* and *Lesson 4* each lacked a sentence.
   Done 2026-12-24: the script keeps every passage that names the device. Tests: `scripts/test-device-guides.py` (3), which failed before the change on the first of them.
-- [ ] The Mac's guide pictures the core plugins as they are now: `Mac - Core plugins.jpg` on the page *Plugins* still lists Read Aloud, which left the app on 2026-12-22. A new picture, or this one cut above that row, needs a commit on main and a new pin of the guide packs.
+- [x] The Mac's guide pictures the core plugins as they are now: `Mac - Core plugins.jpg` on the page *Plugins* still lists Read Aloud, which left the app on 2026-12-22. A new picture, or this one cut above that row, needs a commit on main and a new pin of the guide packs.
+  Done 2026-12-31: the picture ends above that row, and the guide packs are pinned to the commit with it. Checked: the picture looked at, and the guide's tests on the Mac (`GuideContentTests`, `GuideVaultTests`, `GuideVaultCopyUpdateTests`, `GuideVaultPassTests`).
 
 ## 13. A guide of its own for each device
 
