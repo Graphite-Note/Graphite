@@ -1137,8 +1137,89 @@ It applies only where drawings are kept as PDF (Settings); PNG is the default. T
 
 Checked for sections 45 and 46 (2026-12-31): 123 package tests that concern them. Not checked: a physical iPhone or iPad.
 
+## 47. Share waited for every open document to be saved
+
+Issue: [#664](https://github.com/Graphite-Note/Graphite/issues/664)
+
+The Share sheet showed its choices once everything open was saved, as the note may embed any of it. With fresh ink in a PDF beside the note, that is the writing of the whole PDF.
+
+- [x] The choices come once the shared note is saved, and the other documents are saved meanwhile.
+  Done 2026-12-31: `NoteSharing.readNote` and `waitForOtherSaves`, `NoteShareSource.saveNote` and `saveOtherDocuments`. The note's Markdown file goes at once. A ZIP or a PDF, which hold what the note embeds, wait for the saves under way, and Cancel ends the wait at once. Tests: `NoteSharingTests.testTheFormsAreOfferedWhileOtherDocumentsAreSavedAndTheZIPWaitsForThem` and `testTheZIPHasWhatWasJustTypedInAnotherOpenNote`.
+
+From Share… to its choices with an unsaved change in a PDF of 60 written pages (9,000 strokes), medians of three rounds each way in turn on one build (2026-12-31, release build, simulators, load 33 to 64):
+
+| Device | Before | Now |
+| --- | --- | --- |
+| iPhone, iOS 27.2 | 2.9 s | 3 ms |
+| iPad, iOS 27.2 | 3.1 s | 2 ms |
+| iPhone, iOS 26.5 | 3.6 s | 3 ms |
+| iPad, iOS 26.5 | 4.3 s | 2 ms |
+
+With nothing unsaved it takes 1 to 3 ms, as before.
+
+## 48. Renaming a property wrote the notes one by one
+
+Issue: [#665](https://github.com/Graphite-Note/Graphite/issues/665)
+
+Each note with the property was read, changed on the main thread, written, and the drive's cache emptied for it, before the next one was read.
+
+- [x] The notes that are closed are read and written in groups of 32, changed away from the main thread, and the drive's cache is emptied once for each group.
+  Done 2026-12-31: `WorkspaceModel.renameProperty` with `VaultStore.readTogether` and `saveTogether`. An open note is changed through its editor as before, also one opened after its group was read, with what is typed in it and a step of its own for Undo. A note that another device or program changed after it was read keeps what came and is named in the message, as is one that cannot be read or written; the others are renamed. A note only in iCloud is downloaded and renamed alone. Tests: `WorkspaceOpenNoteWritesTests.testAPropertyIsRenamedInEveryNoteOfSeveralGroups`, `testANoteChangedElsewhereWhileItsPropertyIsRenamedKeepsWhatCame` and the seven there before.
+
+Until every note has the new name, medians (three rounds each way, two for 1,000 notes; one build, release, simulators, load 33 to 64, 2026-12-31):
+
+| Notes | iPhone 27.2, before | Now | iPad 27.2, before | Now | iPhone 26.5, before | Now | iPad 26.5, before | Now |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 50 | 0.64 s | 0.33 s | 0.74 s | 0.42 s | 0.72 s | 0.41 s | 0.58 s | 0.30 s |
+| 200 | 2.3 s | 1.0 s | 3.0 s | 1.7 s | 2.5 s | 1.3 s | 2.3 s | 1.2 s |
+| 1,000 | 10.1 and 11.5 s | 5.2 and 6.2 s | 11.9 and 14.9 s | 6.5 and 6.8 s | 12.3 and 13.9 s | 6.0 and 8.1 s | 11.4 and 11.6 s | 6.4 and 10.2 s |
+
+## 49. Importing several files emptied the drive's cache after each
+
+Issue: [#666](https://github.com/Graphite-Note/Graphite/issues/666)
+
+- [x] The drive's cache is emptied once, after the last file of an import.
+  Done 2026-12-31: `WorkspaceModel.copyIntoVault`, `AtomicFileWriter.copy(from:to:expecting:flushesDriveCache:)`. It comes before the temporary copies of a drop are removed and before the import says that it is done, and covers the files that arrived when one fails. Test: `WorkspaceImportFilesTests.testAFileThatFailsInTheMiddleOfAnImportLeavesTheOthersInTheVault`. That the cache is emptied once is not observed by a test.
+
+Files of 200 KB, medians of three rounds each way in turn on one build (2026-12-31, release build, simulators, load 33 to 64):
+
+| Files | iPhone 27.2, before | Now | iPad 27.2, before | Now | iPhone 26.5, before | Now | iPad 26.5, before | Now |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 10 | 112 ms | 77 ms | 152 ms | 108 ms | 129 ms | 90 ms | 113 ms | 72 ms |
+| 100 | 1.1 s | 0.6 s | 1.5 s | 1.0 s | 1.2 s | 0.8 s | 1.2 s | 0.7 s |
+
+Checked for sections 47 to 49 (2026-12-31): 477 package tests of the core, the index and the interface that concern saving, moving, importing, sharing and undoing passed, run together with section 50, and the hosted tests compile. The new tests were not run against the code before. Not checked: a physical iPhone or iPad, and notes that are really in iCloud.
+
+## 50. Files saved together were written one after another
+
+Issue: [#667](https://github.com/Graphite-Note/Graphite/issues/667)
+
+A move's link updates and a property's new name go through `VaultStore.saveTogether`, which emptied the drive's cache once but still wrote one file after another. About half of such a write is waiting for the system's file coordination.
+
+- [x] Files saved together are written four at once.
+  Done 2026-12-31: `AtomicFileWriter.writeTogether`. Each file has its own coordination, its expected text and its own result, and is replaced whole or not at all, as before. The drive's cache is emptied once, after the last write ended and before any result is given. A file named twice, also under names that differ only in capitals or in how an accent is written, makes the whole group go one after another. Tests: `VaultStoreSavingTogetherTests` (three new), `WriteAsAnotherProgramWritesTests.testAFileWrittenMeanwhileIsRefusedAloneAmongSeveralWrittenTogether`, `VaultMonitorOwnWriteTests.testManyFilesSavedTogetherAreNotReported` (200 files are not taken for another program's change, and another program's write right after is).
+
+One after another and four at once, medians each way in turn on one build (2026-12-31, release build, simulators, load 97 to 174). Eight at once took as long as four on the Mac.
+
+| What | iPhone 27.2, one | Four | iPad 27.2, one | Four | iPhone 26.5, one | Four | iPad 26.5, one | Four |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 file (never side by side) | 10 ms | 10 ms | 13 ms | 12 ms | 10 ms | 10 ms | 9 ms | 9 ms |
+| 2 files | 19 ms | 13 ms | 20 ms | 16 ms | 16 ms | 13 ms | 14 ms | 11 ms |
+| 3 files | 25 ms | 15 ms | 27 ms | 18 ms | 22 ms | 15 ms | 21 ms | 14 ms |
+| 20 files | 111 ms | 44 ms | 150 ms | 59 ms | 133 ms | 64 ms | 88 ms | 42 ms |
+| 200 files | 0.90 s | 0.31 s | 1.2 s | 0.46 s | 1.4 s | 0.56 s | 1.0 s | 0.37 s |
+| A note moved, with links to it in 200 notes | 0.90 s | 0.35 s | 1.3 s | 0.54 s | 0.85 s | 0.36 s | 1.3 s | 0.48 s |
+| A property renamed in 200 notes (section 48) | 1.3 s | 0.67 s | 1.6 s | 0.96 s | 1.2 s | 0.67 s | 1.5 s | 0.80 s |
+
+With section 48, a property renamed in 1,000 notes takes 3.1 to 5.2 s instead of 12 to 16 (medians, same runs).
+
+Checked for section 50: the 477 package tests of sections 47 to 49 ran with it, and the hosted tests compile. Not checked: a physical iPhone or iPad, and a vault in iCloud Drive or with another file provider.
+
 ## Measured without a gain, not kept
 
+- 2026-12-31, on the main thread, four simulators (load 33 to 64), left as they are:
+  - A base's calendar works out its entries again when the month or the day under a dragged entry changes: 3 to 5 ms with 1,000 rows, 18 to 24 with 5,000.
+  - A PDF's outline is read when its pages list or More menu first asks for the bookmarks: 4 to 6 ms with 200 entries, 57 to 85 with 1,000 and 77 to 112 with 2,000, in a document of 1,000 pages. Once for a document; after a bookmark is added it takes 1 ms.
 - 2026-12-31, found by reading the code and then timed on four simulators (load 110 to 433), with nothing in them worth a change:
   - Done on a drawing until its embed is in the note: 17 to 33 ms with 50 strokes, 87 to 93 with 600, no frame above 33 ms. 3,000 files in the vault's root add 30 to 37 ms.
   - Files brought into a note together: 15 to 24 ms each, 3 MB a file. A row of 12 pictures: 0.15 to 0.23 s.

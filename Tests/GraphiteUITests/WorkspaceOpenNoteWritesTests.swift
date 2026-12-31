@@ -7,8 +7,8 @@
  *              a byte-order mark off a file.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 29/12/2026
+ * Version: 0.11
+ * Date: 31/12/2026
  */
 
 import XCTest
@@ -326,6 +326,46 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
         try await note.save()
         XCTAssertEqual(try testBed.text(of: "Book.md", in: vault), "---\nscore: 1\n---\nText\n")
         XCTAssertEqual(try testBed.text(of: "Other.md", in: vault), "---\nscore: 2\n---\n")
+    }
+
+    /// The notes are read and written in groups: an open one goes through its editor, and one that has the new name too stays as it is.
+    func testAPropertyIsRenamedInEveryNoteOfSeveralGroups() async throws {
+        var files = ["Both.md": "---\nrating: 1\nscore: 2\n---\n", "Open.md": "---\nrating: 3\n---\nText\n", "Marked.md": "\u{FEFF}---\nrating: 4\n---\n"]
+        for number in 0..<70 { files["Book \(number).md"] = "---\nrating: \(number)\n---\nBook\n" }
+        let (workspace, vault) = try await testBed.openedWorkspace(files: files)
+        try await waitUntil("the vault to be read") { workspace.indexScan.hasFinished }
+        try await testBed.open("Open.md", in: workspace)
+        let note = try XCTUnwrap(workspace.markdownSession)
+        note.text += "Typed.\n"
+
+        await workspace.renameProperty("rating", to: "score")
+
+        for number in 0..<70 { XCTAssertEqual(try testBed.text(of: "Book \(number).md", in: vault), "---\nscore: \(number)\n---\nBook\n") }
+        XCTAssertEqual(try Data(contentsOf: vault.appendingPathComponent("Marked.md")), Data("\u{FEFF}---\nscore: 4\n---\n".utf8))
+        XCTAssertEqual(try testBed.text(of: "Both.md", in: vault), files["Both.md"])
+        XCTAssertTrue(workspace.errorMessage?.contains("was renamed in 72 notes, but not in 1 note") == true, workspace.errorMessage ?? "Nothing was said.")
+        try await note.save()
+        XCTAssertEqual(try testBed.text(of: "Open.md", in: vault), "---\nscore: 3\n---\nText\nTyped.\n")
+    }
+
+    /// A sync brings a new version of one note after the rename read it and before it is written: that note keeps what came,
+    /// is named, and the others are renamed.
+    func testANoteChangedElsewhereWhileItsPropertyIsRenamedKeepsWhatCame() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: [
+            "First.md": "---\nrating: 1\n---\n", "Second.md": "---\nrating: 2\n---\n", "Third.md": "---\nrating: 3\n---\n"
+        ])
+        try await waitUntil("the vault to be read") { workspace.indexScan.hasFinished }
+        let textThatCame = "---\nrating: 5\n---\nFrom the iPad\n"
+        let sync = WritingBeforeWritersPresenter(location: vault.appendingPathComponent("Second.md"), text: textThatCame)
+        NSFileCoordinator.addFilePresenter(sync)
+        defer { NSFileCoordinator.removeFilePresenter(sync) }
+
+        await workspace.renameProperty("rating", to: "score")
+
+        XCTAssertEqual(try testBed.text(of: "First.md", in: vault), "---\nscore: 1\n---\n")
+        XCTAssertEqual(try testBed.text(of: "Second.md", in: vault), textThatCame)
+        XCTAssertEqual(try testBed.text(of: "Third.md", in: vault), "---\nscore: 3\n---\n")
+        XCTAssertTrue(workspace.errorMessage?.contains("was renamed in 2 notes, but not in 1 note:\n“Second”") == true, workspace.errorMessage ?? "Nothing was said.")
     }
 
     /// Only the notes read so far would be renamed, and the rest would keep the old name without a word.
@@ -796,5 +836,24 @@ final class WorkspaceOpenNoteWritesTests: XCTestCase {
         XCTAssertEqual(note.text, "Earlier.")
         try await note.save()
         XCTAssertEqual(try testBed.text(of: restoredName, in: vault), "Earlier.")
+    }
+}
+
+/// Another program that writes the file just before whoever asked to write it.
+private final class WritingBeforeWritersPresenter: NSObject, NSFilePresenter {
+    let presentedItemURL: URL?
+    let presentedItemOperationQueue = OperationQueue()
+    private let text: String
+
+    init(location: URL, text: String) {
+        presentedItemURL = location.resolvingSymlinksInPath()
+        self.text = text
+        super.init()
+        presentedItemOperationQueue.maxConcurrentOperationCount = 1
+    }
+
+    func relinquishPresentedItem(toWriter writer: @escaping @Sendable ((@Sendable () -> Void)?) -> Void) {
+        if let presentedItemURL { try? Data(text.utf8).write(to: presentedItemURL) }
+        writer(nil)
     }
 }

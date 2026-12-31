@@ -5,8 +5,8 @@
  * Description: The vault's tags and properties for the sidebar lists, and searching for one.
  *
  * Authors: Bahey Shalash
- * Version: 0.19
- * Date: 29/12/2026
+ * Version: 0.20
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -236,31 +236,18 @@ extension WorkspaceModel {
     private func renameProperty(_ key: String, to newName: String, in paths: [VaultPath], of store: VaultStore) async {
         var renamedPaths: [VaultPath] = []
         var unchangedNotes: [(path: VaultPath, reason: String)] = []
-        for path in paths {
-            do {
-                // Another vault may have opened meanwhile: its open note of the same path is another note, and this
-                // vault's notes, saved before they closed, are then written in their files.
-                if self.store === store, let session = openNoteTakingChanges(at: path)
-                    ?? openNotesOfEveryWindow(at: path).first(where: { note in !note.hasExternalConflict }) {
-                    guard let edit = try PropertyRenaming.edit(renaming: key, to: newName, in: session.text, selection: session.selection) else { continue }
-                    session.apply(edit)
-                    // An editor applies the edit on its next update and autosaves it like
-                    // typing; without one, the text has already changed.
-                    try await saveChange(in: session)
-                } else {
-                    let snapshot = try await store.read(path, maximumBytes: MarkdownSession.maximumEditableBytes)
-                    // Decoded and written back as a note is, keeping a byte order mark the file has.
-                    guard let decoded = NoteTextEncoding.decode(snapshot.data) else { throw NoteTextEncoding.unreadableText(of: "It", snapshot.data) }
-                    guard let edit = try PropertyRenaming.edit(renaming: key, to: newName, in: decoded.text) else { continue }
-                    let renamedText = (decoded.text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
-                    _ = try await store.save(NoteTextEncoding.encode(renamedText, hasByteOrderMark: decoded.hasByteOrderMark), at: path,
-                                             expecting: .revision(snapshot.revision))
-                    // One opened since, whose tab read it before, goes on with the new name.
-                    if self.store === store { await openNotesOfEveryWindow(at: path).first?.takeInWriteMadeByGraphite() }
+        for start in stride(from: 0, to: paths.count, by: Self.notesRenamedTogether) {
+            let group = Array(paths[start..<min(start + Self.notesRenamedTogether, paths.count)])
+            let filesRenamed = await renameProperty(key, to: newName, inFilesAmong: group, of: store)
+            for path in group {
+                do {
+                    let isRenamed = if let fileRenamed = filesRenamed[path] { try fileRenamed.get() } else {
+                        try await renameProperty(key, to: newName, inNoteAt: path, of: store)
+                    }
+                    if isRenamed { renamedPaths.append(path) }
+                } catch {
+                    unchangedNotes.append((path, error.localizedDescription))
                 }
-                renamedPaths.append(path)
-            } catch {
-                unchangedNotes.append((path, error.localizedDescription))
             }
         }
         var problems: [String] = []

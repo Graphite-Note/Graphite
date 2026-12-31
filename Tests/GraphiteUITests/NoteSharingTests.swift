@@ -6,8 +6,8 @@
  *              files named as missing, the temporary folder removed, and what the apps that take text get.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 29/12/2026
+ * Version: 0.3
+ * Date: 31/12/2026
  */
 
 import XCTest
@@ -100,6 +100,52 @@ final class NoteSharingTests: XCTestCase {
         }
         XCTAssertEqual(file?.0, "Trip.md")
         XCTAssertEqual(file?.1, "Typed a moment ago")
+    }
+
+    /// A PDF full of ink beside the note took seconds to save before the choices came.
+    func testTheFormsAreOfferedWhileOtherDocumentsAreSavedAndTheZIPWaitsForThem() async throws {
+        try await openVault(["Travel/Trip.md": "![[Day one]]", "Day one.md": "Before"])
+        let source = try XCTUnwrap(workspace.noteShareSource(for: trip)), dayLocation = vault.root.appendingPathComponent("Day one.md")
+        let (otherSaves, finishOtherSaves) = AsyncStream.makeStream(of: Never.self)
+        let sharing = NoteSharing(source: NoteShareSource(
+            note: source.note, vaultRoot: source.vaultRoot, saveNote: source.saveNote,
+            saveOtherDocuments: {
+                for await _ in otherSaves {}
+                try? Data("Last edit".utf8).write(to: dayLocation)
+            },
+            noteText: source.noteText, embeddedText: source.embeddedText, linkedFile: source.linkedFile, makePDF: source.makePDF))
+        await sharing.readNote()
+        XCTAssertEqual(sharing.forms, [.markdownFile, .noteWithAttachments, .pdf])
+
+        sharing.choose(.markdownFile)
+        try await waitUntil("the note's own file, which waits for nothing") { sharing.parcel != nil }
+        sharing.shareSheetClosed(sent: false)
+
+        sharing.choose(.noteWithAttachments)
+        sharing.stopPreparing()
+        try await waitUntil("the choices, at once after Cancel") { if case .choosing = sharing.phase { true } else { false } }
+        XCTAssertNil(sharing.parcel)
+
+        sharing.choose(.noteWithAttachments)
+        finishOtherSaves.finish()
+        try await waitUntil("the ZIP is ready") { sharing.parcel != nil }
+        let unpacked = try TemporaryVault.make(prefix: "NoteSharingUnpacked", for: self).root
+        _ = try ZipArchiveUnpacking.unpack(XCTUnwrap(sharing.parcel).location, into: unpacked)
+        XCTAssertEqual(try String(contentsOf: unpacked.appendingPathComponent("Trip/Day one.md"), encoding: .utf8), "Last edit")
+        sharing.shareSheetClosed(sent: false)
+    }
+
+    func testTheZIPHasWhatWasJustTypedInAnotherOpenNote() async throws {
+        try await openVault(["Travel/Trip.md": "![[Day one]]", "Day one.md": "Before"])
+        await workspace.open(try VaultPath("Day one.md"))
+        try XCTUnwrap(workspace.markdownSession).text = "Typed a moment ago"
+        let sharing = try await sharing(trip)
+        sharing.choose(.noteWithAttachments)
+        try await waitUntil("the ZIP is ready") { sharing.parcel != nil }
+        let unpacked = try TemporaryVault.make(prefix: "NoteSharingUnpacked", for: self).root
+        _ = try ZipArchiveUnpacking.unpack(XCTUnwrap(sharing.parcel).location, into: unpacked)
+        XCTAssertEqual(try String(contentsOf: unpacked.appendingPathComponent("Trip/Day one.md"), encoding: .utf8), "Typed a moment ago")
+        sharing.shareSheetClosed(sent: false)
     }
 
     func testThePDFIsMadeWithTheOptionsLastUsedInExportToPDF() async throws {

@@ -5,8 +5,8 @@
  * Description: Import and drops from other apps: copies into a folder, never moves the source.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 29/12/2026
+ * Version: 0.9
+ * Date: 31/12/2026
  */
 
 import XCTest
@@ -51,6 +51,19 @@ final class WorkspaceImportFilesTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Course/Board.png").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: pdf.path), "The source is copied, never moved.")
         XCTAssertTrue(FileManager.default.fileExists(atPath: image.path))
+    }
+
+    func testAFileThatFailsInTheMiddleOfAnImportLeavesTheOthersInTheVault() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: [:])
+        let copies = try ["First", "Gone", "Last"].map { name in try DroppedFileStaging.stage(outsideFile(named: name + ".pdf", contents: name)) }
+        try FileManager.default.removeItem(at: copies[1].copy)
+        let staged = DroppedFileBatch(files: copies.map { copy in DroppedFile(location: copy.copy, stagingFolder: copy.folder) })
+        let importedPaths = await workspace.importFiles(from: staged.locations, into: try VaultPath("Course"), stagedCopies: staged)
+        XCTAssertEqual(importedPaths.map(\.rawValue), ["Course/First.pdf", "Course/Last.pdf"])
+        XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("Course/First.pdf"), encoding: .utf8), "First")
+        XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("Course/Last.pdf"), encoding: .utf8), "Last")
+        XCTAssertTrue(workspace.errorMessage?.hasPrefix("Could not import “Gone.pdf”.") == true, workspace.errorMessage ?? "Nothing was said.")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copies[2].folder.path), "The temporary copies go once the files are in the vault.")
     }
 
     func testATextFileBecomesANoteUnderAFreeName() async throws {

@@ -5,8 +5,8 @@
  * Description: Files brought into the vault from outside it, by a drop, the file picker or another app's Open in.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 29/12/2026
+ * Version: 0.9
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -113,6 +113,7 @@ extension WorkspaceModel {
         let store = vault.store
         let root = vault.folderAccess.root
         var importedPaths: [VaultPath] = []
+        var copiedFiles: [URL] = []
         var failedNames: [String] = [], failureReason: String?
         for source in sources {
             let hasAccess = source.startAccessingSecurityScopedResource()
@@ -135,15 +136,18 @@ extension WorkspaceModel {
                     if isFolder {
                         try writer.copyFolder(from: source, to: destination)
                     } else {
-                        _ = try writer.copy(from: source, to: destination, expecting: .absent)
+                        _ = try writer.copy(from: source, to: destination, expecting: .absent, flushesDriveCache: false)
                     }
                 }.value
+                if !isFolder { copiedFiles.append(destination) }
                 importedPaths.append(path)
             } catch {
                 failedNames.append(source.lastPathComponent)
                 failureReason = failureReason ?? WriteFailure.reason(of: error)
             }
         }
+        // Once for all of them, before anything says they are in the vault: after each file it was most of a small one's time.
+        await Task.detached { [copiedFiles] in AtomicFileWriter.flushToPermanentStorage(foldersOf: copiedFiles) }.value
         return (importedPaths, failedNames, failureReason)
     }
 }

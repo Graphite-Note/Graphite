@@ -132,6 +132,16 @@ How to read the figures:
 | The same, iOS 26.5, load 436 and 817 | 23.7 and 24.4 s | 14.1 and 13.8 s |
 | Saving a drawing of 4,000 strokes kept as PDF, iPhone and iPad, iOS 27.2, load 190 and 93 ([section 46](Snappiness-iPhone-and-iPad-todo.md)) | 2.0 and 2.1 s | 1.3 and 1.3 s |
 | The same, iOS 26.5, load 110 and 169 | 1.5 and 1.6 s | 1.0 and 1.0 s |
+| Share… on a note until its choices show, with an unsaved change in a PDF of 60 written pages, iPhone and iPad, iOS 27.2, load 64 and 33 ([section 47](Snappiness-iPhone-and-iPad-todo.md)) | 2.9 and 3.1 s | 3 and 2 ms |
+| The same, iOS 26.5, load 52 and 41 | 3.6 and 4.3 s | 3 and 2 ms |
+| Renaming a property in 200 notes, iPhone and iPad, iOS 27.2, load 64 and 33 ([section 48](Snappiness-iPhone-and-iPad-todo.md)) | 2.3 and 3.0 s | 1.0 and 1.7 s |
+| The same, iOS 26.5, load 52 and 41 | 2.5 and 2.3 s | 1.3 and 1.2 s |
+| Importing 100 files of 200 KB, iPhone and iPad, iOS 27.2, load 64 and 33 ([section 49](Snappiness-iPhone-and-iPad-todo.md)) | 1.1 and 1.5 s | 0.6 and 1.0 s |
+| The same, iOS 26.5, load 52 and 41 | 1.2 and 1.2 s | 0.8 and 0.7 s |
+| A note moved, with links to it in 200 notes, until they are written, iPhone and iPad, iOS 27.2, load 97 and 114 ([section 50](Snappiness-iPhone-and-iPad-todo.md)) | 0.90 and 1.3 s | 0.35 and 0.54 s |
+| The same, iOS 26.5, load 105 and 174 | 0.85 and 1.3 s | 0.36 and 0.48 s |
+| Renaming a property in 1,000 notes, iPhone and iPad, iOS 27.2, load 97 and 114 (sections 48 and 50) | 14.9 and 15.7 s | 3.7 and 5.2 s |
+| The same, iOS 26.5, load 105 and 174 | 11.9 and 12.5 s | 3.1 and 4.1 s |
 
 The start is counted from the app's own first step. The loading of the system's libraries comes before it, and in a simulator that says nothing about a device.
 
