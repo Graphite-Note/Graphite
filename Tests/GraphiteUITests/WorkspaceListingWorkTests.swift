@@ -876,7 +876,7 @@ final class FlattenedFileTreeTests: XCTestCase {
     }
 
     func testTheContentsChangeTheirRowsOnlyWhenARowChanges() async throws {
-        let contents = FileTreeContents()
+        let contents = FileTreeContents(clock: LiveApplicationClock())
         let rootEntries = try root(fileCount: 3)
         contents.apply(rootEntries: rootEntries, expandedFolders: [])
         @MainActor final class RowChanges { var count = 0 }
@@ -895,7 +895,7 @@ final class FlattenedFileTreeTests: XCTestCase {
 
     func testTheContentsFollowTheWorkspace() async throws {
         let workspace = WorkspaceModel()
-        let contents = FileTreeContents()
+        let contents = FileTreeContents(clock: LiveApplicationClock())
         let following = Task { await contents.follow(rootEntries: { workspace.listings.rootEntries }, expandedFolders: { workspace.expandedFolders }) }
         defer { following.cancel() }
         workspace.listings.adoptRoot(try [entry("Folder", isDirectory: true), entry("Top.md")], listedAt: nil)
@@ -908,7 +908,7 @@ final class FlattenedFileTreeTests: XCTestCase {
 
     /// 2026-12-22: the list scrolled to a revealed file ten times over a second, its row there or not. It waits for the row now.
     func testARevealWaitsForItsRowAndGivesUpWhenAFolderAboveItIsClosed() async throws {
-        let contents = FileTreeContents()
+        let contents = FileTreeContents(clock: LiveApplicationClock())
         let folder = try VaultPath("Folder"), file = try VaultPath("Folder/A.md")
         @MainActor final class OpenFolders { var paths: Set<VaultPath> = [] }
         let openFolders = OpenFolders()

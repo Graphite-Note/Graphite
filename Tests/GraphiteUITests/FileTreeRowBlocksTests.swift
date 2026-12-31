@@ -146,12 +146,27 @@ final class FileTreeRowMotionTests: XCTestCase {
         XCTAssertLessThan(second, FileTreeRowMotion.secondsRowsArrive)
     }
 
-    func testOnlyAChangeThatOnlyTakesRowsAwayFadesThemFirst() throws {
+    func testOnlyManyRowsInANewOrderFade() throws {
+        let ascending = try rows(["A", "B", "C", "D", "E"])
+        XCTAssertTrue(try FileTreeRowMotion.isResorted(from: ascending, to: rows(["E", "D", "C", "B", "A"])))
+        // One row moved to the top travels there.
+        XCTAssertFalse(try FileTreeRowMotion.isResorted(from: ascending, to: rows(["E", "A", "B", "C", "D"])))
+        XCTAssertFalse(try FileTreeRowMotion.isResorted(from: ascending, to: rows(["A", "C", "E"])))
+    }
+
+    func testAPathThatComesTwiceWaitsOnce() throws {
+        let delays = try FileTreeRowMotion.arrivalDelays(from: rows(["A"]), to: rows(["A", "B", "B"]))
+        XCTAssertEqual(delays.count, 1)
+    }
+
+    func testRowsTakenAwayFadeBeforeTheOthersMove() throws {
         let closed = try rows(["A", "D"])
         let opened = try rows(["A", "B", "C", "D"])
         XCTAssertEqual(FileTreeRowMotion.leaving(from: opened, to: closed), [try VaultPath("B"), try VaultPath("C")])
         XCTAssertEqual(FileTreeRowMotion.leaving(from: closed, to: opened), [])
-        // A rename takes a row away and brings one.
+        // A file renamed without moving: its new name is where the old one was.
         XCTAssertEqual(try FileTreeRowMotion.leaving(from: closed, to: rows(["A", "E"])), [])
+        // Renamed to another place in the order, the rows between move over the old name's place.
+        XCTAssertEqual(try FileTreeRowMotion.leaving(from: rows(["A", "C", "D"]), to: rows(["C", "D", "E"])), [try VaultPath("A")])
     }
 }
