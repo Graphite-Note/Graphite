@@ -5,8 +5,8 @@
  * Description: Obsidian's Templates and Daily notes core plugins, with the vault's own settings files.
  *
  * Authors: Bahey Shalash
- * Version: 0.17
- * Date: 29/12/2026
+ * Version: 0.18
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -70,13 +70,18 @@ extension WorkspaceModel {
     }
 
     /// Notes in the Templates folder, by name; none while the Templates settings cannot be read.
-    func templateFiles() -> [VaultPath] {
+    func templateFiles() -> [VaultPath] { templateFiles(atMost: Self.maximumTemplateCount) }
+
+    /// Whether the Templates folder holds a template: looks no further than the first one.
+    var hasTemplateFile: Bool { !templateFiles(atMost: 1).isEmpty }
+
+    private func templateFiles(atMost maximumCount: Int) -> [VaultPath] {
         guard let root = folderAccess?.root, let folder = templateSettingsReading.settings?.folderPath,
               let location = try? folder.url(in: root) else { return [] }
         let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey]
         guard let enumerator = FileManager.default.enumerator(at: location, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) else { return [] }
         var templates: [VaultPath] = []
-        while let fileLocation = enumerator.nextObject() as? URL, templates.count < Self.maximumTemplateCount {
+        while let fileLocation = enumerator.nextObject() as? URL, templates.count < maximumCount {
             guard let values = try? fileLocation.resourceValues(forKeys: Set(keys)) else { continue } // Gone meanwhile.
             if values.isDirectory == true, ClosedPackage.isAt(fileLocation) { enumerator.skipDescendants() }
             guard values.isRegularFile == true, // Not a symbolic link or a named pipe.

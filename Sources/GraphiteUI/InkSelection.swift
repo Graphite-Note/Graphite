@@ -7,8 +7,8 @@
  *              floating toolbar `LassoSelectionToolbar`.
  *
  * Authors: Bahey Shalash
- * Version: 0.25
- * Date: 27/12/2026
+ * Version: 0.26
+ * Date: 31/12/2026
  */
 import Foundation
 import Observation
@@ -920,7 +920,16 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
         let pictures = selectedPictures
         guard !strokes.isEmpty || !pictures.isEmpty else { return }
         let shapes = content?.copiedLassoShapes(selectedShapeIdentifiers) ?? []
-        var pasteboardItem: [String: Data] = hasSelectedImages ? [:] : LassoPasteboard.representations(of: PKDrawing(strokes: strokes), shapes: shapes)
+        let drawing = PKDrawing(strokes: strokes)
+        var pasteboardItem: [String: Data] = hasSelectedImages ? [:] : LassoPasteboard.representations(of: drawing, shapes: shapes)
+        if pictures.isEmpty {
+            // The picture of much ink takes longer than all the rest.
+            let region = selectionPictureRegion(strokes: strokes, pictures: []), quarterTurns = content?.lassoDisplayQuarterTurns ?? 0
+            LassoPasteboard.copy(pasteboardItem, thenPicture: {
+                LassoAreaCapture.inkImage(of: region, drawing: drawing, quarterTurnsClockwise: quarterTurns, screenPixelsPerPoint: 2)
+            })
+            return
+        }
         if let picture = selectionPicture(), let pictureData = picture.pngData() {
             pasteboardItem[UTType.png.identifier] = pictureData
             LassoPasteboard.rememberScreenshot(picture)
@@ -933,9 +942,12 @@ final class InkSelectionController: NSObject, UIGestureRecognizerDelegate, @prec
     func selectionPicture() -> UIImage? {
         let strokes = selectedStrokes, pictures = selectedPictures
         guard !strokes.isEmpty || !pictures.isEmpty else { return nil }
-        let region = contentBounds(strokes: strokes, pictures: pictures).insetBy(dx: -4, dy: -4)
-        return LassoAreaCapture.image(of: region, drawing: PKDrawing(strokes: strokes),
+        return LassoAreaCapture.image(of: selectionPictureRegion(strokes: strokes, pictures: pictures), drawing: PKDrawing(strokes: strokes),
                                       content: SelectedPicturesContent(controller: self, pictures: pictures), screenPixelsPerPoint: 2)
+    }
+
+    private func selectionPictureRegion(strokes: [PKStroke], pictures: [LassoPicture]) -> CGRect {
+        contentBounds(strokes: strokes, pictures: pictures).insetBy(dx: -4, dy: -4)
     }
 
     func cutSelection() {

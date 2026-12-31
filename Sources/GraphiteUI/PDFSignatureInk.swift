@@ -6,8 +6,8 @@
  *              again by the creation date they share, and moved or resized by a corner keeping their proportions.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -91,9 +91,8 @@ enum PDFSignatureInk {
 
     /// The positions in `drawing` of the strokes of the placement dated `creationDate`.
     static func indicesOfStrokes(createdAt creationDate: Date, in drawing: PKDrawing) -> [Int] {
-        drawing.strokes.indices.filter { index in
-            isSameDate(drawing.strokes[index].path.creationDate, creationDate)
-        }
+        let strokes = drawing.strokes // PencilKit makes the whole list again each time it is asked.
+        return strokes.indices.filter { index in isSameDate(strokes[index].path.creationDate, creationDate) }
     }
 
     /// Whether two dates are one placement's.
@@ -105,7 +104,8 @@ enum PDFSignatureInk {
     static func frame(ofStrokesCreatedAt creationDate: Date, in drawing: PKDrawing) -> CGRect? {
         let indices = indicesOfStrokes(createdAt: creationDate, in: drawing)
         guard !indices.isEmpty else { return nil }
-        return indices.reduce(CGRect.null) { frame, index in frame.union(drawing.strokes[index].renderBounds) }
+        let strokes = drawing.strokes
+        return indices.reduce(CGRect.null) { frame, index in frame.union(strokes[index].renderBounds) }
     }
 
     /// `drawing` with the strokes of the placement dated `creationDate` taken from `frame` to

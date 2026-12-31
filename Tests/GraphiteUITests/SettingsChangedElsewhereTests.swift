@@ -211,6 +211,7 @@ final class SettingsChangedElsewhereTests: XCTestCase {
         XCTAssertEqual(workspace.markdownSession?.text, "from the template")
         XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Journal").path))
         XCTAssertEqual(workspace.templateFiles(), [try VaultPath("Patterns/Day.md")])
+        XCTAssertTrue(workspace.hasTemplateFile)
     }
 
     /// The index knows a file by the spelling the disk has, so a note made at `inbox/New.md` was in no search, switcher or list.

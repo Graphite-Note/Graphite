@@ -6,8 +6,8 @@
  *              it also lists the headings and the commands behind ">" and ends a typed list with a search inside the notes.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -40,7 +40,7 @@ struct QuickSwitcher: View {
             .task {
                 // Only the phone's start rows offer New from Template, so only the phone lists the templates folder.
                 guard phone != nil else { return }
-                hasTemplates = workspace.preferences.isEnabled(.templates) && !workspace.templateFiles().isEmpty
+                hasTemplates = workspace.preferences.isEnabled(.templates) && workspace.hasTemplateFile
             }
             .task(id: query) {
                 guard !fieldMode.isCommands else { return } // Commands are listed at once, with no lookup.

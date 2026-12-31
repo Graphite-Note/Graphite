@@ -44,6 +44,7 @@ final class WorkspaceTemplatesVaultSwitchTests: XCTestCase {
         XCTAssertEqual(notes(in: nextVault), ["Welcome.md"], "Opening today's note is refused rather than run on defaults.")
         XCTAssertNotNil(workspace.errorMessage)
         XCTAssertEqual(workspace.templateFiles(), [], "No templates are offered while the Templates settings cannot be read.")
+        XCTAssertFalse(workspace.hasTemplateFile)
     }
 
     func testAVaultWhoseSettingsCanBeReadAgainHasItsTemplateAndDailyNoteActionsBack() async throws {

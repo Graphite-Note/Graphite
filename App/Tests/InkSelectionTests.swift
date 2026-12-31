@@ -496,7 +496,8 @@ final class InkSelectionTests: XCTestCase {
         selection.copySelection()
         let pasteboardDrawing = try PKDrawing(data: try XCTUnwrap(LassoPasteboard.pasteboard.data(forPasteboardType: PKAppleDrawingTypeIdentifier as String)))
         XCTAssertEqual(pasteboardDrawing.strokes.count, 1)
-        XCTAssertNotNil(LassoPasteboard.pasteboard.image)
+        try await waitUntil { LassoPasteboard.pasteboard.hasImages }
+        XCTAssertTrue(LassoPasteboard.hasInk, "The ink stays beside its picture.")
         // The place is in the canvas's points, which its zoom (`PDFPageOverlayView`) makes
         // larger than the drawing's.
         selection.pasteInk(at: CGPoint(x: 300 * canvas.zoomScale, y: 500 * canvas.zoomScale))
@@ -867,6 +868,34 @@ extension InkSelectionTests {
         XCTAssertNil(selection.shownLoopLayers)
     }
 
+    /// Copied ink can be pasted at once; its picture, which much ink holds the screen for, is made away from the main thread
+    /// and joins it, looks as the selection does, and never replaces what was copied after it.
+    func testCopiedInkCanBePastedAtOnceAndItsPictureFollows() async throws {
+        let (session, canvas, page) = try await openPageWithCanvas()
+        try await draw([stroke(from: CGPoint(x: 100, y: 200), to: CGPoint(x: 300, y: 200))], on: canvas, page: page, session: session)
+        canvas.selectsInk = true
+        let selection = canvas.inkSelection
+        selection.select([0])
+        let expectedPicture = try XCTUnwrap(selection.selectionPicture()?.pngData().flatMap(UIImage.init(data:)))
+
+        selection.copySelection()
+        guard case .ink(let strokes) = LassoPasteboard.content() else { return XCTFail("The ink is on the pasteboard at once.") }
+        XCTAssertEqual(strokes.count, 1)
+        try await waitUntil { LassoPasteboard.pasteboard.hasImages }
+        XCTAssertTrue(LassoPasteboard.hasInk)
+        XCTAssertTrue(LassoPasteboard.holdsCopyMadeHere)
+        let picture = try XCTUnwrap(LassoPasteboard.pasteboard.data(forPasteboardType: UTType.png.identifier).flatMap(UIImage.init(data:)))
+        XCTAssertEqual(picture.size, expectedPicture.size)
+        let middle = CGPoint(x: picture.size.width / 2, y: picture.size.height / 2)
+        XCTAssertEqual(try color(of: picture, at: middle).red, try color(of: expectedPicture, at: middle).red, accuracy: 0.02)
+
+        let copyOfPicture = LassoPasteboard.copy(LassoPasteboard.inkRepresentations(of: canvas.drawing), thenPicture: { expectedPicture })
+        LassoPasteboard.pasteboard.string = "Copied after the ink"
+        await copyOfPicture.value
+        XCTAssertEqual(LassoPasteboard.pasteboard.string, "Copied after the ink")
+        XCTAssertFalse(LassoPasteboard.pasteboard.hasImages)
+    }
+
     /// Take Screenshot copies the picture, in place of ink copied before, so Paste right after pastes the screenshot at
     /// the size of its area, with no Copy chosen in the share sheet (reported 2026-12-13, #410).
     func testTakeScreenshotCopiesThePictureSoPasteRightAfterPastesIt() async throws {
@@ -891,7 +920,7 @@ extension InkSelectionTests {
         Self.topmost(controller).dismiss(animated: false)
         try await waitUntil { !(Self.topmost(controller) is UIActivityViewController) }
 
-        XCTAssertFalse(LassoPasteboard.hasInk, "The screenshot takes the copied ink's place.")
+        try await waitUntil("the screenshot takes the copied ink's place") { !LassoPasteboard.hasInk }
         guard case .image(let copiedData) = LassoPasteboard.content() else { return XCTFail("Take Screenshot copies the picture.") }
         XCTAssertEqual(UIImage(data: copiedData)?.size, expectedPixels)
 
