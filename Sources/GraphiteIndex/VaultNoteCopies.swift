@@ -2,11 +2,12 @@
  * File: VaultNoteCopies.swift
  * ---------------------------
  * Layer: Index
- * Description: Reads notes and their resolved links for copies of the vault elsewhere, such as the PostgreSQL mirror.
+ * Description: Reads notes and their resolved links for copies of the vault elsewhere, as the separate
+ *              program PostgreSQL Mirror makes.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.5
- * Date: 30/12/2026
+ * Version: 0.6
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -40,8 +41,8 @@ public struct IndexedNote: Sendable {
     public let revision: String
 }
 
-/// Reads for copies of the vault kept elsewhere, such as the PostgreSQL Mirror: which notes
-/// changed, what each one holds, and where its links lead.
+/// Reads for copies of the vault kept elsewhere: which notes changed, what each one holds, and where its links lead.
+/// The app itself makes no such copy. The separate Mac program PostgreSQL Mirror does, with this module as a library.
 extension VaultIndex {
     /// Whether the path in `column` is a note's: the Markdown files (`DocumentKind.markdown`);
     /// attachments, canvases and bases are not copied. SQLite's `LIKE` ignores the case of

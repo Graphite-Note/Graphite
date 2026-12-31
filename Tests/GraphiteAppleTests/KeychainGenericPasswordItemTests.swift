@@ -2,7 +2,7 @@ import XCTest
 import Security
 @testable import GraphiteApple
 
-/// The one keychain item type behind the plugins' secrets and the PostgreSQL Mirror's password,
+/// The one keychain item type behind the plugins' secrets and the tokens of other note apps,
 /// on a service of its own so the test touches no item Graphite keeps.
 final class KeychainGenericPasswordItemTests: XCTestCase {
     func testAnItemIsWrittenOverReadBackAndRemoved() {

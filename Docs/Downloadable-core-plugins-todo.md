@@ -2,7 +2,7 @@
 
 Created: 2026-11-27.
 
-Status: Read Aloud left the app on 2026-12-22 (section 4); the rest is planned, nothing built. Issues: [#263](https://github.com/Graphite-Note/Graphite/issues/263) to [#267](https://github.com/Graphite-Note/Graphite/issues/267), one per section, linked under each heading.
+Status: Read Aloud left the app on 2026-12-22 (section 4) and the PostgreSQL Mirror on 2026-12-31, for a separate Mac program (section 3); the rest is planned, nothing built. Issues: [#263](https://github.com/Graphite-Note/Graphite/issues/263) to [#267](https://github.com/Graphite-Note/Graphite/issues/267), one per section, linked under each heading.
 
 ## Request
 
@@ -40,7 +40,7 @@ Proposed 2026-11-27, to be confirmed. The open choices are marked as such.
 4. **Lockdown Mode.** Where the web view runs no WebAssembly, the plugin's row in Core Plugins says so and names the way out (excluding Graphite in Lockdown Mode's web browsing settings, or importing on another device). Accepting this means a person in Lockdown Mode cannot import Goodnotes notebooks on that device, unlike the Notion import, whose linked copy stays. **Open:** accept this, or keep a linked copy of the notebook import as well.
 5. **Nothing already imported or mirrored depends on the plugin.** Deleting the notebook import leaves every imported notebook as it is. Deleting the mirror leaves the database as it is.
 6. **Every other core plugin stays in the app.** Bases, Canvas, Graph View, Map View, Templates, Daily Notes, Backlinks, Outline, Properties, Tags, Bookmarks and the rest are core plugins in Obsidian as well, are built on Apple's frameworks (MapKit, PencilKit, PDFKit) that cost the app nothing, and are already off with their switch. Moving them out would cost a boundary for no measurable saving.
-7. **Open: where the PostgreSQL Mirror goes** (section 3). Proposed: a separate Mac program in its own repository.
+7. **The PostgreSQL Mirror is a separate Mac program** in its own repository, `Graphite-Note/PostgreSQLMirror` (section 3, way A). Decided 2026-12-31.
 8. **Read Aloud leaves the app and is no download either** (section 4). Decided 2026-12-22: no work on it is planned, so it is removed whole instead of being made downloadable.
 9. **Open: the Notion importer.** Decided 2026-11-27 that its linked copy stays for Lockdown Mode. Under the rule of this request it would become a downloadable core plugin too, with decision 4's message.
 
@@ -74,17 +74,22 @@ Issue: [#264](https://github.com/Graphite-Note/Graphite/issues/264)
 
 Issue: [#265](https://github.com/Graphite-Note/Graphite/issues/265)
 
-Since 2026-12-23 the mirror has a client of its own over Network.framework, without SwiftNIO and BoringSSL (`App-size-todo.md` section 3), so it costs the app little while this is open, and either way out has less to carry.
+From 2026-12-23 the mirror had a client of its own over Network.framework, without SwiftNIO and BoringSSL (`App-size-todo.md` section 3), so either way out had less to carry.
 
-Two ways out, to be chosen:
+Two ways out, of which A was chosen on 2026-12-31:
 
 - **A, a separate Mac program** (proposed) in its own repository, `Graphite-Note/PostgreSQLMirror`: a small Mac program, signed and notarized, that watches the chosen vault folder and mirrors it with the PostgresNIO client it has today. It links `GraphiteCore` and `GraphiteIndex` from this repository, which then offers `GraphiteIndex` as a library. The app keeps no part of it on either platform. It keeps the database current while Graphite is closed, and an iPad's edits reach it through the vault's sync. On the iPad, Core Plugins says it runs on a Mac. It does not run on the iPad itself.
 - **B, a downloadable core plugin.** A PostgreSQL client in Swift compiled to WebAssembly, connected through a TCP and TLS connection the host would give it (`Network.framework`). It would run on the iPad too. Against it: the client written again without SwiftNIO, a web view running for as long as the mirror is on, Lockdown Mode, and a raw network connection given to downloaded code, which guideline 4.7 may count as a native interface given to the software.
 
-- [ ] A or B chosen.
-- [ ] For A: the repository, the program (vault folder, server, database, user, the password in the Keychain, a status in the menu bar), its tests moved from `GraphitePostgreSQLMirrorTests` and run against the PostgreSQL and PostGIS server used today.
-- [ ] For A: Core Plugins on the Mac links to the program's release, and the settings a device had are carried over (a shared Keychain group if the signing allows it, else asked once).
-- [ ] `GraphitePostgreSQLMirror`, PostgresNIO and its packages removed from `Package.swift`, both `Package.resolved` files and the Xcode project, and the app's size before and after recorded (section 5).
+- [x] A or B chosen.
+  Done 2026-12-31: A.
+- [x] For A: the repository, the program (vault folder, server, database, user, the password in the Keychain, a status in the menu bar), its tests moved from `GraphitePostgreSQLMirrorTests` and run against the PostgreSQL and PostGIS server used today.
+  Done 2026-12-31: [Graphite-Note/PostgreSQLMirror](https://github.com/Graphite-Note/PostgreSQLMirror), version 1.0 released, signed with Developer ID and notarized. Its 66 tests pass, 12 of them against PostgreSQL 18.7 with PostGIS 3.7.1. Not tried by hand: the folder chosen in its window, the menu, start at login and notes that are only in iCloud.
+- [x] For A: Core Plugins on the Mac links to the program's release, and the settings a device had are carried over (a shared Keychain group if the signing allows it, else asked once).
+  The app's side is built (2026-12-31): Settings › Core Plugins, on the Mac, the iPad and the iPhone, has a row that names the separate program and links to `https://github.com/Graphite-Note/PostgreSQLMirror/releases/latest`, only on a device where the mirror was turned on or a server was given (`FormerPostgreSQLMirror`). The settings and the password in the keychain stay on the device as they were. The program's [1.0](https://github.com/Graphite-Note/PostgreSQLMirror/releases/tag/v1.0) is behind the link. The program is another app, so it can read neither Graphite's preferences nor its keychain item, unless the signing gives both a shared group.
+  Done 2026-12-31: asked once. The program has no part in Graphite's settings, so the server and the password are entered there again, as its README says.
+- [x] `GraphitePostgreSQLMirror`, PostgresNIO and its packages removed from `Package.swift`, both `Package.resolved` files and the Xcode project, and the app's size before and after recorded (section 5).
+  Done 2026-12-31: PostgresNIO and its packages went on 2026-12-24, the module, its settings page, and its tests now. The local network reason of `Info.plist` names what still can reach a server on the person's network: web pages and pictures of notes, and community plugins. The last commit with them is 59da52cd. `GraphiteIndex` is a library product for the program, `GraphiteCore` was one already. Sizes: section 5. Tests and what is not checked: [Coverage.md](Coverage.md), "The PostgreSQL Mirror is a program of its own".
 - [ ] Checked on the Mac: a vault mirrored by the program, a note edited in Graphite on the iPad simulator reaching the database, QGIS reading the places.
 
 ## 4. Read Aloud out of the app
@@ -105,5 +110,6 @@ Issue: [#267](https://github.com/Graphite-Note/Graphite/issues/267)
 
 - [ ] Before any feature leaves: Release archives of iOS and the Mac measured (`scripts/archive-for-testflight.sh --archive-only`, `scripts/app-size-budget.py`): app, binary, resource bundles, launch to the first frame on the physical iPad and the Mac, and memory at rest with a vault open.
 - [ ] The same after each section, recorded here with the commit measured.
+  Section 3, 2026-12-31: the Mac app goes from 57.7 to 57.3 MB and its program from 52.8 to 52.4 MB, 0.38 MB less (Release archives of 37cf5a10 and of this change, arm64, unsigned, stripped as an archive is). The mirror's own client was small since 2026-12-24. The iOS app was not measured.
 - [ ] The size budget recorded again (`scripts/app-size-budget.py --record`) once the features are out, closing `Docs/App-size-todo.md`'s items that this work settles.
 - [ ] `Docs/Architecture.md`, `Docs/Coverage.md` and the Guide say where each feature now comes from.

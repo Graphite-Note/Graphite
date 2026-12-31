@@ -13,6 +13,19 @@ Last updated: 2026-12-31.
 - **Seen in the simulator:** the link in About on an iPhone, and the plugins' page and the browser on an iPhone and an iPad, with iOS 26.5.
 - **Not established:** the policy's page and the filled-in form on GitHub, which exist only once they are on `main`, and the pages on a Mac. A report needs a GitHub account.
 
+## The PostgreSQL Mirror is a program of its own: 2026-12-31
+
+[Downloadable-core-plugins-todo.md](Downloadable-core-plugins-todo.md) section 3 ([#265](https://github.com/Graphite-Note/Graphite/issues/265)) and [App-size-todo.md](App-size-todo.md) section 3 ([#216](https://github.com/Graphite-Note/Graphite/issues/216)). The last commit with the core plugin is 59da52cd.
+
+- **Removed:** the core plugin, its settings page, the module `GraphitePostgreSQLMirror` with its client, its tests, and the tests' server. Nothing in the app imports Network any more. The local network reason in `Info.plist` stays, for web pages and pictures of notes and for community plugins.
+- **Built:** a row at the end of Settings › Core Plugins, on a phone in Importing and Copying, that says the mirror is a separate program now and opens its download page. Only a device where it was turned on or a server was given has the row. The package offers `GraphiteIndex` as a library for the program.
+- **Stays on a device:** the mirror's name in the list of plugins turned on, the server's settings without the password, each vault's last copy until the vault is taken off the list, and the password in the keychain. Nothing in Graphite uses them but the row. The database stays as the last copy left it.
+- **Size:** the Mac app goes from 57.7 to 57.3 MB and its program from 52.8 to 52.4 MB, 0.38 MB less (Release archives of 37cf5a10 and of this change, arm64, unsigned, stripped as an archive is). The mirror's own client was small since 2026-12-24. The iOS app was not measured.
+- **Automated tests on macOS:** 878 package tests in groups, all pass: 393 of the index, 33 of the core, 5 of the keychain and 447 of the interface, among them `FormerPostgreSQLMirrorTests` (7: a device with old stored settings), `FormerPostgreSQLMirrorRowMacTests` and `VaultNoteCopiesTests` (2). The whole suite was not run.
+- **Hosted tests (iOS 27.2):** `SettingsOpeningHostedTests` (5, two of them of the row) and `SettingsPagesHostedTests` (15) pass in an iPad and an iPhone simulator.
+- **Seen:** the row in pictures of the Mac's, the iPad's and the iPhone's page.
+- **Not checked:** the link followed in the running app, an update of an installed app that had the plugin on, and the app beside the separate program.
+
 ## One history of Undo for a note on the iPad and the iPhone: 2026-12-31
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) section 54, HUNT-1874 ([#562](https://github.com/Graphite-Note/Graphite/issues/562)).

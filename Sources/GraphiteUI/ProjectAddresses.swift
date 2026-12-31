@@ -12,10 +12,11 @@
 import Foundation
 
 /// Where Graphite's source code, issue tracker and privacy policy live, for the welcome tour, the Guide and
-/// Settings › General › About.
+/// Settings › General › About, and the program that took the PostgreSQL Mirror's place, for Settings › Core Plugins.
 enum ProjectAddresses {
     static let sourceCode = URL(string: "https://github.com/Graphite-Note/Graphite")
     static let issues = URL(string: "https://github.com/Graphite-Note/Graphite/issues")
     /// `PRIVACY.md`, the same page App Store Connect links to.
     static let privacyPolicy = URL(string: "https://github.com/Graphite-Note/Graphite/blob/main/PRIVACY.md")
+    static let postgreSQLMirrorLatestRelease = URL(string: "https://github.com/Graphite-Note/PostgreSQLMirror/releases/latest")
 }

@@ -8,8 +8,8 @@
  *              the ones that compile GraphiteUI for size and with direct access to its types in Release.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.28
- * Date: 28/12/2026
+ * Version: 0.29
+ * Date: 31/12/2026
  */
 import PackageDescription
 
@@ -49,9 +49,7 @@ let package = Package(
         .target(name: "GraphiteIndex", dependencies: ["GraphiteCore", .product(name: "GRDB", package: "GRDB.swift")]),
         .target(name: "GraphiteApple", dependencies: ["GraphiteCore", .product(name: "NotebookImport", package: "NotebookImport"),
                                             .product(name: "SwiftDraw", package: "SwiftDraw")]),
-        // The PostgreSQL Mirror core plugin: a one-way copy of the index into a PostgreSQL database.
-        .target(name: "GraphitePostgreSQLMirror", dependencies: ["GraphiteCore", "GraphiteIndex"]),
-        .target(name: "GraphiteUI", dependencies: ["GraphiteCore", "GraphiteIndex", "GraphiteApple", "GraphitePostgreSQLMirror", .product(name: "Textual", package: "textual"),
+        .target(name: "GraphiteUI", dependencies: ["GraphiteCore", "GraphiteIndex", "GraphiteApple", .product(name: "Textual", package: "textual"),
                                           .product(name: "NotebookImport", package: "NotebookImport"),
                                           .product(name: "MermaidDiagrams", package: "MermaidDiagrams"),
                                           .product(name: "Importer", package: "Importer")],
@@ -82,7 +80,6 @@ let package = Package(
         .testTarget(name: "GraphiteAppleTests", dependencies: ["GraphiteApple", "GraphiteTestSupport", "GraphiteFixtures",
                                                           .product(name: "NotebookImport", package: "NotebookImport")]),
         .testTarget(name: "GraphiteCommandLineTests", dependencies: ["GraphiteCommandLine", "GraphiteCore", "GraphiteIndex", "GraphiteApple", "GraphiteTestSupport", "GraphiteFixtures"]),
-        .testTarget(name: "GraphitePostgreSQLMirrorTests", dependencies: ["GraphitePostgreSQLMirror", "GraphiteIndex", "GraphiteTestSupport"]),
         .testTarget(name: "GraphiteUITests", dependencies: ["GraphiteUI", "GraphiteCommandLine", "GraphiteTestSupport", "GraphiteFixtures", .product(name: "Textual", package: "textual"),
                                                        .product(name: "NotebookImport", package: "NotebookImport"),
                                                        .product(name: "MermaidDiagrams", package: "MermaidDiagrams"),

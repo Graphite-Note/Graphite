@@ -5,8 +5,8 @@
  * Description: What every window of the app shares, built once per process.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.24
- * Date: 30/12/2026
+ * Version: 0.25
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -163,7 +163,7 @@ public final class ProcessServices {
                     WorkspaceModel.foldsKey(for: vaultIdentifier), WorkspaceModel.noteViewsKey(for: vaultIdentifier),
                     WorkspaceModel.vaultNoteViewKey(for: vaultIdentifier), WorkspaceModel.linkedTasksKey(for: vaultIdentifier),
                     VideoDownloadRecords.keptDownloadsKey(for: vaultIdentifier), VideoDownloadRecords.lastUseDatesKey(for: vaultIdentifier),
-                    WrittenFolderIcons.defaultsKey(forVault: vaultIdentifier), MirroredVaultCopyStore.defaultsKey(forVault: vaultIdentifier)] {
+                    WrittenFolderIcons.defaultsKey(forVault: vaultIdentifier), FormerPostgreSQLMirror.lastCopyKey(forVault: vaultIdentifier)] {
             defaults.removeObject(forKey: key)
         }
         documentPlaceStore.forgetVault(vaultIdentifier)

@@ -75,7 +75,7 @@ final class GraphiteEntitlementsTests: XCTestCase {
     func testTheCameraMicrophonePhotoLibraryAddLocalNetworkLocationCalendarsAndRemindersReasonsStayInInformationPropertyList() throws {
         let information = try propertyList(named: "Info.plist")
         let usageDescriptionKeys = Set(information.keys.filter { key in key.hasSuffix("UsageDescription") })
-        // The local network reason is the PostgreSQL Mirror's, for a server on the person's network. The location
+        // The local network reason is for the web pages and pictures of notes and for community plugins. The location
         // reasons are the maps' (iOS reads the when-in-use one, the Mac the other); never "always". The calendars and
         // reminders reasons are the Calendar core plugin's, full access for reading.
         XCTAssertEqual(usageDescriptionKeys, ["NSCameraUsageDescription", "NSMicrophoneUsageDescription", "NSPhotoLibraryAddUsageDescription",

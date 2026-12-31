@@ -3,11 +3,12 @@
  * -----------------------------------
  * Layer: UI
  * Description: Settings › Core Plugins: a switch for each of Graphite's features that can be turned off, in one list on
- *              the iPad and the Mac and grouped by what they do on a phone.
+ *              the iPad and the Mac and grouped by what they do on a phone, and where the PostgreSQL Mirror went for a
+ *              device that used it.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.5
- * Date: 22/12/2026
+ * Version: 0.6
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -26,12 +27,16 @@ struct CorePluginsSettingsPage: View {
         Form {
             if isPhone {
                 ForEach(CorePluginGroup.allCases) { group in
-                    Section(group.title) { ForEach(group.plugins) { plugin in pluginSwitch(plugin) } }
+                    Section(group.title) {
+                        ForEach(group.plugins) { plugin in pluginSwitch(plugin) }
+                        if group == .importingAndCopying { formerPostgreSQLMirrorRow }
+                    }
                 }
                 Section {} footer: { footer }
             } else {
                 Section {
                     ForEach(CorePlugin.allCases) { plugin in pluginSwitch(plugin) }
+                    formerPostgreSQLMirrorRow
                 } footer: { footer }
             }
         }
@@ -59,19 +64,40 @@ struct CorePluginsSettingsPage: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-            } icon: { pluginIcon(plugin) }
-            // A phone at the accessibility text sizes drops the icon, as Settings' list does: beside it "Properties" and
-            // "Templates" broke in the middle and the summary started under the icon (checked 2026-12-02).
-            .labelStyle(SettingsRowLabelStyle(showsIcon: !(isPhone && dynamicTypeSize.isAccessibilitySize)))
+            } icon: { rowIcon(plugin.systemImage) }
+            .labelStyle(rowLabelStyle)
         }
+    }
+
+    /// Where the PostgreSQL Mirror went, only on a device where it was turned on or set up. The whole row is the link.
+    @ViewBuilder private var formerPostgreSQLMirrorRow: some View {
+        if preferences.hasUsedPostgreSQLMirror, let latestRelease = ProjectAddresses.postgreSQLMirrorLatestRelease {
+            Link(destination: latestRelease) {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(FormerPostgreSQLMirror.title).foregroundStyle(Color.primary)
+                        Text(FormerPostgreSQLMirror.explanation).font(.caption).foregroundStyle(Color.secondary)
+                        Text(FormerPostgreSQLMirror.linkTitle).font(.caption)
+                    }
+                    .multilineTextAlignment(.leading)
+                } icon: { rowIcon(FormerPostgreSQLMirror.systemImage) }
+                .labelStyle(rowLabelStyle)
+            }
+        }
+    }
+
+    /// A phone at the accessibility text sizes drops the icon, as Settings' list does: beside it "Properties" and
+    /// "Templates" broke in the middle and the summary started under the icon (checked 2026-12-02).
+    private var rowLabelStyle: SettingsRowLabelStyle {
+        SettingsRowLabelStyle(showsIcon: !(isPhone && dynamicTypeSize.isAccessibilitySize))
     }
 
     /// The Mac's form gives each icon its own width, so the titles beside them did not line up (seen 2026-12-22); there every
     /// icon takes the width of the widest, Word Count's. The lists of the iPad and the iPhone line them up themselves.
-    private func pluginIcon(_ plugin: CorePlugin) -> some View {
-        let icon = Image(systemName: plugin.systemImage)
+    private func rowIcon(_ systemImage: String) -> some View {
+        let icon = Image(systemName: systemImage)
         #if os(macOS)
-        return icon.frame(width: 22)
+        return icon.frame(width: 22).foregroundStyle(Color.primary) // A link would draw it in the accent color, unlike the switches' icons.
         #else
         return icon
         #endif

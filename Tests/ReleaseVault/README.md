@@ -321,7 +321,6 @@ Every feature Graphite has, from `Docs/Architecture.md`, `Docs/Coverage.md`, `Do
 | Canvas | `Canvas/` |
 | Goodnotes and Notability Import | `Notebooks/`, `Imports/` |
 | Audio Recorder (and video recording) | not in the vault: a recording is an audio or video file, which could play, and recording needs the microphone or camera (RecordingControllerAudioFormatTests, VideoRecordingTests, RecordingRecoveryTests) |
-| PostgreSQL Mirror | not in the vault: it needs a database server (PostgreSQLMirrorServerTests, PostgreSQLMirrorSafetyTests) |
 
 ### Community plugins
 

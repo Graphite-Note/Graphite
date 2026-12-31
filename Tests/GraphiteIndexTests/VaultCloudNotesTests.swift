@@ -101,7 +101,7 @@ final class VaultCloudNotesTests: XCTestCase {
         XCTAssertEqual(askedFor.withLock { names in names }, ["Recipes.base"])
     }
 
-    /// A copy of the vault, such as the PostgreSQL Mirror, holds each of its notes, and `.markdown` is a note's extension too.
+    /// A copy of the vault, such as the separate program PostgreSQL Mirror makes, holds each of its notes, and `.markdown` is a note's extension too.
     func testNotesOfBothExtensionsAreCopiedWithTheirLinks() async throws {
         let vault = try TemporaryVault.make(prefix: "CopiedNotesVault", for: self).root
         for name in ["Paris.md", "Lyon.markdown"] {

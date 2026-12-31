@@ -6,8 +6,8 @@
  *              defaults and symbols.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.8
- * Date: 23/12/2026
+ * Version: 0.9
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -17,7 +17,7 @@ enum CorePlugin: String, CaseIterable, Identifiable, Codable {
     case backlinks, outgoingLinks, outline, properties, tags, wordCount
     case colors, drawings, audioRecorder, bases, slashCommands
     case templates, dailyNotes, calendar, calendarCopy, footnotes, fileRecovery, bookmarks, graph, map, canvas, notebookImport
-    case postgreSQLMirror, pagePreview, slides, pageLook, mathSnippets, recordingTranscripts
+    case pagePreview, slides, pageLook, mathSnippets, recordingTranscripts
     /// Named for Notion alone in the preferences, which it read first.
     case noteAppImport = "notionImport"
 
@@ -48,7 +48,6 @@ enum CorePlugin: String, CaseIterable, Identifiable, Codable {
         case .canvas: "Canvas"
         case .notebookImport: "Goodnotes and Notability Import"
         case .noteAppImport: "Import from Other Apps"
-        case .postgreSQLMirror: "PostgreSQL Mirror"
         case .pagePreview: "Page Preview"
         case .slides: "Slides"
         case .pageLook: "Icons, Banners and Columns"
@@ -90,9 +89,6 @@ enum CorePlugin: String, CaseIterable, Identifiable, Codable {
         case .graph: "Draws the vault's notes and links, and each note's neighborhood in the right sidebar."
         case .map: "Places notes with a coordinates property on Apple's map, and the open note's linked places in the right sidebar."
         case .canvas: "Opens .canvas files as boards of cards and connections, to read and to edit."
-        case .postgreSQLMirror:
-            "Copies the notes, their properties, tags, links and places into a PostgreSQL database, to query them in QGIS or other apps. "
-                + "The notes themselves are never changed."
         case .notebookImport:
             "Turns Goodnotes and Notability notebooks into PDFs with editable handwriting when they are imported. Off, they are copied as they are."
         case .noteAppImport:
@@ -112,12 +108,12 @@ enum CorePlugin: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// Whether the plugin is on until the person turns it off. The PostgreSQL Mirror sends the vault's notes to a server,
-    /// which only the person can choose to do. Math Snippets changes what is typed, so it is chosen too.
+    /// Whether the plugin is on until the person turns it off. Calendar Copy writes the person's
+    /// calendars, which only the person can choose. Math Snippets changes what is typed, so it is chosen too.
     /// Recording Transcripts writes notes and needs the system's speech models, some of which are downloaded.
     var isEnabledByDefault: Bool {
         switch self {
-        case .postgreSQLMirror, .calendarCopy, .mathSnippets, .recordingTranscripts: false
+        case .calendarCopy, .mathSnippets, .recordingTranscripts: false
         case .backlinks, .outgoingLinks, .outline, .properties, .tags, .wordCount, .colors, .drawings, .audioRecorder,
              .bases, .templates, .dailyNotes, .calendar, .footnotes, .fileRecovery, .bookmarks, .graph, .map, .canvas, .notebookImport, .pagePreview,
              .slides, .slashCommands, .pageLook, .noteAppImport: true
@@ -149,7 +145,6 @@ enum CorePlugin: String, CaseIterable, Identifiable, Codable {
         case .canvas: "rectangle.3.group"
         case .notebookImport: "square.and.arrow.down.on.square"
         case .noteAppImport: "tray.and.arrow.down"
-        case .postgreSQLMirror: "cylinder.split.1x2"
         case .pagePreview: "doc.text.magnifyingglass"
         case .slides: "play.rectangle"
         case .pageLook: "face.smiling"
