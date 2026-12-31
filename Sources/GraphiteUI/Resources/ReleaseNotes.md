@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-31 10:12
+
+- Changed: Deleting a folder with many notes is much quicker, and each note is still kept in File Recovery first.
+- Changed: The map keeps the pins that still match while you type in its filter.
+
 ### 2026-12-31 09:20
 
 - Fixed [iPad]: A note open on both sides of a split has one Undo: it takes back the last change, whichever side made it.
