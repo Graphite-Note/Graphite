@@ -174,7 +174,7 @@ Some of what got faster since 21 December 2026:
 | Opening a PDF on the Mac | 257 ms | 112 ms |
 | Deleting 30 separate pages of a written notebook of 60, the copy kept for Undo, on the Mac | 143 and 156 s | 16 s |
 
-Notes with big tables, splits, canvases, formulas, bases, the graph, the quick switcher and the first reading of a vault got faster too. [Speed improvements](Docs/Speed-improvements.md) lists all of it with the figures, and what got slower.
+Notes with big tables, splits, canvases, formulas, bases, the graph, the map's filter, the quick switcher, scans, exporting a note to PDF, deleting a folder and the first reading of a vault got faster too. [Speed improvements](Docs/Speed-improvements.md) lists all of it with the figures, and what got slower.
 
 <sub>Medians, before and after in turns on one Mac. The iPhone and iPad figures are from simulators, not devices.</sub>
 
