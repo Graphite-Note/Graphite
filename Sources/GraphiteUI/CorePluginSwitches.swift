@@ -40,10 +40,12 @@ struct CorePluginSwitches: Equatable {
     }
 
     /// Writes both sets as sorted raw values, the encoding `GraphiteDisabledCorePlugins` has
-    /// always had (`ST-04`).
+    /// always had (`ST-04`). The PostgreSQL Mirror's name stays in the list of plugins turned on: it is no core plugin any
+    /// more, and Settings tells a device that lists it where it went.
     func store(in defaults: UserDefaults) {
+        let formerNames = FormerPostgreSQLMirror.wasTurnedOn(accordingTo: defaults) ? [FormerPostgreSQLMirror.pluginName] : []
         defaults.set(turnedOff.map(\.rawValue).sorted(), forKey: Self.turnedOffKey)
-        defaults.set(turnedOn.map(\.rawValue).sorted(), forKey: Self.turnedOnKey)
+        defaults.set((turnedOn.map(\.rawValue) + formerNames).sorted(), forKey: Self.turnedOnKey)
     }
 
     private static func plugins(storedUnder key: String, in defaults: UserDefaults) -> Set<CorePlugin> {

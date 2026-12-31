@@ -89,7 +89,7 @@ Community plugin installation and the compatibility runtime began on 2026-10-10,
 
 ## Copies for other applications
 
-At both maintainers' request (2026-10-17), a PostgreSQL Mirror core plugin copies the vault's notes, with their properties, tags, aliases, links and places, into a PostgreSQL database the user chooses, so other applications such as QGIS can query them as objects. It is off until the user turns it on and gives a server. It copies one way only and never writes the vault: the database is derived data, like the search index, and can be emptied and rebuilt from the vault at any time. Copying runs off the main thread and must not slow editing.
+At both maintainers' request (2026-10-17), the PostgreSQL Mirror copies the vault's notes, with their properties, tags, aliases, links and places, into a PostgreSQL database the user chooses, so other applications such as QGIS can query them as objects. Since 2026-12-31 it is a separate Mac program (`Graphite-Note/PostgreSQLMirror`), not a part of Graphite: the app neither contains nor needs it, and the program reads the vault's ordinary files. It copies one way only and never writes the vault: the database is derived data, like the search index, and can be emptied and rebuilt from the vault at any time.
 
 ## Definition of success
 

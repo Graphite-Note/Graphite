@@ -6,8 +6,8 @@
  *              stores it hands out (the library, new notebooks, Export to PDF).
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.37
- * Date: 23/12/2026
+ * Version: 0.38
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -16,7 +16,6 @@ import SwiftUI
 import GraphiteCore
 import GraphiteApple
 import GraphiteIndex
-import GraphitePostgreSQLMirror
 
 /// How a note opens and is edited, matching Obsidian's three views.
 enum NoteViewMode: String, CaseIterable, Identifiable, Codable {
@@ -101,7 +100,6 @@ final class GraphitePreferences {
         static let drawingFormat = "GraphiteDrawingFormat"
         static let drawingBackground = "GraphiteDrawingBackground"
         static let usesReadableLineLength = "GraphiteUsesReadableLineLength"
-        static let postgreSQLMirrorConfiguration = "GraphitePostgreSQLMirrorConfiguration"
         static let defaultNoteView = "GraphiteDefaultNoteView"
         static let defaultEditingMode = "GraphiteDefaultEditingMode"
         static let noteViewMemory = "GraphiteNoteViewMemory"
@@ -189,10 +187,6 @@ final class GraphitePreferences {
     /// Which core plugins are on (`GraphiteDisabledCorePlugins` and `GraphiteEnabledCorePlugins`).
     private(set) var corePluginSwitches: CorePluginSwitches {
         didSet { corePluginSwitches.store(in: defaults) }
-    }
-    /// The PostgreSQL Mirror's server, on this device; its password is in the keychain (`PostgreSQLPasswordStore`).
-    var postgreSQLMirrorConfiguration: PostgreSQLMirrorConfiguration {
-        didSet { defaults.set(try? JSONEncoder().encode(postgreSQLMirrorConfiguration), forKey: Key.postgreSQLMirrorConfiguration) } // Plain values encode.
     }
     var defaultNoteView: DefaultNoteView { didSet { defaults.set(defaultNoteView.rawValue, forKey: Key.defaultNoteView) } }
     var defaultEditingMode: EditingMode { didSet { defaults.set(defaultEditingMode.rawValue, forKey: Key.defaultEditingMode) } }
@@ -372,7 +366,6 @@ final class GraphitePreferences {
         pencilToolbarStyle = defaults.string(forKey: Key.pencilToolbarStyle).flatMap(PencilToolbarStyle.init(rawValue:)) ?? .floating
         usesReadableLineLength = defaults.object(forKey: Key.usesReadableLineLength) as? Bool ?? true
         corePluginSwitches = CorePluginSwitches(storedIn: defaults)
-        postgreSQLMirrorConfiguration = Self.storedPostgreSQLMirrorConfiguration(in: defaults)
         defaultNoteView = defaults.string(forKey: Key.defaultNoteView).flatMap(DefaultNoteView.init(rawValue:)) ?? .editing
         defaultEditingMode = defaults.string(forKey: Key.defaultEditingMode).flatMap(EditingMode.init(rawValue:)) ?? .livePreview
         noteViewMemory = defaults.string(forKey: Key.noteViewMemory).flatMap(NoteViewMemory.init(rawValue:)) ?? .perNote
@@ -429,12 +422,8 @@ final class GraphitePreferences {
 
     func isEnabled(_ plugin: CorePlugin) -> Bool { corePluginSwitches.isEnabled(plugin) }
 
-    /// The mirror's server as this device stored it; empty when none is stored.
-    private static func storedPostgreSQLMirrorConfiguration(in defaults: UserDefaults) -> PostgreSQLMirrorConfiguration {
-        guard let data = defaults.data(forKey: Key.postgreSQLMirrorConfiguration) else { return PostgreSQLMirrorConfiguration() }
-        let stored = try? JSONDecoder().decode(PostgreSQLMirrorConfiguration.self, from: data) // Unreadable settings start empty again.
-        return stored ?? PostgreSQLMirrorConfiguration()
-    }
+    /// Whether the PostgreSQL Mirror was turned on or set up on this device while it was a core plugin.
+    var hasUsedPostgreSQLMirror: Bool { FormerPostgreSQLMirror.wasUsed(accordingTo: defaults) }
 
     /// A file's name as lists and the title bar show it: with its extension, or, when
     /// extensions are hidden, without `.md` (other files keep theirs, as in Obsidian).

@@ -7,8 +7,8 @@
  *              display, sidebar or Markdown syntax.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.6
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -37,7 +37,7 @@ enum CorePluginGroup: CaseIterable, Identifiable {
         case .organizing: [.tags, .bookmarks, .dailyNotes, .calendar, .calendarCopy, .bases, .fileRecovery]
         case .linksAndViews: [.backlinks, .outgoingLinks, .outline, .pagePreview, .graph, .map, .canvas, .slides]
         case .media: [.drawings, .audioRecorder, .recordingTranscripts]
-        case .importingAndCopying: [.notebookImport, .noteAppImport, .postgreSQLMirror]
+        case .importingAndCopying: [.notebookImport, .noteAppImport]
         }
     }
 
@@ -55,7 +55,7 @@ extension CorePlugin {
         case .pageLook: "Emoji, Banners and Columns"
         case .backlinks, .outgoingLinks, .outline, .properties, .tags, .wordCount, .colors, .audioRecorder, .bases, .slashCommands,
              .templates, .dailyNotes, .calendar, .calendarCopy, .footnotes, .fileRecovery, .bookmarks, .graph, .map, .canvas, .notebookImport,
-             .postgreSQLMirror, .pagePreview, .slides, .noteAppImport, .mathSnippets, .recordingTranscripts: title
+             .pagePreview, .slides, .noteAppImport, .mathSnippets, .recordingTranscripts: title
         }
     }
 
@@ -86,7 +86,6 @@ extension CorePlugin {
         case .graph: "Draws your notes and the links between them."
         case .map: "Puts notes that have a place on a map."
         case .canvas: "Opens canvases: boards of cards joined by arrows."
-        case .postgreSQLMirror: "Copies notes into a PostgreSQL database for other apps to read. Your notes are not changed."
         case .notebookImport: "Turns Goodnotes and Notability notebooks into PDFs when they are imported."
         case .noteAppImport: "Imports notes from Notion, Evernote, Bear, Google Keep and other apps, with their files."
         case .pagePreview: "Shows a note when you touch and hold a link to it."

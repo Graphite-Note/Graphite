@@ -2,11 +2,12 @@
  * File: SettingsOpeningHostedTests.swift
  * --------------------------------------
  * Layer: Tests
- * Description: Hosted tests of what Settings opens on, the sheets that fit a phone and a page that keeps what was typed.
+ * Description: Hosted tests of what Settings opens on, the sheets that fit a phone, and the row that says where the
+ *              PostgreSQL Mirror went.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 31/12/2026
  */
 
 #if os(iOS)
@@ -109,26 +110,45 @@ final class SettingsOpeningHostedTests: SettingsHostedTestCase {
         XCTAssertNotEqual(workspace.currentVaultIdentifier, firstVault)
     }
 
-    // MARK: HUNT-254: what is typed is kept
+    // MARK: The PostgreSQL Mirror, a separate program since 2026-12-31
 
-    func testPostgreSQLMirrorSettingsTypedAreKeptWhenThePageIsLeftWithoutSaving() async throws {
-        guard !isPhone else { return }
-        let workspace = device.makeWorkspace()
-        workspace.setCorePluginEnabled(.postgreSQLMirror, true)
-        let controller = try host(SettingsView(workspace: workspace) {})
-        await tap(try await element(in: controller, "PostgreSQL Mirror row") { $0.accessibilityLabel == "PostgreSQL Mirror" })
-        var addressField: UITextField?
-        try await waitUntil("the Address field", timeoutSeconds: 10) {
-            addressField = self.textFields(in: controller.view).first { field in field.placeholder == "localhost or db.example.org" }
-            return addressField != nil
+    func testADeviceThatHadThePostgreSQLMirrorOnReadsWhereItWent() async throws {
+        device.defaults.set(["postgreSQLMirror"], forKey: "GraphiteEnabledCorePlugins")
+        device.defaults.set(Data(#"{"host":"db.example.org","port":5432,"databaseName":"notes","userName":"student","schemaName":"graphite","transportSecurity":"preferred"}"#.utf8),
+                            forKey: "GraphitePostgreSQLMirrorConfiguration")
+        let controller = try await corePluginsPage()
+
+        let row = try await elementOnScreen(in: controller, "the PostgreSQL Mirror row") { object in
+            self.texts(of: object).contains { text in text.contains("PostgreSQL Mirror") }
         }
-        let field = try XCTUnwrap(addressField)
-        field.text = "db.example.org"
-        field.sendActions(for: .editingChanged)
+        attachWhatIsOnScreen(in: controller, named: "the PostgreSQL Mirror row")
+        XCTAssertTrue(texts(of: row).contains { text in text.contains("which runs on a Mac") }, "\(texts(of: row))")
+        XCTAssertTrue(row.accessibilityTraits.contains(.link) || row.accessibilityTraits.contains(.button), "The row opens the download page.")
+        XCTAssertGreaterThanOrEqual(row.accessibilityFrame.height, 44)
+    }
 
-        await tap(try await element(in: controller, "Editor row") { $0.accessibilityLabel == "Editor" })
+    func testADeviceThatNeverHadThePostgreSQLMirrorOnReadsNothingOfIt() async throws {
+        let controller = try await corePluginsPage()
 
-        try await waitUntil("the address is kept", timeoutSeconds: 10) { workspace.preferences.postgreSQLMirrorConfiguration.host == "db.example.org" }
+        // Looked for at every place of the page: the list builds the rows near the screen only.
+        try await waitUntil("the end of the page", timeoutSeconds: 40, pollingIntervalSeconds: 0.2) {
+            XCTAssertNil(self.find(in: controller) { object in self.texts(of: object).contains { text in text.contains("PostgreSQL") } })
+            return !self.scrollDown(in: controller)
+        }
+    }
+
+    private func texts(of object: NSObject) -> [String] {
+        [object.accessibilityLabel, object.accessibilityValue].compactMap { $0 }
+    }
+
+    /// Settings › Core Plugins, which a phone lists as Turn On or Off.
+    private func corePluginsPage() async throws -> UIViewController {
+        let controller = try host(SettingsView(workspace: device.makeWorkspace()) {})
+        let rowName = isPhone ? "Turn On or Off" : "Core Plugins"
+        await tap(try await elementScrolling(in: controller, "\(rowName) row") { $0.accessibilityLabel == rowName })
+        // A plugin on both screens' pages, whose name no row of the list beside it has: it has no options page.
+        _ = try await elementScrolling(in: controller, "the page") { object in self.texts(of: object).contains { text in text.contains("Word Count") } }
+        return controller
     }
 }
 

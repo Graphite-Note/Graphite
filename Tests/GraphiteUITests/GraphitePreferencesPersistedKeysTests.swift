@@ -6,8 +6,8 @@
  *              which settings saved by earlier builds are read back through.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.17
- * Date: 22/12/2026
+ * Version: 0.18
+ * Date: 31/12/2026
  */
 
 import XCTest
@@ -368,7 +368,6 @@ final class GraphitePreferencesPersistedKeysTests: XCTestCase {
         XCTAssertEqual(CorePlugin.allCases.map(\.rawValue), [
             "backlinks", "outgoingLinks", "outline", "properties", "tags", "wordCount", "colors", "drawings", "audioRecorder",
             "bases", "slashCommands", "templates", "dailyNotes", "calendar", "calendarCopy", "footnotes", "fileRecovery", "bookmarks", "graph", "map", "canvas", "notebookImport",
-            "postgreSQLMirror",
             "pagePreview",
             "slides", "pageLook",
             "mathSnippets",

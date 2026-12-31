@@ -130,7 +130,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Record lectures as ordinary video files in your selected vault, and take photos of the board or a page for your notes, and scan paper documents into PDFs.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Graphite connects to the PostgreSQL server you set up in Settings › PostgreSQL Mirror, to copy your notes into it.</string>
+	<string>Notes can show pages and pictures from servers on your own network, and community plugins you turn on can connect to them.</string>
 	<key>NSLocationUsageDescription</key>
 	<string>The map centers on where you are when you use its location button. Your location is not stored or sent anywhere.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

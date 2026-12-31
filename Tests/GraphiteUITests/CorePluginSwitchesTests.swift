@@ -6,8 +6,8 @@
  *              plugin Graphite no longer has.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.6
- * Date: 24/12/2026
+ * Version: 0.7
+ * Date: 31/12/2026
  */
 
 import XCTest
@@ -29,23 +29,22 @@ final class CorePluginSwitchesTests: XCTestCase {
         device = nil
     }
 
-    func testAFreshDeviceHasThePostgreSQLMirrorCalendarCopyAndMathSnippetsOffAndEveryOtherPluginOn() {
+    func testAFreshDeviceHasCalendarCopyAndMathSnippetsOffAndEveryOtherPluginOn() {
         let preferences = device.makeServices().preferences
 
-        XCTAssertFalse(preferences.isEnabled(.postgreSQLMirror))
         XCTAssertFalse(preferences.isEnabled(.calendarCopy))
         XCTAssertFalse(preferences.isEnabled(.mathSnippets))
         XCTAssertFalse(preferences.isEnabled(.recordingTranscripts))
-        for plugin in CorePlugin.allCases where ![.postgreSQLMirror, .calendarCopy, .mathSnippets, .recordingTranscripts].contains(plugin) {
+        for plugin in CorePlugin.allCases where ![.calendarCopy, .mathSnippets, .recordingTranscripts].contains(plugin) {
             XCTAssertTrue(preferences.isEnabled(plugin), "\(plugin.rawValue) is on until it is turned off.")
         }
     }
 
-    func testOnlyThePostgreSQLMirrorCalendarCopyMathSnippetsAndTranscriptsAreOffByDefault() {
+    func testOnlyCalendarCopyMathSnippetsAndTranscriptsAreOffByDefault() {
         let offByDefault = CorePlugin.allCases.filter { plugin in !plugin.isEnabledByDefault }
 
-        XCTAssertEqual(offByDefault, [.calendarCopy, .postgreSQLMirror, .mathSnippets, .recordingTranscripts],
-                       "The mirror sends notes to a server, and Calendar Copy writes the person's calendars, only once the person turns them on.")
+        XCTAssertEqual(offByDefault, [.calendarCopy, .mathSnippets, .recordingTranscripts],
+                       "Calendar Copy writes the person's calendars only once the person turns it on.")
     }
 
     func testTurningMathSnippetsOnStoresItInTheEnabledListAndAnotherLaunchReadsItBack() {

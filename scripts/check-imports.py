@@ -2,7 +2,7 @@
 """The import rules of Docs/solid/rewrite-foundations.md section 3.2 and 3.3, applied to today's module folders.
 
 Today's modules are the folders under Sources/ (GraphiteCore, GraphiteIndex, GraphiteApple,
-GraphitePostgreSQLMirror, GraphiteUI, GraphiteBenchmarks, GraphiteCommandLine) and the app target (App/*.swift). Each module has a row below, taken from the section 3.2 table:
+GraphiteUI, GraphiteBenchmarks, GraphiteCommandLine) and the app target (App/*.swift). Each module has a row below, taken from the section 3.2 table:
 the Graphite modules it may import and the frameworks it may import. The script reads the `import` lines of every Swift
 file (comments and strings removed) and reports:
 
@@ -76,16 +76,9 @@ MODULE_ROWS = {
                        "SwiftDraw", "Photos", "Speech"},
         "allows_runtime": True,
     },
-    "GraphitePostgreSQLMirror": {
-        # The PostgreSQL Mirror core plugin: a one-way copy of the index into a PostgreSQL database (section 3.2, added 2026-10-22).
-        "folders": ["Sources/GraphitePostgreSQLMirror"],
-        "modules": {"GraphiteCore", "GraphiteIndex"},
-        "frameworks": {"Network", "Security"},
-        "allows_runtime": True,
-    },
     "GraphiteUI": {
         "folders": ["Sources/GraphiteUI"],
-        "modules": {"GraphiteCore", "GraphiteIndex", "GraphiteApple", "GraphitePostgreSQLMirror"},
+        "modules": {"GraphiteCore", "GraphiteIndex", "GraphiteApple"},
         "frameworks": {"SwiftUI", "UIKit", "AppKit", "Textual", "PDFKit", "PencilKit", "WebKit", "MapKit", "AVFoundation", "MediaPlayer",
                        "VisionKit", "PhotosUI", "UniformTypeIdentifiers", "IOSurface", "GameController",
                        "TipKit",  # TipKit: the getting-started tour's popovers (GettingStartedTour.swift).

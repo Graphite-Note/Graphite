@@ -5,7 +5,7 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.191
+ * Version: 0.192
  * Date: 31/12/2026
  */
 
@@ -279,13 +279,10 @@ final class WorkspaceModel {
     var drawingVersion = 0
     /// How many times each picture, PDF, canvas or media file changed, which an embed of it is drawn again for alone.
     @ObservationIgnored let embeddedFileChanges = EmbeddedFileChanges()
-    /// Changes after the index takes in new file contents, so open bases run again, and the
-    /// PostgreSQL Mirror copies the changes.
+    /// Changes after the index takes in new file contents, so open bases run again, and
+    /// Calendar Copy copies the changes.
     var indexVersion = 0 {
-        didSet {
-            schedulePostgreSQLMirrorCopy()
-            scheduleCalendarCopy()
-        }
+        didSet { scheduleCalendarCopy() }
     }
     /// The property names, values and tags that typing suggests (`PropertySuggestions`).
     @ObservationIgnored private(set) lazy var suggestionLists = makeSuggestionLists()
@@ -373,8 +370,6 @@ final class WorkspaceModel {
         set { activeDocument.headingScrollRequest = newValue }
     }
     let preferences: GraphitePreferences
-    /// The PostgreSQL Mirror core plugin's copies of the open vault.
-    let postgreSQLMirror: PostgreSQLMirrorController
     /// The Calendar Copy core plugin's copies of the open vault into Apple Calendar.
     let calendarCopy: CalendarCopyController
     let recording = RecordingController()
@@ -479,7 +474,6 @@ final class WorkspaceModel {
         fileUndo = FileUndoModel(clock: clock)
         outsideMoves = OutsideMoves(clock: clock)
         documentsOnTheirWay = DocumentsOnTheirWay(clock: clock)
-        postgreSQLMirror = PostgreSQLMirrorController(clock: clock, copyStore: MirroredVaultCopyStore(defaults: processServices.defaults))
         calendarCopy = CalendarCopyController(clock: clock, store: processServices.calendarCopyStore, defaults: processServices.defaults)
         self.processServices = processServices
         deviceDefaults = processServices.defaults
@@ -509,10 +503,7 @@ final class WorkspaceModel {
 
     /// This window's part of a core plugin's switch.
     private func runCorePlugin(_ plugin: CorePlugin, _ isEnabled: Bool) {
-        if plugin == .postgreSQLMirror {
-            // The mirror copies once turned on (when set up) and stops once turned off.
-            if isEnabled { copyToPostgreSQLMirrorNow() } else { postgreSQLMirror.stop() }
-        } else if plugin == .calendarCopy {
+        if plugin == .calendarCopy {
             // Copies once turned on (when a base is chosen, asking for access) and stops once turned off; the calendar stays.
             if isEnabled { copyToCalendarNow() } else { calendarCopy.stop() }
         } else if plugin == .mathSnippets, !isEnabled {
@@ -881,7 +872,6 @@ final class WorkspaceModel {
         markdownEditorRetention.discardHiddenEditors()
         wholeVaultReadings.forgetVault()
         // The vault being left is not copied any longer; the next one is, once the index has read it.
-        postgreSQLMirror.leaveVault()
         calendarCopy.leaveVault()
         embeddedBaseModelCache = EmbeddedBaseModelCache()
         // `expandedFolders` is replaced once the new vault is current: clearing it here would
@@ -1172,7 +1162,6 @@ final class WorkspaceModel {
     private func letGoOfVaultOfClosedWindow() {
         markdownEditorRetention.stopKeepingEditors()
         stopVideoOffloadPasses()
-        postgreSQLMirror.stop()
         recordingTranscripts.stop()
         monitor?.stop(); monitor = nil
         externalChanges.stopWaiting()

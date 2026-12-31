@@ -5,8 +5,8 @@
  * Description: Settings laid out like Obsidian's: a list of options and one page per area or plugin.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.71
- * Date: 29/12/2026
+ * Version: 0.72
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -72,7 +72,7 @@ struct SettingsView: View {
 
     /// Plugins that have options of their own, like Obsidian's plugin tabs.
     private static let configurablePlugins: [CorePlugin] = [.colors, .drawings, .audioRecorder, .templates, .dailyNotes, .properties,
-                                                            .calendar, .calendarCopy, .fileRecovery, .postgreSQLMirror, .mathSnippets, .recordingTranscripts]
+                                                            .calendar, .calendarCopy, .fileRecovery, .mathSnippets, .recordingTranscripts]
 
     /// The plugin pages the sidebar's Core Plugins section lists: those of the plugins that
     /// are on, as in Obsidian.
@@ -270,8 +270,6 @@ struct SettingsView: View {
         case .plugin(.calendar): CalendarSettingsPage(actions: workspace.calendarSettingsActions(), vaultRoot: workspace.folderAccess?.root)
         case .plugin(.calendarCopy): workspace.calendarCopySettingsPage()
         case .plugin(.fileRecovery): FileRecoverySettingsPage(workspace: workspace, preferences: workspace.preferences) { dismiss() }
-        case .plugin(.postgreSQLMirror):
-            PostgreSQLMirrorSettingsPage(mirror: workspace.postgreSQLMirror, preferences: workspace.preferences, copyNow: workspace.copyToPostgreSQLMirrorNow)
         case .plugin(.mathSnippets): MathSnippetSettingsPage(library: workspace.mathSnippets)
         case .plugin(.recordingTranscripts):
             RecordingTranscriptsSettingsPage(preferences: workspace.processServices.recordingTranscriptPreferences,
