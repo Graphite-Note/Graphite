@@ -7,7 +7,7 @@
  *
  * Authors: Bahey Shalash
  * Version: 0.2
- * Date: 29/12/2026
+ * Date: 31/12/2026
  */
 
 #if os(macOS)
@@ -109,6 +109,24 @@ final class MacPropertyRowDropTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: shown.vault.appendingPathComponent("Beach.png").path))
         XCTAssertFalse(shown.session.text.contains("![["), "Linked in the property, not embedded in the note.")
         XCTAssertFalse(try drop(onRow: 1, of: shown).wasTaken, "A number takes no picture.")
+    }
+
+    /// A picture of a web page has its address beside it on the pasteboard, and SwiftUI's item provider for it loaded nothing:
+    /// the property stayed as it was, with a banner.
+    func testAPictureOfAWebPageIsSavedAndLinked() async throws {
+        let shown = try await showPanel(properties: "cover:")
+        let pageBitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8, bitsPerSample: 8, samplesPerPixel: 4,
+                                                        hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        let picture = try XCTUnwrap(pageBitmap.representation(using: .png, properties: [:]))
+        let pictureOfPage = NSPasteboardItem()
+        pictureOfPage.setData(picture, forType: .png)
+        pictureOfPage.setString("https://example.com/pictures/Lighthouse.png", forType: .URL)
+        pictureOfPage.setString("<img src=\"https://example.com/pictures/Lighthouse.png\">", forType: .html)
+        shown.pasteboard.clearContents()
+        XCTAssertTrue(shown.pasteboard.writeObjects([pictureOfPage]))
+        XCTAssertTrue(try drop(onRow: 0, of: shown).wasTaken)
+        try await waitUntil("the picture is linked", timeoutSeconds: 10) { shown.session.propertyValue(of: "cover") == .text("[[Trip cover.png]]") }
+        XCTAssertEqual(try Data(contentsOf: shown.vault.appendingPathComponent("Trip cover.png")), picture)
     }
 
     func testFilesOfTheVaultAreLinkedWhereTheyAre() async throws {

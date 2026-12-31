@@ -5,8 +5,8 @@
  * Description: A note's pane: reading view, Live Preview or source, with its toolbar.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 1.19
- * Date: 30/12/2026
+ * Version: 1.20
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -156,7 +156,9 @@ struct MarkdownPane: View {
             .environment(\.lassoNoteDestination, LassoNoteDestination.note(session, in: workspace))
             .modifier(EditorPictureUntilTextIsShown(editorPicture: session.editorPicture))
             // Photos, files and sidebar items dropped on the note are added at its end.
-            .modifier(NoteEndDrop(receive: { [workspace, session] providers in workspace.receiveDrop(providers, intoNote: session) }))
+            .modifier(NoteEndDrop(receive: { [workspace, session] providers in
+                workspace.receiveDrop(providers, intoNote: session, webPicture: LibraryDropReader.draggedWebPicture())
+            }))
             // The pane stays when the tab shows another note; its reading view does not.
             .id(ObjectIdentifier(session))
         }

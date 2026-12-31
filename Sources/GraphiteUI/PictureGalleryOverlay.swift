@@ -81,11 +81,11 @@ struct PictureGalleryOverlay: View {
                 Button(isNaming ? "Cancel Rename" : "Close", systemImage: "xmark", action: closeOrCancelNaming)
                     .keyboardShortcut(.cancelAction)
                     .labelStyle(.iconOnly)
-                    .buttonStyle(PictureViewerButtonStyle())
+                    .buttonStyle(PictureViewerButtonStyle(side: Self.buttonSide))
                 PictureNameTitle(name: gallery.current.fileLocation.lastPathComponent, positionText: gallery.positionText, naming: naming)
                     .frame(maxWidth: .infinity)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-                if !isNaming { actionButtons.labelStyle(.iconOnly).buttonStyle(PictureViewerButtonStyle()) }
+                if !isNaming { actionButtons.labelStyle(.iconOnly).buttonStyle(PictureViewerButtonStyle(side: Self.buttonSide)) }
             }
             .padding(.horizontal, 12)
             .padding(.top, 4)
@@ -104,20 +104,6 @@ struct PictureGalleryOverlay: View {
             // Keeps the name in the middle.
             Color.clear.frame(width: Self.buttonSide, height: Self.buttonSide).accessibilityHidden(true)
         }
-    }
-}
-
-/// A round button on the dark backdrop, 44 points across.
-private struct PictureViewerButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.body.weight(.semibold))
-            // The symbol stays inside its circle at the largest text sizes; the circle is the target.
-            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-            .foregroundStyle(.white)
-            .frame(width: PictureGalleryOverlay.buttonSide, height: PictureGalleryOverlay.buttonSide)
-            .background(Circle().fill(.white.opacity(configuration.isPressed ? 0.3 : 0.16)))
-            .contentShape(Circle())
     }
 }
 

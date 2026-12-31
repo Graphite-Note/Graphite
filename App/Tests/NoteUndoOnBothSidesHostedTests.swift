@@ -5,7 +5,7 @@
  * Description: Hosted tests of Undo and Redo in a note open on both sides of a split on the iPad.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
+ * Version: 0.4
  * Date: 31/12/2026
  */
 
@@ -205,6 +205,24 @@ final class NoteUndoOnBothSidesHostedTests: XCTestCase {
         try await waitUntil("the left is at the end again") { sides.left.contentOffset.y > 1_000 && Self.showsItsCursor(sides.left) }
         XCTAssertEqual(sides.right.contentOffset.y, placeOnTheRight, accuracy: 1, "The side not asked stays where it was.")
         XCTAssertEqual(sides.right.selectedRange.location, cursorOnTheRight.location - 3)
+    }
+
+    /// A scroll takes a third of a second, in which a change made elsewhere may arrive.
+    func testAScrollUnderWayGoesOnWhenTheOtherSidesTextArrives() async throws {
+        let lines = (1...200).map { number in "Line \(number) of the lecture." }.joined(separator: "\n\n")
+        let sides = try await openOnBothSides(lines)
+        var hasArrivedDuringAScroll = false
+        for attempt in 1...5 {
+            sides.left.setContentOffset(.zero, animated: false)
+            sides.left.setContentOffset(CGPoint(x: 0, y: 3_000), animated: true)
+            XCTAssertNotNil(sides.left.offsetBeingScrolledTo)
+            sides.sessions[1].text = lines.replacingOccurrences(of: "Line 2 of", with: "Line 2 (\(attempt)) of")
+            try await waitUntil("the change is on the left") { sides.left.text == sides.sessions[1].text }
+            if sides.left.contentOffset.y < 2_999 { hasArrivedDuringAScroll = true }
+            try await waitUntil("the scroll has ended") { sides.left.offsetBeingScrolledTo == nil }
+            XCTAssertEqual(sides.left.contentOffset.y, 3_000, accuracy: 1)
+        }
+        XCTAssertTrue(hasArrivedDuringAScroll, "Nothing was tested: each change arrived after its scroll.")
     }
 
     func testASideOpenedLaterUndoesAndRedoesWhatWasTypedBefore() async throws {

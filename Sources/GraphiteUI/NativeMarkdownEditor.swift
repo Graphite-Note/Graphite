@@ -1114,6 +1114,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
             // Text another app changed, adopted as Graphite comes back to the screen, must not
             // move the note under the reader, as an insertion does not (`apply(_:to:)`).
             let contentOffset = textView.contentOffset
+            let offsetBeingScrolledTo = (textView as? MarkdownTextView)?.offsetBeingScrolledTo
             let gapBefore = pictureGridCaret.held?.gap
             isPerformingEdit = true
             replaceCharacters(in: replacedRange, with: newSource.substring(with: replacementRange), in: textView)
@@ -1123,6 +1124,11 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 textView.layoutIfNeeded()
                 let maximumOffset = maximumContentOffset(of: textView, layoutManager: textLayoutManager)
                 textView.setContentOffset(CGPoint(x: contentOffset.x, y: min(max(contentOffset.y, -textView.adjustedContentInset.top), maximumOffset)), animated: false)
+                // Putting the offset back ended a scroll under way: the side of a split just typed in stayed far from its
+                // cursor when the other side's text arrived meanwhile.
+                if let offsetBeingScrolledTo {
+                    textView.setContentOffset(CGPoint(x: offsetBeingScrolledTo.x, y: min(offsetBeingScrolledTo.y, maximumOffset)), animated: true)
+                }
             }
             if textState.cachesDescribeOldText || !session.text.isExactly(textView.text) { textViewDidChange(textView) }
             if let gapBefore { standAgain(in: gapBefore, of: textView) }

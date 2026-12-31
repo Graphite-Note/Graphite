@@ -82,6 +82,8 @@ public struct HostedAccessibilityElement {
     }
     public var value: String { attribute("accessibilityValue") as? String ?? "" }
     public var hint: String { attribute("accessibilityHelp") as? String ?? "" }
+    /// Nil for what has no place on the screen.
+    public var screenFrame: CGRect? { (attribute("accessibilityFrame") as? CGRect).flatMap { frame in frame.isEmpty ? nil : frame } }
     public var actionNames: [String] { customActions.map(\.name) }
 
     /// VoiceOver's press (Control-Option-Space). False when the element has nothing to press.

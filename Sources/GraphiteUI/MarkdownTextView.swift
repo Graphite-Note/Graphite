@@ -6,7 +6,7 @@
  *              MarkdownTextViewDrops.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.19
+ * Version: 0.20
  * Date: 31/12/2026
  */
 
@@ -105,6 +105,8 @@ final class MarkdownTextView: UITextView {
     }
     /// The scroll offset kept for a moment after a dropped embed (`MarkdownTextViewHeldOffset.swift`).
     var heldContentOffset: (offset: CGPoint, until: CFTimeInterval)?
+    /// Where the last scroll that takes its time was sent (`offsetBeingScrolledTo`).
+    private var lastAnimatedScrollTarget: CGPoint?
     /// Whether the person scrolled since the cursor was placed, a letter typed or a field entered: the page then stays
     /// where they scrolled it (`scrollRectToVisible`).
     var isScrolledFromCursor = false
@@ -141,6 +143,14 @@ final class MarkdownTextView: UITextView {
     }
 
     required init?(coder: NSCoder) { nil }
+
+    /// Where a scroll under way ends: UIKit's to the cursor, Graphite's to what the keyboard would cover. Nil while none runs.
+    var offsetBeingScrolledTo: CGPoint? { isScrollAnimating ? lastAnimatedScrollTarget : nil }
+
+    override func setContentOffset(_ contentOffset: CGPoint, animated: Bool) {
+        lastAnimatedScrollTarget = animated ? contentOffset : nil
+        super.setContentOffset(contentOffset, animated: animated)
+    }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hitView = super.hitTest(point, with: event)

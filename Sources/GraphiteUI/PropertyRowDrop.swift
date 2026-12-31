@@ -7,8 +7,8 @@
  *              none refuses them.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 29/12/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -84,10 +84,15 @@ struct PropertyRowDropDelegate: DropDelegate {
         guard !providers.isEmpty else { return false }
         #if os(macOS)
         let addresses = PDFPageListDropReader.fileAddresses(on: NSPasteboard(name: dragPasteboard))
+        let webPicture = MacDroppedFiles.startReadingWebPicture(from: NSPasteboard(name: dragPasteboard))
         #else
         let addresses: [URL] = []
+        let webPicture: Task<[DroppedFile], Never>? = nil
         #endif
-        Task { await PropertyFileReceiving.receive(providers, into: files.pick, pictures: files.pictures, draggedFileAddresses: addresses) }
+        Task {
+            await PropertyFileReceiving.receive(providers, into: files.pick, pictures: files.pictures, draggedFileAddresses: addresses,
+                                                webPicture: webPicture)
+        }
         return true
     }
 }

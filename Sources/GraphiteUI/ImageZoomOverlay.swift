@@ -42,6 +42,7 @@ struct ImageZoomOverlay: View {
     #endif
     /// The appearance of the note behind the zoom, which itself is dark.
     @Environment(\.colorScheme) private var noteColorScheme
+    private static let buttonSide: CGFloat = 36
     @State private var picture: ZoomedPictureContent?
     /// The file `picture` was read from: stepping on shows no picture but the one stepped to.
     @State private var imageLocation: URL?
@@ -205,7 +206,7 @@ struct ImageZoomOverlay: View {
             let hasPicture = gallery.canStep(by: offset)
             Button(isPrevious ? "Previous" : "Next", systemImage: isPrevious ? "chevron.left" : "chevron.right") { step(by: offset) }
                 .labelStyle(.iconOnly)
-                .buttonStyle(ImageZoomBarButtonStyle())
+                .buttonStyle(PictureViewerButtonStyle(side: Self.buttonSide))
                 .help(isPrevious ? "Previous (←)" : "Next (→)")
                 .disabled(!hasPicture)
                 .opacity(hasPicture ? 1 : 0)
@@ -231,7 +232,7 @@ struct ImageZoomOverlay: View {
                 .keyboardShortcut(.cancelAction)
                 .help(isNaming ? "Cancel Rename (Esc)" : "Close (Esc)")
         }
-        .buttonStyle(ImageZoomBarButtonStyle())
+        .buttonStyle(PictureViewerButtonStyle(side: Self.buttonSide))
         .overlay(alignment: .top) {
             VStack(spacing: 0) {
                 PictureNameTitle(name: title, positionText: steppedGallery?.positionText, naming: naming)
@@ -265,18 +266,6 @@ struct PictureViewerMoreMenu: View {
         .menuStyle(.button)
         .menuIndicator(.hidden)
         .menuOrder(.fixed)
-    }
-}
-
-/// A round button on the dark backdrop.
-private struct ImageZoomBarButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.body.weight(.semibold))
-            .foregroundStyle(.white)
-            .frame(width: 36, height: 36)
-            .background(Circle().fill(.white.opacity(configuration.isPressed ? 0.3 : 0.16)))
-            .contentShape(Circle())
     }
 }
 

@@ -5,13 +5,14 @@
  * Description: Reads the files a drop on the Mac carries: Finder's file addresses and the files Photos and Mail promise.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 24/12/2026
+ * Version: 0.11
+ * Date: 31/12/2026
  */
 
 #if os(macOS)
 import AppKit
 import Synchronization
+import UniformTypeIdentifiers
 import GraphiteCore
 import GraphiteApple
 
@@ -19,6 +20,9 @@ import GraphiteApple
 /// pasteboard; Photos and Mail promise their files instead and write them only where the
 /// receiver asks (`NSFilePromiseReceiver`), so a photo dragged from Photos carries no address
 /// at all. Both are read here, for a note and for the file tree.
+///
+/// AppKit gives promised files only to a view that asks during the drop, and raises an exception for one that asks after it,
+/// so reading starts at once (`startReading(from:)`) and only the waiting for the files is left to a task.
 @MainActor
 enum MacDroppedFiles {
     /// The pasteboard types of promised files.
@@ -46,11 +50,59 @@ enum MacDroppedFiles {
     static func read(from pasteboard: NSPasteboard) async -> [DroppedFile] {
         let addresses = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         if !addresses.isEmpty { return addresses.map { location in DroppedFile(location: location, stagingFolder: nil) } }
-        let receivers = pasteboard.readObjects(forClasses: [NSFilePromiseReceiver.self], options: nil) as? [NSFilePromiseReceiver] ?? []
-        var files: [DroppedFile] = []
-        for receiver in receivers {
-            files += await receivedFiles(of: receiver)
+        return await receivedFiles(of: promisedFiles(on: pasteboard))
+    }
+
+    /// `read(from:)`, with the promised files asked for before this returns: to be called while the drop is performed.
+    static func startReading(from pasteboard: NSPasteboard) -> Task<[DroppedFile], Never> {
+        Task.immediate { await read(from: pasteboard) }
+    }
+
+    /// Starts reading the picture a drag from a web page carries: the file its browser promises, or else the picture data
+    /// beside it, in a format Obsidian shows. Nil for any other drag. SwiftUI's item provider for such an item names the
+    /// picture's type and loads nothing (macOS 27.3), as the item has an address too. To be called while the drop is performed.
+    static func startReadingWebPicture(from pasteboard: NSPasteboard) -> Task<[DroppedFile], Never>? {
+        guard pasteboard.availableType(from: [.URL]) != nil, !hasFileAddresses(on: pasteboard),
+              pasteboard.availableType(from: [MacPastedAttachment.vaultItemType]) == nil else { return nil }
+        let promisedPictures = promisedFiles(on: pasteboard).filter { receiver in
+            // A type, or a file extension from an older app; a link is promised as a file as well.
+            let types = receiver.fileTypes.map { name in UTType(name) ?? UTType(filenameExtension: name) }
+            return !types.isEmpty && types.allSatisfy { type in type?.conforms(to: .image) == true }
         }
+        let pictureData = MacPastedAttachment.pictureData(on: pasteboard)
+        guard !promisedPictures.isEmpty || pictureData != nil else { return nil }
+        return Task.immediate {
+            let files = await receivedFiles(of: promisedPictures)
+            guard files.isEmpty, let pictureData else { return files }
+            return await stagedPicture(pictureData).map { file in [file] } ?? []
+        }
+    }
+
+    private static func stagedPicture(_ pictureData: Data) async -> DroppedFile? {
+        let stem = WorkspaceModel.pastedImageStem()
+        return await Task.detached(priority: .userInitiated) {
+            guard let contents = PictureFileEncoding.fileContents(of: pictureData),
+                  let folder = try? DroppedFileStaging.makeStagingFolder() else { return nil } // Not a picture, or no room for it: nothing was read.
+            let location = folder.appendingPathComponent(stem + "." + contents.fileExtension)
+            do {
+                try contents.data.write(to: location)
+                return DroppedFile(location: location, stagingFolder: folder)
+            } catch {
+                DroppedFileStaging.discard([folder])
+                return nil
+            }
+        }.value
+    }
+
+    private static func promisedFiles(on pasteboard: NSPasteboard) -> [NSFilePromiseReceiver] {
+        pasteboard.readObjects(forClasses: [NSFilePromiseReceiver.self], options: nil) as? [NSFilePromiseReceiver] ?? []
+    }
+
+    /// Every promise is asked for before the first is waited for.
+    private static func receivedFiles(of receivers: [NSFilePromiseReceiver]) async -> [DroppedFile] {
+        let receptions = receivers.map { receiver in Task.immediate { await receivedFiles(of: receiver) } }
+        var files: [DroppedFile] = []
+        for reception in receptions { files += await reception.value }
         return files
     }
 
@@ -59,9 +111,10 @@ enum MacDroppedFiles {
     /// carries no file.
     static func takeFiles(on pasteboard: NSPasteboard, importBatch: @escaping @MainActor (DroppedFileBatch) async -> Void) -> Bool {
         guard isOffered(on: pasteboard) else { return false }
+        let reading = startReading(from: pasteboard)
         Task {
             // Without a file, as for a photo its app could not download, the import says so.
-            await importBatch(DroppedFileBatch(files: await read(from: pasteboard)))
+            await importBatch(DroppedFileBatch(files: await reading.value))
         }
         return true
     }
@@ -157,7 +210,8 @@ extension MarkdownMacTextView {
         // workspace says that no embed was inserted.
         let saveWithoutEditor = noteAttachmentSaver?()
         let destination = pasteDestination?()
-        Task { [weak self] in
+        // At once, as promised files can only be asked for during the drop.
+        Task.immediate { [weak self] in
             let files = await receive()
             @MainActor func reportUnreadableItem() {
                 if let destination, destination.isLeft(by: self) { destination.reportUnreadableItem() } else { self?.reportUnreadableItem?() }
