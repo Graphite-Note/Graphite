@@ -7,8 +7,8 @@
  *              a section drawn whole on one page as tall as it, for its picture.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 31/12/2026
  */
 
 import XCTest
@@ -434,6 +434,43 @@ final class NotePDFRendererTests: XCTestCase {
             XCTFail("A cancelled export gives no PDF.")
         } catch is CancellationError {
         }
+    }
+
+    /// A block is drawn again and again until it holds its size, once to be measured and once more where it was drawn; its drawing
+    /// is kept for the page now, up to a limit and no longer than its page.
+    func testABlocksDrawingIsKeptFromMeasuringToItsPageAndThePagesAreTheSame() async throws {
+        try writeFigure()
+        let longParagraph = String(repeating: "A signal that is sampled too slowly folds back. ", count: 120)
+        let note = Array(repeating: Self.sampleNote + "\n\n" + longParagraph, count: 4).joined(separator: "\n\n")
+        func document(_ renderer: NotePDFRenderer) async throws -> PDFDocument {
+            let pdf = try await renderer.render { _ in }
+            XCTAssertEqual(renderer.keptDrawingCount, 0, "Nothing is kept once the pages are drawn.")
+            return try XCTUnwrap(PDFDocument(data: pdf.data))
+        }
+        let keeping = NotePDFRenderer(source: try source(note), options: NotePDFOptions())
+        let limited = NotePDFRenderer(source: try source(note), options: NotePDFOptions(), maximumKeptDrawings: 5)
+        let notKeeping = NotePDFRenderer(source: try source(note), options: NotePDFOptions(), maximumKeptDrawings: 0)
+        let expected = try await document(notKeeping)
+        XCTAssertGreaterThan(expected.pageCount, 4)
+        for renderer in [keeping, limited] {
+            let drawn = try await document(renderer)
+            XCTAssertEqual(pageTexts(drawn), pageTexts(expected))
+            for pageIndex in 0..<expected.pageCount {
+                let pictures = try [drawn, expected].map { document in try pixels(of: try XCTUnwrap(document.page(at: pageIndex))) }
+                XCTAssertEqual(pictures[0], pictures[1], "Page \(pageIndex + 1) looks the same.")
+            }
+        }
+        XCTAssertLessThan(keeping.settlingCount, limited.settlingCount)
+        XCTAssertLessThan(limited.settlingCount, notKeeping.settlingCount)
+    }
+
+    /// The page as it is drawn, at one pixel per point.
+    private func pixels(of page: PDFPage) throws -> Data {
+        let size = page.bounds(for: .mediaBox).size, width = Int(size.width), height = Int(size.height)
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        page.draw(with: .mediaBox, to: context)
+        return Data(bytes: try XCTUnwrap(context.data), count: width * 4 * height)
     }
 
     func testAPreviewDrawsOnlyTheFirstPages() async throws {

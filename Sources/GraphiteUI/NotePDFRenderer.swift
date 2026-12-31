@@ -8,8 +8,8 @@
  *              as the note.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.6
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -45,6 +45,14 @@ final class NotePDFRenderer {
     private var blocks: [NotePDFBlock] = []
     private var measuredSizes: [UnitRun: (height: CGFloat, fittingScale: CGFloat)] = [:]
     private var measuredCutOffsets: [UnitRun: [Double]] = [:]
+    /// Blocks drawn until they held their size, kept from measuring to the page they are drawn on: settling one takes three
+    /// drawings and more, which each block went through twice. Each is let go of once its last page is drawn.
+    private var settledDrawings: [UnitRun: SettledDrawing] = [:]
+    /// The most of them held at once; blocks past it settle again where they are drawn.
+    private let maximumKeptDrawings: Int
+    /// How often a block was drawn until it held its size, which a test counts.
+    private(set) var settlingCount = 0
+    var keptDrawingCount: Int { settledDrawings.count }
     /// Pages of embedded PDFs, read once per block on the main actor that draws them.
     private var embeddedPages: [Int: PDFPage] = [:]
     /// The height of the pages drawn, in points: the paper's, or the note's for one page as tall as it.
@@ -56,6 +64,10 @@ final class NotePDFRenderer {
         let units: Range<Int>
     }
 
+    private typealias SettledDrawing = (renderer: ImageRenderer<NotePDFPrintedBlock>, size: CGSize)
+
+    /// About 35 pages of paragraphs, some 50 MB: a block's drawing takes about 0.2 MB.
+    static let defaultMaximumKeptDrawings = 300
     /// Drawings of a block before its size is trusted: Textual parses, styles and lays out
     /// a text in steps that each update its state after a drawing.
     private static let minimumSettlingDrawings = 3
@@ -69,9 +81,10 @@ final class NotePDFRenderer {
     /// The tallest picture searched for gaps, in pixels, which keeps its memory bounded: a taller block is drawn in several.
     private static let maximumGapSearchPixelHeight = 8_192
 
-    init(source: NotePDFSource, options: NotePDFOptions) {
+    init(source: NotePDFSource, options: NotePDFOptions, maximumKeptDrawings: Int = NotePDFRenderer.defaultMaximumKeptDrawings) {
         self.source = source
         self.options = options
+        self.maximumKeptDrawings = maximumKeptDrawings
         pagePointHeight = options.pagePointSize.height
     }
 
@@ -232,9 +245,18 @@ final class NotePDFRenderer {
         width > options.layoutWidth + ColumnWidthFrame.widthTolerance ? options.layoutWidth / width : 1
     }
 
-    /// A renderer of the block whose drawing has stopped changing: drawn again, with a turn
-    /// of the main actor between drawings for Textual's updates, until its height holds.
-    private func settledRenderer(of blockIndex: Int, units: Range<Int>) async -> (renderer: ImageRenderer<NotePDFPrintedBlock>, size: CGSize) {
+    /// A renderer of the block whose drawing has stopped changing, as kept or made now.
+    private func settledRenderer(of blockIndex: Int, units: Range<Int>) async -> SettledDrawing {
+        let run = UnitRun(blockIndex: blockIndex, units: units)
+        if let kept = settledDrawings[run] { return kept }
+        let settled = await newSettledRenderer(of: blockIndex, units: units)
+        if settledDrawings.count < maximumKeptDrawings { settledDrawings[run] = settled }
+        return settled
+    }
+
+    /// The block drawn again, with a turn of the main actor between drawings for Textual's updates, until its height holds.
+    private func newSettledRenderer(of blockIndex: Int, units: Range<Int>) async -> SettledDrawing {
+        settlingCount += 1
         let renderer = ImageRenderer(content: NotePDFPrintedBlock(block: blocks[blockIndex], units: units, root: source.vault.root,
                                                                   layoutWidth: options.layoutWidth, appearance: source.appearance,
                                                                   runsFromRightToLeft: source.readingConfiguration.runsFromRightToLeft))
@@ -297,6 +319,9 @@ final class NotePDFRenderer {
                 }
             }
             context.endPDFPage()
+            // A block that goes on over the page's end is drawn from the same drawing on the next.
+            let nextBlockIndex = placementsByPage[pageIndex + 1]?.map(\.blockIndex).min() ?? blocks.count
+            settledDrawings = settledDrawings.filter { drawing in drawing.key.blockIndex >= nextBlockIndex }
             reportProgress(Double(pageIndex + 1) / Double(pageCount))
             await Task.yield()
             if Task.isCancelled {
