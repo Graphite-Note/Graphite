@@ -6,7 +6,7 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.115
+ * Version: 0.116
  * Date: 31/12/2026
  */
 
@@ -460,8 +460,7 @@ struct GraphiteRootView: View {
             // template lists read the Templates folder from here.
             .modifier(TemplateLibraryEnvironment(model: templateLibrary, source: workspace.templateLibrarySource,
                                                  directoryVersion: { [workspace] in workspace.listings.everyFolderVersion }))
-            // Nothing a document view holds carries over to another vault.
-            .id(workspace.currentVaultIdentifier)
+            .modifier(StartsAfreshWithVault(vaultIdentifier: workspace.currentVaultIdentifier))
             .modifier(FadesInWhenReplaced(identity: workspace.currentVaultIdentifier))
             .overlay { RecordingPreviewOverlay(workspace: workspace) }
             .overlay { workspace.windowActivityCards }

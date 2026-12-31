@@ -5,8 +5,8 @@
  * Description: The Mac file tree's outline view and its rows, with the field a row shows while its name is typed.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 24/12/2026
+ * Version: 0.8
+ * Date: 31/12/2026
  */
 
 #if os(macOS)
@@ -27,6 +27,16 @@ final class FileTreeOutlineView: NSOutlineView {
     override func reloadData() {
         fullReloadCount += 1
         super.reloadData()
+    }
+
+    override func resize(withOldSuperviewSize oldSize: NSSize) {
+        super.resize(withOldSuperviewSize: oldSize)
+        if controller?.waitsToReveal == true { needsLayout = true }
+    }
+
+    override func layout() {
+        super.layout()
+        if controller?.waitsToReveal == true { controller?.revealPendingFile() }
     }
 
     override func didRemove(_ rowView: NSTableRowView, forRow row: Int) {

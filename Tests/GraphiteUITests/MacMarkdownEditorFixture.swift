@@ -5,8 +5,8 @@
  * Description: A Mac note editor in a window, with a note in a temporary vault or one a workspace has open.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 03/11/2026
+ * Version: 0.8
+ * Date: 01/01/2027
  */
 
 #if os(macOS)
@@ -16,6 +16,29 @@ import GraphiteCore
 @testable import GraphiteUI
 import GraphiteTestSupport
 
+/// Notes each Escape its editor passes on, and goes no further with it or with a command it does not have: AppKit plays the
+/// alert sound for a key nothing takes.
+final class EscapeNotingWindow: PinnedBackingScaleWindow {
+    private(set) var escapeCount = 0
+    /// Whether the window says that it is in full screen, which a test's window never is.
+    var saysItIsInFullScreen = false
+
+    override var styleMask: NSWindow.StyleMask {
+        get { saysItIsInFullScreen ? super.styleMask.union(.fullScreen) : super.styleMask }
+        set { super.styleMask = newValue }
+    }
+
+    override func doCommand(by selector: Selector) {
+        if selector == #selector(NSResponder.cancelOperation(_:)) {
+            escapeCount += 1
+        } else if responds(to: selector) {
+            super.doCommand(by: selector)
+        }
+    }
+
+    override func cancelOperation(_ sender: Any?) { escapeCount += 1 }
+}
+
 /// A Mac note editor in a window, built the way `NativeMarkdownEditor.makeNSView` builds
 /// it, with a note in a temporary vault. Tests keep the fixture and call `tearDown`.
 @MainActor
@@ -24,7 +47,7 @@ final class MacMarkdownEditorFixture {
     let coordinator: NativeMarkdownEditor.Coordinator
     let textView: MarkdownMacTextView
     let scrollView: NSScrollView
-    let window: NSWindow
+    let window: EscapeNotingWindow
     /// The fixture's own vault; nil for a note of a workspace's vault.
     private let temporaryVault: TemporaryVault?
 
@@ -64,7 +87,7 @@ final class MacMarkdownEditorFixture {
         coordinator.connect(textView)
         coordinator.restyleEverything(in: textView)
         coordinator.scrollView = scrollView
-        window = PinnedBackingScaleWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backingScale: backingScale)
+        window = EscapeNotingWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backingScale: backingScale)
         window.contentView = scrollView
         scrollView.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
         textView.frame.size.width = 600
