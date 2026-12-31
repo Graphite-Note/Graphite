@@ -2,6 +2,14 @@
 
 ## 1.0.3
 
+### 2026-12-31 22:00
+
+- Added: Settings links to Graphite's privacy policy, and a community plugin can be reported from Settings and from the plugin browser.
+- Added [Mac]: The guide's lessons show short videos of what they explain.
+- Changed: The PostgreSQL Mirror is now a separate free program for the Mac. If you used it, Settings › Core Plugins links to the download.
+- Fixed: In Reading, text no longer jumps as you scroll up through photos.
+- Fixed [iPhone]: Photos side by side are there as you scroll to them, and take less memory.
+
 ### 2026-12-31 17:50
 
 - Fixed [Mac]: Click above, below, between or beside photos in a note and the cursor goes there. The photos stay as they are, and the note no longer jumps.
