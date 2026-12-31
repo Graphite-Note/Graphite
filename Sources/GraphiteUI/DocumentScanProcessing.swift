@@ -23,11 +23,11 @@ final class DocumentScanProcessing {
     }
 
     /// Builds the PDF of `pageImages` off the main actor, then calls `save` with it and the
-    /// moment the scan finished (which names the file). A failure is passed to `report`.
+    /// moment the scan finished (which names the file); `save` says whether the file was written. A failure is passed to `report`.
     /// Does nothing while another scan is processing; the views offer no scan until it ends.
     /// Returns the task, so a caller can wait for the scan to be saved or reported.
     @discardableResult
-    func process(pageImages: [CGImage], save: @escaping @MainActor (ScannedDocumentPDF, Date) async -> Void,
+    func process(pageImages: [CGImage], save: @escaping @MainActor (ScannedDocumentPDF, Date) async -> Bool,
                  report: @escaping @MainActor (any Error) -> Void) -> Task<Void, Never>? {
         guard !isProcessing else { return nil }
         isProcessing = true
@@ -38,8 +38,7 @@ final class DocumentScanProcessing {
             do {
                 let scan = try await builder.build(pageImages: pageImages)
                 try Task.checkCancellation()
-                await save(scan, scannedAt)
-                self?.savedScanCount += 1
+                if await save(scan, scannedAt) { self?.savedScanCount += 1 }
             } catch is CancellationError {
                 // Cancelled by the person: nothing was written.
             } catch {

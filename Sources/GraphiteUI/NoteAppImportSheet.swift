@@ -210,6 +210,7 @@ struct NoteAppImportPresentation: ViewModifier {
                                   earlierImports: earlierImports(choice.directory))
                     .tint(accentColor)
             }
+            .sensoryFeedback(HapticMoment.commit.sensoryFeedback, trigger: finishedSummary != nil) { _, isFinished in isFinished }
             .sheet(isPresented: Binding(get: { finishedSummary != nil }, set: { isPresented in if !isPresented { close() } })) {
                 if let finishedSummary {
                     NoteAppImportSummarySheet(summary: finishedSummary, openReport: { path in

@@ -34,6 +34,9 @@ Issue: [#625](https://github.com/Graphite-Note/Graphite/issues/625)
 - [ ] A heading or list fold in the editing view slides (F2, A7)
 - [ ] The editor's fold arrow turns (M5)
 - [ ] Jumping to a heading glides while editing, as in Reading view (S2)
+- [ ] A fold straight after a jump shows the photos further down in its slide: its picture is taken before they have appeared, so they are missing or pale until it ends
+- [ ] The last line under an iPhone's bottom bar is not doubled while a fold slides. Tried 2026-12-31: ending the slide's cover at the bottom inset. The line above the bar stayed doubled, where the system's fade starts, and photos were cut hard at the bar, so it was dropped
+- [ ] Unfolding the first section after a jump to it keeps its heading on screen: the page keeps the lines below in place instead, and the heading leaves the top (the same in the version before the slide)
 
 ## 3. Zoom, glide and camera
 
@@ -149,3 +152,23 @@ Issue: [#634](https://github.com/Graphite-Note/Graphite/issues/634)
 - [ ] The selection bar leaves as it came (E6)
 - [ ] The iPhone's Aa and block panels slide over the keys (E7)
 - [ ] Presentation controls brighten when touched or hovered (E9)
+
+## 12. Vaults, chips, versions and waits
+
+Issue: [#644](https://github.com/Graphite-Note/Graphite/issues/644)
+
+A third look, 2026-12-31, at what the first two rounds had not: vault switching, properties, the welcome tour, conflicts, imports, waits and Settings.
+
+- [ ] Another vault fades in instead of cutting (V1)
+- [ ] A property's chips shrink away and the others move up (V2)
+- [ ] Welcome tour pictures fade in (V3)
+- [ ] Deciding about conflicting versions moves and is felt (V4)
+- [ ] The split divider and tour columns glide when iPhone Duo's pose changes (V5)
+  To check first on a Duo simulator: the system's own movement as the hinge turns may already carry it.
+- [ ] A long import ends with a haptic (V6)
+- [ ] Sidebar panels and plugin views wait before showing a spinner (V7)
+- [ ] The empty tab's rows answer the pointer (V8)
+- [ ] Plugin rows open and close in Settings (V9)
+  To check first: the list may already animate them.
+- [ ] Recording a keyboard shortcut answers (V10)
+

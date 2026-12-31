@@ -20,9 +20,9 @@ import GraphiteCore
 enum DrawingZoom {
     static let sourceIdentifier = "drawingZoomSource"
 
-    /// The frame, in its window's coordinates, of the picture of `path` on screen: in the key window first, the picture
+    /// The frame, in its window's coordinates, and the window's size, of the picture of `path` on screen: in the key window first, the picture
     /// nearest its middle when the note shows it twice. Nil when no window shows it.
-    static func frameOnScreen(ofPictureAt path: VaultPath) -> CGRect? {
+    static func placeOnScreen(ofPictureAt path: VaultPath) -> (frame: CGRect, windowSize: CGSize)? {
         let windows = UIApplication.shared.connectedScenes.compactMap { scene in scene as? UIWindowScene }.flatMap(\.windows)
         for window in windows.sorted(by: { leftWindow, rightWindow in leftWindow.isKeyWindow && !rightWindow.isKeyWindow }) {
             let middle = CGPoint(x: window.bounds.midX, y: window.bounds.midY)
@@ -33,7 +33,7 @@ enum DrawingZoom {
             let nearest = frames.min { leftFrame, rightFrame in
                 hypot(leftFrame.midX - middle.x, leftFrame.midY - middle.y) < hypot(rightFrame.midX - middle.x, rightFrame.midY - middle.y)
             }
-            if let nearest { return nearest }
+            if let nearest { return (nearest, window.bounds.size) }
         }
         return nil
     }
@@ -48,7 +48,7 @@ struct DrawingZoomSourceMarker: View {
     var body: some View {
         GeometryReader { proxy in
             let origin = proxy.frame(in: .global).origin
-            let frame = drawing.sourceFrame ?? .zero
+            let frame = drawing.sourcePlace(inWindowOfSize: proxy.size)
             Color.clear
                 .frame(width: max(frame.width, 1), height: max(frame.height, 1))
                 .matchedTransitionSource(id: DrawingZoom.sourceIdentifier, in: namespace)

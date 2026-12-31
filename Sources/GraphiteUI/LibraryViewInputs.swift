@@ -62,7 +62,7 @@ struct LibraryActions {
     /// Takes what a drop carries for a folder; see `LibraryDropActions.receive`.
     let receiveDrop: ([NSItemProvider], VaultPath) -> Bool
     /// Saves a finished document scan as a new notebook in a folder; nil where the device cannot scan.
-    let saveScannedNotebook: (@MainActor (ScannedDocumentPDF, Date, VaultPath?) async -> Void)?
+    let saveScannedNotebook: (@MainActor (ScannedDocumentPDF, Date, VaultPath?) async -> Bool)?
     let reportProblem: @MainActor (String) -> Void
     /// Saves a picture from the photo library or the camera as a file in a folder, and opens it.
     let savePicture: @MainActor (Data, Date, VaultPath?) async -> Void

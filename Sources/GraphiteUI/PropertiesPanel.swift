@@ -104,6 +104,8 @@ struct PropertiesPanel: View {
         // A property added, removed, renamed or moved: its row fades and the others slide to their places.
         .animation(GraphiteMotion.animation(for: .control), value: shownProperties.map(\.key))
         .animation(GraphiteMotion.animation(for: .control), value: isAddingProperty)
+        // An item added to or removed from a list or the tags: its chip grows or shrinks and the others move up.
+        .animation(GraphiteMotion.animation(for: .control), value: shownProperties.map(\.value))
         .padding(.bottom, isPhone ? 8 : 18)
         // Every text size, the accessibility sizes included, on the phone too: stopped at Extra Extra Extra Large so
         // names stayed beside their values, the phone's panel cut them ("minut…", "servi…") where the system's largest

@@ -27,6 +27,8 @@ struct RecordingPreviewOverlay: View {
     @State private var width = RecordingPreviewLayout.defaultWidth
     /// Where the preview's middle is while it is dragged, which may be a little past an edge.
     @State private var draggedCenter: CGPoint?
+    /// Where the preview is drawn, which during a throw is between where it was let go and its corner.
+    @State private var drawnCenter = DrawnCenter()
     @State private var centerWhenDragBegan = DragStartValue<CGPoint>()
     @State private var widthWhenResizeBegan = DragStartValue<CGFloat>()
     /// Counts the times the preview was sent to a corner, which the finger feels.
@@ -52,9 +54,10 @@ struct RecordingPreviewOverlay: View {
                     let restingCenter = RecordingPreviewLayout.center(at: position, size: size, in: geometry.size)
                     panel(size: size)
                         .dragCursor(centerWhenDragBegan.isDragging ? .closedHand : .openHand)
-                        .position(draggedCenter ?? restingCenter)
+                        .modifier(PositionTelling(center: draggedCenter ?? restingCenter, drawnCenter: drawnCenter))
                         .dragThatAlwaysEnds(minimumDistance: 2, coordinateSpace: .named(RecordingPreviewLayout.coordinateSpaceName), changed: { drag in
-                            let start = centerWhenDragBegan.value(ofDragFrom: drag.startLocation, shownValue: draggedCenter ?? restingCenter)
+                            let shown = draggedCenter ?? drawnCenter.point ?? restingCenter
+                            let start = centerWhenDragBegan.value(ofDragFrom: drag.startLocation, shownValue: shown)
                             let center = RecordingPreviewLayout.draggedCenter(from: start, by: drag.translation, size: size, in: geometry.size,
                                                                               rubberBands: Self.settlesInCorners)
                             draggedCenter = center
@@ -118,7 +121,7 @@ struct RecordingPreviewOverlay: View {
                 .padding(6)
                 .help("Hide the preview. The recording goes on.")
         }
-        .overlay(alignment: .bottomTrailing) { resizeHandle }
+        .overlay(alignment: resizesFromLeadingEdge ? .bottomLeading : .bottomTrailing) { resizeHandle }
         .contentShape(RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Camera preview")
@@ -137,17 +140,20 @@ struct RecordingPreviewOverlay: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// The handle is on the side that faces into the window: in a corner the other side has no room to be dragged into.
+    private var resizesFromLeadingEdge: Bool { position.x > 0.5 }
+
     private var resizeHandle: some View {
-        Image(systemName: "arrow.up.left.and.arrow.down.right")
+        Image(systemName: resizesFromLeadingEdge ? "arrow.up.right.and.arrow.down.left" : "arrow.up.left.and.arrow.down.right")
             .font(.caption.weight(.bold)).foregroundStyle(.white)
             .frame(width: 28, height: 28).background(.black.opacity(0.5), in: Circle())
             .contentShape(Circle().inset(by: -8))
-            .dragCursor(.bottomTrailingResize)
+            .dragCursor(resizesFromLeadingEdge ? .bottomLeadingResize : .bottomTrailingResize)
             .padding(6)
             .highPriorityGesture(DragGesture(minimumDistance: 1, coordinateSpace: .named(RecordingPreviewLayout.coordinateSpaceName))
                 .onChanged { drag in
                     let startWidth = widthWhenResizeBegan.value(ofDragFrom: drag.startLocation, shownValue: width)
-                    width = RecordingPreviewLayout.clampedWidth(startWidth + drag.translation.width)
+                    width = RecordingPreviewLayout.width(startingAt: startWidth, draggedBy: drag.translation.width, fromLeadingEdge: resizesFromLeadingEdge)
                 }
                 .onEnded { _ in widthWhenResizeBegan.end() })
             .accessibilityLabel("Resize camera preview")
@@ -158,6 +164,28 @@ struct RecordingPreviewOverlay: View {
                 @unknown default: break
                 }
             }
+    }
+}
+
+/// The last place the preview was drawn at; nothing observes it.
+@MainActor
+private final class DrawnCenter {
+    var point: CGPoint?
+}
+
+/// Positions the preview and notes each place an animation draws it at.
+private struct PositionTelling: ViewModifier, @MainActor Animatable {
+    var center: CGPoint
+    let drawnCenter: DrawnCenter
+
+    var animatableData: CGPoint.AnimatableData {
+        get { center.animatableData }
+        set { center.animatableData = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        drawnCenter.point = center
+        return content.position(center)
     }
 }
 
@@ -179,6 +207,11 @@ enum RecordingPreviewLayout {
 
     static func clampedWidth(_ width: CGFloat) -> CGFloat {
         min(max(width, minimumWidth), maximumWidth)
+    }
+
+    /// The width after a resize handle that began at `startWidth` moved `translation` sideways.
+    static func width(startingAt startWidth: CGFloat, draggedBy translation: CGFloat, fromLeadingEdge: Bool) -> CGFloat {
+        clampedWidth(startWidth + (fromLeadingEdge ? -translation : translation))
     }
 
     /// The preview's size: the chosen width in the camera's shape, made smaller where the

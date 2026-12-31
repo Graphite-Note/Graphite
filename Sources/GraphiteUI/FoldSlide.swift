@@ -121,7 +121,10 @@ final class FoldSlide {
         self.cover = cover
         GraphiteMotion.animate(GraphiteMotion.animation(for: .control), changes: {
             for move in moves { move() }
-        }, completion: { [weak cover] in cover?.removeFromSuperview() })
+        }, completion: { [weak self, weak cover] in
+            cover?.removeFromSuperview()
+            if self?.cover === cover { self?.cover = nil }
+        })
     }
 
     /// Shows the note itself at once, as a scroll by hand or the next fold does.

@@ -92,17 +92,18 @@ struct SlidingPeriods<Page: View>: View {
 
     #if !os(macOS)
     private var slidingPages: some View {
-        page(shownPosition)
-            .modifier(PeriodShift(offset: offset, rest: 0))
-            .overlay(alignment: .top) {
-                // The neighbours are made only while they can be seen.
-                if let incomingPosition {
-                    neighbour(incomingPosition, side: incomingPosition > shownPosition ? 1 : -1)
-                } else if isSwiping {
-                    neighbour(shownPosition - 1, side: -1)
-                    neighbour(shownPosition + 1, side: 1)
-                }
+        // A stack, not an overlay: a month with a week more than the one on screen gets its room.
+        ZStack(alignment: .top) {
+            page(shownPosition)
+                .modifier(PeriodShift(offset: offset, rest: 0))
+            // The neighbours are made only while they can be seen.
+            if let incomingPosition {
+                neighbour(incomingPosition, side: incomingPosition > shownPosition ? 1 : -1)
+            } else if isSwiping {
+                neighbour(shownPosition - 1, side: -1)
+                neighbour(shownPosition + 1, side: 1)
             }
+        }
             .clipped()
             .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.width } action: { width in widthPoints = width }
             .gesture(swipe)

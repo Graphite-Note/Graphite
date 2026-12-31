@@ -360,7 +360,7 @@ final class BugHuntLooksHostedTests: SettingsHostedTestCase {
         var savedScans = 0
         let release = AsyncStream<Void>.makeStream()
         let actions = NewItemActions(directory: nil, create: { _, _ in }, openDailyNote: {}, newFolder: { _ in }, importFiles: { _, _ in },
-                                     saveScannedNotebook: { _, _, _ in }, reportProblem: { _ in }, savePicture: { _, _, _ in }, canTakePhoto: false)
+                                     saveScannedNotebook: { _, _, _ in true }, reportProblem: { _ in }, savePicture: { _, _, _ in }, canTakePhoto: false)
         let controller = try host(NavigationStack {
             NewItemButton(firstKind: .note, isEnabled: { _ in true }, actions: actions, scanProcessing: processing) { Label("New", systemImage: "plus") }
         })
@@ -373,6 +373,7 @@ final class BugHuntLooksHostedTests: SettingsHostedTestCase {
         let scanTask = processing.process(pageImages: [pageImage, pageImage], save: { _, _ in
             for await _ in release.stream { break }
             savedScans += 1
+            return true
         }, report: { error in XCTFail("The scan failed: \(error)") })
         XCTAssertTrue(processing.isProcessing)
 
@@ -398,6 +399,7 @@ final class BugHuntLooksHostedTests: SettingsHostedTestCase {
         let secondRelease = AsyncStream<Void>.makeStream()
         let secondTask = processing.process(pageImages: [pageImage], save: { _, _ in
             for await _ in secondRelease.stream { break }
+            return true
         }, report: { _ in })
         let secondSpinner = try await element(in: controller, "the New button while the second scan is prepared") { object in
             object.accessibilityHint == "Preparing a scan. Asks whether to stop it."
