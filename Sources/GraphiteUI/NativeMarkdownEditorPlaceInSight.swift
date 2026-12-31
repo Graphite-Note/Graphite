@@ -6,8 +6,8 @@
  *              place is out of sight.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 24/12/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 
 #if canImport(UIKit)
@@ -33,6 +33,21 @@ extension NativeMarkdownEditor.Coordinator {
            isInSight(startCaret, in: textView), isInSight(endCaret, in: textView) { return }
         (textView as? MarkdownTextView)?.isScrolledFromCursor = false
         textView.scrollRangeToVisible(range)
+    }
+
+    /// Goes at once to a place that may be far away, unless it is in sight. Text there is laid out only as it is scrolled to, and
+    /// turns out higher or lower than estimated, so it is looked for again: UIKit's own scroll ended up to 300 points short.
+    func bringFarPlaceIntoSight(_ location: Int, in textView: UITextView) {
+        (textView as? MarkdownTextView)?.isScrolledFromCursor = false
+        for _ in 0..<5 {
+            textView.layoutIfNeeded()
+            let covered = textView.adjustedContentInset
+            guard let position = textView.position(from: textView.beginningOfDocument, offset: location),
+                  let caret = caret(at: position, in: textView), !isInSight(caret, in: textView),
+                  let offset = KeyboardRoom.offset(showing: caret.insetBy(dx: 0, dy: -28), currentOffset: textView.contentOffset.y,
+                                                   viewHeight: textView.bounds.height, coveredTop: covered.top, coveredBottom: covered.bottom) else { return }
+            textView.setContentOffset(CGPoint(x: textView.contentOffset.x, y: offset), animated: false)
+        }
     }
 
     /// Where the cursor stands at `position`; nil while its text has no place.
