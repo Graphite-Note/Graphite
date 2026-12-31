@@ -1,6 +1,7 @@
 import XCTest
 import GraphiteCore
 @testable import GraphiteUI
+import GraphiteTestSupport
 
 /// Which tab a file opens in: one tab per file, found by the spelling the file system has.
 @MainActor
@@ -66,4 +67,45 @@ final class WorkspaceModelOpeningTests: XCTestCase {
         XCTAssertEqual(workspace.layout.allTabs.count, 2)
         XCTAssertEqual(workspace.layout.focusedGroupID, focusedGroupAfterRefocus, "The tab is shown where it is; focus stays.")
     }
+
+    /// The new side came with an empty tab, whose page showed and took the toolbar's buttons away until the file was read.
+    func testAFileOpenedOnANewSideIsInItsTabFromTheStart() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["One.md": "One.", "Two.md": "Two."])
+        try await testBed.open("One.md", in: workspace)
+        try XCTUnwrap(workspace.markdownSession).text = "One, edited."
+        let two = try VaultPath("Two.md")
+        let newSide = PathsOfNewSide()
+        withObservationTracking { _ = workspace.layout } onChange: {
+            // After the change, which is announced before it is made.
+            Task { @MainActor in if workspace.layout.isSplit { newSide.paths.append(workspace.layout.activeTab.path) } }
+        }
+
+        let twoTabID = await workspace.open(two, placement: .otherGroup)
+
+        XCTAssertEqual(newSide.paths, [two])
+        XCTAssertEqual(workspace.layout.activeTab.id, twoTabID)
+        XCTAssertEqual(workspace.markdownSession?.path, two)
+        XCTAssertFalse(workspace.layout.activeTab.history.canGoBack, "The file is visited once.")
+        XCTAssertFalse(workspace.isSideInUseLoadingItsFirstFile)
+        try await waitUntil("the note beside it is saved") { try self.testBed.text(of: "One.md", in: vault) == "One, edited." }
+    }
+
+    func testANewSideForAFileThatCannotBeOpenedGoesAwayAgain() async throws {
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["One.md": "One."])
+        let oneTabID = await workspace.open(try VaultPath("One.md"))
+
+        let goneTabID = await workspace.open(try VaultPath("Gone.md"), placement: .otherGroup)
+
+        XCTAssertNil(goneTabID)
+        XCTAssertFalse(workspace.layout.isSplit)
+        XCTAssertEqual(workspace.layout.allTabs.map(\.id), [oneTabID])
+        XCTAssertEqual(workspace.markdownSession?.path.rawValue, "One.md", "The note in front stays there.")
+        XCTAssertNotNil(workspace.errorMessage)
+    }
+}
+
+/// What the tab in front of a new side showed right after the side was made.
+@MainActor
+private final class PathsOfNewSide {
+    var paths: [VaultPath?] = []
 }

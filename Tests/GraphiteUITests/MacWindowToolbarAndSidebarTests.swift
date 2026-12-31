@@ -190,6 +190,32 @@ final class MacWindowToolbarAndSidebarTests: XCTestCase {
                        "The note's text is there first: making the controls takes longer than drawing it.")
     }
 
+    /// A window opened to show a file made its controls for the empty tab it began with, and again for the file.
+    func testANewWindowForANoteMakesTheDocumentControlsOnceAndAfterIt() async throws {
+        let vault = try TemporaryVault.make(prefix: "MacToolbarNewWindow", files: ["Note.md": "# Note"], for: self).root
+        let device = try IsolatedWorkspaceDevice.make(for: self)
+        let firstWindow = device.makeWorkspace()
+        firstWindow.preferences.library.presentation = .list
+        try await firstWindow.openFolderAsVault(vault)
+        let content = GraphiteWindowContent.showing(try VaultPath("Note.md"), inVault: firstWindow.currentVaultIdentifier)
+        device.defaults.set(true, forKey: "GraphiteWelcomeTourShown") // a normal launch would offer the tour over the window
+
+        let changes = ToolbarChanges { window in Self.showsNote("# Note", in: window) }
+        defer { changes.stop() }
+        // The time stands still, as in the launch above.
+        let workspace = WorkspaceModel(processServices: device.makeServices(), clock: ManualClock())
+        let window = try ReleaseVaultWindow.show(GraphiteRootView(workspace: workspace, launchMode: .normal, windowContent: .constant(content)), for: self)
+        window.setContentSize(NSSize(width: 1_200, height: 820))
+        try await waitUntil("the note's controls are in the toolbar") {
+            window.layoutIfNeeded()
+            return Set(["New Note", "Back", "Forward", "Format", "More"]).isSubset(of: Self.labels(in: window))
+        }
+        XCTAssertEqual(changes.added.filter { label in ["New Note", "Back", "Forward", "More"].contains(label) }.sorted(),
+                       ["Back", "Forward", "More", "New Note"], "Each once.")
+        XCTAssertEqual(changes.removed, [], "Nothing is taken out again.")
+        XCTAssertEqual(changes.addedBeforeTheNote.filter { label in ["New Note", "Back", "Forward", "Format", "More"].contains(label) }, [])
+    }
+
     /// The controls come with whatever the tab shows of its file. The clock stands still, so the half second that ends the wait for
     /// a slow file never passes here.
     func testALaunchOnACanvasOrAFileThatCannotBeOpenedHasItsControls() async throws {

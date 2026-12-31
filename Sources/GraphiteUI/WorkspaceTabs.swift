@@ -5,8 +5,8 @@
  * Description: Each tab's documents and opening a file in a tab.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.46
- * Date: 28/12/2026
+ * Version: 0.47
+ * Date: 30/12/2026
  */
 
 import Foundation
@@ -168,6 +168,8 @@ enum WindowTabsToRestore: Equatable {
     case window(SavedTabLayout)
     /// One empty tab, for a window opened from another.
     case none
+    /// One tab with this file, for a window opened from another to show it: the file is on its way while the rest of the vault is read.
+    case file(VaultPath)
 }
 
 /// A window's tabs, which its scene keeps (`@SceneStorage`) so that after a relaunch each

@@ -51,6 +51,45 @@ final class OpenInNewWindowTests: XCTestCase {
         XCTAssertEqual(newWindow.headingScrollRequest?.anchor, NotePreviewDocument.anchor(forHeading: "Second part"))
     }
 
+    /// The window read its whole vault (the index, the folder's list, every settings file, the drafts, the plugins) with an empty tab
+    /// before it began to read the file it was opened for.
+    func testTheFileOfANewWindowIsInItsTabFromTheStart() async throws {
+        let device = try IsolatedWorkspaceDevice.make(for: self)
+        let vault = try TemporaryVault.make(prefix: "NewWindowVault", files: ["Lecture.md": "text"], for: self).root.resolvingSymlinksInPath()
+        let firstWindow = device.makeWorkspace()
+        try await firstWindow.openFolderAsVault(vault)
+        let vaultIdentifier = try XCTUnwrap(firstWindow.currentVaultIdentifier)
+        let lecture = try VaultPath("Lecture.md")
+        let newWindow = device.makeWorkspace()
+        let shownFiles = FilesInFront(of: newWindow)
+
+        await newWindow.openVaultOfWindow(vaultIdentifier, tabs: .none, showing: lecture)
+
+        XCTAssertEqual(newWindow.markdownSession?.path, lecture)
+        XCTAssertEqual(shownFiles.paths.first, lecture, "The first tab the window lays out has the file.")
+        XCTAssertFalse(shownFiles.paths.contains(nil), "No empty tab shows before it.")
+        XCTAssertEqual(newWindow.layout.allTabs.map(\.path), [lecture], "The file opens once.")
+        XCTAssertNil(newWindow.errorMessage)
+        let keptLayout = try XCTUnwrap(WindowTabs.layout(in: newWindow.windowTabsToKeep(), forVault: vaultIdentifier))
+        XCTAssertEqual(keptLayout.groups.flatMap(\.tabs).map(\.path), ["Lecture.md"], "A relaunch shows the file again.")
+    }
+
+    /// The window that asked for it still listed a file that another app deleted meanwhile.
+    func testANewWindowForAFileThatIsGoneSaysSoOverAnEmptyTab() async throws {
+        let device = try IsolatedWorkspaceDevice.make(for: self)
+        let vault = try TemporaryVault.make(prefix: "NewWindowVault", files: ["Other.md": "text"], for: self).root.resolvingSymlinksInPath()
+        let firstWindow = device.makeWorkspace()
+        try await firstWindow.openFolderAsVault(vault)
+        await firstWindow.open(try VaultPath("Other.md"))
+        let newWindow = device.makeWorkspace()
+
+        await newWindow.openVaultOfWindow(try XCTUnwrap(firstWindow.currentVaultIdentifier), tabs: .none, showing: try VaultPath("Gone.md"))
+
+        XCTAssertNotNil(newWindow.errorMessage)
+        XCTAssertNil(newWindow.selection, "Neither the vault's last note nor any other takes its place.")
+        XCTAssertEqual(newWindow.layout.allTabs.count, 1)
+    }
+
     /// HUNT-611: the window's scene kept no tabs for a window left empty, so a relaunch showed the vault's last tabs in it.
     func testANewWindowLeftEmptyKeepsItsEmptyTabForARelaunch() async throws {
         let device = try IsolatedWorkspaceDevice.make(for: self)
@@ -96,5 +135,29 @@ final class OpenInNewWindowTests: XCTestCase {
         XCTAssertEqual(TabPlacement.forLink(command: true, option: true, shift: false), .otherGroup)
         XCTAssertEqual(TabPlacement.forLink(command: true, option: true, shift: true), .newWindow)
         XCTAssertEqual(TabPlacement.forLink(command: false, option: true, shift: true), .currentTab)
+    }
+}
+
+/// The file in front of a window after each change of its tabs, from when it has a vault on.
+@MainActor
+private final class FilesInFront {
+    private(set) var paths: [VaultPath?] = []
+    private weak var workspace: WorkspaceModel?
+
+    init(of workspace: WorkspaceModel) {
+        self.workspace = workspace
+        follow()
+    }
+
+    private func follow() {
+        guard let workspace else { return }
+        withObservationTracking { _ = workspace.layout } onChange: { [weak self] in
+            // After the change, which is announced before it is made.
+            Task { @MainActor in
+                guard let self, let workspace = self.workspace else { return }
+                if workspace.windowTabsToKeep() != nil { self.paths.append(workspace.layout.activeTab.path) }
+                self.follow()
+            }
+        }
     }
 }

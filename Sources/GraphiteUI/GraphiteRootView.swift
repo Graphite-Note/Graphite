@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.111
- * Date: 30/12/2026
+ * Version: 0.112
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -625,7 +625,7 @@ struct GraphiteRootView: View {
     /// covers, whose menu goes with it; the Mac has these commands in its menu bar.
     private var showsWindowMoreMenu: Bool {
         #if os(macOS)
-        !focusedDocumentHasMoreMenu
+        !focusedDocumentHasMoreMenu && !workspace.isSideInUseLoadingItsFirstFile
         #else
         !focusedDocumentHasMoreMenu || isDocumentInUseUnderLibrary
         #endif

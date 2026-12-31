@@ -41,6 +41,11 @@ final class CommunityPluginHosts {
         return (shared.host, isFirstWindow)
     }
 
+    /// Whether a plugin running for the vault's windows may show this file in a view of its own.
+    func mayShowInPluginView(_ path: VaultPath, inVault vaultIdentifier: UUID) -> Bool {
+        hostsByVault[vaultIdentifier]?.host.mayShowInPluginView(path) ?? false
+    }
+
     /// `window` came to the front: the vault's plugins act on it.
     func windowCameToFront(vault vaultIdentifier: UUID, window: ObjectIdentifier) {
         guard let shared = hostsByVault[vaultIdentifier], let adopt = shared.adoptions[window] else { return }
