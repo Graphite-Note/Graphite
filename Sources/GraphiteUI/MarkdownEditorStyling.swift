@@ -657,7 +657,7 @@ final class MarkdownEditorStyling {
     /// Prepares the pictures of the note for the scroll: their shapes, so that each block reserves its picture's room, and
     /// the pixels of those next to come. Asked at every placement of the blocks, once a frame of a scroll. `makeView` makes the
     /// view of the block of pictures next to come.
-    func preparePictures(in textView: any MarkdownStyledTextView, displayScale: CGFloat,
+    func preparePictures(in textView: any MarkdownStyledTextView, at place: LivePreviewPictureLookahead.Place,
                          makeView: (@MainActor (LivePreviewBlockKey) -> Void)? = nil) {
         guard let environment, rendersBlocks, !textState.cachesDescribeOldText,
               let viewport = textView.textLayoutManager.flatMap(RenderedBlockLookahead.viewportCharacters(of:)) else { return }
@@ -667,7 +667,7 @@ final class MarkdownEditorStyling {
             self.reserveRoomOfPictures(inBlocksWithKeys: keys, in: textView)
         }
         pictureLookahead.viewportMoved(to: viewport, in: concealedEntries(in: textView), shapes: pictureShapes, environment: environment,
-                                       displayScale: displayScale, makeView: makeView)
+                                       place: place, makeView: makeView)
     }
 
     /// Reserves the room of pictures whose shapes were just read. The text on the screen stays where it is.

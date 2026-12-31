@@ -32,14 +32,14 @@ Last updated: 2026-12-31.
 - **Still open:** the cost of a scroll near a very big table (HUNT-1840), the height of a long note after End (HUNT-1843), the rest of HUNT-1841, 1842 and 1990, and the test of HUNT-1848.
 - **Not established:** a real device, two devices, two real windows, files of iCloud Drive or another file provider, a volume that tells capitals apart, what Preview shows of an answer to a deleted comment, and two installed copies on a Mac.
 
-## Scrolling a note full of pictures: 2026-12-30
+## Scrolling a note full of pictures: 2026-12-31
 
-[Editor-scrolling-todo.md](Editor-scrolling-todo.md) ([#57](https://github.com/Graphite-Note/Graphite/issues/57), what is left: [#269](https://github.com/Graphite-Note/Graphite/issues/269)).
+[Editor-scrolling-todo.md](Editor-scrolling-todo.md) ([#57](https://github.com/Graphite-Note/Graphite/issues/57) and [#269](https://github.com/Graphite-Note/Graphite/issues/269)).
 
-- **Built:** in Live Preview a picture has its own height before it is loaded, the next pictures are decoded and the next one's view is made during a scroll, and pictures stay on their lines when the text above turns out taller. In the reading view pictures side by side with widths keep their room, and the next pictures are decoded ahead.
-- **Automated:** `PictureNoteScrollingHostedTests` on an iPad simulator follows every paragraph and picture on screen: no jump in Live Preview, at most 14 points in the reading view. `LivePreviewPictureShapesTests` and `ReadingPictureShapesTests` on the Mac. `UiLivePreviewImageLineTests` on the Mac for a photo that stayed as its text: its two new tests fail without the change. The hosted scrolling and picture classes passed on an iPad and an iPhone simulator with 27.2.
+- **Built:** in Live Preview a picture has its own height before it is loaded, the next pictures are decoded and the next one's view is made during a scroll, and pictures stay on their lines when the text above turns out taller. In the reading view pictures side by side keep their room, with a width or without, the text around them is laid out at its final height the first time (Textual patches 71 and 72), and the next pictures are decoded ahead, those inside a line of text too. On the iPhone the squares of a line of photos are decoded ahead at their own size.
+- **Automated:** `PictureNoteScrollingHostedTests` on an iPad simulator follows every paragraph and picture on screen: no jump in Live Preview or the reading view, with single photos and lines of two; the class passes on an iPhone simulator too. `LivePreviewPictureShapesTests`, `ReadingPictureShapesTests` and `TextualFirstLayoutTests` on the Mac. `NotionLookHostedTests` gives the iPhone's window its light or dark look itself, as the iPhone follows the system alone. `UiLivePreviewImageLineTests` on the Mac for a photo that stayed as its text: its two new tests fail without the change. The hosted scrolling and picture classes passed on an iPad and an iPhone simulator with 27.2.
 - **Known limit:** iOS 26 has no call after the text's layout, so there a photo can stand off its line for one frame while scrolling up.
-- **Not established:** a real iPad or iPhone, iOS 26, and how smooth a flick through photos is at 120 Hz: a frame that makes or places a photo takes up to 12 ms on a busy Mac when scrolling up (25 ms before 2026-12-31).
+- **Not established:** a real iPad or iPhone, iOS 26, and how smooth a flick through photos is at 120 Hz: a frame that makes or places a photo takes up to 12 ms on a busy Mac when scrolling up (25 ms before 2026-12-31), and the frame that makes a line of two photos up to 29 ms. A callout with an icon from Notion can still correct its height once after its first layout.
 
 ## Motion that answers the hand: 2026-12-30
 

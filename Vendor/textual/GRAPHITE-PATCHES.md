@@ -401,3 +401,15 @@ Test: `FormulaDefinitionsReadingViewTests.testACopyHasTheFormulaAsItIsWritten`.
 `Sources/Textual/Internal/StructuredText/TableNarrowestWidths.swift` (new), `Table.swift`, `TableColumnsLayout.swift`, `TableRows.swift`, `TableRowsOnDemand.swift`: over patches 7, 48 and 67. A table learned how narrow its columns can be from a hidden copy of every cell that can wrap. Patch 48 stopped measuring the copies of a table that fits, but SwiftUI still made them, a second set of views for the table. A table of 60 rows or fewer now measures the texts without views, as patch 67 does for a big one, and only when it is offered less width than its cells take on one line. It does so where the host asks for `tableRowsOnDemand`, so not in print, and not in a table with a picture that fits its column, whose cells need copies in any case. Where the cells cannot be measured, the hidden copies are made as before.
 
 Tests: `SmallTableWidthsTests`, `TableLayoutCacheTests`, `BigTableRowsTests`.
+
+## 71. The attachments of a text have their column's width the first time
+
+`Internal/TextFragment/ExpectedTextWidth.swift` (new), `Internal/TextFragment/TextFragment.swift`: a text's attachments were first given no width to fit, so a picture was as wide as it is decoded, and were sized for the container only after that layout had told its width. Two photos on a line of the reading view were 2,754 points tall and then 1,161, and again when the photos took the places of their placeholders, as new content made a new builder without a width. A host now tells the width of its column (`textual.expectedWidth(of:)`, a `TextColumnWidth` that is not observed, so a window being resized updates no text through it) and what the views between take of it (`textual.expectedWidthInset(by:)`, as a callout's padding). A fragment also keeps the container's width it was last told for content that replaces its own. The container's size still corrects both. Without a host's width the first sizing is as before.
+
+Test: `TextualFirstLayoutTests.testPicturesInALineAreLaidOutAtTheirFinalHeightTheFirstTime`.
+
+## 72. A block that tells where it is drawn is spaced the first time
+
+`Sources/Textual/TextBlockFrames.swift`: over patches 36 and 41. SwiftUI's `onGeometryChange` hides the container values of the view it is on (measured on macOS 27 with a view that sets one). `BlockFrameReporter` had it on each block of the reading view, so the block stack did not see the spacing the block asks for, spaced the blocks by their views and moved them in a second pass, as before patch 36: a paragraph over a line of pictures was 271 points tall and then 283.8. The frame is now read by a clear view in the block's background, which has the block's size and hides nothing.
+
+Test: `TextualFirstLayoutTests.testTextThatTellsWhereItsBlocksAreIsLaidOutAtItsFinalHeightTheFirstTime`.

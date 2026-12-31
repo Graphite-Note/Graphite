@@ -6,7 +6,7 @@
  *              ahead of a scroll; and one decode for all who ask for a picture at once.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 31/12/2026
  */
 
@@ -173,7 +173,8 @@ final class LivePreviewPictureShapesTests: XCTestCase {
         let lookahead = LivePreviewPictureLookahead()
         var asked: [LivePreviewBlockKey] = []
         func show(_ name: String) {
-            lookahead.viewportMoved(to: text.range(of: "![[\(name).png]]"), in: noteEntries, shapes: shapes, environment: environment, displayScale: 1) { key in
+            lookahead.viewportMoved(to: text.range(of: "![[\(name).png]]"), in: noteEntries, shapes: shapes, environment: environment,
+                                    place: .init(displayScale: 1, device: .mac)) { key in
                 let embed = LivePreviewPictureShapes.pictureEmbeds(of: noteEntries[noteEntries.firstIndex { entry in entry.key == key } ?? 0].block)[0]
                 XCTAssertNotNil(LivePreviewInlinePictures.lastDecodedThumbnail(of: embed, in: vault.root, from: nil), "Its picture is decoded.")
                 asked.append(key)
@@ -193,6 +194,29 @@ final class LivePreviewPictureShapesTests: XCTestCase {
         show("3")
         try await waitUntil("the view after the third is asked for") { asked.last == noteEntries[3].key }
         XCTAssertEqual(asked, [noteEntries[2].key, noteEntries[3].key], "What the scroll turned away from is not.")
+    }
+
+    /// Two photos on a line are squares on the phone: decoded as wide as the column, they were decoded again as they came.
+    func testThePhonesGridIsDecodedAheadAsTiles() async throws {
+        let vault = try TemporaryVault.make(prefix: "LivePreviewPictureShapes", for: self)
+        for number in 1...3 { try writePicture(width: 400, height: 300, to: vault.root.appendingPathComponent("\(number).png")) }
+        let noteEntries = entries(of: "![[1.png]]\n\n![[2.png]] ![[3.png]]\n")
+        let shapes = LivePreviewPictureShapes(), environment = environment(root: vault.root)
+        var toldKeys: Set<LivePreviewBlockKey> = []
+        shapes.read(in: noteEntries, from: 0, textRevision: 1, environment: environment) { keys in toldKeys.formUnion(keys) }
+        try await waitUntil("the shapes are read") { toldKeys.count == noteEntries.count }
+
+        let lookahead = LivePreviewPictureLookahead()
+        func decodedTile(_ name: String) -> ReadingThumbnail? {
+            ReadingImageCache.shared.lastThumbnail(for: vault.root.appendingPathComponent(name), kind: .tile, displayPixelWidth: 200)
+        }
+        lookahead.viewportMoved(to: NSRange(location: 0, length: 3), in: noteEntries, shapes: shapes, environment: environment,
+                                place: .init(displayScale: 1, blockWidth: 204, device: .phone))
+        try await waitUntil("both squares of 100 points are decoded") { decodedTile("2.png") != nil && decodedTile("3.png") != nil }
+        let embed = LivePreviewPictureShapes.pictureEmbeds(of: noteEntries[1].block)[0]
+        XCTAssertEqual(PictureGridFindings.picture(for: LivePreviewImageLineView.gridSource(for: embed, in: environment))?.path, try VaultPath("2.png"),
+                       "The tile starts with its picture.")
+        XCTAssertNil(LivePreviewInlinePictures.lastDecodedThumbnail(of: embed, in: vault.root, from: nil), "Not decoded a second time as a block.")
     }
 
     // MARK: One decode

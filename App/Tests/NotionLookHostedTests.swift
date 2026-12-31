@@ -8,8 +8,8 @@
  *              spans in text, a heading, a list of links and a table, with columns of uneven widths, in the reading view and Live Preview, light and dark.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 29/12/2026
+ * Version: 0.8
+ * Date: 31/12/2026
  */
 
 #if os(iOS)
@@ -213,6 +213,8 @@ final class NotionLookHostedTests: XCTestCase {
             workspace.markdownSession?.viewMode = mode
             for appearance in [AppearanceMode.light, .dark] {
                 workspace.preferences.appearanceMode = appearance
+                // The iPhone follows the system's light and dark alone (`AppearanceMode.windowColorScheme`).
+                if UIDevice.current.userInterfaceIdiom == .phone { window.overrideUserInterfaceStyle = appearance == .dark ? .dark : .light }
                 _ = try await quietWatch.measure({})
                 pictures["\(mode.rawValue)-\(appearance.rawValue)"] = attach(window, named: "colours-\(mode.rawValue)-\(appearance.rawValue)").pngData()
             }

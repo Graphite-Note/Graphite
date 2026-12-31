@@ -5,8 +5,8 @@
  * Description: The reading view: builds a note's blocks, draws them, and parses their Markdown.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.157
- * Date: 30/12/2026
+ * Version: 0.158
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -632,9 +632,9 @@ actor ReadingViewBuilder {
         }
     }
 
-    /// The Markdown of a picture inside a line. One the note gives a width keeps its room until it is decoded (`VaultPictureRoom`).
+    /// The Markdown of a picture inside a line, which keeps its room until it is decoded (`VaultPictureRoom`).
     private static func inlinePicture(at location: URL, name: String, displaySize: EmbedDisplaySize?, version: Int) -> String {
-        if displaySize != nil { ReadingPictureShapes.shared.read(location) }
+        ReadingPictureShapes.shared.read(location)
         let address = PreviewImageFragment.url(for: location, displaySize: displaySize, version: version)
         return "![\(escapedLabel(name))](\(GraphiteOpenLink.markdownDestination(address)))"
     }
@@ -1610,6 +1610,8 @@ struct MarkdownPreview: View {
     /// the note is built again although its own text is the same.
     @State private var embeddedNoteTaskEditCount = 0
     @State private var picturesAhead = ReadingPicturesAhead()
+    /// How wide the note's column is, which the pictures inside a line fit from their first layout on.
+    @State private var textColumn = TextColumnWidth()
     #if canImport(UIKit)
     /// The pictures of the note's diagrams, painted off the main actor and kept while the view is open.
     @State private var diagramPictures = ReadingDiagramPictures()
@@ -1738,6 +1740,7 @@ struct MarkdownPreview: View {
             .environment(\.readingDiagramNoteName, path.stem)
             .followingEmbeddedFiles(of: configuration)
             .environment(\.readingPicturesAhead, picturesAhead)
+            .textual.expectedWidth(of: textColumn)
             #if canImport(UIKit)
             .environment(\.readingDiagramPictures, diagramPictures)
             #endif
@@ -1844,6 +1847,9 @@ struct MarkdownPreview: View {
     private func follow(_ viewport: ReadingViewport) {
         let formerViewport = scrollState.viewport
         scrollState.viewport = viewport
+        textColumn.width = min(viewport.width - 2 * ReadingConfiguration.minimumHorizontalMargin,
+                               configuration.usesReadableLineLength ? readableColumnWidth : .infinity)
+        picturesAhead.columnWidth = textColumn.width
         let isHoldingTop = hasRestoredPosition && pendingRestorationOffset == nil && isPlacingShownText != true && savedPosition?.comeback == nil
         if !isHoldingTop || topHold.isPaused {
             scrollState.jumpToTheEnd.end()
@@ -2321,6 +2327,7 @@ struct ReadingBlocksView: View {
                     // Where its paragraphs are, for a switch to the editor to keep the one read still.
                     .textual.blockFrameReceiver(blockPositions?.partFrameReceiver(forBlock: block.id, text: text))
                     .coordinateSpace(.named(ReadingPosition.partCoordinateSpaceName))
+                    .modifier(ReadingPicturesAheadOfText(blockIdentifier: block.id, text: text))
             case .pluginSection(_, let text, let request):
                 if let codeBlocks = pluginCodeBlocks {
                     CommunityPluginSectionView(host: codeBlocks, request: request, textSize: textSize) {
@@ -3701,6 +3708,8 @@ struct CalloutView<Body: View>: View {
         self.foldOccurrence = foldOccurrence
     }
 
+    private static var paddingPoints: CGFloat { 12 }
+
     var body: some View {
         let appearance = CalloutAppearance(type: type, theme: theme)
         let tint = appearance.color.opacity(theme?.calloutTintOpacity ?? CalloutAppearance.tintOpacity)
@@ -3711,16 +3720,17 @@ struct CalloutView<Body: View>: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     notionIcon(appearance).accessibilityLabel(Text(type.capitalized))
                     VStack(alignment: .leading, spacing: 8) { content().environment(\.tableGroundTint, tint) }
+                        .textual.expectedWidthInset(by: 2 * Self.paddingPoints)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     titleRow(appearance)
                     // A table cell's editor paints the callout's tint under the text it covers.
-                    if isExpanded { content().environment(\.tableGroundTint, tint) }
+                    if isExpanded { content().environment(\.tableGroundTint, tint).textual.expectedWidthInset(by: 2 * Self.paddingPoints) }
                 }
             }
         }
-        .padding(12)
+        .padding(Self.paddingPoints)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(tint, in: RoundedRectangle(cornerRadius: calloutRadius))
         .overlay {
@@ -3920,19 +3930,24 @@ struct VaultImageLoader: AttachmentLoader {
 }
 
 extension VaultImageLoader {
-    /// What stands for a picture not decoded yet; nil for one without a width, whose size only its pixels tell.
+    /// What stands for a picture not decoded yet; nil while its shape is not known.
     private func pictureRoom(for location: URL, text: String) -> AnyAttachment? {
-        guard let displaySize = PreviewImageFragment.displaySize(in: location),
-              let aspectRatio = ReadingPictureShapes.shared.aspectRatio(of: URL(fileURLWithPath: location.path)) else { return nil }
-        return AnyAttachment(VaultPictureRoom(aspectRatio: aspectRatio, displaySize: displaySize, description: text) as any Textual.Attachment)
+        let fileLocation = URL(fileURLWithPath: location.path), displaySize = PreviewImageFragment.displaySize(in: location)
+        guard let aspectRatio = ReadingPictureShapes.shared.aspectRatio(of: fileLocation),
+              let unsizedWidth = displaySize.map({ size in Double(size.width) }) ?? ReadingPictureShapes.shared.inlinePixelWidth(of: fileLocation)
+        else { return nil }
+        return AnyAttachment(VaultPictureRoom(aspectRatio: aspectRatio, unsizedWidth: unsizedWidth, displaySize: displaySize,
+                                              description: text) as any Textual.Attachment)
     }
 }
 
-/// The room of a picture inside a line, of the width the note gives it (`![[photo.jpg|250]]`), until it is decoded. The
-/// line was a word high until then, and the text around it moved as its pictures came.
+/// The room of a picture inside a line, of the width the note gives it (`![[photo.jpg|250]]`) or else its own, until it is
+/// decoded. The line was a word high until then, and the text around it moved as its pictures came.
 struct VaultPictureRoom: Attachment {
     let aspectRatio: CGFloat
-    let displaySize: EmbedDisplaySize
+    /// How wide it is where the note gives no width.
+    let unsizedWidth: Double
+    let displaySize: EmbedDisplaySize?
     let description: String
 
     @MainActor var body: some View {
@@ -3940,7 +3955,7 @@ struct VaultPictureRoom: Attachment {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, in environment: TextEnvironmentValues) -> CGSize {
-        VaultImageAttachment.size(unsizedWidth: displaySize.width, aspectRatio: aspectRatio, displaySize: displaySize, proposal: proposal, in: environment)
+        VaultImageAttachment.size(unsizedWidth: unsizedWidth, aspectRatio: aspectRatio, displaySize: displaySize, proposal: proposal, in: environment)
     }
 }
 
@@ -4493,7 +4508,8 @@ private struct ReadingImageBlock: View {
                 // A task cancelled while it waited for a decoding slot ends in an error; it is not a failure of the picture.
                 if !Task.isCancelled { didFail = true }
             }
-            await picturesAhead?.decodeNeighbors(ofBlockWithIdentifier: blockIdentifier, pixelWidth: displayPixelWidth(ofPictureSized:))
+            await picturesAhead?.decodeNeighbors(ofBlockWithIdentifier: blockIdentifier, displayScale: displayScale, zoomScale: zoomScale,
+                                                 pixelWidth: displayPixelWidth(ofPictureSized:))
         }
     }
 }

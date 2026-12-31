@@ -5,7 +5,7 @@
  * Description: The iPad's and iPhone's note editor (UITextView) with its coordinator; the Mac's is NativeMarkdownEditorMac.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.116
+ * Version: 0.117
  * Date: 31/12/2026
  */
 
@@ -1806,7 +1806,9 @@ struct NativeMarkdownEditor: UIViewRepresentable {
                 return
             }
             renderedBlocks.detachViews(except: placement.keysInUse, entries: blockEntries)
-            styling.preparePictures(in: textView, displayScale: textView.traitCollection.displayScale) { [weak self, weak textView] key in
+            let place = LivePreviewPictureLookahead.Place(displayScale: textView.traitCollection.displayScale, blockWidth: column.width,
+                                                         device: .current)
+            styling.preparePictures(in: textView, at: place) { [weak self, weak textView] key in
                 self?.makeViewAheadOfScroll(ofBlockWithKey: key, in: textView)
             }
             // A height measured at a new width, or by another editor, is reserved in the text first.

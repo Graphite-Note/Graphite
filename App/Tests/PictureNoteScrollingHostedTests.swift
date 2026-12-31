@@ -6,8 +6,8 @@
  *              and the iPhone: how far the text on screen moves by itself, how long pictures show blank, and late frames.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 29/12/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 // arm64 only, as MainThreadProcessorTime is.
 #if os(iOS) && arch(arm64)
@@ -54,19 +54,28 @@ final class PictureNoteScrollingHostedTests: XCTestCase {
     func testFlickingThroughTheReadingViewDownAndBackUp() async throws {
         let (scroller, _) = try await openNote(named: "Reading", in: .reading)
         let down = await PictureScrollMeasurement(scrollView: scroller, step: 60).run()
-        report(down, "reading flick down", allowedJump: Self.jumpOfARowOfPictures)
+        report(down, "reading flick down")
         let up = await PictureScrollMeasurement(scrollView: scroller, step: -60).run()
-        report(up, "reading flick back up", allowedJump: Self.jumpOfARowOfPictures)
+        report(up, "reading flick back up")
     }
 
-    /// What is left in the reading view: a line of two pictures moves what is below it by 13 points as its row is made, and
-    /// the note's end by 6.5 (Docs/Editor-scrolling-todo.md, Later). It was 209 points before the line kept its pictures' room.
-    private static let jumpOfARowOfPictures: CGFloat = 14
+    /// Two photos on a line without a width: squares side by side on the iPhone, in rows on the iPad.
+    func testFlickingThroughLinesOfPicturesDownAndBackUp() async throws {
+        let (editor, _) = try await openNote(named: "Lines", in: .livePreview, asLinesOfTwo: true)
+        report(await PictureScrollMeasurement(scrollView: editor, step: 60).run(), "live-preview lines down")
+        report(await PictureScrollMeasurement(scrollView: editor, step: -60).run(), "live-preview lines back up")
+    }
 
-    private func report(_ measured: PictureScrollMeasurement.Result, _ scenario: String, allowedJump: CGFloat = 2) {
+    func testFlickingThroughLinesOfPicturesInTheReadingView() async throws {
+        let (scroller, _) = try await openNote(named: "Reading lines", in: .reading, asLinesOfTwo: true)
+        report(await PictureScrollMeasurement(scrollView: scroller, step: 60).run(), "reading lines down")
+        report(await PictureScrollMeasurement(scrollView: scroller, step: -60).run(), "reading lines back up")
+    }
+
+    private func report(_ measured: PictureScrollMeasurement.Result, _ scenario: String) {
         // A measurement that sees no pictures would find nothing wrong with them.
         XCTAssertGreaterThanOrEqual(measured.drawnPictures.count, 20, "\(scenario): the pictures were on screen")
-        XCTAssertEqual(measured.jumps.filter { jump in jump > allowedJump }, [], "\(scenario): what is on screen moves with the finger alone")
+        XCTAssertEqual(measured.jumps.filter { jump in jump > 2 }, [], "\(scenario): what is on screen moves with the finger alone")
         print("GRAPHITE-PICTURES \(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone") \(scenario): \(measured.summary)")
     }
 
@@ -77,10 +86,11 @@ final class PictureNoteScrollingHostedTests: XCTestCase {
 
     // MARK: The note
 
-    private func openNote(named name: String, in mode: NoteViewMode) async throws -> (UIScrollView, MarkdownSession) {
+    private func openNote(named name: String, in mode: NoteViewMode, asLinesOfTwo: Bool = false) async throws -> (UIScrollView, MarkdownSession) {
         let directory = try TemporaryVault.make(prefix: "PictureScrolling", for: self).root
         // Its own file names: the heights and pictures of an earlier test's note are kept by them.
-        try Data(PictureScrollingNote.write(named: name, into: directory).utf8).write(to: directory.appendingPathComponent("Pictures.md"))
+        let text = try PictureScrollingNote.write(named: name, into: directory, asLinesOfTwo: asLinesOfTwo)
+        try Data(text.utf8).write(to: directory.appendingPathComponent("Pictures.md"))
         let workspace = WorkspaceModel()
         workspace.folderAccess = FolderAccess(root: directory)
         workspace.store = VaultStore(root: directory)
@@ -123,21 +133,28 @@ private enum PictureScrollingNote {
     private enum Shape { case uprightPhoto, sidewaysPhoto, screenshot, wide }
     private static let shapes: [Shape] = [.uprightPhoto, .sidewaysPhoto, .screenshot, .uprightPhoto, .wide, .uprightPhoto]
 
-    @MainActor static func write(named name: String, into directory: URL) throws -> String {
+    @MainActor static func write(named name: String, into directory: URL, asLinesOfTwo: Bool) throws -> String {
         var note = "# Photos\n\n"
         for number in 0..<36 {
-            let shape = shapes[number % shapes.count]
-            let fileName = "\(name) \(number).\(shape == .uprightPhoto || shape == .sidewaysPhoto ? "jpg" : "png")"
+            let shape = shapes[number % shapes.count], fileName = "\(name) \(number).\(fileExtension(of: number))"
             try picture(shape, number: number).write(to: directory.appendingPathComponent(fileName))
             note += "## Step \(number)\n\nWhat was done at step \(number), in a few words, so that there is text between the pictures "
                 + "as in any note of a recipe, a trip or a lab. A second sentence makes the paragraph wrap.\n\n"
             switch number % 9 {
+            case _ where asLinesOfTwo: note += number % 2 == 0 ? "" : "![[\(name) \(number - 1).\(fileExtension(of: number - 1))]] ![[\(fileName)]]\n\n"
             case 4: note += "![[\(fileName)|400]]\n\n"
             case 7: note += "![[\(fileName)|300]] ![[\(name) \(number - 1).jpg|300]]\n\n"
             default: note += "![[\(fileName)]]\n\n"
             }
         }
         return note
+    }
+
+    private static func fileExtension(of number: Int) -> String {
+        switch shapes[number % shapes.count] {
+        case .uprightPhoto, .sidewaysPhoto: "jpg"
+        case .screenshot, .wide: "png"
+        }
     }
 
     /// Each picture's file, made once for every test: encoding a dozen megapixels takes longer than the scroll.
@@ -240,6 +257,7 @@ private final class PictureScrollMeasurement: NSObject {
     private var expectedParagraphTops: [Int: CGFloat] = [:]
     private var expectedPictureTops: [ObjectIdentifier: CGFloat] = [:]
     private var previousMove: CGFloat = 0
+    private var askedOffset: CGFloat = 0
     private var stillFrames = 0
     private var continuation: CheckedContinuation<Result, Never>?
     /// Keeps the images seen, so that no later one takes the address, and with it the identity, of one let go.
@@ -283,6 +301,13 @@ private final class PictureScrollMeasurement: NSObject {
         self.shown = nil
         let paragraphs = shown.paragraphs
         let pictures = shown.pictures
+        // SwiftUI estimates how long the note is until its end is on screen, so the last step down can ask for more than is
+        // left. The scroll then stops at the end, as under a finger, and nothing on screen moved but by it.
+        let cutShort = step > 0 && scrollView.contentOffset.y >= Self.furthestOffset(of: scrollView) - 0.5 ? askedOffset - scrollView.contentOffset.y : 0
+        if cutShort > 0, cutShort <= previousMove {
+            expectedParagraphTops = expectedParagraphTops.mapValues { top in top + cutShort }
+            expectedPictureTops = expectedPictureTops.mapValues { top in top + cutShort }
+        }
         if let previousTimestamp {
             result.gaps.append(link.timestamp - previousTimestamp)
             result.processor.append(processor - processorAtPreviousFrame)
@@ -312,6 +337,7 @@ private final class PictureScrollMeasurement: NSObject {
         expectedParagraphTops = Dictionary(uniqueKeysWithValues: paragraphs.map { paragraph in (paragraph.start, paragraph.top - moved) })
         expectedPictureTops = Dictionary(uniqueKeysWithValues: pictures.map { picture in (picture.layer, picture.frame.minY - moved) })
         previousMove = moved
+        askedOffset = next
         scrollView.contentOffset.y = next
         processorOfReadings = 0
         processorAtPreviousFrame = MainThreadProcessorTime.now()
@@ -376,9 +402,12 @@ private final class PictureScrollMeasurement: NSObject {
         return paragraphs.filter { paragraph in
             let room = visibleHeight(from: paragraph.top, to: paragraph.bottom)
             guard room >= 40, text.length >= paragraph.start + 3, text.substring(with: NSRange(location: paragraph.start, length: 3)) == "![[" else { return false }
-            let covered = pictures.map { picture in
-                visibleHeight(from: max(picture.frame.minY, paragraph.top), to: min(picture.frame.maxY, paragraph.bottom))
-            }.max() ?? 0
+            // A line's pictures can stand under each other, so what they cover together counts, once where they are side by side.
+            var covered: CGFloat = 0, coveredTo = paragraph.top
+            for frame in pictures.map(\.frame).sorted(by: { first, second in first.minY < second.minY }) where frame.maxY > coveredTo {
+                covered += max(visibleHeight(from: max(frame.minY, coveredTo), to: min(frame.maxY, paragraph.bottom)), 0)
+                coveredTo = min(frame.maxY, paragraph.bottom)
+            }
             return covered < room / 2
         }.count
     }

@@ -6,14 +6,17 @@
  *              (Textual patches 30 to 33 and 36), so a block that scrolls in is laid out once.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 28/11/2026
+ * Version: 0.4
+ * Date: 31/12/2026
  */
 
 #if os(macOS)
 import AppKit
 import SwiftUI
 import XCTest
+import GraphiteApple
+import GraphiteCore
+import Textual
 @testable import GraphiteUI
 import GraphiteTestSupport
 
@@ -93,6 +96,38 @@ final class TextualFirstLayoutTests: XCTestCase {
         })
     }
 
+    /// The reading view asks each block where it is drawn, and the modifier that told hid the block's spacing from the
+    /// stack: a paragraph over a picture or a list moved what is below it by 13 points as it came (Textual patch 72).
+    func testTextThatTellsWhereItsBlocksAreIsLaidOutAtItsFinalHeightTheFirstTime() throws {
+        let receiver = TextBlockFrameReceiver(identifier: "Test", coordinateSpaceName: "Test") { _, _, _ in }
+        let blocks = ["A paragraph.\n\nAnother paragraph.", "A paragraph before a list.\n\n- First item\n- Second item",
+                      "## A heading\n\nThe paragraph under it."]
+        try assertLaidOutAtItsFinalHeightTheFirstTime(blocks.map { markdown in
+            (markdown, AnyView(Self.text(markdown).textual.blockFrameReceiver(receiver).coordinateSpace(.named("Test"))))
+        })
+    }
+
+    /// Pictures without a width were first as wide as they are decoded, 1,592 points too tall for two of them, and again as
+    /// they took their rooms' places (Textual patch 71).
+    func testPicturesInALineAreLaidOutAtTheirFinalHeightTheFirstTime() throws {
+        let vault = try TemporaryVault.make(prefix: "FirstLayout", for: self)
+        let images = try ["First", "Second"].map { name in
+            let location = vault.root.appendingPathComponent("\(name).png")
+            let context = try XCTUnwrap(CGContext(data: nil, width: 2_000, height: 1_500, bitsPerComponent: 8, bytesPerRow: 0,
+                                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            try ImageEncoding.pngData(from: XCTUnwrap(context.makeImage())).write(to: location)
+            ReadingPictureShapes.shared.read(location)
+            return "![](\(GraphiteOpenLink.markdownDestination(PreviewImageFragment.url(for: location, displaySize: nil, version: 0))))"
+        }
+        let markdown = "A paragraph over two pictures.\n\n" + images.joined(separator: " "), column = TextColumnWidth()
+        column.width = 600
+        let text = ObsidianMarkdownText(markdown: markdown, root: vault.root, textSize: 17, navigate: { _, _ in }, scrollToHeading: { _ in })
+        try assertLaidOutAtItsFinalHeightTheFirstTime([(markdown, AnyView(text.textual.expectedWidth(of: column)))], settlingSeconds: 1.5)
+        try assertLaidOutAtItsFinalHeightTheFirstTime([(markdown, AnyView(
+            CalloutView(type: "note", title: "Note", folding: .notFoldable, root: vault.root, textSize: 17, navigate: { _, _ in }) { text }
+                .textual.expectedWidth(of: column)))], settlingSeconds: 1.5)
+    }
+
     private static let root = URL(fileURLWithPath: "/", isDirectory: true)
 
     private static func text(_ markdown: String) -> ObsidianMarkdownText {
@@ -103,8 +138,8 @@ final class TextualFirstLayoutTests: XCTestCase {
         try assertLaidOutAtItsFinalHeightTheFirstTime(blocks.map { markdown in (markdown, AnyView(Self.text(markdown))) }, file: file, line: line)
     }
 
-    private func assertLaidOutAtItsFinalHeightTheFirstTime(_ views: [(markdown: String, view: AnyView)], file: StaticString = #filePath,
-                                                           line: UInt = #line) throws {
+    private func assertLaidOutAtItsFinalHeightTheFirstTime(_ views: [(markdown: String, view: AnyView)], settlingSeconds: Double = 0.3,
+                                                           file: StaticString = #filePath, line: UInt = #line) throws {
         for (markdown, view) in views {
             let record = LaidOutHeights()
             let hosting = NSHostingView(rootView: HeightRecordingLayout(record: record) { view }.frame(width: 600, alignment: .topLeading))
@@ -115,7 +150,7 @@ final class TextualFirstLayoutTests: XCTestCase {
             hosting.layoutSubtreeIfNeeded()
             let firstHeight = try XCTUnwrap(record.heights.first, markdown, file: file, line: line)
             // Whatever an update sets off afterwards (state set in `onChange`, a preference, a measurement).
-            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            RunLoop.main.run(until: Date().addingTimeInterval(settlingSeconds))
             hosting.layoutSubtreeIfNeeded()
             XCTAssertGreaterThan(firstHeight, 10, "Laid out empty first: \(markdown)", file: file, line: line)
             XCTAssertEqual(record.heights.last, firstHeight, "Laid out at \(record.heights): \(markdown)", file: file, line: line)
