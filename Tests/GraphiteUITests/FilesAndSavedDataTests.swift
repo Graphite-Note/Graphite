@@ -643,6 +643,39 @@ final class FilesAndSavedDataTests: XCTestCase {
         XCTAssertEqual(try fileRecovery.snapshots(for: lecture).map { copy in try fileRecovery.text(of: copy) }, ["saved and typed", "saved"])
     }
 
+    /// The notes are copied in groups, and an open one of the last group is saved while a note of an earlier one is downloaded.
+    func testTheLastTextOfANoteSavedWhileOthersAreCopiedIsItsNewestCopy() async throws {
+        let names = (0..<80).map { number in "Course/Lecture \(number).md" } + ["Course/Notes.md"]
+        let (workspace, vault) = try await makeWorkspace(files: Dictionary(uniqueKeysWithValues: names.map { name in (name, "saved") }))
+        workspace.preferences.setEnabled(.fileRecovery, true)
+        let fileRecovery = try XCTUnwrap(workspace.fileRecovery)
+        let openNote = try VaultPath("Course/Notes.md")
+        await workspace.open(openNote)
+        let note = try XCTUnwrap(workspace.markdownSession)
+        let isDownloading = Mutex(false), downloadMayEnd = DispatchSemaphore(value: 0)
+        // The 45th by name, in the second group of 32; the open note is in the third.
+        let nameInTheCloud = URL(fileURLWithPath: names[..<80].sorted()[44]).lastPathComponent
+        workspace.store = VaultStore(root: vault, isOnlyInTheCloud: { location in location.lastPathComponent == nameInTheCloud }, readContents: { location in
+            if location.lastPathComponent == nameInTheCloud {
+                isDownloading.withLock { isDownloading in isDownloading = true }
+                _ = downloadMayEnd.wait(timeout: .now() + 30) // Ended by the test; the time is for one that fails before.
+            }
+            return try Data(contentsOf: location)
+        })
+
+        let paths = try names.map(VaultPath.init)
+        let copying = Task { await workspace.snapshotBeforeDeleting(paths) }
+        try await waitUntil { isDownloading.withLock { isDownloading in isDownloading } }
+        note.text = "saved and typed"
+        try await note.save()
+        downloadMayEnd.signal()
+        _ = await copying.value
+        await workspace.latestRecoveryWork?.value
+
+        XCTAssertEqual(try fileRecovery.snapshots(for: openNote).map { copy in try fileRecovery.text(of: copy) }, ["saved and typed", "saved"])
+        XCTAssertEqual(try fileRecovery.recoverableNotes().count, names.count)
+    }
+
     func testTheNotesLeftWithoutACopyAreCounted() async throws {
         let (workspace, _) = try await makeWorkspace(files: ["Other.md": "text"])
         workspace.preferences.setEnabled(.fileRecovery, true)

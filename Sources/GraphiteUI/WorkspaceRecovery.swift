@@ -83,12 +83,13 @@ extension WorkspaceModel {
         let copiedNotes = notes.prefix(Self.maximumNotesCopiedBeforeDeletion)
         // The text an open note had before the save that a deletion begins with: its copy comes before the last text's.
         await latestRecoveryWork?.value
-        let date = WallClock.currentDate()
         var hasNewCopies = false
         // A group's texts are in memory together, and its copies are ordered on the drive together.
         for start in stride(from: 0, to: copiedNotes.count, by: Self.notesCopiedTogether) {
             let texts = await textsToCopy(of: Array(copiedNotes[start..<min(start + Self.notesCopiedTogether, copiedNotes.count)]), from: store)
-            let copyCount = await Task.detached(priority: .userInitiated) { fileRecovery.takeSnapshots(of: texts, at: date) }.value
+            // Dated once the texts are read: an open note may be saved while other groups are copied, and the copy of the text it
+            // had before is dated then.
+            let copyCount = await Task.detached(priority: .userInitiated) { fileRecovery.takeSnapshots(of: texts, at: WallClock.currentDate()) }.value
             if copyCount > 0 { hasNewCopies = true }
         }
         // Once for all of them, and before the notes go.

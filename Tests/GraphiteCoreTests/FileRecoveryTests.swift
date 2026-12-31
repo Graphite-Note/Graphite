@@ -182,6 +182,15 @@ final class FileRecoveryTests: XCTestCase {
         XCTAssertEqual(try foundCopies.map { copy in try store.text(of: copy) }, ["kept"])
     }
 
+    /// The copy of a text that was replaced may be made after the copy of the text that replaced it.
+    func testACopyOfAnEarlierTextMadeLaterIsListedBelowTheLastText() throws {
+        let store = FileRecoveryStore(directory: directory)
+        let path = try VaultPath("Lecture.md"), start = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(store.takeSnapshots(of: [(path, "last")], at: start.addingTimeInterval(1)), 1)
+        XCTAssertTrue(try store.takeSnapshot(of: "before", for: path, at: start, minimumInterval: 300))
+        XCTAssertEqual(try store.snapshots(for: path).map { copy in try store.text(of: copy) }, ["last", "before"])
+    }
+
     func testWhatACrashLeftOfACopyIsRemovedADayLater() throws {
         let store = FileRecoveryStore(directory: directory)
         let path = try VaultPath("Lecture.md"), start = Date(timeIntervalSince1970: 1_800_000_000)
