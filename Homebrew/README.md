@@ -28,8 +28,6 @@ Its index of each vault stays in `~/Library/Caches/graphite-command-line` and ca
 
 ## The Mac app
 
-> The app's first release here is being prepared, so its install command does not work yet. Until then, Graphite is on [TestFlight](https://testflight.apple.com/join/bgttrdnQ).
-
 ### Install
 
 ```bash

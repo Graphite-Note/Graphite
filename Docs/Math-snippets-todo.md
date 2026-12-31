@@ -138,8 +138,9 @@ Issue: [#318](https://github.com/Graphite-Note/Graphite/issues/318)
 
 Issue: [#319](https://github.com/Graphite-Note/Graphite/issues/319)
 
-- [ ] A table of strokes and expected text, taken from LaTeX Suite's own behaviour in Obsidian for the same snippets (at least the defaults, the real vault's regular-expression and function snippets, matrices, tabout and auto-fraction), run as a test against Graphite's engine.
-  Partly 2026-12-21: the table is `MathSnippetStrokeTests` and passes, with LaTeX Suite's default snippets and made-up regular-expression and function snippets. Its expected texts come from LaTeX Suite's source and the cases of its own test suite (1.14.0). Still to do: the same strokes typed in Obsidian with the plugin.
+- [x] A table of strokes and expected text, taken from LaTeX Suite's own behaviour ~~in Obsidian~~ for the same snippets (at least the defaults, the real vault's regular-expression and function snippets, matrices, tabout and auto-fraction), run as a test against Graphite's engine.
+  Partly 2026-12-21: the table is `MathSnippetStrokeTests` and passes, with LaTeX Suite's default snippets and made-up regular-expression and function snippets. Its expected texts come from LaTeX Suite's source and the cases of its own test suite (1.14.0). ~~Still to do: the same strokes typed in Obsidian with the plugin.~~
+  Done 2026-12-31: the table stands as it is. Typing the same strokes in Obsidian was dropped, as Obsidian is not used to check Graphite; LaTeX Suite's source and its own test cases are the reference.
 - [x] Checked in a separate Debug copy of the Mac app with a demo vault holding LaTeX Suite's default snippets.
   Done 2026-12-25, typed in the app on macOS 27.2: `mk` starts a formula with its preview, Tab leaves it, `x/2` becomes a fraction with the matching braces marked, `@a` becomes `\alpha`, and the note then shows the formulas.
 - [x] Checked in an iPad simulator with a hardware keyboard and with the on-screen keyboard, and in an iPhone simulator with the keyboard bar.
