@@ -6,8 +6,8 @@
  *              the usual opening.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 29/12/2026
+ * Version: 0.5
+ * Date: 31/12/2026
  */
 
 import XCTest
@@ -177,6 +177,67 @@ final class LastVaultReadingTests: XCTestCase {
         XCTAssertEqual(workspace.selection?.rawValue, "Lecture.md")
         XCTAssertNil(workspace.errorMessage)
         XCTAssertNil(reading.take(), "What is read after the window opened its vault itself is given to nobody.")
+    }
+
+    /// As on the Mac, whose window comes to the screen first.
+    private func readingForAfterTheWindow(of vault: KnownVault) async throws -> LastVaultReading {
+        let reading = LastVaultReading(vaultIdentifier: vault.id, isForFirstFrame: false)
+        let services = try testBed.isolatedDevice().makeServices()
+        await reading.read(vault, updatesLinksWhenKeyIsAbsent: false)
+        await reading.readFrontNote(of: vault, layoutData: services.defaults.data(forKey: WorkspaceModel.tabLayoutKey(for: vault.id)),
+                                    drafts: services.unsavedDrafts)
+        return reading
+    }
+
+    func testAVaultReadForAfterTheWindowWaitsForItAndThenShowsWithItsNoteAtOnce() async throws {
+        let (vault, _) = try await closedVault()
+        let workspace = try testBed.isolatedDevice().makeWorkspace(vaultAtFirst: vaultAtFirst(try await readingForAfterTheWindow(of: vault)))
+        XCTAssertNil(workspace.store, "The window is made without the vault, which would hold it back.")
+
+        let goesOn = await workspace.waitForWindowBeforeVaultReadAtStart()
+        XCTAssertTrue(goesOn)
+        XCTAssertNil(workspace.store)
+        workspace.showVaultReadAtStart()
+
+        XCTAssertEqual(workspace.markdownSession?.text, "A lecture.\n", "The vault and its note come in one update.")
+        XCTAssertNil(workspace.documentsOnTheirWay.tabBeingRestored)
+        XCTAssertTrue(workspace.documentsOnTheirWay.isFirstFileAwaited, "The document's controls follow once the note is drawn.")
+        XCTAssertTrue(workspace.listings.rootEntries.isEmpty, "The folder is listed once, after the note.")
+        await workspace.restoreVault()
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.rawValue), ["Lecture.md", "Second.md"])
+        XCTAssertNil(workspace.errorMessage)
+    }
+
+    func testAVaultReadForAfterTheWindowIsReadOnlyOnceTheWindowAsksForIt() async throws {
+        let begun = expectation(description: "The reading began.")
+        let reading = LastVaultReading(vaultIdentifier: UUID(), isForFirstFrame: false)
+        reading.begin { begun.fulfill() }
+        XCTAssertNil(reading.underWay, "The window is made first.")
+
+        reading.beginWaitingReading()
+        reading.beginWaitingReading() // Asked for twice, it is read once.
+        await fulfillment(of: [begun], timeout: 10)
+        XCTAssertNotNil(reading.underWay)
+    }
+
+    func testAVaultLeftBeforeItWasReadIsNotRead() {
+        let reading = LastVaultReading(vaultIdentifier: UUID(), isForFirstFrame: false)
+        reading.begin { XCTFail("Nobody shows this vault any more.") }
+        reading.leave()
+        reading.beginWaitingReading()
+        XCTAssertNil(reading.underWay)
+    }
+
+    func testAWindowWithNoVaultReadForAfterItWaitsForNothing() async throws {
+        let (vault, _) = try await closedVault()
+        let withoutReading = try testBed.isolatedDevice().makeWorkspace()
+        let goesOnWithoutReading = await withoutReading.waitForWindowBeforeVaultReadAtStart()
+        XCTAssertTrue(goesOnWithoutReading)
+        XCTAssertNil(withoutReading.store)
+        let workspace = try testBed.isolatedDevice().makeWorkspace(vaultAtFirst: vaultAtFirst(await reading(of: vault)))
+        let goesOn = await workspace.waitForWindowBeforeVaultReadAtStart()
+        XCTAssertTrue(goesOn)
+        XCTAssertNotNil(workspace.store, "Read for the first frame, which has it already.")
     }
 
     func testAVaultWhoseFolderIsGoneIsReportedAsBefore() async throws {

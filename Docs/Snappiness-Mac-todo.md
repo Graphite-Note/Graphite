@@ -548,6 +548,33 @@ Pictures of the window as it opens show the note without the page "No file is op
 
 Checked on 3b2f14d9: 386 tests of the workspace, its windows, its tabs and its toolbar in Release. Joined with 04d64b3a, the changed files and tests type-check for the Mac and for iOS. Not run: the hosted tests, and the iPad by hand.
 
+## 18. A start shows the last note with its vault and its index at once
+
+Issue: [#656](https://github.com/Graphite-Note/Graphite/issues/656)
+
+- [x] The Mac reads the vault used last, its note and its index as soon as the window is made, and shows the three together right after the window's first frame. Done 2026-12-31: `LastVaultReading.beginWaitingReading`, `IndexOpeningAhead`, `MainRunLoopRest`. `IndexOpeningAheadTests`: the index is there in the turn the tabs appear, a late one is waited for 150 ms in all and then taken behind the note, one that cannot be opened is told while the note stays open, and a window that closes or takes another vault meanwhile lets go of it. `LastVaultReadingTests`: nothing is read before the window asks. A window opened on another vault, for a file or on an empty tab reads as before, and so do the iPhone and the iPad.
+
+Before, the vault, the note and the index came one after the other. For a moment the sidebar said "Still reading the vault; more tags may appear.", and a note with a picture said that the picture "is not in this vault yet"; its text then moved down as the picture was found. Pictures of a start show neither any more.
+
+Measured 2026-12-31 against 5d6a8f66, Release, a copy with its own bundle identifier, generated vaults (the large one has 26,943 notes), load average 7 to 11, every start after one of the other build. Medians from the start of the process, with the lowest and the highest:
+
+| Start with a note in front | Before | After | Lower in |
+| --- | --- | --- | --- |
+| The window, small vault | 431 ms (417 to 446) | 434 ms (417 to 448) | 11 of 20 |
+| The note's text, small vault | 600 ms (580 to 719) | 584 ms (554 to 608) | 16 of 20 |
+| The document's buttons, small vault | 711 ms (693 to 726) | 694 ms (671 to 711) | 18 of 20 |
+| The window, large vault | 446 ms (408 to 483) | 449 ms (420 to 461) | 6 of 12 |
+| The note's text, large vault | 581 ms (546 to 634) | 576 ms (543 to 590) | 8 of 12 |
+| The document's buttons, large vault | 691 ms (663 to 736) | 675 ms (652 to 695) | 9 of 12 |
+
+From the window to the text it takes 151 ms, before 164 (18 of 20), and in the large vault 127, before 148 (10 of 12). Until the text a start takes 7.33 billion processor instructions, before 7.46, and in the large vault 7.06, before 8.18 (12 of 12). Memory at rest is the same in the small vault and 2 MB lower in the large one. The index was ready in all 32 starts, after a wait of 3 ms (at most 6); the 150 ms never ran out. In an earlier run of 32 starts, with the reading begun at the launch, it was late once: the text then came after 802 ms.
+
+The gain in time is small: the window alone takes about 430 ms, most of it in the system's frameworks. What is gone is the message and the jump of the text.
+
+Three other moments to begin the reading were tried first (20 pairs each, load average 13 to 239): with the launch, the same at a lower priority, and as the window's workspace is made. The last made the window 13 ms later; the text came 22 to 47 ms sooner, less evenly than with this one (41 ms, 15 of 20).
+
+Checked on 5d6a8f66: 398 tests of the workspace, its windows, its tabs and its toolbar in Release; the changed files type-check for iOS. Not checked: a vault in iCloud, VoiceOver, and the hosted tests.
+
 ## Known and not repaired
 
 - **A note can come late while macOS hands out no files.** Every file is read under file coordination, which one system process grants to all programs. On 2026-12-25 at 04:10 it granted nothing to any program for 26 seconds, `xcodebuild` among those waiting. Between 01:00 and 04:16 that night 6,324 of 370,786 grants took over 100 ms; nearly all were asked for by Graphite's own test runs. With other work on the Mac a grant took 34 to 38 ms, with little about 1 ms, and the read itself 0.05 ms. Meanwhile the window shows the wheel under the note's name (seen in a copy of the app with its files held from outside: empty at 0.45 s, the wheel at 0.7 s). Reading a file without the grant would end the wait, and was not built: the files are to be read under coordination (`OBJECTIVE.md`, "Safety and interoperability"). At 07:46 the same day, with the load average at up to 75, a note of one line in a test's vault came after 17.8 seconds. To be opened again when such a wait is seen on a Mac that runs none of these tests.
@@ -560,6 +587,7 @@ Checked on 3b2f14d9: 386 tests of the workspace, its windows, its tabs and its t
 
 ## Measured and dropped
 
+- **A closed window let go of from memory**, 2026-12-31, main 04d64b3a, two runs of eight windows opened and closed one after the other: the app holds 72 MB with one window and 92 MB after the first closed one, and stays there through the eighth. SwiftUI keeps the one window and gives it to the next, which is not Graphite's to change; no more than one closed workspace was ever alive.
 - **The file tree held back until the note is drawn, as the buttons are in section 14**, 2026-12-29, main 30797b29, one build with switches, 14 rounds in random order, load average 14 to 86: with the buttons already held back it brought the text no sooner.
 - **Two view modifiers without effect on the Mac left out there** (`accessibilityShowsLargeContentViewer` and `sensoryFeedback`), same runs: no fewer instructions and no time gained.
 - **The anchors of the tips left out**: 80 MB instead of 90 at rest, but only while the tour of a new user is unfinished. A tour that was finished began anew once no anchor was on the screen, so it stays as it is.

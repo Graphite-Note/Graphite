@@ -6,7 +6,7 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.113
+ * Version: 0.114
  * Date: 31/12/2026
  */
 
@@ -418,7 +418,8 @@ struct GraphiteRootView: View {
     /// Opens the vault the window was opened on, or, for the window of a launch, the vault
     /// used last; from then on the window's content follows the vault it shows.
     private func openVaultOfWindow() async {
-        // Before anything is awaited: what is read by now is in the window's next update, not in one of its own.
+        guard await workspace.waitForWindowBeforeVaultReadAtStart() else { return }
+        // Before anything else is awaited: what is read by now is in the window's next update, not in one of its own.
         workspace.showVaultReadAtStart()
         if let windowContent, let vaultIdentifier = windowContent.vaultIdentifier {
             await workspace.openVaultOfWindow(vaultIdentifier, tabs: windowContent.tabsToRestore(keptTabs: keptWindowTabs),
