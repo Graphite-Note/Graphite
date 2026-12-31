@@ -26,6 +26,54 @@ final class FileRecoveryTests: XCTestCase {
         XCTAssertEqual(try store.recoverableNotes().map(\.path), [path])
     }
 
+    /// The copies made before a folder is deleted share one flush of the drive's cache.
+    func testCopiesTakenWithOneFlushForAllAreAllThere() throws {
+        let store = FileRecoveryStore(directory: directory)
+        store.flushToPermanentStorage() // Nothing copied yet: nothing to flush.
+        let paths = try (0..<20).map { number in try VaultPath("Course/Lecture \(number).md") }
+        XCTAssertEqual(store.takeSnapshots(of: paths.map { path in (path, "Text of \(path.name)") }, at: .now), paths.count)
+        store.flushToPermanentStorage()
+        for path in paths { XCTAssertEqual(try store.snapshots(for: path).map { snapshot in try store.text(of: snapshot) }, ["Text of \(path.name)"]) }
+        XCTAssertEqual(try store.recoverableNotes().count, paths.count)
+
+        // The same text and a blank one are not copied, as `takeSnapshot` does not.
+        let blank = try VaultPath("Course/Blank.md")
+        XCTAssertEqual(store.takeSnapshots(of: [(paths[0], "Text of \(paths[0].name)"), (blank, " \n"), (paths[1], "changed")], at: .now.addingTimeInterval(1)), 1)
+        XCTAssertEqual(try store.snapshots(for: paths[1]).map { snapshot in try store.text(of: snapshot) }, ["changed", "Text of \(paths[1].name)"])
+        XCTAssertEqual(try store.snapshots(for: blank), [])
+        let leftFiles = try XCTUnwrap(FileManager.default.enumerator(atPath: directory.path)).compactMap { name in name as? String }
+        XCTAssertFalse(leftFiles.contains { name in name.hasSuffix(".tmp") }, "Nothing is left of the writing.")
+    }
+
+    /// Copies of one moment have one name: each gets a number of its own, and a full history lets its oldest go.
+    func testNotesCopiedTogetherKeepEarlierCopiesOfTheSameMomentAndTheNewest() throws {
+        let store = FileRecoveryStore(directory: directory)
+        let path = try VaultPath("Course/Lecture.md"), date = Date(timeIntervalSince1970: 1_800_000_000)
+        for number in 0..<FileRecoveryStore.maximumSnapshotsPerNote {
+            XCTAssertEqual(store.takeSnapshots(of: [(path, "version \(number)")], at: date), 1)
+        }
+        XCTAssertEqual(store.takeSnapshots(of: [(path, "the last")], at: date), 1)
+        let texts = try store.snapshots(for: path).map { snapshot in try store.text(of: snapshot) }
+        XCTAssertEqual(texts.count, FileRecoveryStore.maximumSnapshotsPerNote)
+        XCTAssertEqual(texts.first, "the last")
+        XCTAssertFalse(texts.contains("version 0"))
+    }
+
+    /// Copies whose folder does not say which note it is of are not found again, so a name lost or damaged is written anew.
+    func testANameThatIsMissingOrDamagedIsWrittenWithTheNextCopy() throws {
+        let store = FileRecoveryStore(directory: directory)
+        let path = try VaultPath("Course/Lecture.md")
+        try store.takeSnapshot(of: "one", for: path, minimumInterval: 0)
+        let name = try XCTUnwrap(store.snapshots(for: path).first).location.deletingLastPathComponent().appendingPathComponent("path.txt")
+        try Data("Course/Lec".utf8).write(to: name)
+        try store.takeSnapshot(of: "two", for: path, minimumInterval: 0)
+        XCTAssertEqual(try store.recoverableNotes().map(\.path), [path])
+        try FileManager.default.removeItem(at: name)
+        try store.takeSnapshot(of: "three", for: path, minimumInterval: 0)
+        XCTAssertEqual(try store.recoverableNotes().map(\.path), [path])
+        XCTAssertEqual(try store.snapshots(for: path).count, 3)
+    }
+
     func testSkipsBlankTextAndIgnoresSnapshotsDatedInTheFuture() throws {
         let store = FileRecoveryStore(directory: directory)
         let path = try VaultPath("New note.md")

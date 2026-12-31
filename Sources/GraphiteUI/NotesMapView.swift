@@ -10,8 +10,8 @@
  *              found by name in its card, and the map centres on it.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.10
- * Date: 27/12/2026
+ * Version: 0.11
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -204,8 +204,40 @@ struct NotesMapView {
             return image
         }
 
-        /// Gives the markers on the map their notes' new icons, when only icons changed: the notes stay where they
-        /// are, grouped as they were, and the camera stays where it is.
+        /// Takes the markers of notes no longer shown off the map and adds those of new ones, as a letter in the filter
+        /// asks for. The markers in both stay: building thousands of them again held the main thread at each letter.
+        func exchangeMarkers(on mapView: MKMapView, for notes: [PlacedNote], title: (VaultPath) -> String) {
+            var notesToAdd = Dictionary(notes.map { note in (note.id, note) }, uniquingKeysWith: { first, _ in first })
+            var keptMarkers: [PlacedNoteAnnotation] = []
+            var leavingMarkers: [PlacedNoteAnnotation] = []
+            for case let marker as PlacedNoteAnnotation in mapView.annotations {
+                if let note = notesToAdd[marker.identifier], BaseCoordinate(marker.coordinate) == note.coordinate {
+                    notesToAdd[marker.identifier] = nil
+                    keptMarkers.append(marker)
+                } else {
+                    leavingMarkers.append(marker)
+                }
+            }
+            mapView.removeAnnotations(leavingMarkers)
+            // Filed by place first: each marker's grouping depends on whether it shares the open note's place.
+            let previousPlace = markersAtTheHighlightedPlace()
+            groupNotesByPlace(notes, title: title)
+            if markersAtTheHighlightedPlace() != previousPlace {
+                for marker in keptMarkers {
+                    guard let noteView = mapView.view(for: marker) as? MKMarkerAnnotationView else { continue }
+                    style(noteView, for: marker)
+                }
+            }
+            updateIcons(on: mapView, to: notes)
+            let markersToAdd = notes.filter { note in notesToAdd.removeValue(forKey: note.id) != nil }
+            mapView.addAnnotations(markersToAdd.map { note in PlacedNoteAnnotation(note: note, title: title(note.path)) })
+        }
+
+        /// The markers that share the highlighted note's places, which are grouped apart from the others.
+        private func markersAtTheHighlightedPlace() -> Set<PlacedNote.Identifier> {
+            Set(notesAtPlace.values.filter { markers in markers.contains { marker in marker.path == parent.highlightedPath } }.joined())
+        }
+
         /// Moves the markers of notes whose place changed, such as a dragged marker's note once its file has the new place
         /// or that move's Undo, instead of building every marker of the map again for one moved note. Only for the same
         /// notes in the same order, with no place's group changed; returns false otherwise, and the markers are built again.
@@ -223,6 +255,8 @@ struct NotesMapView {
             return true
         }
 
+        /// Gives the markers on the map their notes' new icons, when only icons changed: the notes stay where they
+        /// are, grouped as they were, and the camera stays where it is.
         func updateIcons(on mapView: MKMapView, to notes: [PlacedNote]) {
             let iconsByPath = Dictionary(notes.map { note in (note.path, note.icon) }, uniquingKeysWith: { first, _ in first })
             for case let note as PlacedNoteAnnotation in mapView.annotations {
@@ -275,10 +309,7 @@ struct NotesMapView {
         } else if coordinator.shownNotes != notes, coordinator.moveMarkersInPlace(on: mapView, to: notes, title: title) {
             coordinator.shownNotes = notes
         } else if coordinator.shownNotes != notes {
-            mapView.removeAnnotations(MapUserTracking.annotationsBesidesThePerson(on: mapView))
-            // Filed by place first: each marker's grouping depends on whether it shares the open note's place.
-            coordinator.groupNotesByPlace(notes, title: title)
-            mapView.addAnnotations(notes.map { note in PlacedNoteAnnotation(note: note, title: title(note.path)) })
+            coordinator.exchangeMarkers(on: mapView, for: notes, title: title)
             // Other notes, such as another note's neighbors or a new filter, are framed again; the same notes with places
             // regrouped keep the camera where the person put it.
             if Set(coordinator.shownNotes.map(\.path)) != Set(notes.map(\.path)) { coordinator.placedFitRequest = nil }

@@ -6,8 +6,8 @@
  *              "3 of 7", Draw on Image and More above them, and the decoding of the pictures around the one shown.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 29/12/2026
+ * Version: 0.5
+ * Date: 31/12/2026
  */
 
 #if canImport(UIKit)
@@ -157,26 +157,37 @@ final class PictureGalleryImages {
     /// A decoding under way, and who waits for it.
     private struct Load {
         let task: Task<Void, Never>
-        let completion: (ZoomedPictureContent?) -> Void
+        var completion: (ZoomedPictureContent?) -> Void
     }
     /// Files whose decoding failed, which are not tried again while the viewer is open.
     private var failedFiles: Set<URL> = []
+    private let decode: (URL) async throws -> ZoomedPictureContent
+
+    /// - Parameter decode: Decodes a file, away from the main thread.
+    init(decode: @escaping (URL) async throws -> ZoomedPictureContent = { fileLocation in
+        try await ZoomedPictureContent.load(from: fileLocation, maximumPixelDimension: ImageZoomOverlay.maximumPixelDimension)
+    }) {
+        self.decode = decode
+    }
 
     func picture(at fileLocation: URL) -> ZoomedPictureContent? { picturesByFile[fileLocation] }
 
     /// Decodes a file unless it is decoded or decoding, and hands the result to `completion`: the
-    /// picture, or nil when it cannot be decoded.
+    /// picture, or nil when it cannot be decoded. A page made anew while its file is decoding, as the pages are when the
+    /// note's pictures are found, waits for that decoding in place of the page before it.
     func load(_ fileLocation: URL, completion: @escaping (ZoomedPictureContent?) -> Void) {
         if let picture = picturesByFile[fileLocation] { return completion(picture) }
         if failedFiles.contains(fileLocation) { return completion(nil) }
-        loadsByFile[fileLocation]?.task.cancel()
-        let task = Task { [weak self] in
-            let largestSide = ImageZoomOverlay.maximumPixelDimension
-            let picture = try? await ZoomedPictureContent.load(from: fileLocation, maximumPixelDimension: largestSide) // nil: "Can't Show This Image".
+        guard loadsByFile[fileLocation] == nil else {
+            loadsByFile[fileLocation]?.completion = completion
+            return
+        }
+        let task = Task { [weak self, decode] in
+            let picture = try? await decode(fileLocation) // nil: "Can't Show This Image".
             guard !Task.isCancelled, let self else { return }
-            self.loadsByFile[fileLocation] = nil
+            let load = self.loadsByFile.removeValue(forKey: fileLocation)
             if let picture { self.picturesByFile[fileLocation] = picture } else { self.failedFiles.insert(fileLocation) }
-            completion(picture)
+            load?.completion(picture)
         }
         loadsByFile[fileLocation] = Load(task: task, completion: completion)
     }

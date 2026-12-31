@@ -51,9 +51,58 @@ public struct FileRecoveryStore: Sendable {
     public func takeSnapshot(of text: String, for path: VaultPath, at date: Date = .now, minimumInterval: TimeInterval) throws -> Bool {
         Self.mutationLock.lock()
         defer { Self.mutationLock.unlock() }
-        let data = Data(text.utf8)
+        let data = Data(text.utf8), noteDirectory = directory(for: path)
+        guard try isWorthCopying(text, holding: data, into: noteDirectory, at: date, minimumInterval: minimumInterval) else { return false }
+        if let writtenName = try nameNoteDirectory(noteDirectory, of: path) { try AtomicFileWriter.flushBeforeLaterWrites(writtenName) }
+        let newLocation = try publishSnapshot(in: noteDirectory, at: date) { location in
+            try AtomicFileWriter().write(data, to: location, expecting: .absent)
+        }
+        try removeOldestSnapshots(in: noteDirectory, keeping: newLocation)
+        return true
+    }
+
+    /// Copies several notes, whatever the interval, as before they are deleted; one that cannot be copied is left out.
+    /// `takeSnapshot` flushes the drive's cache and coordinates the new file for each note, and 500 notes took 5 to 8
+    /// seconds. Here the notes are written beside their places, ordered on the drive together, and then named. They are on
+    /// permanent storage only once `flushToPermanentStorage()` returns, which the caller asks for after the last ones.
+    /// - Returns: How many copies were written.
+    @discardableResult
+    public func takeSnapshots(of notes: [(path: VaultPath, text: String)], at date: Date) -> Int {
+        Self.mutationLock.lock()
+        defer { Self.mutationLock.unlock() }
+        var writtenNames: [URL] = []
+        let writtenCopies = notes.compactMap { note -> URL? in
+            let data = Data(note.text.utf8), noteDirectory = directory(for: note.path)
+            let writtenCopy = noteDirectory.appendingPathComponent(".\(UUID().uuidString).tmp")
+            do {
+                guard try isWorthCopying(note.text, holding: data, into: noteDirectory, at: date, minimumInterval: 0) else { return nil }
+                if let writtenName = try nameNoteDirectory(noteDirectory, of: note.path) { writtenNames.append(writtenName) }
+                try data.write(to: writtenCopy)
+            } catch {
+                try? FileManager.default.removeItem(at: writtenCopy) // Often not there; this note is left out.
+                return nil
+            }
+            return writtenCopy
+        }
+        // All written before the first is ordered: the drive then takes them together.
+        for writtenName in writtenNames { try? AtomicFileWriter.flushBeforeLaterWrites(writtenName) } // The flush at the end takes it too.
+        return writtenCopies.filter { writtenCopy in
+            defer { try? FileManager.default.removeItem(at: writtenCopy) } // Not there any more once it has its name.
+            do {
+                try AtomicFileWriter.flushBeforeLaterWrites(writtenCopy)
+                let noteDirectory = writtenCopy.deletingLastPathComponent()
+                let newLocation = try publishSnapshot(in: noteDirectory, at: date) { location in
+                    do { try FileManager.default.moveItem(at: writtenCopy, to: location) } catch CocoaError.fileWriteFileExists { throw GraphiteError.conflict }
+                }
+                try? removeOldestSnapshots(in: noteDirectory, keeping: newLocation) // The next copy tries again.
+                return true
+            } catch { return false }
+        }.count
+    }
+
+    /// Whether a note's text is neither blank, too large, copied within the interval nor what the latest copy holds.
+    private func isWorthCopying(_ text: String, holding data: Data, into noteDirectory: URL, at date: Date, minimumInterval: TimeInterval) throws -> Bool {
         guard data.count <= Self.maximumSnapshotBytes, !text.allSatisfy(\.isWhitespace) else { return false }
-        let noteDirectory = directory(for: path)
         let existing = try snapshots(inNoteDirectory: noteDirectory)
         // A copy dated in the future, after the clock was changed, neither holds new ones back nor hides the last one
         // taken since: without the interval, the saves of a few minutes would push out the history of days. A copy's
@@ -62,19 +111,22 @@ public struct FileRecoveryStore: Sendable {
             if max(date.timeIntervalSince(latest.date), 0) < minimumInterval { return false }
             if (try? Data(contentsOf: latest.location)) == data { return false }
         }
-        try FileManager.default.createDirectory(at: noteDirectory, withIntermediateDirectories: true)
-        try Data(path.rawValue.utf8).write(to: noteDirectory.appendingPathComponent("path.txt"), options: .atomic)
-        let newLocation = try publishSnapshot(in: noteDirectory, at: date) { location in
-            try AtomicFileWriter().write(data, to: location, expecting: .absent)
-        }
-        // The oldest go first once a note has too many. The new copy stays, also as the oldest beside copies dated in the future.
+        return true
+    }
+
+    /// The oldest go first once a note has too many. The new copy stays, also as the oldest beside copies dated in the future.
+    private func removeOldestSnapshots(in noteDirectory: URL, keeping newLocation: URL) throws {
         let otherSnapshots = try snapshots(inNoteDirectory: noteDirectory).filter { snapshot in
             snapshot.location.lastPathComponent != newLocation.lastPathComponent
         }
         for old in otherSnapshots.dropFirst(Self.maximumSnapshotsPerNote - 1) {
             try? FileManager.default.removeItem(at: old.location)
         }
-        return true
+    }
+
+    /// Puts the copies `takeSnapshots` wrote on permanent storage, all with one flush of the drive's cache.
+    public func flushToPermanentStorage() {
+        AtomicFileWriter.flushToPermanentStorage(foldersOf: [directory])
     }
 
     /// A note's snapshots, newest first.
@@ -141,7 +193,7 @@ public struct FileRecoveryStore: Sendable {
                 // A deleted note may already have history at the new path. Equal dates
                 // do not mean equal content; publish every source before removing it.
                 try publishSnapshot(in: destination, at: snapshot.date) { location in
-                    try AtomicFileWriter().copy(from: snapshot.location, to: location, expecting: .absent)
+                    _ = try AtomicFileWriter().copy(from: snapshot.location, to: location, expecting: .absent)
                 }
             }
             try FileManager.default.removeItem(at: source)
@@ -169,6 +221,17 @@ public struct FileRecoveryStore: Sendable {
         return directory.appendingPathComponent(String(digest.prefix(32)), isDirectory: true)
     }
 
+    /// Makes the folder of a note's copies and writes which note it is of, unless it says so already.
+    /// - Returns: The file with the name, when it was written. It has to be ordered on the drive before the copy that comes
+    ///   after it: a copy whose folder has no name is not found again.
+    private func nameNoteDirectory(_ noteDirectory: URL, of path: VaultPath) throws -> URL? {
+        try FileManager.default.createDirectory(at: noteDirectory, withIntermediateDirectories: true)
+        let location = noteDirectory.appendingPathComponent("path.txt"), name = Data(path.rawValue.utf8)
+        guard (try? Data(contentsOf: location)) != name else { return nil } // None yet, or unreadable: written anew.
+        try name.write(to: location, options: .atomic)
+        return location
+    }
+
     private func snapshots(inNoteDirectory noteDirectory: URL) throws -> [Snapshot] {
         guard FileManager.default.fileExists(atPath: noteDirectory.path) else { return [] }
         return try FileManager.default.contentsOfDirectory(at: noteDirectory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]).compactMap { location in
@@ -183,7 +246,7 @@ public struct FileRecoveryStore: Sendable {
     /// The coordinated absence check protects simultaneous copies as well as successive
     /// snapshots within one millisecond. Suffixes retain the original time and order.
     @discardableResult
-    private func publishSnapshot(in noteDirectory: URL, at date: Date, publish: (URL) throws -> FileRevision) throws -> URL {
+    private func publishSnapshot(in noteDirectory: URL, at date: Date, publish: (URL) throws -> Void) throws -> URL {
         let name = Self.fileName(for: date)
         let stem = (name as NSString).deletingPathExtension
         let existing = try snapshots(inNoteDirectory: noteDirectory).filter { snapshot in
@@ -195,7 +258,7 @@ public struct FileRecoveryStore: Sendable {
             sequenceNumber += 1
             let location = noteDirectory.appendingPathComponent(sequenceNumber == 0 ? name : "\(stem)_\(sequenceNumber).md")
             do {
-                _ = try publish(location)
+                try publish(location)
                 return location
             } catch GraphiteError.conflict {
                 continue

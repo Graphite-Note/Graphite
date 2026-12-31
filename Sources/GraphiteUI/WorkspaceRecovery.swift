@@ -5,8 +5,8 @@
  * Description: File recovery for the open vault: copies of notes taken before they are replaced or deleted, and kept outside the vault.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 24/12/2026
+ * Version: 0.12
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -78,17 +78,50 @@ extension WorkspaceModel {
         guard preferences.isEnabled(.fileRecovery), let fileRecovery, let store else { return 0 }
         // Notes only: pictures and PDFs in the folder must not use up the limit.
         let notes = paths.filter { path in DocumentKind(path: path) == .markdown }.sorted()
-        for path in notes.prefix(Self.maximumNotesCopiedBeforeDeletion) {
-            let text: String?
-            if let session = openNoteTakingChanges(at: path) { text = session.text }
-            else { text = (try? await store.read(path, maximumBytes: FileRecoveryStore.maximumSnapshotBytes)).flatMap { snapshot in String(data: snapshot.data, encoding: .utf8) } }
-            guard let text else { continue }
-            _ = try? await Task.detached(priority: .userInitiated) { try fileRecovery.takeSnapshot(of: text, for: path, minimumInterval: 0) }.value
+        let copiedNotes = notes.prefix(Self.maximumNotesCopiedBeforeDeletion)
+        let date = WallClock.currentDate()
+        var hasNewCopies = false
+        // A group's texts are in memory together, and its copies are ordered on the drive together.
+        for start in stride(from: 0, to: copiedNotes.count, by: Self.notesCopiedTogether) {
+            let texts = await textsToCopy(of: Array(copiedNotes[start..<min(start + Self.notesCopiedTogether, copiedNotes.count)]), from: store)
+            let copyCount = await Task.detached(priority: .userInitiated) { fileRecovery.takeSnapshots(of: texts, at: date) }.value
+            if copyCount > 0 { hasNewCopies = true }
         }
+        // Once for all of them, and before the notes go.
+        if hasNewCopies { await Task.detached(priority: .userInitiated) { fileRecovery.flushToPermanentStorage() }.value }
         return max(notes.count - Self.maximumNotesCopiedBeforeDeletion, 0)
     }
 
     static var maximumNotesCopiedBeforeDeletion: Int { 500 }
+    private static var notesCopiedTogether: Int { 32 }
+
+    /// The texts of notes as they are now, with what is typed in an open one; one that cannot be read is left out.
+    private func textsToCopy(of notes: [VaultPath], from store: VaultStore) async -> [(path: VaultPath, text: String)] {
+        var texts: [(path: VaultPath, text: String)] = []
+        var closedNotes: [VaultPath] = []
+        for path in notes {
+            if let session = openNoteTakingChanges(at: path) { texts.append((path, session.text)) } else { closedNotes.append(path) }
+        }
+        return texts + (await Self.textsOfFiles(closedNotes, in: store))
+    }
+
+    /// The texts of note files. Those on this device are read under one file coordination, which must not wait for downloads.
+    @concurrent nonisolated private static func textsOfFiles(_ notes: [VaultPath], in store: VaultStore) async -> [(path: VaultPath, text: String)] {
+        let maximumBytes = FileRecoveryStore.maximumSnapshotBytes
+        let notesInTheCloud = notes.filter { path in store.isOnlyInTheCloud(path) }
+        let notesHere = notes.filter { path in !notesInTheCloud.contains(path) }
+        func text(of snapshot: FileSnapshot?) -> String? { snapshot.flatMap { snapshot in String(data: snapshot.data, encoding: .utf8) } }
+        // Too large or unreadable: no copy.
+        let textsHere = zip(notesHere, await store.readTogether(notesHere, maximumBytes: maximumBytes)).compactMap { path, reading in
+            text(of: try? reading.get()).map { text in (path: path, text: text) }
+        }
+        return await withTaskGroup(of: (path: VaultPath, text: String)?.self) { group in
+            for path in notesInTheCloud {
+                group.addTask { text(of: try? await store.read(path, maximumBytes: maximumBytes)).map { text in (path, text) } } // Not downloaded: no copy.
+            }
+            return await group.reduce(into: textsHere) { texts, downloaded in if let downloaded { texts.append(downloaded) } }
+        }
+    }
 
     /// Takes up the copies of the vault that opens, without those that have become too old.
     func useRecoveryCopiesOfCurrentVault() {

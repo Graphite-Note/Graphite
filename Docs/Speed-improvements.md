@@ -121,6 +121,13 @@ How to read the figures:
 | Finding out whether there are templates as the quick switcher opens, 100 templates, main thread, iPhone, iOS 26.5 and 27.2, load 95 and 716 ([section 39](Snappiness-iPhone-and-iPad-todo.md)) | 12 and 13 ms | 0.3 and 0.4 ms |
 | A note of 21 pages to PDF, iPhone and iPad, iOS 26.5, load 199 to 207 ([section 40](Snappiness-iPhone-and-iPad-todo.md)) | 1,889 and 1,768 ms | 1,076 and 1,081 ms |
 | The same, iOS 27.2, load 290 | 1,749 and 1,728 ms | 1,084 and 1,080 ms |
+| Deleting a folder of 500 notes, until it is gone, iPhone and iPad, iOS 27.2, load 83 and 267 ([section 41](Snappiness-iPhone-and-iPad-todo.md)) | 6.3 and 6.1 s | 1.3 and 1.5 s |
+| The same, iOS 26.5, load 197 and 62 | 6.4 and 6.6 s | 1.5 and 1.7 s |
+| Deleting a folder of 50 notes, iPhone and iPad, iOS 27.2 | 647 and 819 ms | 153 and 237 ms |
+| A letter in the map's filter, 5,000 notes to 1,667, longest frame, iPhone and iPad, iOS 26.5, load 15 to 128 ([section 44](Snappiness-iPhone-and-iPad-todo.md)) | 262 and 661 ms | 126 and 293 ms |
+| The same, iOS 27.2 | 154 and 243 ms | 127 and 167 ms |
+| A 12-megapixel photo opened from a note of several pictures, iPhone (iOS 27.2, load 416 before and 128 now) and iPad (iOS 26.5, load 244 and 38) ([section 42](Snappiness-iPhone-and-iPad-todo.md)) | 94 to 115 and 92 to 117 ms | 74 to 78 and 48 to 50 ms |
+| Renaming a note that a closed PDF of 300 written pages links to, main thread, iPhone (iOS 27.2, load 416) and iPad (iOS 26.5, load 244) ([section 43](Snappiness-iPhone-and-iPad-todo.md)) | 948 and 1,073 ms | not on the main thread |
 
 The start is counted from the app's own first step. The loading of the system's libraries comes before it, and in a simulator that says nothing about a device.
 

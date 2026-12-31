@@ -6,8 +6,8 @@
  *              temporary vault folders: renames and moves, windows on two vaults, versions, recovery.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 29/12/2026
+ * Version: 0.8
+ * Date: 31/12/2026
  */
 
 import Synchronization
@@ -572,6 +572,25 @@ final class FilesAndSavedDataTests: XCTestCase {
         await workspace.snapshotBeforeDeleting(paths)
         let fileRecovery = try XCTUnwrap(workspace.fileRecovery)
         XCTAssertEqual(try fileRecovery.snapshots(for: try VaultPath("Course/Lecture.md")).count, 1)
+    }
+
+    /// The copies share one flush of the drive's cache at the end, which one that fails must not cut short.
+    func testACopyThatFailsLeavesTheOthersOfTheFolder() async throws {
+        let names = (0..<40).map { number in "Course/Lecture \(number).md" }
+        let (workspace, _) = try await makeWorkspace(files: Dictionary(uniqueKeysWithValues: names.map { name in (name, "Text of \(name)") }))
+        workspace.preferences.setEnabled(.fileRecovery, true)
+        let fileRecovery = try XCTUnwrap(workspace.fileRecovery)
+        // A file where the note's folder of copies belongs: nothing can be written in it.
+        let refused = try VaultPath(names[20])
+        try fileRecovery.takeSnapshot(of: "earlier", for: refused, minimumInterval: 0)
+        let folder = try XCTUnwrap(fileRecovery.snapshots(for: refused).first).location.deletingLastPathComponent()
+        try FileManager.default.removeItem(at: folder)
+        try Data().write(to: folder)
+
+        await workspace.snapshotBeforeDeleting(try names.map(VaultPath.init))
+        let copied = names.filter { name in name != refused.rawValue }
+        XCTAssertEqual(Set(try fileRecovery.recoverableNotes().map(\.path.rawValue)), Set(copied))
+        for name in copied { XCTAssertEqual(try fileRecovery.snapshots(for: try VaultPath(name)).map { copy in try fileRecovery.text(of: copy) }, ["Text of \(name)"]) }
     }
 
     func testTheNotesLeftWithoutACopyAreCounted() async throws {

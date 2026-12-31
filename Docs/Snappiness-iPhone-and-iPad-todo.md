@@ -1021,8 +1021,84 @@ The text was the same in all, and so were the pictures of the first 30 pages. In
 
 Checked 2026-12-31: 56 package tests on the Mac (the export, its renderer, its formulas and embeds, links to sections on a PDF) and 37 hosted tests on each of the four simulators (the export and the lasso), no failure. Every check script passed. Not checked: a physical device.
 
+## 41. Deleting a folder of notes waited for a copy of each
+
+Issue: [#657](https://github.com/Graphite-Note/Graphite/issues/657)
+
+File recovery copies the notes of a folder before it is deleted, as the deletion may be permanent. Each copy asked the system to coordinate its two files with other programs and then to empty the drive's cache, one note after another, and nothing was seen to happen until the last one was there. The copies are in Graphite's own folder, where no other program writes.
+
+- [x] The notes of a folder are read and copied in groups of 32, a group read under one file coordination, and the drive's cache is emptied once, before the first note goes.
+  Done 2026-12-31: `FileRecoveryStore.takeSnapshots(of:at:)` and `flushToPermanentStorage()`, `WorkspaceModel.snapshotBeforeDeleting`. Each copy still reaches the drive before it gets its name, so none is half a note. A note whose copy fails is left out, and the others are still copied. Tests: `FileRecoveryTests` (20 notes copied together, the same text and a blank one left out, nothing left of the writing; copies of one moment and a full history), `FilesAndSavedDataTests.testACopyThatFailsLeavesTheOthersOfTheFolder`.
+- [x] The file that says which note a folder of copies is of reaches the drive before the copy, and is written only when it is missing or says something else.
+  Done 2026-12-31: `FileRecoveryStore.nameNoteDirectory`, for a note copied alone too. A copy without that name is not listed. Test: `FileRecoveryTests.testANameThatIsMissingOrDamagedIsWrittenWithTheNextCopy`.
+
+Until the folder is gone, its notes not copied before, three rounds each way in turn on one build, medians (2026-12-31, release build, simulators, load 62 to 267):
+
+| Notes in the folder | iPhone 27.2, before | Now | iPad 27.2, before | Now | iPhone 26.5, before | Now | iPad 26.5, before | Now |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 50 | 647 ms | 153 ms | 819 ms | 237 ms | 647 ms | 167 ms | 888 ms | 296 ms |
+| 500 | 6.3 s | 1.3 s | 6.1 s | 1.5 s | 6.4 s | 1.5 s | 6.6 s | 1.7 s |
+
+Writing the 500 copies takes 0.9 to 2.3 s of that, which was 4.8 to 6.4 s. The time was asked of the drive and of file coordination, not of the main thread: no frame was longer than 22 ms either way.
+
+That the drive's cache is emptied once is not observed by a test.
+
+## 42. A photo opened from a note was read twice
+
+Issue: [#658](https://github.com/Graphite-Note/Graphite/issues/658)
+
+The viewer opens on the photo tapped and looks for the note's other pictures. When it had found them it made its pages again, and the photo was read a second time from the beginning.
+
+- [x] A page made anew waits for the reading under way.
+  Done 2026-12-31: `PictureGalleryImages.load`. Test: `PictureViewerPullHostedTests.testAPageMadeAnewWaitsForTheDecodingUnderWay`.
+
+Until the photo was there, with the other pictures found 0 and 30 ms after the tap, medians of 5 (2026-12-31, release build, simulators; before at load 416 on the iPhone with iOS 27.2 and 244 on the iPad with iOS 26.5, now at 128 and 38, so each is compared with one reading in the same run):
+
+| Photo | Read once, before | Found after 0 and 30 ms, before | Read once, now | Found after 0 and 30 ms, now |
+| --- | --- | --- | --- | --- |
+| 12 megapixels, iPhone | 74 ms | 94 and 115 ms | 77 ms | 78 and 74 ms |
+| 12 megapixels, iPad | 76 ms | 92 and 117 ms | 51 ms | 48 and 50 ms |
+| 48 megapixels, iPhone | 383 ms | 445 and 458 ms | 400 ms | 405 and 398 ms |
+| 48 megapixels, iPad | 417 ms | 437 and 463 ms | 307 ms | 308 and 294 ms |
+
+## 43. Renaming a note held the app while the PDFs linking to it were read
+
+Issue: [#659](https://github.com/Graphite-Note/Graphite/issues/659)
+
+A page of a PDF can show a section of a note and link to it. When the note is renamed or moved, each PDF with such a link gets the new address, and one that is not open was opened and searched for the links on the main thread, every annotation of every page.
+
+- [x] A closed PDF is searched away from the main thread.
+  Done 2026-12-31: `WorkspaceModel.sectionLinkEdits(inPDFAt:holding:rewriting:)`. What is written is as before: `SectionLinksOnPDFTests` (a closed and an open PDF, one moved with its note, a tab opened meanwhile).
+
+The search held the main thread for 92 ms with 30 pages of 60 strokes and 948 ms with 300 pages on the iPhone (iOS 27.2, load 416), 108 and 1,073 ms on the iPad (iOS 26.5, load 244), and 5 to 7 ms with 300 pages without ink (medians of 3, 2026-12-31). It takes as long now, beside the main thread. A PDF that is open is still searched on the main thread, as its document belongs to the page on screen.
+
+## 44. A letter in the map's filter made every marker again
+
+Issue: [#660](https://github.com/Graphite-Note/Graphite/issues/660)
+
+- [x] The markers of notes shown before and after stay; only the others are taken off or added.
+  Done 2026-12-31: `NotesMapView.Coordinator.exchangeMarkers`. The same for a note added while the map is open. Tests: `UiMapPinsTests.testAFilterTakesOffAndAddsOnlyTheMarkersOfTheNotesItChanges` (the marker itself stays, its icon changes with the note's, a note that moved meanwhile stands at its new place) and `testTheSameNotesWithAPlaceMovedMoveTheirMarkerAndKeepTheCamera`.
+
+The longest frame, two rounds each way on one build (2026-12-31, release build, simulators, load 15 to 128):
+
+| Notes on the map | iPhone 27.2, before | Now | iPad 27.2, before | Now | iPhone 26.5, before | Now | iPad 26.5, before | Now |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 5,000 to 1,667 | 154 and 153 ms | 129 and 125 ms | 242 and 244 ms | 174 and 160 ms | 279 and 244 ms | 137 and 114 ms | 685 and 636 ms | 257 and 329 ms |
+| 1,667 to 5,000 | 197 and 180 ms | 135 and 120 ms | 256 and 244 ms | 157 and 136 ms | 1.9 and 1.8 s | 2.2 and 2.0 s | 4.2 and 3.7 s | 4.4 and 4.5 s |
+| 1,000 to 334 | 61 and 49 ms | 37 and 38 ms | 90 and 82 ms | 56 and 53 ms | 69 and 45 ms | 36 and 36 ms | 106 and 77 ms | 71 and 38 ms |
+| 334 to 1,000 | 88 and 65 ms | 47 and 70 ms | 103 and 89 ms | 74 and 75 ms | 128 and 144 ms | 130 and 119 ms | 220 and 205 ms | 157 and 181 ms |
+
+On iOS 26.5, thousands of markers that come back at once still stop the map for seconds, all of it in the system's own grouping of them; iOS 27.2 takes a fifteenth of that or less.
+
+Checked for sections 41 to 44 (2026-12-31): 78 package tests of the core and 19 of the interface that concern them, and 18 hosted tests (the viewer's, the map's) on each of four simulators, iPhone and iPad with iOS 27.2 and 26.5. The hosted tests ran before the last change to how the notes to copy are read. Not checked: a physical iPhone or iPad, and a folder with notes that are only in iCloud.
+
 ## Measured without a gain, not kept
 
+- 2026-12-31, places found by reading the code and then timed (iPhone on iOS 27.2 at load 416, iPad on iOS 26.5 at load 244), with nothing in them worth a change:
+  - Moving 50 files into a folder at once: 0.7 to 1.0 s, about 15 to 20 ms a file, with no frame above 18 ms.
+  - Parts of a PDF embedded in a note: ten named by their place in 41 to 46 ms, and in 143 ms from a PDF of 300 pages with 18,000 strokes. Ten that name an annotation took 0.6 and 1.0 s there (22 and 116 MB), as the file is searched for each, 46 and 198 ms. All of it runs away from the main thread, and a part drawn once is kept.
+  - A copied drawing whose picture is finished only three seconds after the app was left: the system took it, so nothing copied is lost (section 38).
+  - The map told where to look before its markers come, instead of after: no clear difference on either system.
 - 2026-12-31, a card moved to another column of a board, until the board shows it there, on four simulators (load 212 to 978): 32 to 51 ms with 200 notes in the vault and with 2,000, the slowest move of a round 41 to 154. The card is not shown there before it is saved.
 - 2026-12-31, a step of a scroll or a pinch in a drawing, on four simulators (load 134 and 296): its paper is drawn again in 1.6 to 2.2 ms when ruled, 2.1 to 2.9 when squared and 0.9 to 5.4 when dotted, most with the whole width in view. All dots as one shape took longer (4.5 ms instead of 2.4, on the Mac). The ink's bounds, read at each step of a pinch, take 0.5 ms with 1,000 strokes and 1.9 to 2.0 with 4,000.
 - 2026-12-31, one file added to a large flat folder, and the colors of the graph's groups, on the main thread, four simulators (load 314 and 647):
