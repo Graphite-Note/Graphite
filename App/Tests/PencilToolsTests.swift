@@ -5,8 +5,8 @@
  * Description: The shape tool, pen presets, Pencil double-tap in notes, and drawing on images.
  *
  * Authors: Bahey Shalash
- * Version: 0.30
- * Date: 29/12/2026
+ * Version: 0.31
+ * Date: 30/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -1126,6 +1126,8 @@ final class PencilToolsTests: XCTestCase {
         let coordinator = try XCTUnwrap(textView.delegate as? NativeMarkdownEditor.Coordinator)
         try await waitUntil { coordinator.actions.drawOnPencilDoubleTap != nil }
 
+        XCTAssertTrue(enabledPencilInteractions(on: textView), "The note receives the gestures.")
+
         // The iPadOS setting to ignore double-tap is honored.
         textView.selectedRange = NSRange(location: 5, length: 0)
         coordinator.handlePencilDoubleTap(hoverLocation: nil, in: textView, preferredTapAction: .ignore)
@@ -1161,6 +1163,7 @@ final class PencilToolsTests: XCTestCase {
         workspace.drawingBeingEdited.request = nil
         workspace.preferences.drawsOnPencilDoubleTap = false
         try await waitUntil { coordinator.actions.drawOnPencilDoubleTap == nil }
+        XCTAssertFalse(enabledPencilInteractions(on: textView), "With the setting off, a palette on the other side has the gestures.")
         coordinator.handlePencilDoubleTap(hoverLocation: nil, in: textView, preferredTapAction: .switchEraser)
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertNil(workspace.drawingBeingEdited.request)
@@ -1202,6 +1205,8 @@ final class PencilToolsTests: XCTestCase {
         guard case .newDrawing = try XCTUnwrap(workspace.drawingBeingEdited.request).target else { return XCTFail("Not a new drawing") }
         canvas.drawing = PKDrawing(strokes: [stroke(through: [CGPoint(x: 100, y: 100), CGPoint(x: 260, y: 180), CGPoint(x: 400, y: 120)])])
         try await waitUntil { canvas.drawing.strokes.count == 1 }
+        // UIKit gives Apple's palette a squeeze only when no interaction of the app's in the window is on.
+        try await waitUntil { !self.enabledPencilInteractions(under: controller) }
         try await sendPencilGesturesToTheNote(under: editor, canvas: canvas, textView: textView, coordinator: coordinator,
                                               workspace: workspace, controller: controller)
 
@@ -1216,10 +1221,38 @@ final class PencilToolsTests: XCTestCase {
             try await sendPencilGesturesToTheNote(under: editor, canvas: canvas, textView: textView, coordinator: coordinator,
                                                   workspace: workspace, controller: controller)
             XCTAssertEqual(toolbox.toolInUse, .eraser)
+
+            // With the fixed bar hidden, neither it nor Apple's palette is there, and the page answers.
+            try PencilBarPlacementHostedTests.setAccessibilityRuntimeEnabled(true)
+            defer { try? PencilBarPlacementHostedTests.setAccessibilityRuntimeEnabled(false) } // Left on, it slows later tests.
+            // Found again until it rests: the bar's buttons are made anew as it settles. A touch is left where the button does not answer.
+            var hideTools: NSObject?
+            var frameBefore = CGRect.null, stillSince = ContinuousClock.now
+            try await waitUntil {
+                hideTools = PencilBarPlacementHostedTests.accessibilityElements(in: editor.view).first { element in element.accessibilityLabel == "Hide Tools" }
+                let frame = hideTools?.accessibilityFrame ?? .null
+                if frame.isNull || frame != frameBefore { (frameBefore, stillSince) = (frame, ContinuousClock.now) }
+                return ContinuousClock.now - stillSince > .milliseconds(600)
+            }
+            let hideToolsAtRest = try XCTUnwrap(hideTools)
+            if !hideToolsAtRest.accessibilityActivate() {
+                let frame = hideToolsAtRest.accessibilityFrame
+                let touches = SynthesizedTouches(window: try XCTUnwrap(editor.view.window))
+                touches.begin(at: [CGPoint(x: frame.midX, y: frame.midY)])
+                touches.end()
+            }
+            try await waitUntil {
+                let shownReceivers = self.descendants(of: editor.view, matching: PencilGestureReceiverView.self)
+                return shownReceivers.count == 1 && shownReceivers.first !== receiver
+            }
+            let pageReceiver = try XCTUnwrap(descendants(of: editor.view, matching: PencilGestureReceiverView.self).first)
+            pageReceiver.respond(.switchToEraser, at: Date.timeIntervalSinceReferenceDate + 1, hoverLocation: nil)
+            XCTAssertNotEqual(toolbox.toolInUse, .eraser, "A second double tap goes back to the pen, with the bar hidden too.")
         }
         UserDefaults.standard.set(PencilToolbarStyle.floating.rawValue, forKey: PencilToolbarStyle.preferenceKey)
         workspace.drawingBeingEdited.request = nil
         try await waitUntil { controller.presentedViewController == nil }
+        try await waitUntil { self.enabledPencilInteractions(on: textView) }
 
         // A drawing embedded in the note opens as itself, and stays open with strokes added.
         let embedLocation = (noteText as NSString).range(of: "![[Sketch.png]]").location + 4
@@ -1280,7 +1313,49 @@ final class PencilToolsTests: XCTestCase {
         try await waitUntil { workspace.drawingBeingEdited.request != nil }
     }
 
+    /// A page on the split's right has its own tools; written on last, it answered the gestures made in the editor over it.
+    func testABarUnderAPresentedScreenLeavesPencilGesturesToTheScreensOwn() async throws {
+        let coveredToolbox = PencilToolbox(defaults: try IsolatedDeviceState.make(prefix: "CoveredBar", for: self).preferences)
+        let presentedToolbox = PencilToolbox(toolSet: coveredToolbox.toolSet)
+        presentedToolbox.use(.ink)
+        coveredToolbox.use(.ink)
+        coveredToolbox.wasUsed()
+        XCTAssertGreaterThan(coveredToolbox.lastUse, presentedToolbox.lastUse)
+        let controller = try host(AnyView(PencilGestureReceiver(toolbox: coveredToolbox, undoAvailability: nil)))
+        try await waitUntil { !self.descendants(of: controller.view, matching: PencilGestureReceiverView.self).isEmpty }
+        let coveredReceiver = try XCTUnwrap(descendants(of: controller.view, matching: PencilGestureReceiverView.self).first)
+        let presentedScreen = UIHostingController(rootView: PencilGestureReceiver(toolbox: presentedToolbox, undoAvailability: nil))
+        presentedScreen.modalPresentationStyle = .overFullScreen
+        controller.present(presentedScreen, animated: false)
+        try await waitUntil { self.descendants(of: presentedScreen.view, matching: PencilGestureReceiverView.self).first?.window != nil }
+        let presentedReceiver = try XCTUnwrap(descendants(of: presentedScreen.view, matching: PencilGestureReceiverView.self).first)
+
+        // UIKit tells both of one double tap.
+        coveredReceiver.respond(.switchToEraser, at: 1, hoverLocation: nil)
+        presentedReceiver.respond(.switchToEraser, at: 1, hoverLocation: nil)
+        XCTAssertEqual(presentedToolbox.toolInUse, .eraser)
+        XCTAssertEqual(coveredToolbox.toolInUse, .ink)
+
+        presentedScreen.dismiss(animated: false)
+        try await waitUntil { controller.presentedViewController == nil }
+        coveredReceiver.respond(.switchToEraser, at: 2, hoverLocation: nil)
+        XCTAssertEqual(coveredToolbox.toolInUse, .eraser, "With nothing over it, its own bar answers.")
+    }
+
     // MARK: Helpers
+
+    /// Whether a Pencil gesture reaches an interaction of the view's own.
+    private func enabledPencilInteractions(on view: UIView) -> Bool {
+        view.interactions.contains { interaction in (interaction as? UIPencilInteraction)?.isEnabled == true }
+    }
+
+    /// Whether a Pencil gesture reaches an interaction of any view of the window, the drawing editor's included.
+    private func enabledPencilInteractions(under controller: UIViewController) -> Bool {
+        guard let window = controller.view.window else { return false }
+        return descendants(of: window, matching: UIView.self).contains { view in
+            view.interactions.contains { interaction in type(of: interaction) == UIPencilInteraction.self && (interaction as? UIPencilInteraction)?.isEnabled == true }
+        }
+    }
 
     /// Double-taps in the note and waits for the drawing editor it opens over the note.
     private func openDrawingEditor(byDoubleTapIn textView: MarkdownTextView, coordinator: NativeMarkdownEditor.Coordinator,

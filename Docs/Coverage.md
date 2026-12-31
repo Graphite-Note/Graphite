@@ -4,6 +4,15 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-31.
 
+## Apple Pencil's squeeze and double tap in the drawing editor: 2026-12-31
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 79 ([#643](https://github.com/Graphite-Note/Graphite/issues/643)).
+
+- **Built:** a squeeze in the drawing editor reaches Apple's floating palette; the note under the editor kept it from there. With the fixed bar hidden the page answers the double tap and the squeeze, and a bar under the editor, such as a PDF's on the right of a split, leaves them to the editor's own.
+- **Automated:** `testPencilDoubleTapInTheDrawingEditorKeepsItOpenWithItsStrokes` and `testABarUnderAPresentedScreenLeavesPencilGesturesToTheScreensOwn`, among 178 hosted tests on an iPad simulator with iOS 27.2 and 62 with iOS 26.5, and the full Mac package suite, in which one timing test (`testBasesOverAWholeVaultAreCompleteAndFast`) failed while the Mac was under heavy load and passed alone. The Mac suite ran before the branch was brought up to main ae738590; the hosted tests ran after.
+- **Seen in the simulator:** in the app on an iPad simulator with iOS 26.5, with gestures sent to UIKit inside the app: the palette receives the squeeze, which nothing received before the fix, and a double tap switches from the pen to the eraser and back.
+- **Not established:** a real Apple Pencil. The double tap that a tester reported as doing nothing was not reproduced with the floating palette, where it worked before the fix too. On iOS 27 the gesture could not be sent to the palette in the simulator.
+
 ## Bug fixes of the Mac hunt, and a guide that opens: 2026-12-30
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md), [Guide-vault-todo.md](Guide-vault-todo.md) section 12 and [iPhone-Duo-layout-todo.md](iPhone-Duo-layout-todo.md) section 3. Each entry there says what its fix covers.

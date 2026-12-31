@@ -195,7 +195,7 @@ struct DrawingEditor: View {
                     if canvasController.isArrangingPictures {
                         pictureArrangementBar.transition(GraphiteMotion.slide(from: .bottom).combined(with: .opacity))
                     }
-                }.modifier(replayPresentation)
+                }.background { gesturesWithBarHidden }.modifier(replayPresentation)
                 .animation(GraphiteMotion.animation(for: .control), value: usesFixedToolbar && showsToolPicker)
                 .animation(GraphiteMotion.animation(for: .control), value: canvasController.isArrangingPictures)
                 .navigationTitle(request.title)
@@ -261,6 +261,14 @@ struct DrawingEditor: View {
         .interactiveDismissDisabled()
         // The page is white paper in every appearance, so its controls use light styling.
         .preferredColorScheme(.light)
+    }
+
+    /// The fixed bar's row answers Apple Pencil's double tap and squeeze; with the bar hidden, the page does, since no
+    /// palette of Apple's is there to answer them either.
+    @ViewBuilder private var gesturesWithBarHidden: some View {
+        if usesFixedToolbar, !showsToolPicker {
+            PencilGestureReceiver(toolbox: toolbox, undoAvailability: canvasController.undoAvailability)
+        }
     }
 
     /// Shown while images are being arranged, where the palette otherwise is.

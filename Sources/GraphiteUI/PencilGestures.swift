@@ -6,8 +6,8 @@
  *              view behind the bar that receives them without ever taking a touch.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 27/12/2026
+ * Version: 0.4
+ * Date: 30/12/2026
  */
 
 #if canImport(UIKit)
@@ -86,12 +86,17 @@ final class PencilGestureReceiverView: UIView, UIPencilInteractionDelegate {
                                  barrelDirection: barrelDirection)
     }
 
+    /// A bar under a presented screen leaves the gesture to the screen's own: a page beside the note, written on last, kept
+    /// the gestures made in the drawing editor over it.
     private var receiverOfSideInUse: PencilGestureReceiverView {
         guard let window else { return self }
         func lastUse(_ receiver: PencilGestureReceiverView) -> Int { receiver.toolbox?.lastUse ?? -1 }
-        let latestUse = Self.receivers.allObjects.filter { receiver in receiver.window === window }.max { first, second in lastUse(first) < lastUse(second) }
-        guard let latestUse, lastUse(latestUse) > lastUse(self) else { return self }
-        return latestUse
+        let receiversInWindow = Self.receivers.allObjects.filter { receiver in receiver.window === window }
+        let uncoveredReceivers = receiversInWindow.filter { receiver in !receiver.isCoveredByPresentedScreen }
+        // Under a popover every bar is covered, and the side in use still answers.
+        let answeringReceivers = uncoveredReceivers.isEmpty ? receiversInWindow : uncoveredReceivers
+        guard let latestUse = answeringReceivers.max(by: { first, second in lastUse(first) < lastUse(second) }) else { return self }
+        return answeringReceivers.contains(self) && lastUse(latestUse) == lastUse(self) ? self : latestUse
     }
 
     private func answer(_ response: PencilGestureResponse, at timestamp: TimeInterval, hoverLocation: CGPoint?, barrelDirection: CGVector?) {

@@ -96,7 +96,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         textView.accessibilityLabel = "Markdown note"
         // The system's find and replace bar, opened with ⌘F or the toolbar.
         textView.isFindInteractionEnabled = true
-        textView.addInteraction(UIPencilInteraction(delegate: coordinator))
+        coordinator.pencilGestures = NotePencilGestures(textView: textView, delegate: coordinator)
         coordinator.pencilHintWatcher = .watchingNote(textView) { [weak coordinator] in coordinator?.actions.drawOnPencilDoubleTap != nil }
         coordinator.actions = actions
         textView.runCommand = { [weak coordinator, weak textView] command in
@@ -302,6 +302,8 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         private var linkHoverRecognizer: UIHoverGestureRecognizer?
         /// The iPad's hints about the Pencil over this note and the pointer passing its links (`InteractionHints`).
         var pencilHintWatcher: InteractionHintPencilWatcher?
+        /// Whether Apple Pencil's double tap and squeeze reach this note, or Apple's palette.
+        var pencilGestures: NotePencilGestures?
         private let linkHintWatcher = InteractionHintLinkWatcher()
         private var linkPressRecognizer: UILongPressGestureRecognizer?
         /// The phone's long-press menu on links (Open, Open in New Tab).
@@ -364,7 +366,10 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         private var hasShortfallWhileRelayoutPending = false
         var actions = EditorActions() {
             // The editor owns the pane's slash commands; the note's suggestions only point at them.
-            didSet { session.completion.slashCommands = actions.slashCommands }
+            didSet {
+                session.completion.slashCommands = actions.slashCommands
+                pencilGestures?.startsDrawings = actions.drawOnPencilDoubleTap != nil
+            }
         }
         /// The quick font size pinch on the text view, which follows `actions.quickFontSize`.
         var quickFontSizePinch: QuickFontSizePinchRecognizer?
@@ -553,6 +558,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         func suspend(_ textView: MarkdownTextView) {
             // Ends editing first, so leaving editing does not place rendered blocks again.
             textView.endEditing(true)
+            pencilGestures?.isNoteShown = false
             keyboardReturn.forget()
             jumpHighlight?.remove()
             session.applyPendingInsertionsBeforeSaving = nil
@@ -573,6 +579,7 @@ struct NativeMarkdownEditor: UIViewRepresentable {
 
         /// Shows a suspended editor again, in a new container.
         func resume(_ textView: MarkdownTextView) {
+            pencilGestures?.isNoteShown = true
             observeCharacterEdits(in: textView)
             observeMemoryWarnings()
             session.completion.performEdits = { [weak self, weak textView] edits in
@@ -654,9 +661,9 @@ struct NativeMarkdownEditor: UIViewRepresentable {
         }
 
         private func startDrawingAtPencil(hoverLocation: CGPoint?, in textView: MarkdownTextView) {
-            // Apple Pencil's double-tap and squeeze reach every Pencil interaction in the
-            // window, so one made in the drawing editor reaches the note under it too;
-            // answering it would replace the open drawing, unsaved strokes and all.
+            // Apple Pencil's double-tap and squeeze reach every enabled Pencil interaction in the
+            // window. `NotePencilGestures` turns the note's off a moment after a screen covers it;
+            // one answered in that moment would replace the open drawing, unsaved strokes and all.
             guard let drawOnPencilDoubleTap = actions.drawOnPencilDoubleTap, textView.window != nil,
                   !textView.isCoveredByPresentedScreen else { return }
             if let hoverLocation, let position = textView.closestPosition(to: hoverLocation) {

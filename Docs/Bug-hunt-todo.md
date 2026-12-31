@@ -6532,3 +6532,21 @@ Found behind `InkWidthAtZoomTests.testTheSamePenLandsEquallyWideOnThePageAtEvery
 - [x] **HUNT-2154** (low, test) Three hosted tests failed by chance. `InkWidthAtZoomTests.swift`, `PictureZoomAndTabHostedTests.swift`, `PencilWhileReadingAndDockedPaletteHostedTests.swift`.
   Pen width at every zoom: its first stroke was drawn while the pages slid. Its strokes are handed to the canvas without a touch, so nothing ends the slide for them. A picture in a table: the search looked for the picture once on its way down the note, and stayed at the note's end when the picture was still being read as it passed (18 of 18 runs with a fresh app). Found late, it could be high in the window, with the table above it no longer laid out. In 6 of 10 runs in one app the point just above the block's lower edge lay on the picture, probably since the block had not grown to it yet; that was not caught in the act. A Pencil on a PDF being read: on a simulator whose palette was last left on the lasso the stroke leaves no ink.
   Done 2026-12-31: the first waits until the pages have stood still for half a second. The second begins again from the top, brings the picture it finds to the window's lower end, and waits until the block reaches below its picture; it still fails if the block never does. The third chooses a pen itself. On the iPhone and the iPad (iOS 27.2) the width test passed 10 of 10 times each; the table test passed 10 of 10 with a fresh app on each and 15 of 15 in one app on the iPhone; the third passed with the lasso left chosen on the iPad.
+
+## 79. Apple Pencil's squeeze and double tap in the drawing editor (2026-12-30)
+
+Issue: [#643](https://github.com/Graphite-Note/Graphite/issues/643)
+
+Reported through TestFlight on 2026-12-30, version 1.0.3 (20261230.1755), iPad Air 13-inch (M3) with iPadOS 27.3.1: the double tap that switches tools and the squeeze of Apple Pencil Pro do nothing while a drawing is inserted in a note.
+
+Tried in simulators, where a gesture is sent to UIKit in the app's process, as there is no Pencil. In the version reported on, with Apple's floating palette (iOS 26.5): a squeeze in the drawing editor reached no palette, while a double tap did switch between pen and eraser. So the double tap of the report was not reproduced with that palette; two cases in which the fixed bar loses it are below.
+
+- [x] **HUNT-2155** (high, bug, proven) With Apple's floating palette, a squeeze in the drawing editor did nothing. `NotePencilGestures.swift`, `NativeMarkdownEditor.swift`.
+  Cause: UIKit gives Apple's palette a squeeze only when no other enabled `UIPencilInteraction` is in the window. The note stays in the window under the editor with its interaction on, and ignored the squeeze there.
+  Done 2026-12-31: the note's interaction is on only while the note can start a drawing, is shown and has no screen over it (`NotePencilGestures`). `testPencilDoubleTapInTheDrawingEditorKeepsItOpenWithItsStrokes` checks that no interaction of the app is on while the editor is open, and that the note's is on again after it. In the app on an iPad simulator (iOS 26.5) the palette now receives the squeeze, which nothing received before, and the double tap still switches between pen and eraser. Not tried with a real Pencil.
+- [x] **HUNT-2156** (medium, bug, traced) With the fixed bar chosen and hidden (Hide Tools), nothing in the drawing editor answered a double tap or a squeeze. `DrawingEditor.swift`.
+  Cause: the bar's row receives them, and it was gone with the bar. PDFs had the same (HUNT-025).
+  Done 2026-12-31: the page receives them while the bar is hidden. The same test presses Hide Tools and sends the page a double tap, which goes back from the eraser to the pen. Not tried with a real Pencil.
+- [x] **HUNT-2157** (medium, bug, traced) With the fixed bar and a PDF on the right of a split, a double tap or squeeze in the drawing editor could change the tool of the PDF under it. `PencilGestures.swift`.
+  Cause: the gesture goes to the bar used last in the window, and a covered bar counted too.
+  Done 2026-12-31: a bar under a presented screen leaves the gesture to one that is not covered. Covered by `testABarUnderAPresentedScreenLeavesPencilGesturesToTheScreensOwn`. Not tried with a real Pencil.
