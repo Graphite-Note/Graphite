@@ -5,8 +5,8 @@
  * Description: A file that another program writes while Graphite looks at it, just before replacing it, is not written over.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 30/12/2026
+ * Version: 0.12
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -49,6 +49,29 @@ final class WriteAsAnotherProgramWritesTests: XCTestCase {
             }
             XCTAssertEqual(try String(contentsOf: note, encoding: .utf8), "Theirs")
         }
+    }
+
+    /// One of several files written side by side is written by another program meanwhile: it keeps that text, the others are written.
+    func testAFileWrittenMeanwhileIsRefusedAloneAmongSeveralWrittenTogether() throws {
+        let vault = try TemporaryVault.make(prefix: "WrittenTogetherMeanwhile", for: self)
+        let locations = (0..<20).map { number in vault.location(of: "Note \(number).md") }
+        for location in locations { try Data("Before".utf8).write(to: location) }
+        let results = writer { location in try Data("Theirs".utf8).write(to: location) }
+            .writeTogether(locations.map { location in (Data("Mine".utf8), location, .revision(.of(Data("Before".utf8)))) })
+        var refusedCount = 0
+        for (location, result) in zip(locations, results) {
+            let text = try String(contentsOf: location, encoding: .utf8)
+            switch result {
+            case .success(let revision):
+                XCTAssertEqual(revision, .of(Data("Mine".utf8)))
+                XCTAssertEqual(text, "Mine")
+            case .failure(let error):
+                refusedCount += 1
+                XCTAssertEqual(error as? GraphiteError, .conflict)
+                XCTAssertEqual(text, "Theirs")
+            }
+        }
+        XCTAssertEqual(refusedCount, 1)
     }
 
     /// Another program replaces the file at any moment of the save, which HUNT-1990 is about: its version is in the file

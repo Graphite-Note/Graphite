@@ -7,8 +7,8 @@
  *              through another coordinator, or from another process.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 31/12/2026
  */
 
 import XCTest
@@ -74,6 +74,33 @@ final class VaultMonitorOwnWriteTests: XCTestCase {
         // The same size, written in place without Graphite's writer, as another app writes.
         try Data("Third!".utf8).write(to: location)
         try await waitUntil("the other write is reported", timeoutSeconds: 5) { reported.total > 0 }
+    }
+
+    /// Files written side by side are recorded from several threads.
+    func testManyFilesSavedTogetherAreNotReported() async throws {
+        var files: [String: String] = [:]
+        for number in 0..<200 { files["Note \(number).md"] = "before" }
+        let vault = try TemporaryVault.make(prefix: "VaultMonitorSavedTogether", files: files, for: self)
+        let reported = ReportedChanges()
+        let noReport = expectation(description: "Graphite's own writes are not reported")
+        noReport.isInverted = true
+        noReport.assertForOverFulfill = false
+        let monitor = VaultMonitor(root: vault.root) { changedLocation in
+            guard changedLocation?.pathExtension == "md" else { return }
+            if reported.add() { noReport.fulfill() }
+        }
+        defer { monitor.stop() }
+
+        let results = await VaultStore(root: vault.root, filePresenter: monitor).saveTogether(try (0..<200).map { number in
+            (data: Data("after \(number)".utf8), path: try VaultPath("Note \(number).md"), expecting: .revision(FileRevision.of(Data("before".utf8))))
+        })
+        XCTAssertNoThrow(try results.map { result in try result.get() })
+        await fulfillment(of: [noReport], timeout: reportWaitSeconds)
+        XCTAssertEqual(reported.total, 0, "Graphite's own writes are not another app's change.")
+        reported.ownWritesEnded()
+
+        try Data("theirs".utf8).write(to: vault.location(of: "Note 7.md"))
+        try await waitUntil("another program's write is reported", timeoutSeconds: 5) { reported.total > 0 }
     }
 
     /// A sync provider's or Obsidian's write right after Graphite's save, well within the

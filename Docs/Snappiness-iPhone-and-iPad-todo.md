@@ -1190,6 +1190,31 @@ Files of 200 KB, medians of three rounds each way in turn on one build (2026-12-
 
 Checked for sections 47 to 49 (2026-12-31): 477 package tests of the core, the index and the interface that concern saving, moving, importing, sharing and undoing passed, run together with section 50, and the hosted tests compile. The new tests were not run against the code before. Not checked: a physical iPhone or iPad, and notes that are really in iCloud.
 
+## 50. Files saved together were written one after another
+
+Issue: [#667](https://github.com/Graphite-Note/Graphite/issues/667)
+
+A move's link updates and a property's new name go through `VaultStore.saveTogether`, which emptied the drive's cache once but still wrote one file after another. About half of such a write is waiting for the system's file coordination.
+
+- [x] Files saved together are written four at once.
+  Done 2026-12-31: `AtomicFileWriter.writeTogether`. Each file has its own coordination, its expected text and its own result, and is replaced whole or not at all, as before. The drive's cache is emptied once, after the last write ended and before any result is given. A file named twice, also under names that differ only in capitals or in how an accent is written, makes the whole group go one after another. Tests: `VaultStoreSavingTogetherTests` (three new), `WriteAsAnotherProgramWritesTests.testAFileWrittenMeanwhileIsRefusedAloneAmongSeveralWrittenTogether`, `VaultMonitorOwnWriteTests.testManyFilesSavedTogetherAreNotReported` (200 files are not taken for another program's change, and another program's write right after is).
+
+One after another and four at once, medians each way in turn on one build (2026-12-31, release build, simulators, load 97 to 174). Eight at once took as long as four on the Mac.
+
+| What | iPhone 27.2, one | Four | iPad 27.2, one | Four | iPhone 26.5, one | Four | iPad 26.5, one | Four |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 file (never side by side) | 10 ms | 10 ms | 13 ms | 12 ms | 10 ms | 10 ms | 9 ms | 9 ms |
+| 2 files | 19 ms | 13 ms | 20 ms | 16 ms | 16 ms | 13 ms | 14 ms | 11 ms |
+| 3 files | 25 ms | 15 ms | 27 ms | 18 ms | 22 ms | 15 ms | 21 ms | 14 ms |
+| 20 files | 111 ms | 44 ms | 150 ms | 59 ms | 133 ms | 64 ms | 88 ms | 42 ms |
+| 200 files | 0.90 s | 0.31 s | 1.2 s | 0.46 s | 1.4 s | 0.56 s | 1.0 s | 0.37 s |
+| A note moved, with links to it in 200 notes | 0.90 s | 0.35 s | 1.3 s | 0.54 s | 0.85 s | 0.36 s | 1.3 s | 0.48 s |
+| A property renamed in 200 notes (section 48) | 1.3 s | 0.67 s | 1.6 s | 0.96 s | 1.2 s | 0.67 s | 1.5 s | 0.80 s |
+
+With section 48, a property renamed in 1,000 notes takes 3.1 to 5.2 s instead of 12 to 16 (medians, same runs).
+
+Checked for section 50: the 477 package tests of sections 47 to 49 ran with it, and the hosted tests compile. Not checked: a physical iPhone or iPad, and a vault in iCloud Drive or with another file provider.
+
 ## Measured without a gain, not kept
 
 - 2026-12-31, on the main thread, four simulators (load 33 to 64), left as they are:
