@@ -6518,3 +6518,21 @@ A first correction (2026-12-29) passed nine classes of hosted tests, twice each,
 - [x] **HUNT-2152** (low, bug, measured) In the same moment the system scrolls to the cursor by itself, for the room counted twice, 14 to 35 ms before the right height is known. The note then stood up to 56 points higher than needed, with the cursor in sight. `MarkdownTextViewKeyboardRoom.swift`.
   Seen on the iPhone 17 Pro and the closed iPhone Duo in a note that ends with photos, with the photos of #618 in it, which are not on main yet (54 of 60 runs). A cursor low in plain text did not show it in 16 runs.
   Done 2026-12-30: the system's scroll is kept as one for the keyboard too, and taken back in the same way. In 10 runs of the note with photos none stayed too high; the page still jumps for about 14 ms before it is put right. Test: `NoteMotionPhoneHostedTests.testTheSystemsScrollForARoomCountedTwiceIsTakenBack`. Without the scroll taken back, the test failed 4 of 4 times on the Duo and on the iPhone (44 points too high); with it, 8 of 8 passed on both.
+
+## 78. Apple Pencil's squeeze and double tap in the drawing editor (2026-12-30)
+
+Issue: [#643](https://github.com/Graphite-Note/Graphite/issues/643)
+
+Reported through TestFlight on 2026-12-30, version 1.0.3 (20261230.1755), iPad Air 13-inch (M3) with iPadOS 27.3.1: the double tap that switches tools and the squeeze of Apple Pencil Pro do nothing while a drawing is inserted in a note.
+
+Tried in simulators, where a gesture is sent to UIKit in the app's process, as there is no Pencil. In the version reported on, with Apple's floating palette (iOS 26.5): a squeeze in the drawing editor reached no palette, while a double tap did switch between pen and eraser. So the double tap of the report was not reproduced with that palette; two cases in which the fixed bar loses it are below.
+
+- [x] **HUNT-2153** (high, bug, proven) With Apple's floating palette, a squeeze in the drawing editor did nothing. `NotePencilGestures.swift`, `NativeMarkdownEditor.swift`.
+  Cause: UIKit gives Apple's palette a squeeze only when no other enabled `UIPencilInteraction` is in the window. The note stays in the window under the editor with its interaction on, and ignored the squeeze there.
+  Done 2026-12-31: the note's interaction is on only while the note can start a drawing, is shown and has no screen over it (`NotePencilGestures`). `testPencilDoubleTapInTheDrawingEditorKeepsItOpenWithItsStrokes` checks that no interaction of the app is on while the editor is open, and that the note's is on again after it. In the app on an iPad simulator (iOS 26.5) the palette now receives the squeeze, which nothing received before, and the double tap still switches between pen and eraser. Not tried with a real Pencil.
+- [x] **HUNT-2154** (medium, bug, traced) With the fixed bar chosen and hidden (Hide Tools), nothing in the drawing editor answered a double tap or a squeeze. `DrawingEditor.swift`.
+  Cause: the bar's row receives them, and it was gone with the bar. PDFs had the same (HUNT-025).
+  Done 2026-12-31: the page receives them while the bar is hidden. The same test presses Hide Tools and sends the page a double tap, which goes back from the eraser to the pen. Not tried with a real Pencil.
+- [x] **HUNT-2155** (medium, bug, traced) With the fixed bar and a PDF on the right of a split, a double tap or squeeze in the drawing editor could change the tool of the PDF under it. `PencilGestures.swift`.
+  Cause: the gesture goes to the bar used last in the window, and a covered bar counted too.
+  Done 2026-12-31: a bar under a presented screen leaves the gesture to one that is not covered. Covered by `testABarUnderAPresentedScreenLeavesPencilGesturesToTheScreensOwn`. Not tried with a real Pencil.
