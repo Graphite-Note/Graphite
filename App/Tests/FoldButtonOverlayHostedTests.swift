@@ -95,6 +95,21 @@ final class FoldButtonOverlayHostedTests: XCTestCase {
         slide.end()
     }
 
+    /// Where the page has to scroll, as at the end of a note, it changes at once, with nothing laid over it.
+    func testAFoldThatScrollsThePageLaysNothingOverIt() throws {
+        let textView = try showTextView("# One\n# Two\nmore\n")
+        let window = try XCTUnwrap(textView.window)
+        textView.layoutIfNeeded()
+        textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
+        var changes = 0
+        FoldSlide().run(headerLocation: 0, followingLocation: 6, isFolding: false, in: textView, pageColor: .systemBackground) {
+            textView.textContainerInset.top += 100
+            changes += 1
+        }
+        XCTAssertEqual(changes, 1)
+        XCTAssertTrue(window.subviews.last === textView, "Nothing is laid over the note.")
+    }
+
     func testAHeadingKeepsItsChevronWhileItIsTyped() throws {
         let textView = try showTextView("# One\ntext\n# Two\nmore\n")
         var toggledKeys: [String] = []

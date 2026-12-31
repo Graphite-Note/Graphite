@@ -26,18 +26,6 @@ final class EditorMotionGeometryTests: XCTestCase {
         ])
     }
 
-    /// At the end of a note an unfold can scroll the page: the old page leaves at the top as the new one comes up, or an
-    /// empty band shows above it.
-    func testAnUnfoldThatScrollsThePageLeavesNoRoomAboveIt() {
-        let plan = FoldSlidePlan(isFolding: false, height: 800, headerBottomBefore: 600, headerBottomAfter: 400,
-                                 followingTopBefore: 800, followingTopAfter: 800)
-        XCTAssertEqual(plan.top, 0)
-        XCTAssertEqual(Array(plan.slices.suffix(2)), [
-            FoldSlidePlan.Slice(picture: .beforeTheFold, top: 0, bottom: 600, startOffset: 0, endOffset: -200),
-            FoldSlidePlan.Slice(picture: .afterTheFold, top: 0, bottom: 400, startOffset: 200, endOffset: 0)
-        ])
-    }
-
     func testUnfoldingMovesWhatFollowsDownFromTheLine() {
         let plan = FoldSlidePlan(isFolding: false, height: 800, headerBottomBefore: 100, headerBottomAfter: 100,
                                  followingTopBefore: 100, followingTopAfter: 1400)

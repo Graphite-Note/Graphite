@@ -65,10 +65,6 @@ struct FoldSlidePlan: Equatable {
         // The page had to scroll, as at the end of a note: the folded line and what is above it move too.
         let headerMoved = abs(headerBefore - headerAfter) > 0.5
         if headerMoved {
-            // A page that comes up from below leaves room above it, where the page as it was goes out at the top.
-            if headerBefore > headerAfter {
-                slices.append(Slice(picture: .beforeTheFold, top: 0, bottom: headerBefore, startOffset: 0, endOffset: headerAfter - headerBefore))
-            }
             slices.append(Slice(picture: .afterTheFold, top: 0, bottom: headerAfter, startOffset: headerBefore - headerAfter, endOffset: 0))
         }
         top = headerMoved ? 0 : headerAfter
@@ -86,16 +82,14 @@ final class FoldSlide {
 
     /// Makes `change`, which folds or unfolds the section whose line starts at `headerLocation` and after which the line at
     /// `followingLocation` comes, and slides the page to its new shape. Only `change` under Reduce Motion, or while the
-    /// line is not in sight.
+    /// line is not in sight or the change scrolls the page.
     func run(headerLocation: Int, followingLocation: Int, isFolding: Bool, in textView: UITextView, pageColor: UIColor,
              change: () -> Void) {
         end()
         let height = textView.bounds.height
         guard !GraphiteMotion.isReduced, textView.window != nil, let container = textView.superview,
               let headerBefore = Self.lineFrame(at: headerLocation, in: textView)?.maxY, headerBefore > 0, headerBefore < height,
-              let pictureBefore = textView.snapshotView(afterScreenUpdates: false),
-              // A view shows in one place, and a page that comes up from below needs the page as it was in two.
-              let secondPictureBefore = textView.snapshotView(afterScreenUpdates: false) else { return change() }
+              let pictureBefore = textView.snapshotView(afterScreenUpdates: false) else { return change() }
         let followingBefore = Self.lineFrame(at: followingLocation, in: textView)?.minY ?? height
         // The page as it was stays over the note while the note takes its new shape under it.
         let cover = UIView(frame: textView.frame)
@@ -108,15 +102,18 @@ final class FoldSlide {
         container.insertSubview(cover, aboveSubview: textView)
         change()
         Self.layOut(textView)
-        guard let headerAfter = Self.lineFrame(at: headerLocation, in: textView)?.maxY else { return cover.removeFromSuperview() }
+        // Where the page had to scroll, as at the end of a note, it changes at once: on an iPhone a picture of the page after
+        // a scroll is black under the status bar.
+        guard let headerAfter = Self.lineFrame(at: headerLocation, in: textView)?.maxY, abs(headerAfter - headerBefore) <= 0.5 else {
+            return cover.removeFromSuperview()
+        }
         let followingAfter = Self.lineFrame(at: followingLocation, in: textView)?.minY ?? height
         let plan = FoldSlidePlan(isFolding: isFolding, height: height, headerBottomBefore: headerBefore, headerBottomAfter: headerAfter,
                                  followingTopBefore: followingBefore, followingTopAfter: followingAfter)
         // Every picture is taken while the old page still covers the note: taking one after a layout shows the screen as it
         // is at that moment, which with the old page already gone was an empty one for a frame.
-        var picturesBefore = [pictureBefore, secondPictureBefore]
         let pictures = plan.slices.map { slice in
-            slice.picture == .beforeTheFold ? picturesBefore.popLast() : textView.snapshotView(afterScreenUpdates: true)
+            slice.picture == .beforeTheFold ? pictureBefore : textView.snapshotView(afterScreenUpdates: true)
         }
         pictureBefore.removeFromSuperview()
         let moves = Self.add(plan, to: cover, pictures: pictures, of: textView, pageColor: pageColor)
