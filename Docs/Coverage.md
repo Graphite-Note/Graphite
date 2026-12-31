@@ -4,6 +4,13 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-31.
 
+## A scroll goes on when text arrives from the other side of a split: 2026-12-31
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 54, after HUNT-1874.
+
+- **Automated:** `NoteUndoOnBothSidesHostedTests` (11) on simulators with iOS 27.2: 25 runs of each of the two tests of it on an iPhone Duo, none failing, where 7 of 25 of the older one failed before; and once with the tests of the keyboard, the scroll place, the view switch and Undo on an iPad and an iPhone.
+- **Not established:** a real device.
+
 ## Pictures' names and property pictures in the running Mac app: 2026-12-31
 
 [Inline-images-todo.md](Inline-images-todo.md) section 5, [Property-editing-todo.md](Property-editing-todo.md) sections 4 and 5.
