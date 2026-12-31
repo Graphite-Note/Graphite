@@ -20,10 +20,8 @@ struct GraphiteApp: App {
     /// What every window shares (the preferences, the vault list, the add-on packs), built
     /// once here; each window builds its own workspace over it.
     private let processServices: ProcessServices
-    #if os(iOS)
     /// The vault used last, read while SwiftUI makes the first window (`LastVaultReading`).
     private let lastVaultReading: LastVaultReading?
-    #endif
 
     init() {
         launchMode = LaunchMode(arguments: ProcessInfo.processInfo.arguments, environment: ProcessInfo.processInfo.environment)
@@ -34,9 +32,7 @@ struct GraphiteApp: App {
         // What the recording shortcuts act on; an intent finds it here, also when it launches Graphite.
         let recordingShortcuts = RecordingShortcuts(processServices: processServices)
         AppDependencyManager.shared.add(dependency: recordingShortcuts)
-        #if os(iOS)
         lastVaultReading = LastVaultReading.start(for: launchMode, processServices: processServices)
-        #endif
         // Hang and crash reports, and a record of any freeze, in Library/Diagnostics.
         if launchMode.startsDiagnostics { GraphiteDiagnostics.start() }
         // The getting-started tour's popovers (TipKit); a launch that hosts tests shows none.
@@ -52,7 +48,7 @@ struct GraphiteApp: App {
     var body: some Scene {
         #if os(macOS)
         // The windows of workspaces, the Guide's window and the Settings window.
-        GraphiteMacScenes(processServices: processServices, launchMode: launchMode)
+        GraphiteMacScenes(processServices: processServices, launchMode: launchMode, lastVaultReading: lastVaultReading)
         #else
         // A window per workspace; the system keeps each window's content (`GraphiteWindowContent`).
         WindowGroup(id: GraphiteWindow.identifier, for: GraphiteWindowContent.self) { $windowContent in

@@ -2,12 +2,12 @@
  * File: LastVaultReading.swift
  * ----------------------------
  * Layer: UI
- * Description: Reads the vault used last while the first window is being made, so that the window's first frame can
- *              show its note instead of an empty column that is then drawn again and again.
+ * Description: Reads the vault used last while the first window is being made, so that the window's first frame, or on
+ *              the Mac the one after it, can show its note instead of an empty column that is then drawn again and again.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 29/12/2026
+ * Version: 0.5
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -31,6 +31,11 @@ public final class LastVaultReading: Sendable {
         let access: FolderAccess
         let settings: ObsidianSettings
         let appearance: ObsidianAppearance
+
+        /// At the place it had, the folder of another known vault may be by now, which opens as itself.
+        @MainActor func isItself(in vaultLibrary: VaultLibrary) -> Bool {
+            vaultLibrary.existingIdentifier(identifier: identifier, root: access.root, location: location, folderIdentity: access.folderIdentity) == identifier
+        }
     }
 
     /// The root's items in the vault's own order.
@@ -56,6 +61,8 @@ public final class LastVaultReading: Sendable {
         var vault: Vault?
         var rootListing: RootListing?
         var frontNote: FrontNote?
+        /// What the window begins to read, when it is not read for its first frame.
+        var waiting: (@Sendable () async -> Void)?
         /// The reading itself, nil once it is taken.
         var underWay: Task<Void, Never>?
         /// Whether a window took the vault, or opened its own without it: what is read after that is let go of.
@@ -68,27 +75,47 @@ public final class LastVaultReading: Sendable {
 
     private let progress = Mutex(Progress())
     let vaultIdentifier: UUID
+    /// Whether the window is made with what is read. Not on the Mac, whose window would come 0.1 to 0.2 seconds later with the
+    /// note in it: it begins the reading itself once it is made, shows the vault and the note together as soon as it is on the
+    /// screen (`waitForWindowBeforeVaultReadAtStart`), and lists the folder after them, as its file list comes after them too.
+    let isForFirstFrame: Bool
 
     /// Starts reading the vault a launch reopens; nil for a launch that reopens none, or when none was opened yet.
     @MainActor
     public static func start(for launchMode: LaunchMode, processServices: ProcessServices) -> LastVaultReading? {
         guard launchMode.restoresLastVault, let vault = processServices.vaultLibrary.list.mostRecentlyOpened else { return nil }
-        let reading = LastVaultReading(vaultIdentifier: vault.id)
+        let reading = LastVaultReading(vaultIdentifier: vault.id, isForFirstFrame: SettingsDevice.current != .mac)
         let updatesLinksWhenKeyIsAbsent = SettingsDevice.current == .phone
         // Not on an iPhone, where the note came no sooner with it and the first frame 0.2 seconds later.
         let layoutData = SettingsDevice.current == .phone ? nil : processServices.defaults.data(forKey: WorkspaceModel.tabLayoutKey(for: vault.id))
         let drafts = processServices.unsavedDrafts
-        reading.progress.withLock { progress in
-            progress.underWay = Task.detached(priority: .userInitiated) {
-                async let noteReading: Void = reading.readFrontNote(of: vault, layoutData: layoutData, drafts: drafts)
-                await reading.read(vault, updatesLinksWhenKeyIsAbsent: updatesLinksWhenKeyIsAbsent)
-                await noteReading
-            }
+        reading.begin {
+            async let noteReading: Void = reading.readFrontNote(of: vault, layoutData: layoutData, drafts: drafts)
+            await reading.read(vault, updatesLinksWhenKeyIsAbsent: updatesLinksWhenKeyIsAbsent)
+            await noteReading
         }
         return reading
     }
 
-    init(vaultIdentifier: UUID) { self.vaultIdentifier = vaultIdentifier }
+    init(vaultIdentifier: UUID, isForFirstFrame: Bool = true) {
+        self.vaultIdentifier = vaultIdentifier
+        self.isForFirstFrame = isForFirstFrame
+    }
+
+    /// Runs `read`, which is waited for as `underWay`: at once for the window's first frame, else when the window asks for it.
+    func begin(_ read: @escaping @Sendable () async -> Void) {
+        progress.withLock { progress in progress.waiting = read }
+        if isForFirstFrame { beginWaitingReading() }
+    }
+
+    /// Begins what still waits to be read. The note came no sooner when it was read from the launch on (measured on the Mac, 2026-12-31).
+    func beginWaitingReading() {
+        progress.withLock { progress in
+            guard let read = progress.waiting else { return }
+            progress.waiting = nil
+            progress.underWay = Task.detached(priority: .userInitiated) { await read() }
+        }
+    }
 
     /// Reads `vault`. Whatever fails here is left out: the window then opens the vault itself, and reports it.
     func read(_ vault: KnownVault, updatesLinksWhenKeyIsAbsent: Bool) async {
@@ -103,7 +130,7 @@ public final class LastVaultReading: Sendable {
             if !progress.isOver { progress.vault = readVault }
             return progress.isOver
         }
-        if isOver { return }
+        if isOver || !isForFirstFrame { return }
         let date = await store.listingDate(of: .root)
         guard let entries = try? await store.children(of: .root, sortedBy: settings.fileSortOrder) else { return } // See above.
         progress.withLock { progress in
@@ -126,6 +153,9 @@ public final class LastVaultReading: Sendable {
         }
     }
 
+    /// The vault, once it is read and until a window took it or opened its own.
+    var vault: Vault? { progress.withLock { progress in progress.vault } }
+
     /// The reading, to wait for; nil once a window took the vault or opened its own.
     var underWay: Task<Void, Never>? { progress.withLock { progress in progress.underWay } }
 
@@ -145,10 +175,37 @@ public final class LastVaultReading: Sendable {
 }
 
 extension WorkspaceModel {
+    /// Lets the window come to the screen before it shows a vault that was not read for its first frame, and has the vault's index
+    /// opened meanwhile. The reading and the index together are waited for no longer than the settings of any vault are.
+    /// - Returns: False when the window closed or another vault was chosen meanwhile: this one is not opened any more.
+    func waitForWindowBeforeVaultReadAtStart() async -> Bool {
+        guard let reading = vaultReadAtStart?.reading, !reading.isForFirstFrame else { return true }
+        reading.beginWaitingReading()
+        let opening = IndexOpeningAhead(for: reading) { [vaultLibrary, vaultIndexes = processServices.vaultIndexes] vault in
+            // Asked first: a lease tells every window on the vault where its folder is.
+            guard vault.isItself(in: vaultLibrary) else { return nil }
+            return try? await OpenedIndex(forVault: vault.identifier, root: vault.access.root, in: vaultIndexes) // See `IndexOpeningAhead`.
+        }
+        indexOpeningAhead = opening
+        await MainRunLoopRest.next()
+        await waitBriefly(for: opening.underWay)
+        return vaultReadAtStart?.reading === reading && folderAccess == nil && !vaultSwitches.isBusy
+    }
+
+    /// The vault read at a start does not show in this window, or not any more: nothing of it is waited for.
+    func leaveVaultReadAtStart() {
+        vaultReadAtStart?.reading.leave()
+        vaultReadAtStart = nil
+        vaultShownAtFirst = nil
+        indexOpeningAhead?.leave()
+        indexOpeningAhead = nil
+    }
+
     /// Puts the note read with the vault into the tab in front, so that the window's first frame shows it. Nothing happens when
     /// another file is in front, as in a window with tabs of its own, or when the text cannot be shown: the tab then loads its
     /// file itself, and says why it cannot.
-    func showNoteReadAtStart(_ note: LastVaultReading.FrontNote) {
+    /// - Parameter isInFirstFrame: False when the window is on the screen already: its controls then follow the note.
+    func showNoteReadAtStart(_ note: LastVaultReading.FrontNote, isInFirstFrame: Bool) {
         let tab = layout.activeTab
         guard tab.path == note.path, let store,
               let session = try? noteSession(at: note.path, snapshot: note.snapshot, store: store) else { return } // See above.
@@ -159,8 +216,12 @@ extension WorkspaceModel {
         document.markdownSession = session
         document.loadedPath = note.path
         noteFileShown(note.path)
-        // In the first frame already, with the window's controls: nothing is waited for.
-        documentsOnTheirWay.waitForFile(ofRestoredTab: nil)
+        if isInFirstFrame {
+            // With the window's controls: nothing is waited for.
+            documentsOnTheirWay.waitForFile(ofRestoredTab: nil)
+        } else {
+            documentsOnTheirWay.fileArrived(inTab: tab.id)
+        }
         // The vault's folder is watched since now: what another app wrote after the note was read is told by nobody.
         Task { await session.checkExternalChange() }
     }

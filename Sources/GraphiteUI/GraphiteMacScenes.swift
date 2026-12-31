@@ -5,8 +5,8 @@
  * Description: The Mac's scenes, menus and the saving that quitting waits for.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.20
- * Date: 23/12/2026
+ * Version: 0.21
+ * Date: 31/12/2026
  */
 
 #if os(macOS)
@@ -22,12 +22,15 @@ import GraphiteCore
 public struct GraphiteMacScenes: Scene {
     private let processServices: ProcessServices
     private let launchMode: LaunchMode
+    /// The vault used last, read since Graphite started, which a launch's window shows as soon as it is on the screen.
+    private let lastVaultReading: LastVaultReading?
     @State private var frontmostWindow: FrontmostWindow
     @State private var mapWindowContent = MacMapWindowContent()
 
-    public init(processServices: ProcessServices, launchMode: LaunchMode) {
+    public init(processServices: ProcessServices, launchMode: LaunchMode, lastVaultReading: LastVaultReading? = nil) {
         self.processServices = processServices
         self.launchMode = launchMode
+        self.lastVaultReading = lastVaultReading
         _frontmostWindow = State(initialValue: FrontmostWindow(processServices: processServices))
         GraphiteApplicationDelegate.openWindows = processServices.openWindows
     }
@@ -37,7 +40,8 @@ public struct GraphiteMacScenes: Scene {
         // window shares (`ProcessServices`); windows on one vault share its index. The system
         // keeps each window's content, so it opens on the same vault after a relaunch.
         WindowGroup("Graphite", id: GraphiteWindow.identifier, for: GraphiteWindowContent.self) { $windowContent in
-            GraphiteWindowScene(processServices: processServices, launchMode: launchMode, windowContent: $windowContent)
+            GraphiteWindowScene(processServices: processServices, launchMode: launchMode, lastVaultReading: lastVaultReading,
+                                windowContent: $windowContent)
                 .environment(frontmostWindow)
                 .environment(mapWindowContent)
                 // A graphite:// link is handed to a window that is open (its root view's
@@ -78,7 +82,7 @@ public struct GraphiteMacScenes: Scene {
     /// Every version's changes, from Help › What's New in Graphite.
     private var whatsNewWindow: some Scene {
         Window("What’s New in Graphite", id: GraphiteMacScenes.whatsNewWindowIdentifier) {
-            WhatsNewPage(history: .bundledForThisDevice, newSince: nil, showsDoneButton: false)
+            MacWhatsNewPage()
                 .environment(\.accent, frontmostWindow.settingsWorkspace.accentColor)
                 .preferredColorScheme(processServices.preferences.appearanceMode.colorScheme)
                 .closesWindowWithCommandW("Close What’s New")
@@ -103,6 +107,14 @@ public struct GraphiteMacScenes: Scene {
     static let guideWindowIdentifier = "guide"
     static let whatsNewWindowIdentifier = "whats-new"
     static let mapWindowIdentifier = "map"
+}
+
+/// The page of the What's New window. A view of its own, so that the history is read once the window is open: the scene
+/// asks for the window's content at every launch.
+private struct MacWhatsNewPage: View {
+    var body: some View {
+        WhatsNewPage(history: .bundledForThisDevice, newSince: nil, showsDoneButton: false)
+    }
 }
 
 /// The window in front, whose workspace the Settings window shows; each window's root view
