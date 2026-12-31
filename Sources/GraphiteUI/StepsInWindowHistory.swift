@@ -5,8 +5,8 @@
  * Description: The steps a base or a note's reading view has in the history of the window that shows it, for Edit › Undo and ⌘Z.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 24/12/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -112,17 +112,19 @@ struct StepsInWindowHistoryWhileShown: ViewModifier {
                 steps.isNoLongerShown(by: viewer)
             }
             .onChange(of: isOnScreen ? undoManager.map(ObjectIdentifier.init) : nil, initial: true) {
-                guard isOnScreen, let undoManager, isOfTheWindow(undoManager) else { return }
-                steps.show(in: undoManager, by: viewer)
+                guard isOnScreen, let windowHistory else { return }
+                steps.show(in: windowHistory, by: viewer)
             }
     }
 
-    /// Whether the history is the window's and not the note's around a base, whose steps are changes of its text.
-    private func isOfTheWindow(_ undoManager: UndoManager) -> Bool {
+    /// The history of the window, not the one of the note around a base, whose steps are changes of its text.
+    private var windowHistory: UndoManager? {
         #if os(macOS)
-        !(undoManager is MacEditorUndoManager)
+        undoManager is MacEditorUndoManager ? nil : undoManager
         #else
-        SettingsDevice.current.takesBackFileActionsInWindowHistory
+        guard SettingsDevice.current.takesBackFileActionsInWindowHistory else { return nil }
+        guard let noteUndoManager = undoManager as? NoteUndoManager else { return undoManager }
+        return noteUndoManager.historyAroundNote?()
         #endif
     }
 }

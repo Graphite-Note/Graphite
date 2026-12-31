@@ -6,8 +6,8 @@
  *              MarkdownTextViewDrops.swift.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.18
- * Date: 30/12/2026
+ * Version: 0.19
+ * Date: 31/12/2026
  */
 
 #if canImport(UIKit)
@@ -68,8 +68,12 @@ final class MarkdownTextView: UITextView {
     var moveToTextFromTitle: (() -> Void)?
     /// The label or the editable title (`InlineTitleEditor`) showing `inlineTitle`.
     var inlineTitleView: UIView?
-    /// Where the cursor goes once the Undo or Redo under way has ended; set by `TouchEditorUndoSelection`.
-    var selectionAfterUndoStep: NSRange?
+    /// Undo and Redo of the note's one history, for everything in the system that asks this view.
+    let noteUndoManager = NoteUndoManager()
+    override var undoManager: UndoManager? { noteUndoManager }
+    /// UIKit's own history of the view, in which it records typing whatever `undoManager` answers. It is kept empty: it would
+    /// hold every change a second time, and nothing asks it.
+    var systemUndoManager: UndoManager? { super.undoManager }
     /// A touch reached the note's text, not a rendered block: the phone's open property row goes calm.
     var didTouchText: (() -> Void)?
     /// A row under the inline title, the phone's Add Property under a new note's title (`MarkdownTextViewTitleAccessory`).
@@ -128,6 +132,7 @@ final class MarkdownTextView: UITextView {
     /// initial values, all zero, and crashed the first layout once one was an array.
     init() {
         super.init(frame: .zero, textContainer: nil)
+        keepSystemHistoryEmpty()
         keyboardPanelReturnTap.install(on: self)
         watchHardwareKeyboard()
         watchFieldsInBlocks()
@@ -426,6 +431,9 @@ final class MarkdownTextView: UITextView {
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         if action == #selector(toggleUnderline(_:)) { return false }
+        // A field inside the note that has the keyboard has a history of its own.
+        if action == #selector(undo(_:)) { return isFirstResponder && noteUndoManager.canUndo }
+        if action == #selector(redo(_:)) { return isFirstResponder && noteUndoManager.canRedo }
         // ⌘B and ⌘I stay the system's while the vault gives them to bold and italics.
         for (command, selector) in [(GraphiteCommand.toggleBold, #selector(toggleBoldface(_:))), (.toggleItalics, #selector(toggleItalics(_:)))]
         where action == selector {
@@ -436,6 +444,10 @@ final class MarkdownTextView: UITextView {
         if action == #selector(paste(_:)) && UIPasteboard.general.hasImages && insertAttachment != nil { return true }
         return super.canPerformAction(action, withSender: sender)
     }
+
+    /// ⌘Z, ⇧⌘Z and the Edit menu, which send these to what has the keyboard.
+    @objc func undo(_ sender: Any?) { noteUndoManager.undo() }
+    @objc func redo(_ sender: Any?) { noteUndoManager.redo() }
 
     override func paste(_ sender: Any?) {
         makeRoomBetweenPictures()
@@ -500,7 +512,13 @@ final class MarkdownTextView: UITextView {
             insertConvertedHTML(htmlData, plainText: pasteboard.string, at: selectedRange)
             return
         }
-        if !pastesLoneCharacter(of: pasteboard) { super.paste(sender) }
+        if !pastesLoneCharacter(of: pasteboard) { pasteAsStepOfItsOwn { super.paste(sender) } }
+    }
+
+    private func pasteAsStepOfItsOwn(_ paste: () -> Void) {
+        noteUndoManager.beginHistoryStep()
+        paste()
+        noteUndoManager.beginHistoryStep()
     }
 
     /// Pastes a single character without asking the editor. UIKit's own paste asks as a key does, and the character
@@ -520,7 +538,7 @@ final class MarkdownTextView: UITextView {
         // Right below a table's last row even one character would join the table: it goes after an empty line, as when typed.
         let besideTable = pastedText.count == 1
             ? MarkdownEditing.editBesideTable(typed: pastedText, replacing: selectedRange, in: textStorage.string as NSString) : nil
-        insertText(besideTable?.replacement ?? pastedText)
+        pasteAsStepOfItsOwn { insertText(besideTable?.replacement ?? pastedText) }
     }
 
     /// Whether HTML pasted at the selection becomes Markdown: not in code or the properties, which take the plain text.

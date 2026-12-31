@@ -5,8 +5,8 @@
  * Description: An open note: its text, saving, conflicts, drafts of what cannot be saved, and queued insertions.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.48
- * Date: 29/12/2026
+ * Version: 0.49
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -41,7 +41,9 @@ final class MarkdownSession {
             editVersion += 1
             readingViewSteps.noteTextChanged()
             if isTakingSharedText, viewModeSwitch.mode == .reading { readingText.showOnceTypingPauses(exactText) } else { readingText.show(exactText) }
-            if !isTakingSharedText { shareText() }
+            guard !isTakingSharedText else { return }
+            recordInHistory(changeFrom: oldValue.string)
+            shareText()
         }
     }
     /// `exactText` as the reading view shows it: typing in another place of the note reaches it once it pauses.
@@ -58,6 +60,11 @@ final class MarkdownSession {
     @ObservationIgnored private var isTakingSharedText = false
     /// What the note's other places changed, for this one's editor to have the same history of Undo.
     @ObservationIgnored let stepsMadeElsewhere = NoteStepsMadeElsewhere()
+    /// The note's one history of Undo on the iPad and the iPhone, the same object in all its places. Empty on the Mac, whose
+    /// text views keep one each, with the same steps (`stepsMadeElsewhere`).
+    @ObservationIgnored var history = NoteHistory()
+    /// What the editor of this place is about to change in `text`; nil for a change made without it.
+    @ObservationIgnored var editOfEditor: NoteHistory.Edit?
     /// What was changed in the note while it was read, for the window's Undo.
     @ObservationIgnored let readingViewSteps = ReadingViewSteps()
     /// Also counts queued insertions, so an asynchronous reload cannot erase work the
@@ -282,10 +289,15 @@ final class MarkdownSession {
         // A session that holds no edit and read an older version of the file (a closed tab's session,
         // released a few seconds later, while another app wrote the note) takes this fresh read
         // instead: its text would bring the old version back, and a save would write it over the file.
-        if let openSession = openNotes?.register(self, file: fileKey), openSession.hasUnsavedChanges || openSession.revision == revision {
+        let openSession = openNotes?.register(self, file: fileKey)
+        if let openSession { history = openSession.history }
+        if let openSession, openSession.hasUnsavedChanges || openSession.revision == revision {
             takeSharedText(openSession.text)
             takeSavedState(of: openSession)
-        } else { shareText(); shareSavedState() }
+        } else {
+            if let openSession { recordInHistory(changeFrom: openSession.text) }
+            shareText(); shareSavedState()
+        }
     }
 
     // MARK: One note in several windows
@@ -295,7 +307,12 @@ final class MarkdownSession {
     private func shareText() {
         let siblings = siblings
         let step = stepsMadeElsewhere.takeStep(leadingTo: text, isShared: !siblings.isEmpty)
-        for sibling in siblings { sibling.takeStep(step) }
+        for sibling in siblings {
+            // The file of one place can have become that of another: their text is one from here on, and so is its history.
+            sibling.history = history
+            sibling.takeStep(step)
+        }
+        refreshUndoAvailability()
     }
 
     /// Takes a step of another session of the note. An editor on screen takes it in at once, as the next Undo can be its own,

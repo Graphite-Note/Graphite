@@ -5,8 +5,8 @@
  * Description: Undo and redo across tab switches, tab moves, renames and reading view, in the hosted workspace.
  *
  * Authors: Bahey Shalash
- * Version: 0.19
- * Date: 29/12/2026
+ * Version: 0.20
+ * Date: 31/12/2026
  */
 
 #if os(iOS)
@@ -403,7 +403,10 @@ final class EditingContinuityTests: XCTestCase {
         let recreatedEditor = try await visibleEditor(in: controller, showing: firstSession)
         XCTAssertFalse(recreatedEditor === editorsByTab[tabs[0]])
         XCTAssertEqual(recreatedEditor.text, "Note 1.md\nEdited.", "Releasing a hidden editor never loses its text.")
-        XCTAssertFalse(recreatedEditor.undoManager?.canUndo == true, "Only the kept editors keep their history.")
+        recreatedEditor.undoManager?.undo()
+        XCTAssertEqual(recreatedEditor.text, "Note 1.md\n", "The history is the note's and not the editor's.")
+        recreatedEditor.undoManager?.redo()
+        XCTAssertEqual(recreatedEditor.text, "Note 1.md\nEdited.")
 
         // The most recently hidden notes kept theirs.
         workspace.activateTab(tabs[3])

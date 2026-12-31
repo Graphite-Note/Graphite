@@ -2,12 +2,12 @@
  * File: MarkdownEditorRetention.swift
  * -----------------------------------
  * Layer: UI
- * Description: Keeps the native editors of the notes most recently hidden, so their undo history returns with
- *              them, within bounds, until their window closes.
+ * Description: Keeps the native editors of the notes most recently hidden, so they come back at once and as they were,
+ *              within bounds, until their window closes.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.2
- * Date: 12/11/2026
+ * Version: 0.3
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -16,15 +16,15 @@ import UIKit
 #endif
 
 /// A note's native editor (its text view and the controller that styles it), which can
-/// outlive the SwiftUI view that showed it. The text view owns its undo history, so the
-/// history returns with it.
+/// outlive the SwiftUI view that showed it. The Mac's text view owns its undo history, so the
+/// history returns with it; on the iPad and the iPhone the history is the note's (`NoteHistory`).
 @MainActor
 protocol RetainableMarkdownEditor: AnyObject {
     /// The note the editor shows.
     var editedSession: MarkdownSession { get }
     /// The UTF-16 length of the editor's text, which the retention budget counts.
     var retainedTextLength: Int { get }
-    /// Tears the editor down for good. Its undo history is lost; the session keeps the
+    /// Tears the editor down for good, on the Mac with its undo history; the session keeps the
     /// text, cursor, and scroll position.
     func discardRetainedEditor()
     /// Lets go of the views of the note's rendered blocks while the editor stays hidden;
@@ -33,11 +33,12 @@ protocol RetainableMarkdownEditor: AnyObject {
 }
 
 /// Keeps the native editors of the notes most recently hidden, so switching tabs, moving a
-/// tab to the other side, or reading a note and returning to Write keeps undo and redo.
+/// tab to the other side, or reading a note and returning to Write keeps the text view, and
+/// on the Mac undo and redo.
 ///
 /// Memory stays bounded: at most `maximumHiddenEditorCount` hidden editors holding at most
 /// `maximumHiddenTextLength` UTF-16 units together, and none after a memory warning. An
-/// editor let go of this way loses its undo history, as every hidden editor did before.
+/// editor let go of this way loses its undo history on the Mac, as every hidden editor did before.
 /// Only the most recently hidden editor keeps the views of its rendered blocks, so going
 /// back to the note just left shows them at once; the others make them again when shown.
 /// Editors on screen are tracked but never counted or discarded here.

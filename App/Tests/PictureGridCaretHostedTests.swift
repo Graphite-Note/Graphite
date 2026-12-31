@@ -6,8 +6,8 @@
  *              pasted text and Undo do there, and what ends it.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 29/12/2026
+ * Version: 0.5
+ * Date: 31/12/2026
  */
 #if os(iOS)
 import XCTest
@@ -84,11 +84,9 @@ final class PictureGridCaretHostedTests: XCTestCase {
         XCTAssertEqual(grid.editor.text, Self.split(around: "Hey"))
         XCTAssertEqual(grid.session.text, Self.split(around: "Hey"))
         XCTAssertLessThan(try grid.cursorFrame().height, 60, "An ordinary cursor again")
-        // Text put in from here gives every letter an Undo step; the keyboard's own letters are one. The first takes the split along.
-        for left in ["He", "H"] {
-            grid.editor.undoManager?.undo()
-            XCTAssertEqual(grid.session.text, Self.split(around: left))
-        }
+        // The first letter takes the split along, and the ones after it are one step.
+        grid.editor.undoManager?.undo()
+        XCTAssertEqual(grid.session.text, Self.split(around: "H"))
         grid.editor.undoManager?.undo()
         XCTAssertEqual(grid.session.text, Self.note)
         // Held before the row is styled: it was drawn as its Markdown and photos as wide as the column for a moment.

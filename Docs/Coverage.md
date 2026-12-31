@@ -4,6 +4,15 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-31.
 
+## One history of Undo for a note on the iPad and the iPhone: 2026-12-31
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 54, HUNT-1874 ([#562](https://github.com/Graphite-Note/Graphite/issues/562)).
+
+- **Built:** a note open on both sides of a split, or in several windows, has one history of Undo, Graphite's own (`NoteHistory`), as on the Mac: Undo and Redo go in the order of the edits whichever side made them, typing of two sides is never one step, the side asked goes to the change and the other keeps its cursor and place, and a side opened later undoes what was typed before. The history also outlives the text view, for as long as the note's session is open.
+- **Changed with it:** typing over a selection is one step (it was a step for each letter), and Undo of a word composed with an input method takes back that word alone (it took line breaks with it).
+- **Automated:** `NoteUndoOnBothSidesHostedTests` (10) and `NoteHistoryInEditorHostedTests` (7) on iPad simulators with iOS 27.2 and 26.5, `NoteHistoryTests` (15) on the Mac.
+- **Not established:** a real iPad or iPhone, an iPhone simulator, dictation, a real Japanese or Chinese keyboard, shaking to undo, and two real windows.
+
 ## Apple Pencil's squeeze and double tap in the drawing editor: 2026-12-31
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) section 79 ([#643](https://github.com/Graphite-Note/Graphite/issues/643)).
@@ -20,7 +29,7 @@ Last updated: 2026-12-31.
 - **Built:** one board for a canvas in several windows; a PDF takes another window's pages when no page was changed in both; a save on the device's own storage keeps a version another program writes as the file is replaced; search finds words with their marks written apart; relative links to a file that is gone are no backlinks; plugins turned on or off elsewhere follow as Graphite comes to the front; tabs follow more renames and deletions; `graphite://` links in notes open in the reading view; further fixes in PDF annotations and page export, bases, callout tables, formulas, comments, the reading view and the ink of a presentation.
 - **Automated:** package tests on the Mac and hosted tests on an iPad simulator (iOS 27.2), named in the entries.
 - **Seen:** the guide's front page on the iPhone's and the iPad's simulators and in pictures of the Mac's window; a notice banner beside the fold on the iPhone Duo's.
-- **Still open:** undo on two sides of a split on the iPad and the iPhone (HUNT-1874), the cost of a scroll near a very big table (HUNT-1840), the height of a long note after End (HUNT-1843), the rest of HUNT-1841, 1842 and 1990, and the test of HUNT-1848.
+- **Still open:** the cost of a scroll near a very big table (HUNT-1840), the height of a long note after End (HUNT-1843), the rest of HUNT-1841, 1842 and 1990, and the test of HUNT-1848.
 - **Not established:** a real device, two devices, two real windows, files of iCloud Drive or another file provider, a volume that tells capitals apart, what Preview shows of an answer to a deleted comment, and two installed copies on a Mac.
 
 ## Scrolling a note full of pictures: 2026-12-30
@@ -40,7 +49,7 @@ Last updated: 2026-12-31.
 
 [Property-editing-todo.md](Property-editing-todo.md) section 7 ([#636](https://github.com/Graphite-Note/Graphite/issues/636)).
 
-- **Built:** on the iPhone and the iPad, Undo and Redo of a property change leave the cursor where it was in the note's text, so the properties stay drawn instead of turning into YAML (`TouchEditorUndoSelection`). A change made without the keyboard can be redone after it was undone with it.
+- **Built:** on the iPhone and the iPad, Undo and Redo of a property change leave the cursor where it was in the note's text, so the properties stay drawn instead of turning into YAML (since 2026-12-31 through `NoteHistory`). A change made without the keyboard can be redone after it was undone with it.
 - **Automated:** `PropertyFrontmatterEditHostedTests.testUndoOfAPropertyWithTheKeyboardUpLeavesTheCursorInTheText`: Undo and Redo twice, for a change made with and without the keyboard. It ran with the editor's other Undo suites on an iPhone with iOS 26.5 and 27.2 and an iPad with 27.2.
 - **Seen in the simulators:** iPhone and iPad with 27.2: a property removed with the cursor in the text, Undo and Redo with the bar's buttons (on the iPad also Undo from the keyboard), and typing afterwards, which went where the cursor was.
 - **Not established:** a real iPhone or iPad, and Undo by shaking or with three fingers.
@@ -362,7 +371,7 @@ The README's table for the Mac, of main 5387b288 but for the app's size, in Rele
 
 ## Mac bug hunt, round 22: Undo and Redo, 2026-12-24
 
-[Bug-hunt-todo.md](Bug-hunt-todo.md) section 54: the fault left open in section 48 repaired (HUNT-1706), and 7 more written down (HUNT-1868 to 1874), 6 of them fixed. The one left open is that of HUNT-1706 on the iPad and the iPhone.
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 54: the fault left open in section 48 repaired (HUNT-1706), and 7 more written down (HUNT-1868 to 1874), 6 of them fixed. The one left open, that of HUNT-1706 on the iPad and the iPhone, was fixed on 2026-12-31.
 
 - **Built:** one history for a note open in several places on the Mac (`NoteStepsMadeElsewhere`, `NativeMarkdownEditorMacSharedHistory`); the steps of a base and of what is changed while reading in the window's Undo (`StepsInWindowHistory`, `ReadingViewSteps`).
 - **Automated tests:** all of the package's silent tests ran on 2026-12-25 with rounds 22 to 27 (3,447 of the core, 6,243 of the interface, 404 of the notebook import), 154 hosted tests on an iPhone simulator and 369 on an iPad simulator; six failed, of which five were wrong tests, since repaired, and one passed alone. With rounds 28 and 29 and the next build joined, 3,364 tests of the core, 1,845 of the interface in the areas touched, and 68 on the iPad and 31 on the iPhone simulator ran, and all but one passed: `CommunityPluginBasesEmbedTests.testAPropertyChangeRedrawsTheEmbedByItself` waits for macOS to report a file and passed 30 of 30 times alone. Tests with sound were not run.
@@ -5049,7 +5058,7 @@ A full comparison with Obsidian mobile, ranked for studying on an iPad, is in `D
 - Video keeps no sound while Graphite is off screen, and pauses while Graphite shares the screen with another app, which needs Apple's multitasking-camera entitlement. One fixed video quality. A player already showing an audio or video file does not reload after a conflict version replaces it.
 - Hidden tabs keep their note sessions open; only hidden PDFs beyond the most recently visible one are released. Note editors are bounded (three kept hidden), sessions are not.
 - Rendering SVG files made by other applications inside the reading view (they open with the system preview instead).
-- Tabs: undo history survives switching tabs, moving a tab to the other side, and reading view for the three most recently hidden notes; beyond them, after a memory warning, and when a tab opens another file, the editor is rebuilt without its history (the note's text, cursor and scroll position are kept); a file is open in at most one tab, so "Open in New Tab" on a file already open shows its tab; tab history is not saved between launches; tabs stack at most two sides, left and right; no saved named workspaces. Reading view now retains its vertical offset for the open session, with the limitations recorded above.
+- Tabs: undo history survives switching tabs, moving a tab to the other side, and reading view for the three most recently hidden notes; beyond them, after a memory warning, and when a tab opens another file, the editor is rebuilt, on the Mac without its history (the note's text, cursor and scroll position are kept); a file is open in at most one tab, so "Open in New Tab" on a file already open shows its tab; tab history is not saved between launches; tabs stack at most two sides, left and right; no saved named workspaces. Reading view now retains its vertical offset for the open session, with the limitations recorded above.
 - Opening a second vault in its own window, as Obsidian does on the desktop; one vault is open at a time.
 - Bases: a date Range and durations are shown as exact parts, where Obsidian humanizes them ("a month"); `date("not a date")` and `duration("soon")` are errors, where Obsidian gives an empty value.
 - Renaming or deleting a vault's folder from Graphite (do it in Files, then open the folder again).
