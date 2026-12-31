@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-31 08:30
+
+- Fixed [Mac]: When Graphite starts, the text of the note that was open no longer moves down as its pictures are found.
+
 ### 2026-12-31 07:20
 
 - Changed: Exporting a long note to PDF is quicker.
