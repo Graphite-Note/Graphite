@@ -2,11 +2,11 @@
  * File: MacEditorEscapeAndPasteItemTests.swift
  * --------------------------------------------
  * Layer: Tests
- * Description: Escape in the Mac's note editor goes on to the window, and Edit › Paste answers for a copied picture.
+ * Description: Escape in the Mac's note editor reaches a window in full screen and is silent elsewhere, and Edit › Paste answers for a copied picture.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 31/12/2026
+ * Version: 0.2
+ * Date: 01/01/2027
  */
 
 #if os(macOS)
@@ -44,34 +44,36 @@ final class MacEditorEscapeAndPasteItemTests: XCTestCase {
 
     // MARK: Escape
 
-    /// Stands after the text view where the window does, and notes what reaches it.
-    private final class ResponderAfterTheText: NSResponder {
-        private(set) var cancelCount = 0
-        override func cancelOperation(_ sender: Any?) { cancelCount += 1 }
-    }
-
-    /// `NSTextView` has no `cancelOperation(_:)`: calling it raised an exception at each Escape, and the window never heard of the key.
-    func testEscapeGoesOnToTheWindow() async throws {
+    /// `NSTextView` has no `cancelOperation(_:)`: calling it raised an exception at each Escape, and a window in full screen never
+    /// heard of the key.
+    func testEscapeGoesToAWindowInFullScreen() async throws {
         let editor = try await makeEditor(text: "Some words")
-        let after = ResponderAfterTheText()
-        after.nextResponder = editor.scrollView.nextResponder
-        editor.scrollView.nextResponder = after
-        defer { editor.scrollView.nextResponder = after.nextResponder }
-
+        editor.window.saysItIsInFullScreen = true
         editor.window.sendEvent(try press("\u{1B}", keyCode: 53, in: editor.window))
-        XCTAssertEqual(after.cancelCount, 1)
+        XCTAssertEqual(editor.window.escapeCount, 1)
         editor.window.sendEvent(try press(".", keyCode: 47, .command, in: editor.window))
-        XCTAssertEqual(after.cancelCount, 2, "⌘. is the same command.")
+        XCTAssertEqual(editor.window.escapeCount, 2, "⌘. is the same command.")
         XCTAssertEqual(editor.textView.string, "Some words")
         XCTAssertTrue(editor.window.firstResponder === editor.textView, "Typing goes on in the note.")
     }
 
-    /// Text an input method is composing takes the key for itself.
-    func testEscapeWhileTextIsBeingComposedIsTheInputMethods() async throws {
+    /// Passed on where nothing takes it, the key would play the alert sound each time.
+    func testEscapeDoesNothingInAnOrdinaryWindow() async throws {
+        let editor = try await makeEditor(text: "Some words")
+        editor.window.sendEvent(try press("\u{1B}", keyCode: 53, in: editor.window))
+        editor.window.sendEvent(try press(".", keyCode: 47, .command, in: editor.window))
+        XCTAssertEqual(editor.window.escapeCount, 0)
+        XCTAssertEqual(editor.textView.string, "Some words")
+        XCTAssertTrue(editor.window.firstResponder === editor.textView, "Typing goes on in the note.")
+    }
+
+    /// Text an input method is composing is not lost to the key.
+    func testEscapeWhileTextIsBeingComposedRaisesNothing() async throws {
         let editor = try await makeEditor(text: "")
         editor.textView.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
         XCTAssertTrue(editor.textView.hasMarkedText())
         editor.window.sendEvent(try press("\u{1B}", keyCode: 53, in: editor.window))
+        XCTAssertEqual(editor.window.escapeCount, 0)
         XCTAssertTrue(editor.window.firstResponder === editor.textView)
     }
 

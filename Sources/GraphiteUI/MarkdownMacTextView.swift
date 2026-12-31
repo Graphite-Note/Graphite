@@ -5,8 +5,8 @@
  * Description: The Mac's note text view: paste and drop, focus, the readable column and link cards.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.18
- * Date: 31/12/2026
+ * Version: 0.19
+ * Date: 01/01/2027
  */
 
 #if os(macOS)
@@ -126,15 +126,16 @@ final class MarkdownMacTextView: NSTextView {
         foldButtons?.pointerLeft()
     }
 
-    /// Escape closes a link's card before anything else. `NSTextView` has no `cancelOperation(_:)` to call: it passes the key
-    /// on to the views around it and the window, which leaves full screen.
+    /// Escape closes a link's card before anything else, and in full screen the window leaves it. `NSTextView` has no
+    /// `cancelOperation(_:)` to call, and AppKit plays the alert sound for a key passed on that nothing takes: elsewhere the
+    /// key does nothing.
     override func cancelOperation(_ sender: Any?) {
         pointerMoveThrottle?.dropWaitingPlace()
         if let linkPreviews, linkPreviews.isShowingCard {
             linkPreviews.closeCard()
             return
         }
-        nextResponder?.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        if let window, window.styleMask.contains(.fullScreen) { window.doCommand(by: #selector(NSResponder.cancelOperation(_:))) }
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {

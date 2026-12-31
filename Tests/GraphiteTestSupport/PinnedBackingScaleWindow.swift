@@ -6,7 +6,7 @@ import AppKit
 /// and SwiftUI align lines and views to whole device pixels, so a layout measured in points
 /// differs by up to a point between the two. A test that measures layout hosts its view in
 /// this window to measure the same layout everywhere.
-public final class PinnedBackingScaleWindow: NSWindow {
+open class PinnedBackingScaleWindow: NSWindow {
     private let pinnedBackingScale: CGFloat
 
     public init(contentRect: NSRect, styleMask: NSWindow.StyleMask = [.borderless], backingScale: CGFloat = 2) {
