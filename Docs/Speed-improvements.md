@@ -108,6 +108,9 @@ How to read the figures:
 | The same, iOS 27.2, load 346 to 367 before and 267 now | 469 to 515 ms | 191 to 211 ms |
 | The same with a notebook of 15,000 strokes, iOS 26.5, load 92 before and 56 now | 270 to 294 ms | 195 to 250 ms |
 | The same with that notebook, iOS 27.2, load 346 to 367 before and 267 now | 316 to 368 ms | 206 to 259 ms |
+| Moving 400 handwritten strokes in a PDF with the lasso, main thread, iPhone and iPad, iOS 27.2 (no change on iOS 26.5), load 647 ([section 36](Snappiness-iPhone-and-iPad-todo.md)) | 240 and 258 ms | 179 and 210 ms |
+| Recoloring them, the same way | 230 and 226 ms | 170 and 168 ms |
+| Making the ink of 30 written pages for a save, in the background, before the file is written, iOS 27.2, load 647 | 3.6 to 4.0 s | 2.5 to 2.8 s |
 
 The start is counted from the app's own first step. The loading of the system's libraries comes before it, and in a simulator that says nothing about a device.
 

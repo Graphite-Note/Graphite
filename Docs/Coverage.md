@@ -5081,6 +5081,8 @@ Opening a PDF (`Docs/Snappiness-iPhone-and-iPad-todo.md` section 34, 2026-12-30)
 
 Fewer pauses while plugins read the whole vault (`Docs/Snappiness-iPhone-and-iPad-todo.md` section 35, 2026-12-30): `lazy-note-reads.test.js` (Node: a pause after every eight notes and two read at once; a person at work stops the pass between two notes). The time and the late frames were measured by hand, as the section says. Not checked: a physical device.
 
+Ink in a PDF is dated without PDFKit's date formatter (`Docs/Snappiness-iPhone-and-iPad-todo.md` section 36, 2026-12-31): `PDFInkAnnotationFileFormatTests` (Apple: ink and a square dated by PDFKit have the same date in the written file, for five dates; ink holds the date as text and keeps it in a copy; a text is read with its offset, and any other text is refused). The times, and the comparison with PDFKit in ten time zones, were made by hand, as the section says. Not checked: a physical iPhone or iPad.
+
 A closed right sidebar (`Docs/Snappiness-iPhone-and-iPad-todo.md` section 6, 2026-12-23): `InspectorRestsWhileClosedTests` (1, UI: closed, it reads neither the outline nor the links of a note that changes; opened again, it shows the note as it is then).
 
 Launch without waiting for Photos and iCloud on the Mac (`Docs/Snappiness-Mac-todo.md` section 1, 2026-12-22): `PhotoPickerWhenAskedTests` (1, UI, Mac: opening a page makes no picker, and it opens each time it is asked for) and `PhotoPickerWhenAskedHostedTests` (1, hosted: the system's own photo picker opens, closes and opens again). `VideoDownloadsTests` cover the vault's videos after the change; a vault in iCloud is not covered by a test. The times come from `PerformanceBenchmarkTests/testMacLaunchingWithTheLastVault`, which runs only when asked for.

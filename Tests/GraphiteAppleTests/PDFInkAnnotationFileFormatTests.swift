@@ -31,6 +31,62 @@ final class PDFInkAnnotationFileFormatTests: XCTestCase {
         .updateInk(PDFInkUpdate(pageIndex: 0, group: group, removal: removal, addedStrokes: strokes, editableRecord: record))
     }
 
+    // MARK: The date
+
+    /// The same dates by PDFKit's own formatter and by Graphite, in the written file.
+    func testInkIsDatedInTheFileAsPDFKitDatesAnAnnotation() throws {
+        for seconds in [0.0, 951_782_399.9, 1_709_164_800, 1_798_675_536.4, 4_102_444_799] {
+            let date = Date(timeIntervalSince1970: seconds)
+            let document = try blankDocument()
+            try PDFPageManager.apply(inkUpdate(strokes: [stroke(named: "dated", segments: [[CGPoint(x: 100, y: 400), CGPoint(x: 300, y: 400)]])],
+                                               record: nil), to: document, drawsInkOutlines: true)
+            let page = try XCTUnwrap(document.page(at: 0))
+            try XCTUnwrap(page.annotations.first).modificationDate = date
+            let square = PDFAnnotation(bounds: CGRect(x: 10, y: 10, width: 20, height: 20), forType: .square, withProperties: nil)
+            square.modificationDate = date
+            page.addAnnotation(square)
+            let written = try writtenData(document)
+            try PDFAnnotationDictionaryReading.withAnnotationDictionaries(in: written) { dictionaries in
+                let dates = dictionaries.map { dictionary in PDFAnnotationDictionaryReading.string("M", in: dictionary) }
+                XCTAssertEqual(dates.count, 2)
+                XCTAssertNotNil(dates[0])
+                XCTAssertEqual(dates[0], dates[1], "\(seconds)")
+            }
+            let readDates = try XCTUnwrap(PDFDocument(data: written)?.page(at: 0)).annotations.map(\.modificationDate)
+            XCTAssertEqual(readDates, [Date(timeIntervalSince1970: seconds.rounded(.down)), Date(timeIntervalSince1970: seconds.rounded(.down))])
+        }
+    }
+
+    func testADateTextIsReadWithItsOffset() {
+        let date = Date(timeIntervalSince1970: 1_720_000_000)
+        for text in ["D:20240703094640Z00'00'", "D:20240703124640+03'00'", "D:20240703054640-04'00'", "D:20240703151640+05'30'", "D:20240703071640-02'30'"] {
+            XCTAssertEqual(PDFDateText.date(from: text), date, text)
+        }
+        XCTAssertEqual(PDFDateText.date(from: PDFDateText.text(for: date)), date)
+        for text in ["", "D:20240703094640", "D:2024070309464xZ00'00'", "D:20240703094640*03'00'", "2024-07-03T09:46:40Z...."] {
+            XCTAssertNil(PDFDateText.date(from: text), text)
+        }
+    }
+
+    /// PDFKit builds a date formatter for every date it is given, which took most of the time of making a stroke's
+    /// annotation; it is given the text instead, also for the date it sets itself.
+    func testInkIsDatedWithoutADateFormatterAndKeepsItsDateInACopy() throws {
+        let before = Date.now
+        let document = try blankDocument()
+        try PDFPageManager.apply(inkUpdate(strokes: [stroke(named: "new", segments: [[CGPoint(x: 100, y: 400), CGPoint(x: 300, y: 400)]])],
+                                           record: nil), to: document)
+        let annotation = try XCTUnwrap(document.page(at: 0)?.annotations.first)
+        XCTAssertTrue(annotation.value(forAnnotationKey: .date) is String)
+        let madeDate = try XCTUnwrap(annotation.modificationDate)
+        XCTAssertGreaterThanOrEqual(madeDate.timeIntervalSince(before), -1, "Dated to the second.")
+        XCTAssertLessThanOrEqual(madeDate, .now)
+        let knownDate = Date(timeIntervalSince1970: 1_700_000_000)
+        annotation.modificationDate = knownDate
+        XCTAssertEqual((try XCTUnwrap(annotation.copy() as? PDFAnnotation)).modificationDate, knownDate)
+        annotation.modificationDate = nil
+        XCTAssertNil(annotation.modificationDate)
+    }
+
     // MARK: Standard ink (M-11)
 
     func testEachVisibleSegmentIsOneInkListPathAndALoneTapGetsASecondPointBesideIt() throws {
