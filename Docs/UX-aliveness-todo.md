@@ -20,7 +20,7 @@ The findings, with what happens today, what should happen, the fix and the file,
 
 Issue: [#624](https://github.com/Graphite-Note/Graphite/issues/624)
 
-- [ ] Opening a folder moves the rows below instead of printing two lists over each other (F1)
+- [x] Opening a folder moves the rows below instead of printing two lists over each other (F1). Done 2026-12-31: the rows already moved, but the system list drew the new rows, and the leaving ones, under them as they passed. Each row of an opened folder now fades in once the rows below have passed it, and the rows of a closing folder fade out before the rows below move up (`FileTreeRowFade`, `FileTreeRowMotion`). Tests: `FileTreeRowMotionTests`. Filmed on the iPad simulator, opening and closing a folder of three notes; not checked on the iPhone, the Mac or a device.
 - [ ] New, deleted, renamed and re-sorted files at the top of the vault animate (A3)
 - [ ] Library tiles slide and fade when added, removed, sorted or moved (A4, G8)
 - [ ] Choosing items keeps the same list and slides the selection in (A10, M3)

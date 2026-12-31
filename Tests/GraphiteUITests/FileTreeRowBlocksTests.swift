@@ -9,6 +9,7 @@
  * Date: 27/12/2026
  */
 
+import GraphiteCore
 import XCTest
 @testable import GraphiteUI
 
@@ -125,5 +126,32 @@ final class FileTreeRowBlockCutterTests: XCTestCase {
 
     private func blockOfEachRow(_ blocks: [FileTreeRowBlock<Row>]) -> [String: String] {
         Dictionary(uniqueKeysWithValues: blocks.flatMap { block in block.rows.map { row in (row.id, block.id) } })
+    }
+}
+
+/// A folder's rows fade in once there is room for them, and fade out before the rows below move up.
+final class FileTreeRowMotionTests: XCTestCase {
+    private func rows(_ names: [String]) throws -> [FileTreeRow] {
+        try names.map { name in
+            FileTreeRow(entry: VaultEntry(path: try VaultPath(name), isDirectory: false, size: 0, modified: .distantPast), depth: 0)
+        }
+    }
+
+    func testRowsThatArriveWaitLongerTheFartherDownTheyAre() throws {
+        let delays = try FileTreeRowMotion.arrivalDelays(from: rows(["A", "D"]), to: rows(["A", "B", "C", "D"]))
+        let first = try XCTUnwrap(delays[VaultPath("B")])
+        let second = try XCTUnwrap(delays[VaultPath("C")])
+        XCTAssertEqual(delays.count, 2)
+        XCTAssertGreaterThan(second, first)
+        XCTAssertLessThan(second, FileTreeRowMotion.secondsRowsArrive)
+    }
+
+    func testOnlyAChangeThatOnlyTakesRowsAwayFadesThemFirst() throws {
+        let closed = try rows(["A", "D"])
+        let opened = try rows(["A", "B", "C", "D"])
+        XCTAssertEqual(FileTreeRowMotion.leaving(from: opened, to: closed), [try VaultPath("B"), try VaultPath("C")])
+        XCTAssertEqual(FileTreeRowMotion.leaving(from: closed, to: opened), [])
+        // A rename takes a row away and brings one.
+        XCTAssertEqual(try FileTreeRowMotion.leaving(from: closed, to: rows(["A", "E"])), [])
     }
 }

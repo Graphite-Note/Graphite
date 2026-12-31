@@ -116,8 +116,13 @@ final class FileListFolderDropHostedTests: SettingsHostedTestCase {
         let interaction = try XCTUnwrap(list.dropDelegate as? FileListFolderDropInteraction)
 
         // What the list finds under a drag held over each row, from the top.
-        let rows = markers(in: list).map { marker in marker.convert(CGPoint(x: marker.bounds.midX, y: marker.bounds.midY), to: list) }.sorted { left, right in left.y < right.y }
-        let targets = rows.compactMap { place in interaction.folderMarker(under: place, in: list)?.target }
+        func rowTargets() -> [FileListFolderDropTarget] {
+            let rows = markers(in: list).map { marker in marker.convert(CGPoint(x: marker.bounds.midX, y: marker.bounds.midY), to: list) }.sorted { left, right in left.y < right.y }
+            return rows.compactMap { place in interaction.folderMarker(under: place, in: list)?.target }
+        }
+        // A drag finds no row that is still clear, as the folder's files are for a moment after it opens.
+        try await waitUntil("the four rows are shown", timeoutSeconds: 20) { rowTargets().count == 4 }
+        let targets = rowTargets()
         XCTAssertEqual(targets.map(\.folder.rawValue), ["Garden", "Garden", "Garden", ""], "The folder, its two files, and the file in no folder.")
         guard targets.count == 4 else { return }
 
