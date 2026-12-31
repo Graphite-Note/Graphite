@@ -5,8 +5,8 @@
  * Description: The Mac's file tree on AppKit's outline view, with its dragging and dropping.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.14
- * Date: 30/12/2026
+ * Version: 0.15
+ * Date: 31/12/2026
  */
 
 #if os(macOS)
@@ -141,6 +141,7 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
     var isApplyingState = false
     /// A file to show once the folders above it are listed.
     private var pendingReveal: VaultPath?
+    var waitsToReveal: Bool { pendingReveal != nil }
 
     static let cellIdentifier = NSUserInterfaceItemIdentifier("FileTreeCell")
     /// The new item's row has a cell of its own, which no listed row reuses.
@@ -390,10 +391,14 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
         revealPendingFile()
     }
 
-    private func revealPendingFile() {
+    /// Also called by the outline view once it has been laid out.
+    func revealPendingFile() {
         guard let path = pendingReveal, let outlineView, let node = shownNode(for: path) else { return }
         let row = outlineView.row(forItem: node)
         guard row >= 0 else { return }
+        // A tree just made for the vault that opened has no height yet: the middle of nothing cut the row at the list's top edge
+        // and left every row before it out of sight.
+        if let clipView = outlineView.enclosingScrollView?.contentView, clipView.bounds.height <= 0 { return outlineView.needsLayout = true }
         pendingReveal = nil
         if node.entry.isDirectory, path == workspace.fileTreeContents.revealedFolder {
             pickedPaths = [path]

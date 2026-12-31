@@ -5,7 +5,7 @@
  * Description: The Mac's note text view: paste and drop, focus, the readable column and link cards.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.17
+ * Version: 0.18
  * Date: 31/12/2026
  */
 
@@ -126,14 +126,15 @@ final class MarkdownMacTextView: NSTextView {
         foldButtons?.pointerLeft()
     }
 
-    /// Escape closes a link's card before anything else.
+    /// Escape closes a link's card before anything else. `NSTextView` has no `cancelOperation(_:)` to call: it passes the key
+    /// on to the views around it and the window, which leaves full screen.
     override func cancelOperation(_ sender: Any?) {
         pointerMoveThrottle?.dropWaitingPlace()
         if let linkPreviews, linkPreviews.isShowingCard {
             linkPreviews.closeCard()
             return
         }
-        super.cancelOperation(sender)
+        nextResponder?.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -232,7 +233,7 @@ final class MarkdownMacTextView: NSTextView {
     /// Set while a viewport AppKit left empty is laid out again, which is tried once.
     private var isLayingOutEmptiedViewport = false
 
-    private var canInsertAttachments: Bool { insertAttachment != nil || insertLinkToVaultFile != nil }
+    var canInsertAttachments: Bool { insertAttachment != nil || insertLinkToVaultFile != nil }
 
     override func becomeFirstResponder() -> Bool {
         let didBecome = super.becomeFirstResponder()
