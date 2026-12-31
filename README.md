@@ -38,7 +38,7 @@ It is a native app written in Swift on every device, small, fast and light on me
 ## Install
 
 - **iPad, iPhone and Mac:** [join the TestFlight beta](https://testflight.apple.com/join/bgttrdnQ).
-- **Mac, with [Homebrew](https://brew.sh):** the first release is being prepared, and this command works once it is out. It needs Apple silicon and macOS 26 or later.
+- **Mac, with [Homebrew](https://brew.sh):** the command below installs it, on a Mac with Apple silicon and macOS 26 or later.
 
 ```bash
 brew install --cask graphite-note/tap/graphite
@@ -214,7 +214,7 @@ The 2026-10-18 audit read source and tests at `b13dec3` without running builds, 
 - [SOLID and clean-code standard](Docs/solid/README.md): findings, defects, invariants, rules for new code, and the cleanup plan.
 - [Community plugins](Docs/Community-plugins.md): how Graphite runs Obsidian community plugins, what works, what does not yet, and how it was checked.
 - [Releasing to TestFlight](Docs/TestFlight.md): the App Store Connect record, uploading a build, and what the upload declares.
-- [Releasing through Homebrew](Docs/Homebrew.md): signing with Developer ID, notarizing, the GitHub releases and the tap. The `graphite` command is published, the app not yet.
+- [Releasing through Homebrew](Docs/Homebrew.md): signing with Developer ID, notarizing, the GitHub releases and the tap. The app and the `graphite` command are both released this way.
 
 After each cleanup wave, update [Docs/solid/progress.md](Docs/solid/progress.md), [status.md](Docs/solid/status.md) and [rule-status.md](Docs/solid/rule-status.md) from the current code. Feature completeness and test counts alone do not establish SOLID compliance.
 
