@@ -116,6 +116,8 @@ How to read the figures:
 | Copying 400 strokes with the lasso, main thread, iPhone and iPad, iOS 26.5, load 95 ([section 38](Snappiness-iPhone-and-iPad-todo.md)) | 138 and 135 ms | 11 and 10 ms |
 | The same, iOS 27.2, load 716 to 732 | 169 and 170 ms | 20 and 20 ms |
 | Finding out whether there are templates as the quick switcher opens, 100 templates, main thread, iPhone, iOS 26.5 and 27.2, load 95 and 716 ([section 39](Snappiness-iPhone-and-iPad-todo.md)) | 12 and 13 ms | 0.3 and 0.4 ms |
+| A note of 21 pages to PDF, iPhone and iPad, iOS 26.5, load 199 to 207 ([section 40](Snappiness-iPhone-and-iPad-todo.md)) | 1,889 and 1,768 ms | 1,076 and 1,081 ms |
+| The same, iOS 27.2, load 290 | 1,749 and 1,728 ms | 1,084 and 1,080 ms |
 
 The start is counted from the app's own first step. The loading of the system's libraries comes before it, and in a simulator that says nothing about a device.
 

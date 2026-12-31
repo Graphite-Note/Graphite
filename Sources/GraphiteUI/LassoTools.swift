@@ -7,7 +7,7 @@
  *              what can be pasted on a page or a drawing.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
+ * Version: 0.6
  * Date: 31/12/2026
  */
 
@@ -483,11 +483,13 @@ enum LassoPasteboard {
     }
 
     /// Makes a picture and its PNG away from the main thread and copies it with `representations`, unless something else
-    /// was copied meanwhile.
+    /// was copied meanwhile. The app goes on until then when it is left at once, so the app gone to has the picture to paste.
     @discardableResult
     private static func copyPicture(besides representations: [String: Data], _ makePicture: @escaping @Sendable () -> UIImage?) -> Task<Void, Never> {
         let pasteboard = pasteboard, changeCount = pasteboard.changeCount
+        let backgroundTask = BackgroundTaskAssertion(name: "Make a copied picture")
         return Task {
+            defer { backgroundTask.end() }
             let made = await Task.detached(priority: .userInitiated) { () -> (picture: UIImage, pngData: Data)? in
                 guard let picture = makePicture(), let pngData = picture.pngData() else { return nil }
                 return (picture, pngData)

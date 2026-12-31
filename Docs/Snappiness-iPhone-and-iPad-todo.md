@@ -970,6 +970,8 @@ Copy and Cut put the ink on the pasteboard, and a picture of it for apps that ta
   Done 2026-12-31: `LassoPasteboard.copy(_:thenPicture:)` and `LassoAreaCapture.inkImage`. The picture joins the ink unless something else was copied meanwhile. A selection with pictures or page shapes in it is copied as before, as there the picture is what is pasted. Tests: `InkSelectionTests.testCopiedInkCanBePastedAtOnceAndItsPictureFollows`.
 - [x] A screenshot is packed while the share sheet comes up.
   Done 2026-12-31: `LassoPasteboard.copyScreenshot`. Paste after Take Screenshot pastes it, as before (#410): `InkSelectionTests.testTakeScreenshotCopiesThePictureSoPasteRightAfterPastesIt`.
+- [x] The app goes on until the picture is on the pasteboard, when another app is gone to at once.
+  Done 2026-12-31: `LassoPasteboard.copyPicture` holds a `BackgroundTaskAssertion`. Looked at with 1,200 strokes copied and the app left at once, on the four simulators: the app was in the background after 0.8 to 1.6 s and the picture was there by then, with the assertion and without it. The test's app has no limit on its time in the background, so this shows neither that iOS would have stopped it nor that a picture made later still arrives.
 
 The main thread's time, before and now, 7 rounds each, medians on the iPhone and the iPad (2026-12-31, release build, simulators; before includes the list of section 37):
 
@@ -997,8 +999,31 @@ Main thread, 9 rounds each, medians on the four simulators (2026-12-31, load 95 
 
 The checks are those of section 37.
 
+## 40. A note to PDF: a block is drawn until it settles once, not twice
+
+Issue: [#654](https://github.com/Graphite-Note/Graphite/issues/654)
+
+SwiftUI and Textual lay a block out over several drawings, so the export draws each block at least three times until it holds its size. It did that to measure the block, and again where the block was drawn on its page. All of it runs on the main thread, a block at a time.
+
+- [x] A block's settled drawing is kept from measuring to its page.
+  Done 2026-12-31: `NotePDFRenderer.settledRenderer`. At most 300 are kept, and each is let go of once its last page is drawn; blocks past that settle again, as before. Test: `NotePDFRendererTests.testABlocksDrawingIsKeptFromMeasuringToItsPageAndThePagesAreTheSame` (every page the same pixels with none, 5 and 300 kept, and none held at the end).
+
+Notes of text, formulas, a table, code, a callout, a list and a picture, medians of 5 rounds (3 for 101 pages) on the iPhone and the iPad, before and now in turn (2026-12-31, release build, simulators):
+
+| Pages | iOS 26.5, load 199 to 207, before | Now | iOS 27.2, load 290, before | Now |
+| --- | --- | --- | --- | --- |
+| 5 | 378 and 411 ms | 240 and 248 ms | 418 and 413 ms | 241 and 234 ms |
+| 21 | 1,889 and 1,768 ms | 1,076 and 1,081 ms | 1,749 and 1,728 ms | 1,084 and 1,080 ms |
+| 101 | 9.3 and 9.9 s | 8.6 and 9.0 s | 8.8 and 8.7 s | 7.7 and 7.7 s |
+| The preview, of the 21 pages | 340 and 281 ms | 215 and 213 ms | 282 and 279 ms | 200 and 197 ms |
+
+The text was the same in all, and so were the pictures of the first 30 pages. In a trial before, without the limit, the kept drawings of 21 pages took 29 to 35 MB; the memory at the limit was not measured apart, and is about 50 MB by that.
+
+Checked 2026-12-31: 56 package tests on the Mac (the export, its renderer, its formulas and embeds, links to sections on a PDF) and 37 hosted tests on each of the four simulators (the export and the lasso), no failure. Every check script passed. Not checked: a physical device.
+
 ## Measured without a gain, not kept
 
+- 2026-12-31, a card moved to another column of a board, until the board shows it there, on four simulators (load 212 to 978): 32 to 51 ms with 200 notes in the vault and with 2,000, the slowest move of a round 41 to 154. The card is not shown there before it is saved.
 - 2026-12-31, a step of a scroll or a pinch in a drawing, on four simulators (load 134 and 296): its paper is drawn again in 1.6 to 2.2 ms when ruled, 2.1 to 2.9 when squared and 0.9 to 5.4 when dotted, most with the whole width in view. All dots as one shape took longer (4.5 ms instead of 2.4, on the Mac). The ink's bounds, read at each step of a pinch, take 0.5 ms with 1,000 strokes and 1.9 to 2.0 with 4,000.
 - 2026-12-31, one file added to a large flat folder, and the colors of the graph's groups, on the main thread, four simulators (load 314 and 647):
   The file tree's rows take 0.4 to 0.7 ms with 5,000 files and 1.6 to 2.8 with 20,000.

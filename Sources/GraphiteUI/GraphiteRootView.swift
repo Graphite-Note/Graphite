@@ -6,8 +6,8 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.110
- * Date: 29/12/2026
+ * Version: 0.111
+ * Date: 30/12/2026
  */
 
 import SwiftUI
@@ -1301,23 +1301,3 @@ struct GraphiteRootView: View {
     }
     #endif
 }
-
-#if canImport(UIKit)
-/// Keeps the app running in the background until `end()`, or until the system's time runs out.
-@MainActor
-private final class BackgroundTaskAssertion {
-    private var identifier = UIBackgroundTaskIdentifier.invalid
-
-    init(name: String) {
-        identifier = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
-            MainActor.assumeIsolated { self?.end() }
-        }
-    }
-
-    func end() {
-        guard identifier != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(identifier)
-        identifier = .invalid
-    }
-}
-#endif
