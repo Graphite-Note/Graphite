@@ -5,8 +5,8 @@
  * Description: Standard PDF ink for one Pencil stroke.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 23/12/2026
+ * Version: 0.11
+ * Date: 31/12/2026
  */
 import Foundation
 import CoreGraphics
@@ -93,6 +93,27 @@ final class PDFOutlinedInkAnnotation: PDFAnnotation {
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
+    }
+
+    /// PDFKit dates every annotation it makes, and on iOS 27 builds a date formatter each time to turn the date into the
+    /// file's text: a quarter of the time of moving or recoloring many strokes with the lasso (measured 2026-12-31). The
+    /// text is handed over ready made, as PDFKit would write it.
+    override var modificationDate: Date? {
+        get {
+            // PDFKit's own getter takes the value for a date and crashes on the text.
+            switch value(forAnnotationKey: .date) {
+            case let date as Date: date
+            case let text as String: PDFDateText.date(from: text)
+            default: nil
+            }
+        }
+        set {
+            guard let newValue else {
+                removeValue(forAnnotationKey: .date)
+                return
+            }
+            setValue(PDFDateText.text(for: newValue), forAnnotationKey: .date)
+        }
     }
 
     override func copy(with zone: NSZone? = nil) -> Any {

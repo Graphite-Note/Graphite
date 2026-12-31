@@ -908,8 +908,45 @@ No frame of the scrolling came late with a pause after every note or after every
 
 Checked 2026-12-30: the runtime's Node tests (246 passed, 47 that need real plugins not run), and, in one tree with sections 30 to 34, the tests and builds listed in section 34. Not checked: a physical device.
 
+## 36. Handwriting in a PDF: moving or recoloring many strokes with the lasso
+
+Issue: [#650](https://github.com/Graphite-Note/Graphite/issues/650)
+
+In a PDF each stroke is an annotation of its own, and a stroke that is moved, resized or recolored gets a new one. PDFKit dates every annotation it makes. On iOS 27 it builds a date formatter each time to turn that date into the file's text: 27 % of the main thread's time of a lasso change, in a sample taken on the iPhone simulator.
+
+- [x] Ink hands PDFKit the text of its date, as PDFKit would write it.
+  Done 2026-12-31: `PDFOutlinedInkAnnotation.modificationDate` and `PDFDateText`. The text is in the device's time zone with its offset, like PDFKit's own in a document read from a file; the two were equal in ten time zones, with offsets of half and three quarters of an hour, summer time and dates before 1970. Tests: `PDFInkAnnotationFileFormatTests` (ink and a square dated by PDFKit have the same date in the written file; ink holds the text and keeps its date in a copy; a text is read with its offset).
+
+A page written on, its strokes dated as before and as now in turns, 7 rounds each (2026-12-31, release build, simulators): the main thread's time until the change is on the page, medians, the range in brackets. Timed with the text of the last second kept; that was left out afterwards, which adds about 6 µs a stroke (on the Mac), 2 to 3 ms for 400:
+
+| iOS 27.2, load 647 | Before | Now |
+| --- | --- | --- |
+| iPhone, 100 strokes dropped | 76 ms (69 to 90) | 56 ms (54 to 64) |
+| iPhone, 400 strokes dropped | 240 ms (232 to 254) | 179 ms (162 to 204) |
+| iPhone, 1,200 strokes dropped | 766 ms (680 to 933) | 597 ms (539 to 689) |
+| iPhone, 400 strokes recolored | 230 ms (226 to 261) | 170 ms (158 to 194) |
+| iPad, 100 strokes dropped | 81 ms (75 to 86) | 62 ms (60 to 69) |
+| iPad, 400 strokes dropped | 258 ms (244 to 285) | 210 ms (203 to 216) |
+| iPad, 1,200 strokes dropped | 877 ms (721 to 943) | 689 ms (638 to 748) |
+| iPad, 400 strokes recolored | 226 ms (220 to 257) | 168 ms (168 to 173) |
+
+A save makes the same annotations again, away from the main thread, before it writes the file. For 30 pages of 250 strokes each that part fell from 3.6 to 4.0 s to 2.5 to 2.8 s on both, 4 rounds each; the writing after it takes as long as before (3.6 to 4.0 s).
+
+On iOS 26.5 (load 314) nothing changed: 400 strokes dropped took 102 ms before and after on the iPhone, 127 and 134 on the iPad. One stroke written takes 3 to 4 ms as before everywhere.
+
+What is left of a large lasso change on iOS 27 is mostly PDFKit's: it looks up the person's name for every annotation it makes, and writes a line to the system's log for every one added to a page.
+
+M-11 holds: the ink is standard `/Ink`, and its `/M` is what PDFKit writes. Checked 2026-12-31 on top of main ae738590: 112 package tests of ink and annotations on the Mac, and 38 hosted tests of the lasso, the stacking order, writing over ink and undo across tabs on four simulators (iPhone and iPad, iOS 26.5 and 27.2), all without a failure, and every check script. Not checked: a physical device.
+
 ## Measured without a gain, not kept
 
+- 2026-12-31, one file added to a large flat folder, and the colors of the graph's groups, on the main thread, four simulators (load 314 and 647):
+  The file tree's rows take 0.4 to 0.7 ms with 5,000 files and 1.6 to 2.8 with 20,000.
+  Three groups are matched against every note in 3 ms with 5,000 notes and 12 to 14 with 20,000; with a search for a tag among them 15 to 17 and 61 to 67. That is once as the graph opens and at each letter typed into a group's search, less than a frame up to 5,000 notes.
+- 2026-12-31, three candidates found by reading the code and then timed on four simulators (iPhone and iPad, iOS 26.5 at load 65 and iOS 27.2 at load 183):
+  A plain list instead of a sidebar one: rows made in 26 to 41 ms from 1,000 rows on and a row added in 10 to 18 ms of the main thread, with no difference between the two styles or between 1,000 and 10,000 rows. (On the Mac the sidebar style does work for rows off screen.)
+  The thumbnail of the page being written, drawn on the main thread after the Pencil rests: 2 ms for 100 strokes, 6 to 9 for 400, 19 to 25 for 1,200, 58 to 75 for 3,000.
+  Moving a page: 0.1 to 5 ms. The first move in a document reads its links once, 1.8 to 2.4 ms for 100 pages and 140 to 156 for 1,000 pages with three links each.
 - 2026-12-30, five candidates found by reading the code and then timed on four simulators (iPhone and iPad, iOS 26.5 and 27.2, load 92 to 367):
   Suggestions after `#` answered from tags kept in memory: 0.02 to 2 ms a letter instead of 0.3 to 12, both less than a frame and away from the main thread, with 1,001 and 1,401 tags in 1,000 and 5,000 notes.
   Opening another file beside the save of the one left: the next note is there 18 to 26 ms later after an edit of a note, and 38 to 49 ms later after one of a 300-page PDF (medians). Reading beside the save would win back at most the reading, about 10 ms.
