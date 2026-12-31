@@ -87,19 +87,20 @@ struct CompletionPopupPlacement: Equatable {
     static func rowHeight(lineHeight scaledLineHeight: CGFloat) -> CGFloat { rowHeight - lineHeight + scaledLineHeight }
     static let padding: CGFloat = 8
 
+    /// Whether an open list stays on its side of the line: with room for two rows, or all of a shorter list, or no less room than the other side.
+    static func keepsSide(room: CGFloat, otherRoom: CGFloat, rowHeight: CGFloat, wholeHeight: CGFloat) -> Bool {
+        room >= min(wholeHeight, 2 * rowHeight + padding) || (room >= rowHeight && room >= otherRoom)
+    }
+
     /// - Parameter fillsWidth: The phone's list, as wide as the pane less a margin on each side,
     ///   rather than a fixed width beside the cursor.
     /// - Parameter topInset: The height the phone's navigation bar covers over a note that runs under it
     ///   (`PhoneDocumentUnderBars`): the list never opens up under the bar.
     /// - Parameter bottomInset: The height the keyboard covers over it: the list never opens down behind the keyboard.
-    static func keepsSide(room: CGFloat, otherRoom: CGFloat, rowHeight: CGFloat, wholeHeight: CGFloat) -> Bool {
-        room >= min(wholeHeight, 2 * rowHeight + padding) || (room >= rowHeight && room >= otherRoom)
-    }
-
     /// - Parameter rowHeight: A row's height, larger than `rowHeight` at the larger text sizes. The list is never shorter
     ///   than one row, and may grow past its usual largest height to show two.
-    /// - Parameter anchor: Where this list was put when it opened. Its side of the line is kept while that side has room
-    ///   for a row, and its left edge stays by where the cursor was then.
+    /// - Parameter anchor: Where this list was put when it opened. Its side of the line is kept as `keepsSide`
+    ///   says, and its left edge stays by where the cursor was then.
     init(caret: CGRect, paneSize: CGSize, itemCount: Int, fillsWidth: Bool = false, topInset: CGFloat = 0, bottomInset: CGFloat = 0,
          rowHeight: CGFloat = Self.rowHeight, anchor: CompletionListAnchor? = nil) {
         let width = fillsWidth ? max(paneSize.width - 2 * Self.margin, Self.rowHeight) : CompletionPopup.width
