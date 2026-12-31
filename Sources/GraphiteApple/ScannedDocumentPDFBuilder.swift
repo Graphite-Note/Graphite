@@ -36,6 +36,10 @@ public actor ScannedDocumentPDFBuilder {
     public static let maximumPageHeightPoints: CGFloat = 14_400
     public static let jpegCompressionQuality: CGFloat = 0.8
 
+    /// Recognition is nearly all of a scan's wait. With two pages at once six pages took two thirds of the time on a Mac's
+    /// Neural Engine; a third page at once saved little more, and each needs memory of its own.
+    private static let pagesRecognizedAtOnce = 2
+
     private static let textFontName = "Helvetica"
     /// How much of a word's box height the letters fill, and how far above the box's bottom
     /// their baseline sits, so selecting the text highlights roughly the printed word.
@@ -58,23 +62,44 @@ public actor ScannedDocumentPDFBuilder {
         }
         var recognizedWordCount = 0
         var pageIndicesWithoutText: [Int] = []
-        for (pageIndex, pageImage) in pageImages.enumerated() {
-            try Task.checkCancellation()
-            let words = try await recognizedWords(on: pageImage)
-            try Task.checkCancellation()
-            if let words { recognizedWordCount += words.count } else { pageIndicesWithoutText.append(pageIndex) }
-            try Self.writePage(of: pageImage, pageIndex: pageIndex, words: words ?? [], to: context)
+        try await withThrowingTaskGroup(of: RecognizedPage.self) { [wordRecognizer] group in
+            var pagesToRecognize = pageImages.indices.makeIterator()
+            // Pages recognized before an earlier one, which are written after it.
+            var recognizedPages: [Int: RecognizedPage] = [:]
+            func recognizeNextPage() {
+                guard let pageIndex = pagesToRecognize.next() else { return }
+                group.addTask { try await RecognizedPage(index: pageIndex, words: Self.recognizedWords(on: pageImages[pageIndex], by: wordRecognizer)) }
+            }
+            for _ in 0..<Self.pagesRecognizedAtOnce { recognizeNextPage() }
+            for (pageIndex, pageImage) in pageImages.enumerated() {
+                while recognizedPages[pageIndex] == nil, let page = try await group.next() {
+                    recognizedPages[page.index] = page
+                    recognizeNextPage()
+                }
+                try Task.checkCancellation()
+                let words = recognizedPages.removeValue(forKey: pageIndex)?.words
+                if let words { recognizedWordCount += words.count } else { pageIndicesWithoutText.append(pageIndex) }
+                try Self.writePage(of: pageImage, pageIndex: pageIndex, words: words ?? [], to: context)
+            }
         }
         context.closePDF()
         return ScannedDocumentPDF(data: output as Data, pageCount: pageImages.count, recognizedWordCount: recognizedWordCount,
                                   pageIndicesWithoutRecognizedText: pageIndicesWithoutText)
     }
 
+    private struct RecognizedPage: Sendable {
+        let index: Int
+        /// Nil when recognition failed.
+        let words: [ScannedPageWord]?
+    }
+
     /// The page's words, or nil when recognition failed: the page is then written as a picture
     /// without text rather than losing the scan. Cancellation is not a failure and propagates.
-    private func recognizedWords(on pageImage: CGImage) async throws -> [ScannedPageWord]? {
+    private static func recognizedWords(on pageImage: CGImage, by wordRecognizer: ScannedPageWordRecognizer) async throws -> [ScannedPageWord]? {
         do {
-            return try await wordRecognizer.recognizeWords(pageImage)
+            let words = try await wordRecognizer.recognizeWords(pageImage)
+            try Task.checkCancellation()
+            return words
         } catch is CancellationError {
             throw CancellationError()
         } catch {

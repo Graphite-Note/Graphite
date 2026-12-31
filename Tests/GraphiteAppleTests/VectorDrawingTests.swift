@@ -121,6 +121,23 @@ final class VectorDrawingTests: XCTestCase {
         XCTAssertFalse(try InteroperabilityTests.hasDarkPixel(in: rendered, pdfPoint: CGPoint(x: 120, y: 20), pageHeight: 200))
     }
 
+    /// The page is drawn once and the editing data put into the file after it, not drawn a second time with it.
+    func testEditingDataIsPutIntoThePageDrawnOnce() throws {
+        for background in [DrawingBackground.white, .transparent] {
+            let drawing = makeDrawing(background: background)
+            let drawingPayload = DrawingPayload(width: 400, height: 200, background: background, strokes: payload.strokes)
+            let fileData = try PDFDrawingFile.encode(drawing, payload: drawingPayload)
+            XCTAssertNotNil(fileData.range(of: Data("<< /Type /Metadata /Subtype /XML /Length ".utf8)), "The metadata is what the replacement writes, not what the drawing did.")
+            XCTAssertEqual(PDFDrawingFile.readMetadata(fileData).payload?.strokes, payload.strokes)
+            XCTAssertEqual(try pageDigest(of: fileData), try pageDigest(of: PDFDrawingFile.encode(drawing, payload: nil)))
+        }
+    }
+
+    private func pageDigest(of fileData: Data) throws -> Data {
+        let page = try XCTUnwrap(CGDataProvider(data: fileData as CFData).flatMap(CGPDFDocument.init)?.page(at: 1))
+        return try PDFDrawingFile.pageContentDigests(of: page, in: PDFFileBytes(byteCount: fileData.count, readBytes: { fileData })).withResources
+    }
+
     func testPDFAnnotatedElsewhereIsNoLongerEditable() throws {
         let document = try XCTUnwrap(PDFDocument(data: PDFDrawingFile.encode(makeDrawing(), payload: payload)))
         let page = try XCTUnwrap(document.page(at: 0))
