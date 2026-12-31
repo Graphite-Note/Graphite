@@ -1,12 +1,14 @@
 {
   "iOS": {
-    "app": 90034092,
-    "assetCatalog": 29509400,
-    "binary": 47778256
+    "app": 89709331,
+    "assetCatalog": 29509688,
+    "binary": 54938160,
+    "initialInstallTags": 2440312
   },
   "macOS": {
-    "app": 57800000,
-    "assetCatalog": 2068936,
-    "binary": 46619920
+    "app": 57174585,
+    "assetCatalog": 2068552,
+    "binary": 52255584,
+    "initialInstallTags": 0
   }
 }
