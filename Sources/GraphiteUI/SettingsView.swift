@@ -5,8 +5,8 @@
  * Description: Settings laid out like Obsidian's: a list of options and one page per area or plugin.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.71
- * Date: 29/12/2026
+ * Version: 0.72
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -367,6 +367,9 @@ private struct GeneralSettingsPage: View {
             }
             if let issues = ProjectAddresses.issues {
                 Link(destination: issues) { Label("Report a Problem", systemImage: "exclamationmark.bubble") }
+            }
+            if let privacyPolicy = ProjectAddresses.privacyPolicy {
+                Link(destination: privacyPolicy) { Label("Privacy Policy", systemImage: "hand.raised") }
             }
         }
     }

@@ -1,0 +1,36 @@
+name: Report a community plugin
+description: A community plugin is harmful, objectionable, or unsuitable for the age Graphite is rated for.
+title: "Plugin report: "
+labels: ["plugins"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Leave out personal notes and anything private.
+        To report a security problem in Graphite itself, use the repository's Security tab instead.
+  - type: input
+    id: plugin
+    attributes:
+      label: Plugin
+      description: Its name and identifier. Graphite fills this in when the report is opened from the app.
+    validations:
+      required: true
+  - type: dropdown
+    id: reason
+    attributes:
+      label: What is wrong
+      options:
+        - It damages files or does something harmful
+        - It sends data without saying so
+        - Offensive or objectionable content
+        - Not suitable for children
+        - It copies someone else's work
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What happened
+    validations:
+      required: true
