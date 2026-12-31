@@ -79,3 +79,23 @@ What was found on the Mac: the `.base` file, 4 KB, was only in iCloud, and iClou
 - [x] A base this device never had says that it is still being downloaded and shows itself as soon as it arrives, instead of a spinner without end. Waiting for it holds no thread.
   Done 2026-12-27: `followFileInTheCloud` asks for the download and looks at the file after 1, 2 and 5 s, then every 10 s while the base is on screen. Tests: `BaseCloudWaitTests`, one through the embed's own view, one with the view's task cancelled the moment the wait ends, one for Calendar Copy. Pictures of the embed in all three states were looked at on the Mac.
 - [ ] Checked in the app with a base that iCloud does not bring.
+
+## 6. A base of the whole vault
+
+Issue: [#649](https://github.com/Graphite-Note/Graphite/issues/649)
+
+A base without a filter, or with one the index cannot answer, loads a record for every file and works out every row. `BaseWholeVaultTimingTests` allows 1.5 s for one over 32,000 files; on a busy Mac it took up to 1.9 s (2026-12-30).
+
+- [x] Load the records of every file, and work out their rows, without work whose result nothing asks for.
+  Done 2026-12-31: the columns of a row are read by their place instead of looked for by name, a file's properties are filed under its path once, and a property with a single value is read where its bytes lie (`BaseRecordQueries.swift`, `EncodedScalarNode.swift`). The evaluator makes its table of records by path only when a file's record is asked for, and grouping takes the records in the rows' order (`BaseEvaluator.swift`, `BaseQuery.swift`). Results are the same. Tests: 358 of the engine's and all 391 of the index's passed, among them `IndexFileOperationsFixTests.testScalarFastPathDecodesExactlyAsJSONDecoder` (now also other alphabets, an escaped backslash and text that breaks off) and `BaseWholeVaultTimingTests`. Not measured in the app.
+
+`GraphiteBenchmarks everyfile` (new): 32,000 made-up notes with four properties each, Release, on the Mac, load average 23 to 27, three runs of each build in turns; the middle one of the three medians of nine:
+
+| | Before | Now |
+| --- | --- | --- |
+| A table of every file, records loaded | 93.2 ms | 76.1 ms |
+| The same, rows worked out | 47.5 ms | 35.2 ms |
+| Every file in groups, records loaded | 112.1 ms | 80.4 ms |
+| The same, rows worked out | 94.7 ms | 76.9 ms |
+
+Processor instructions, which other programs hardly change: 3.17 before and 2.37 thousand million now for the table, 4.28 and 3.32 for the groups. The code was divided into functions after these runs. Measured again as it is now, with a load average of 250 to 270, the instructions were within one percent of these; the times swung too much to be read.

@@ -167,12 +167,12 @@ Some of what got faster since 21 December 2026:
 | First letter in the filter of 30,000 files, iPhone and iPad | 1.5 and 1.8 s | 0.2 and 0.3 s |
 | Jump to a heading far off in the reading view, longest stop, iPhone and iPad | 0.35 and 0.31 s | 0.10 and 0.12 s |
 | From Reading back to writing in a note of 1,500 sections, longest stop, iPhone and iPad | 0.38 to 0.63 and 0.49 to 0.50 s | 0.04 to 0.06 and 0.07 to 0.08 s |
-| Typing in a long note with the same note in Reading beside it, work per letter, iPad | 23 ms | 13 ms |
+| Scrolling up past 36 photos in a note, frames in which the text or a photo jumps, iPad | 135 to 148 of 734 | none |
 | Rubbing over the same words with the pixel eraser, longest stroke, iPhone and iPad | 0.30 and 0.48 s | 0.04 and 0.05 s |
-| Turning an iPad with 7,000 files open in the file list, work for the list | 66 to 107 ms | 22 to 24 ms |
+| Saving a note while 5,000 notes from iCloud are read, longest wait, iPhone and iPad | 14 to 18 s | 0.3 to 0.5 s |
 | A note full of formulas on the Mac, a frame while scrolling and while resizing | 36 and 66 ms | 6 and 24 ms |
 | Opening a PDF on the Mac | 257 ms | 112 ms |
-| Searching 100,000 notes for a word none of them has | 21 ms | 4 ms |
+| Deleting 30 separate pages of a written notebook of 60, the copy kept for Undo, on the Mac | 143 and 156 s | 16 s |
 
 Notes with big tables, splits, canvases, formulas, bases, the graph, the quick switcher and the first reading of a vault got faster too. [Speed improvements](Docs/Speed-improvements.md) lists all of it with the figures, and what got slower.
 

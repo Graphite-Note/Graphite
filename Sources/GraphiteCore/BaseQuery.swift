@@ -6,8 +6,8 @@
  *              summaries and what each view type needs besides its columns.
  *
  * Authors: Bahey Shalash
- * Version: 0.10
- * Date: 27/12/2026
+ * Version: 0.11
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -222,8 +222,7 @@ public struct BaseQueryEngine {
             for formula in otherFormulas { row.otherFormulaCells[formula] = cell(formula, for: record, evaluator: evaluator) }
             return row
         }
-        let recordsByPath = Dictionary(limitedRecords.map { record in (record.path, record) }, uniquingKeysWith: { firstRecord, _ in firstRecord })
-        let groups = group(rows, view: view, columns: columns, recordsByPath: recordsByPath, evaluator: evaluator)
+        let groups = group(rows, of: limitedRecords, view: view, columns: columns, evaluator: evaluator)
         let summaries = summaryCells(for: rows, view: view, columns: columns, evaluator: evaluator)
         var mapCenter: BaseCoordinate?
         if view.type == .map, let centerText = view.map.center {
@@ -362,7 +361,9 @@ public struct BaseQueryEngine {
 
     // MARK: Grouping and summaries
 
-    private func group(_ rows: [BaseResultRow], view: BaseView, columns: [BaseColumn], recordsByPath: [VaultPath: BaseFileRecord], evaluator: BaseEvaluator) -> [BaseResultGroup] {
+    /// - Parameter records: The record of each row, in the rows' order.
+    private func group(_ rows: [BaseResultRow], of records: [BaseFileRecord], view: BaseView, columns: [BaseColumn],
+                       evaluator: BaseEvaluator) -> [BaseResultGroup] {
         guard let groupBy = view.groupBy else {
             return [BaseResultGroup(id: 0, key: nil, rows: rows, summaries: [:])]
         }
@@ -372,8 +373,7 @@ public struct BaseQueryEngine {
         // Normalized as for sorting rows, so groups of "10", "9" and "2" follow the same
         // numeric order that sorting by the property gives.
         var sortingValuesByGroup: [String: BaseValue] = [:]
-        for row in rows {
-            guard let record = recordsByPath[row.path] else { continue }
+        for (row, record) in zip(rows, records) {
             let key = cell(groupBy.property, for: record, evaluator: evaluator)
             let identity = groupIdentity(key, source: record.path, evaluator: evaluator)
             if rowsByGroup[identity] == nil {

@@ -4,7 +4,7 @@ What got faster or lighter since 2026-12-21, with the figures from before and af
 
 A change that makes Graphite faster or lighter adds its row here in the commit that ticks its item, once it is on `main`. The README is changed with it when the change moves a figure the README shows.
 
-Last updated: 2026-12-29, for main b58d4f77, the sizes for a84c1d10. The README's figures for the Mac, with their conditions, are in [Implementation coverage](Coverage.md).
+Last updated: 2026-12-31, for main ae738590, the sizes for a84c1d10. The README's figures for the Mac, with their conditions, are in [Implementation coverage](Coverage.md).
 
 How to read the figures:
 
@@ -166,6 +166,8 @@ Measured on the Mac. The iPhone and the iPad run the same code.
 | A folder of 32,000 notes sorted by name | 180 ms | 24 ms |
 | A note's 14 bases loaded for the first time ([Bases, section 2](Bases-speed-todo.md)) | 1,471 and 2,406 ms | 781 and 789 ms |
 | A base filtered by a part of the file's name, 32,000 notes | 622 and 642 ms | 8 ms |
+| A base that lists every file as a table, 32,000 notes, load 23 to 27 ([Bases, section 6](Bases-speed-todo.md)) | 141 ms | 111 ms |
+| The same in groups | 207 ms | 157 ms |
 | A gallery of 100 cards inside a note, computed as the note is opened, 68,000 files ([Bases, section 4](Bases-speed-todo.md)) | 139 and 164 ms | 13 ms |
 | 40 covers of a gallery whose photos are only in iCloud, until all are here, measured outside the app | 28.7 s | 7.5 s |
 | The same, the first cover | 11.7 s | 1.6 s |

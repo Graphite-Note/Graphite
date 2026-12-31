@@ -5,8 +5,8 @@
  * Description: Answers bases' questions about files from the index.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 25/12/2026
+ * Version: 0.12
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -284,9 +284,9 @@ extension VaultIndex {
             self.createdInterval = createdInterval
         }
 
-        /// A row selected with at least `path, size, modified, created`.
+        /// A row whose first columns are `path, size, modified, created`; a column asked for by its name is looked for in each row.
         init(_ row: Row) {
-            self.init(path: row["path"], size: row["size"], modifiedInterval: row["modified"], createdInterval: row["created"])
+            self.init(path: row[0], size: row[1], modifiedInterval: row[2], createdInterval: row[3])
         }
     }
 
@@ -309,13 +309,42 @@ extension VaultIndex {
         stride(from: 0, to: paths.count, by: relatedRowChunkSize).map { chunkStart in paths[chunkStart..<min(chunkStart + relatedRowChunkSize, paths.count)] }
     }
 
+    /// Files the properties of the files at `paths` that the base asks for under each path.
+    /// - Parameter keepsPropertyByKey: What was found out about each name so far.
+    private static func readProperties(of paths: StatementArguments, placeholders: String, contents: BaseRecordContents, keepsPropertyByKey: inout [String: Bool],
+                                       into propertiesByPath: inout [String: [BaseFrontmatterEntry]], in database: Database) throws {
+        let decoder = JSONDecoder()
+        let rows = try Row.fetchCursor(database, sql: "SELECT path, key, node FROM properties WHERE path IN (\(placeholders)) ORDER BY path, position", arguments: paths)
+        // The rows come a file at a time, so a file's properties are filed under its path once.
+        var readPath = ""
+        var entries: [BaseFrontmatterEntry] = []
+        while let row = try rows.next() {
+            let key: String = row[1]
+            let keepsProperty = keepsPropertyByKey[key] ?? contents.keepsProperty(named: key)
+            keepsPropertyByKey[key] = keepsProperty
+            guard keepsProperty else { continue }
+            let encodedNode: String = row[2]
+            // A row that does not decode is a stale cache entry; the property is skipped
+            // rather than failing the whole base.
+            guard let node = decodedScalarNode(encodedNode) ?? (try? decoder.decode(BaseFrontmatterNode.self, from: Data(encodedNode.utf8))) else { continue }
+            let path: String = row[0]
+            if path != readPath {
+                if !entries.isEmpty { propertiesByPath[readPath] = entries }
+                readPath = path
+                entries = []
+            }
+            entries.append(BaseFrontmatterEntry(key: key, node: node))
+        }
+        if !entries.isEmpty { propertiesByPath[readPath] = entries }
+    }
+
     /// Records for these rows, in their order, read a page of files at a time, with what
     /// `contents` keeps: a property it leaves out is not decoded, and tags or links it
     /// leaves out are not read.
     static func records(for fileRows: [IndexedFileRow], contents: BaseRecordContents, in database: Database) throws -> [BaseFileRecord] {
         guard !fileRows.isEmpty else { return [] }
-        let decoder = JSONDecoder()
         var propertiesByPath: [String: [BaseFrontmatterEntry]] = [:]
+        propertiesByPath.reserveCapacity(fileRows.count)
         var tagsByPath: [String: [String]] = [:]
         var linksByPath: [String: [BaseRecordLink]] = [:]
         // A vault has few property names and many properties: each name is looked for in the base's text once.
@@ -323,19 +352,8 @@ extension VaultIndex {
         for chunk in chunked(fileRows.map(\.path)) {
             let chunkPlaceholders = placeholders(count: chunk.count)
             let chunkArguments = StatementArguments(chunk)
-            let propertyRows = try Row.fetchCursor(database, sql: "SELECT path, key, node FROM properties WHERE path IN (\(chunkPlaceholders)) ORDER BY path, position",
-                                                   arguments: chunkArguments)
-            while let row = try propertyRows.next() {
-                let key: String = row[1]
-                let keepsProperty = keepsPropertyByKey[key] ?? contents.keepsProperty(named: key)
-                keepsPropertyByKey[key] = keepsProperty
-                guard keepsProperty else { continue }
-                let encodedNode: String = row[2]
-                // A row that does not decode is a stale cache entry; the property is skipped
-                // rather than failing the whole base.
-                guard let node = decodedScalarNode(encodedNode) ?? (try? decoder.decode(BaseFrontmatterNode.self, from: Data(encodedNode.utf8))) else { continue }
-                propertiesByPath[row[0], default: []].append(BaseFrontmatterEntry(key: key, node: node))
-            }
+            try readProperties(of: chunkArguments, placeholders: chunkPlaceholders, contents: contents, keepsPropertyByKey: &keepsPropertyByKey,
+                               into: &propertiesByPath, in: database)
             if contents.keepsTags {
                 for row in try Row.fetchAll(database, sql: "SELECT path, tag FROM tags WHERE path IN (\(chunkPlaceholders))", arguments: chunkArguments) {
                     tagsByPath[row["path"], default: []].append(row["tag"])
@@ -441,54 +459,5 @@ public struct BaseIndexRecordProvider: BaseRecordProvider {
             lookupFailure.record(error)
             return nil
         }
-    }
-}
-
-extension VaultIndex {
-    /// Decodes the stored JSON of the most common property value, a scalar such as
-    /// `{"scalar":{"text":"EE330","isPlain":true}}` (keys in either order), without
-    /// `JSONDecoder`, which dominates record loading. The only escape it reads is `\/`,
-    /// which `JSONEncoder` writes for every slash in a path or web address. Anything else,
-    /// including any other escape or a control character, returns nil so the caller falls
-    /// back to `JSONDecoder`; both paths decode identically.
-    static func decodedScalarNode(_ encodedNode: String) -> BaseFrontmatterNode? {
-        var remainder = encodedNode.utf8[...]
-        func consume(_ literal: String) -> Bool {
-            guard remainder.starts(with: literal.utf8) else { return false }
-            remainder = remainder.dropFirst(literal.utf8.count)
-            return true
-        }
-        guard consume("{\"scalar\":{") else { return nil }
-        var text: String?
-        var isPlain: Bool?
-        for fieldIndex in 0..<2 {
-            if fieldIndex > 0 { guard consume(",") else { return nil } }
-            if text == nil, consume("\"text\":\"") {
-                var textBytes: [UInt8] = []
-                var isEscaped = false
-                while let byte = remainder.popFirst() {
-                    if isEscaped {
-                        guard byte == UInt8(ascii: "/") else { return nil }
-                        textBytes.append(byte)
-                        isEscaped = false
-                    } else if byte == UInt8(ascii: "\\") {
-                        isEscaped = true
-                    } else if byte == UInt8(ascii: "\"") {
-                        text = String(decoding: textBytes, as: UTF8.self)
-                        break
-                    } else {
-                        guard byte >= 0x20 else { return nil }
-                        textBytes.append(byte)
-                    }
-                }
-                guard text != nil else { return nil }
-            } else if isPlain == nil, consume("\"isPlain\":") {
-                if consume("true") { isPlain = true } else if consume("false") { isPlain = false } else { return nil }
-            } else {
-                return nil
-            }
-        }
-        guard consume("}}"), remainder.isEmpty, let text, let isPlain else { return nil }
-        return .scalar(text: text, isPlain: isPlain)
     }
 }
