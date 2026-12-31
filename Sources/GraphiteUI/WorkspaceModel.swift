@@ -5,8 +5,8 @@
  * Description: The open vault's workspace: its files, tabs, index and services.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.190
- * Date: 30/12/2026
+ * Version: 0.191
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -412,13 +412,15 @@ final class WorkspaceModel {
     @ObservationIgnored let hiddenPDFViews = HiddenPDFViews(notificationCenter: .default)
     #endif
     /// Takes turns for opening vaults, so a second pick while the first opens does not interleave with it.
-    private let vaultSwitches = VaultSwitchQueue()
+    let vaultSwitches = VaultSwitchQueue()
     /// The window closed while a vault was opening in it, which is let go of again once it has opened.
     @ObservationIgnored private var closedDuringVaultOpening = false
     /// The vault being read since Graphite started and the window's tabs in it, until the window shows it or opens a vault without it.
-    @ObservationIgnored private var vaultReadAtStart: LastVaultReading.InWindow?
+    @ObservationIgnored var vaultReadAtStart: LastVaultReading.InWindow?
+    /// That vault's index, until the window shows the vault with it.
+    @ObservationIgnored var indexOpeningAhead: IndexOpeningAhead?
     /// The vault the window shows from that reading, until the rest of it is read (`finishOpeningVaultShownAtFirst`).
-    @ObservationIgnored private var vaultShownAtFirst: LastVaultReading.Vault?
+    @ObservationIgnored var vaultShownAtFirst: LastVaultReading.Vault?
     /// This window among the process's windows (`OpenWindows`), for what one window runs at a time.
     @ObservationIgnored private(set) lazy var openWindow = OpenWindow(
         name: { [weak self] in self?.windowName ?? "" },
@@ -495,7 +497,7 @@ final class WorkspaceModel {
         processServices.openWindows.add(openWindow)
         openWindow.recordedWriting = recordedWritingCommands
         vaultReadAtStart = vaultAtFirst
-        showVaultReadAtStart()
+        if vaultAtFirst?.reading.isForFirstFrame == true { showVaultReadAtStart() }
     }
 
     /// Turns a core plugin on or off, and starts or ends what it runs in every window, with no relaunch.
@@ -783,16 +785,16 @@ final class WorkspaceModel {
         guard let vaultAtFirst = vaultReadAtStart, folderAccess == nil, !vaultSwitches.isBusy,
               let (vault, rootListing, frontNote) = vaultAtFirst.reading.take() else { return }
         vaultReadAtStart = nil
-        // At the place it had, the folder of another known vault may be by now, which opens as itself.
-        guard vaultLibrary.existingIdentifier(identifier: vault.identifier, root: vault.access.root, location: vault.location,
-                                              folderIdentity: vault.access.folderIdentity) == vault.identifier else { return }
+        guard vault.isItself(in: vaultLibrary) else { return leaveVaultReadAtStart() }
         let vaultMonitor = makeVaultMonitor(root: vault.access.root)
         useVault(vault.identifier, access: vault.access, store: VaultStore(root: vault.access.root, filePresenter: vaultMonitor), monitor: vaultMonitor,
                  settings: vault.settings, appearance: vault.appearance)
         vaultLibrary.recordOpening(identifier: vault.identifier, root: vault.access.root, location: vault.location,
                                    folderIdentity: vault.access.folderIdentity)
+        // One that is late is taken behind the documents (`fillInVaultBehindDocuments`).
+        if let openedIndex = indexOpeningAhead?.take(toShow: vault) { useIndex(openedIndex) }
         layOutTabs(vaultAtFirst.tabs)
-        if let frontNote { showNoteReadAtStart(frontNote) }
+        if let frontNote { showNoteReadAtStart(frontNote, isInFirstFrame: vaultAtFirst.reading.isForFirstFrame) }
         if let rootListing { listings.adoptRoot(rootListing.entries, listedAt: rootListing.date) }
         // No change of selection tells the root view, which is made with it.
         DiagnosticContext.showsFile(selection)
@@ -803,10 +805,10 @@ final class WorkspaceModel {
     /// read in time, or cannot be: the window then opens the vault as any other.
     func finishOpeningVaultShownAtFirst() async -> Bool {
         if let reading = vaultReadAtStart?.reading {
-            if let readingUnderWay = reading.underWay { await waitBriefly(for: readingUnderWay) }
+            // One that is not for the first frame was waited for already.
+            if reading.isForFirstFrame, let readingUnderWay = reading.underWay { await waitBriefly(for: readingUnderWay) }
             showVaultReadAtStart()
-            reading.leave()
-            vaultReadAtStart = nil
+            if vaultShownAtFirst == nil { leaveVaultReadAtStart() }
         }
         guard let vault = vaultShownAtFirst else { return false }
         vaultShownAtFirst = nil
@@ -825,7 +827,7 @@ final class WorkspaceModel {
     /// the wrong fonts and change a moment later.
     private static let settingsWaitBeforeFirstNote = Duration.milliseconds(150)
 
-    private func waitBriefly(for settingsReading: Task<Void, Never>) async {
+    func waitBriefly(for settingsReading: Task<Void, Never>) async {
         let (firstToEnd, ended) = AsyncStream.makeStream(of: Void.self)
         let readingWatch = Task { await settingsReading.value; ended.finish() }
         let timeLimit = Task { [clock] in try? await clock.sleep(for: Self.settingsWaitBeforeFirstNote); ended.finish() } // Cancelled: the settings came first.
@@ -839,13 +841,14 @@ final class WorkspaceModel {
         // The file list shows without the index, whose opening can take longer than listing the root.
         let rootListing = Task { await listings.listRoot() }
         do {
-            // The index another window has open on this vault, or this vault's own.
-            let vaultIndexLease = try await processServices.vaultIndexes.lease(forVault: vaultIdentifier, root: root)
-            guard store === vaultStore else { return vaultIndexLease.end() }
-            let hasFinishedAScan = try? await vaultIndexLease.index.hasFinishedAScan() // Unknown: the first scan's messages show.
-            indexScan.hasFinishedOnAnEarlierLaunch = hasFinishedAScan ?? false
-            guard store === vaultStore else { return vaultIndexLease.end() }
-            useIndex(vaultIndexLease)
+            // Nil unless the vault was shown with it (`showVaultReadAtStart`).
+            if indexLease == nil {
+                let openedAhead = await indexOpeningAhead?.takeOnceOpened()
+                let openedIndex = if let openedAhead { openedAhead }
+                    else { try await OpenedIndex(forVault: vaultIdentifier, root: root, in: processServices.vaultIndexes) }
+                guard store === vaultStore else { return openedIndex.lease.end() }
+                useIndex(openedIndex)
+            }
             // Another window's scan of this vault, finished or running, serves this one.
             startIndexing(.unlessScanned)
         } catch {
@@ -864,9 +867,7 @@ final class WorkspaceModel {
     /// tabs, caches, pending questions and search. Nothing of it is saved into the next vault.
     private func forgetStateOfVaultBeingLeft() {
         monitor?.stop(); stopIndexing(); externalChanges.forgetWaitingChanges()
-        vaultReadAtStart?.reading.leave()
-        vaultReadAtStart = nil
-        vaultShownAtFirst = nil
+        leaveVaultReadAtStart()
         listings.forgetVault()
         settingsFilesRevisionAtLastReading = nil
         propertyFilesRevisionAtLastReading = nil
@@ -1097,7 +1098,9 @@ final class WorkspaceModel {
     }
 
     /// Takes `lease` as the open vault's index and hears its scans.
-    private func useIndex(_ lease: VaultIndexLease) {
+    private func useIndex(_ openedIndex: OpenedIndex) {
+        let lease = openedIndex.lease
+        indexScan.hasFinishedOnAnEarlierLaunch = openedIndex.hasFinishedAScan
         indexLease = lease
         index = lease.index
         shownIndexFactsVersion = IndexFactsVersion()
@@ -1162,6 +1165,7 @@ final class WorkspaceModel {
     /// the vault's index, which closes unless another window has the vault open.
     func windowDidClose() {
         closedDuringVaultOpening = vaultSwitches.isBusy
+        leaveVaultReadAtStart()
         letGoOfVaultOfClosedWindow()
     }
 
@@ -1836,3 +1840,16 @@ extension WorkspaceModel {
 
 /// The index answers the Icons, Covers and Columns core plugin's catalog.
 extension VaultIndex: NoteIconLookup {}
+
+/// A vault's index as a window takes it into use.
+struct OpenedIndex {
+    let lease: VaultIndexLease
+    /// Whether the index was complete once, so that a file it does not know is not in the vault.
+    let hasFinishedAScan: Bool
+
+    /// The index another window has open on the vault, or the vault's own.
+    @MainActor init(forVault vaultIdentifier: UUID, root: URL, in vaultIndexes: VaultIndexRegistry) async throws {
+        lease = try await vaultIndexes.lease(forVault: vaultIdentifier, root: root)
+        hasFinishedAScan = (try? await lease.index.hasFinishedAScan()) ?? false // Unknown: the first scan's messages show.
+    }
+}

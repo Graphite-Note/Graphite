@@ -7,8 +7,8 @@
  *              in front, the one asked for last ends up in front. Until the window's first file shows, its file list waits.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 29/12/2026
+ * Version: 0.6
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -128,15 +128,8 @@ final class DocumentsOnTheirWay {
     /// wait for the first file is over.
     func documentShown(inTab tabID: UUID) {
         guard isFirstFileAwaited, tabID == tabOfFirstFile else { return }
-        // The last thing the main run loop does before it rests, after the window's layout and drawing. A task alone ran before
-        // them, and the controls were then made before the text was drawn after all (measured 2026-12-29).
-        let beforeRest = CFRunLoopActivity.beforeWaiting.rawValue
-        let whenDrawn = CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault, beforeRest, false, CFIndex.max) { [weak self] _, _ in
-            Task { @MainActor [weak self] in self?.endWaitForFirstFile() } // never cancelled: ending twice is harmless
-        }
-        CFRunLoopAddObserver(CFRunLoopGetMain(), whenDrawn, .commonModes)
-        // Without it a window that shows the file in this very moment of rest would leave the observer to the next event.
-        CFRunLoopWakeUp(CFRunLoopGetMain())
+        // The controls were made before the text was drawn after all when a task alone ended the wait (measured 2026-12-29).
+        MainRunLoopRest.whenReached { [weak self] in self?.endWaitForFirstFile() }
     }
 
     private func endWaitForFirstFile() {
