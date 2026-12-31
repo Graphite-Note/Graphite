@@ -2,6 +2,13 @@
 
 ## 1.0.3
 
+### 2026-12-31 11:15
+
+- Changed [iPad, iPhone]: Scanning a document of several pages is done sooner.
+- Changed: Drawings kept as PDF are saved sooner.
+- Fixed [iPad, iPhone]: A heading you jumped to stays in sight when you open its folded section.
+- Changed [Mac]: Right after a start, typing and scrolling in the note answer sooner.
+
 ### 2026-12-31 10:12
 
 - Changed: Deleting a folder with many notes is much quicker, and each note is still kept in File Recovery first.
