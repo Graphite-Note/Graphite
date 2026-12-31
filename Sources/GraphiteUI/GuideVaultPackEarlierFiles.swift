@@ -602,6 +602,8 @@ extension GuideVaultPack {
         GuideVaultEarlierFile(name: "Attachments/Screenshots/Mac - A slide in a lecture note.jpg", versions: [
             (74300, "60d7c7567f8060347e7b8c54f5da339fe74c5c2ceb441d7f10645a724c32b319"),
             (68349, "bceef30f8c9b630264be76e54f2cb53440059a33ec95b23afae51bf703ae5701")]),
+        GuideVaultEarlierFile(name: "Attachments/Screenshots/Mac - Core plugins.jpg", versions: [
+            (86240, "e46a4ab6b8572b81d9222de7a5ec6a56b7afc0352a1bd79d4669c91e54f853cf")]),
         GuideVaultEarlierFile(name: "Attachments/Screenshots/Mac - Course map canvas.jpg", versions: [
             (114299, "420a5bd26aae726073aa26b7fb0b15df0390880bc6071c910cb09a75b3d33e97"),
             (101366, "ec0e0bcdd627331d052ac27e041809c3febe21295879f5f891140e3acf873b4c")]),

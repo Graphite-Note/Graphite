@@ -13,7 +13,7 @@
 import GraphiteCore
 
 extension GuideVaultPack {
-    static let revision = "d084f6d324329bfdc6d09aa10d648bf136134e48"
+    static let revision = "7fee308ca9806826ac32d2e90b905399a240c3fa"
 
     /// Every file of the guides, those of the same devices together.
     static let fileGroups: [GuideVaultFileGroup] = [
@@ -522,8 +522,8 @@ extension GuideVaultPack {
                       sha256: "c67be6320959f475e711a8120990ceba579acdf70112d2c5ed18f2dd45302ec2"),
             AddOnFile(name: "8 Files and other apps/Where a vault can live.md", byteCount: 1981,
                       sha256: "b37370566dd22b351a33493b80cb4774f7ff1fcc5c6a0a7f38e98265c8e7972d"),
-            AddOnFile(name: "Attachments/Screenshots/Mac - Core plugins.jpg", byteCount: 86240,
-                      sha256: "e46a4ab6b8572b81d9222de7a5ec6a56b7afc0352a1bd79d4669c91e54f853cf"),
+            AddOnFile(name: "Attachments/Screenshots/Mac - Core plugins.jpg", byteCount: 113663,
+                      sha256: "45a0ec86d07f92f0ca25b98a8eea2ff044bc41b35dd65b24955998564accf7ff"),
             AddOnFile(name: "Attachments/Screenshots/Mac - The markup buttons.jpg", byteCount: 6358,
                       sha256: "f23f74383304bbcca5359d236ee785c50a8c2f9ad2f9a904bc80ec4c5b059b9d"),
             AddOnFile(name: "Everything you can learn.md", byteCount: 6991,
