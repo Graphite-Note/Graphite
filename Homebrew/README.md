@@ -12,6 +12,8 @@ It checks and changes Obsidian and Graphite vaults from Terminal, scripts and AI
 brew install graphite-note/tap/graphite-cli
 ```
 
+The formula also installs Tab completion of the commands, their options and paths for zsh, bash and fish, from version 0.1.2 on. The shell has to read [Homebrew's completions](https://docs.brew.sh/Shell-Completion).
+
 Updating, after `brew update`:
 
 ```bash

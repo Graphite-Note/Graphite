@@ -2,7 +2,7 @@
 name: graphite-vault
 description: Check and change an Obsidian or Graphite vault with the `graphite` command. Use after editing notes, bases or canvases in a folder that holds `.obsidian`, to find broken links, headings, blocks, properties and files, and use it instead of `mv` or `cp` to rename or move notes, attach pictures, drawings or files, and change the pages of a PDF.
 metadata:
-  version: "0.1.1"
+  version: "0.1.2"
 ---
 
 # Working in a vault with `graphite`

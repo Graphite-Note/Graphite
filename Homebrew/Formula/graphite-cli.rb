@@ -18,6 +18,7 @@ class GraphiteCli < Formula
     bin.install "graphite"
     prefix.install "licenses"
     pkgshare.install "graphite-vault"
+    generate_completions_from_executable(bin/"graphite", "completions")
   end
 
   def caveats

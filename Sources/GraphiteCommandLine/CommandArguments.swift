@@ -5,8 +5,8 @@
  * Description: Splits a command's arguments into options and paths, and the exit codes and errors all commands share.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -39,10 +39,10 @@ struct CommandArguments: Equatable {
     private var flags: Set<String> = []
     private var values: [String: String] = [:]
 
-    /// - Parameters:
-    ///   - flagNames: Options that stand alone, with their dashes.
-    ///   - valueNames: Options followed by a value, as the next argument or after `=`.
-    init(_ arguments: [String], flagNames: Set<String>, valueNames: Set<String>) throws(CommandFailure) {
+    /// - Parameter options: The options the command declares. One with a value takes the next argument or what follows `=`.
+    init(_ arguments: [String], options: [CommandOption]) throws(CommandFailure) {
+        let flagNames = Set(options.filter { option in option.value == nil }.map(\.name))
+        let valueNames = Set(options.filter { option in option.value != nil }.map(\.name))
         var remaining = arguments[...]
         while let argument = remaining.popFirst() {
             if argument == "--" {

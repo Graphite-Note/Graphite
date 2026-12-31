@@ -247,6 +247,14 @@ The README's table for the Mac, of main 5387b288 but for the app's size, in Rele
 - **Checked by hand:** the hook in a real Claude Code session on a generated vault.
 - **Not checked:** files that really are only in iCloud Drive, a real privacy prompt, Codex, and a signed download.
 
+## Tab completion of the `graphite` command: 2026-12-31
+
+[Homebrew-todo.md](Homebrew-todo.md) section 6 ([#517](https://github.com/Graphite-Note/Graphite/issues/517)). How to use it is in [Agent-CLI.md](Agent-CLI.md).
+
+- **Built:** `graphite completions zsh|bash|fish` prints a script that completes the commands, their options, the PDF operations, shell names and paths (folders, notes or PDFs where only those are meant). The parser, `help` and the scripts read the commands and options from one declaration. The formula installs the scripts with `generate_completions_from_executable`. The command is 0.1.2.
+- **Automated tests:** `ShellCompletionTests` (10): every declared command and option is in the help texts and each script, a help text names no option that is not declared, `zsh -n` and `bash -n` read the scripts, what bash 3.2 offers, and what Tab writes in interactive `zsh -f` and `bash --noprofile --norc` on a pseudo-terminal in a made-up folder.
+- **Not checked:** the fish script in fish, which was not installed. The formula in Homebrew (`brew install`, `brew style`, `brew audit`): the Ruby was read and passes `ruby -c`. A later bash than 3.2. The completions reach people with the next release of the command.
+
 ## A smaller PostgreSQL client of Graphite's own: 2026-12-23
 
 [App-size-todo.md](App-size-todo.md) section 3 ([#216](https://github.com/Graphite-Note/Graphite/issues/216)).
