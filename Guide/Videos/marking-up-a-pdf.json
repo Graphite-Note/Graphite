@@ -1,0 +1,26 @@
+{
+ "topic": "marking-up-a-pdf",
+ "title": "Marking up a PDF",
+ "notes": ["1 Learn Graphite/Lesson 6 - Marking up a PDF.md"],
+ "sources": ["Sources/GraphiteUI/PDFMarkupToolbarRow.swift", "Sources/GraphiteUI/MacPDFMarkupInteraction.swift", "Sources/GraphiteUI/MacPDFTextBoxTool.swift"],
+ "mac": {
+  "opens": "6 Everyday examples/Everyday Electronics/Week 1 slides.pdf",
+  "steps": [
+   {"wait": 1.4, "say": "PDFs open right here"},
+   {"tap": {"label": "Show Markup Toolbar"}, "say": "This button brings the markup tools"},
+   {"wait": 1.4},
+   {"tap": {"point": [0.3316, 0.096]}, "say": "Pick a colour"},
+   {"wait": 0.8},
+   {"drag": [{"point": [0.3525, 0.411]}, {"point": [0.5185, 0.411]}], "seconds": 1.8, "say": "Drag over some words, and they're marked"},
+   {"wait": 1.8},
+   {"tap": {"point": [0.58, 0.096]}, "say": "Want to write on the page? Text Box"},
+   {"wait": 0.8},
+   {"tap": {"point": [0.62, 0.68]}, "say": "Click where the words should go"},
+   {"wait": 0.8},
+   {"type": "Ask about this!", "say": "And type"},
+   {"wait": 1},
+   {"tap": {"point": [0.85, 0.6]}},
+   {"wait": 2, "say": "It's all saved in the PDF itself"}
+  ]
+ }
+}

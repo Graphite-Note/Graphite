@@ -1,0 +1,39 @@
+{
+ "topic": "hands-on-the-keyboard",
+ "title": "Hands on the keyboard",
+ "notes": ["1 Learn Graphite/Lesson 7 - Hands on the keyboard.md"],
+ "sources": ["Sources/GraphiteUI/QuickSwitcher.swift", "Sources/GraphiteUI/CommandPaletteItems.swift", "Sources/GraphiteUI/GraphiteCommand.swift"],
+ "mac": {
+  "opens": "Sunday.md",
+  "notes": {"Sunday.md": "# Sunday\n\nBreakfast at ten, then a walk by the lake.\n"},
+  "steps": [
+   {"wait": 1.2, "say": "You can do almost everything from the keyboard"},
+   {"key": "command+o", "say": "⌘O jumps to any note"},
+   {"wait": 0.9},
+   {"type": "soup"},
+   {"wait": 1.2},
+   {"key": "return"},
+   {"wait": 1.8},
+   {"key": "command+e", "say": "⌘E is for reading, and for writing again"},
+   {"wait": 1.6},
+   {"key": "command+e"},
+   {"wait": 1.4},
+   {"key": "control+command+s", "say": "⌃⌘S hides your files"},
+   {"wait": 1.6},
+   {"key": "control+command+s", "say": "And brings them back"},
+   {"wait": 1.4},
+   {"key": "command+f", "say": "⌘F finds a word in this note"},
+   {"wait": 0.9},
+   {"type": "tomato"},
+   {"wait": 1.6},
+   {"key": "escape"},
+   {"wait": 0.8},
+   {"key": "command+shift+p", "say": "The one to remember: ⇧⌘P"},
+   {"wait": 1},
+   {"type": "graph", "say": "Type what you want to do"},
+   {"wait": 1.8},
+   {"key": "escape"},
+   {"wait": 1.4, "say": "One a day, and you'll know them all"}
+  ]
+ }
+}

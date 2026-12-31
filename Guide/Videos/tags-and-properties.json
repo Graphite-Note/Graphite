@@ -70,5 +70,35 @@
    {"tap": {"labelStart": "recipe"}, "say": "Tap one to see its notes"},
    {"wait": 2.2}
   ]
+ },
+ "mac": {
+  "opens": "My first note.md",
+  "notes": {"My first note.md": "---\nmeal: breakfast\n---\n# My first note\n\nShopping for Sunday: flour, eggs and blueberries\n"},
+  "steps": [
+   {"wait": 1},
+   {"tap": {"text": "blueberries", "edge": "end"}, "say": "Click at the end of the note"},
+   {"key": "return"},
+   {"key": "return"},
+   {"type": "#recipe ", "say": "Type # and a word: that's a tag"},
+   {"wait": 1},
+   {"tap": {"point": [0.0841, 0.093]}, "say": "Your tags are in here"},
+   {"wait": 1.6},
+   {"tap": {"reads": "recipe", "within": [0, 0.1, 0.27, 0.5]}, "say": "Click one to see its notes"},
+   {"wait": 2.2},
+   {"tap": {"point": [0.0413, 0.093]}},
+   {"wait": 1},
+   {"tap": {"reads": "Add Property", "within": [0.27, 0, 1, 1]}, "say": "Facts go at the top. Add one"},
+   {"wait": 1.2},
+   {"type": "mood", "say": "Give it a name"},
+   {"wait": 0.6},
+   {"key": "return"},
+   {"wait": 1.2},
+   {"tap": {"reads": "Empty"}, "say": "Click beside it"},
+   {"wait": 0.6},
+   {"type": "happy", "say": "And fill it in"},
+   {"wait": 0.5},
+   {"key": "return"},
+   {"wait": 2, "say": "Tables and boards are made from these"}
+  ]
  }
 }

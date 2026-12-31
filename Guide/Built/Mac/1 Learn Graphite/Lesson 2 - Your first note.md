@@ -1,5 +1,7 @@
 # Lesson 2: Your first note
 
+<iframe title="Your first note" src="https://graphite-note.github.io/GuideVideos/your-first-note/mac.html" width="1280" style="aspect-ratio: 1280 / 984; border-radius: 12px"></iframe>
+
 Let's make one.
 
 1. Press ⌘N, or click **New Note** in the toolbar.

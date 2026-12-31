@@ -1,5 +1,7 @@
 # Lesson 3: Making text look good
 
+<iframe title="Making text look good" src="https://graphite-note.github.io/GuideVideos/making-text-look-good/mac.html" width="1280" style="aspect-ratio: 1280 / 984; border-radius: 12px"></iframe>
+
 Open the [[Practice note]] and double-click a word to select it. Now make it bold:
 
 Press ⌘B. ⌘I is italic, and ⇧⌘H highlights. The rest is in the **Format** menu of the note's toolbar.

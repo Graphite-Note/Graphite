@@ -11,6 +11,10 @@
         "ipad": {
           "width": 1280,
           "height": 978
+        },
+        "mac": {
+          "width": 1280,
+          "height": 984
         }
       }
     },
@@ -24,6 +28,10 @@
         "ipad": {
           "width": 1280,
           "height": 978
+        },
+        "mac": {
+          "width": 1280,
+          "height": 984
         }
       }
     },
@@ -37,6 +45,10 @@
         "ipad": {
           "width": 1280,
           "height": 978
+        },
+        "mac": {
+          "width": 1280,
+          "height": 984
         }
       }
     },
@@ -50,6 +62,19 @@
         "ipad": {
           "width": 1280,
           "height": 978
+        },
+        "mac": {
+          "width": 1280,
+          "height": 984
+        }
+      }
+    },
+    "hands-on-the-keyboard": {
+      "title": "Hands on the keyboard",
+      "devices": {
+        "mac": {
+          "width": 1280,
+          "height": 984
         }
       }
     },
@@ -63,6 +88,10 @@
         "ipad": {
           "width": 1280,
           "height": 978
+        },
+        "mac": {
+          "width": 1280,
+          "height": 984
         }
       }
     },
@@ -76,6 +105,19 @@
         "ipad": {
           "width": 1280,
           "height": 978
+        },
+        "mac": {
+          "width": 1280,
+          "height": 984
+        }
+      }
+    },
+    "marking-up-a-pdf": {
+      "title": "Marking up a PDF",
+      "devices": {
+        "mac": {
+          "width": 1280,
+          "height": 984
         }
       }
     },
@@ -102,6 +144,10 @@
         "ipad": {
           "width": 1280,
           "height": 978
+        },
+        "mac": {
+          "width": 1280,
+          "height": 984
         }
       }
     },
@@ -115,6 +161,10 @@
         "ipad": {
           "width": 1280,
           "height": 978
+        },
+        "mac": {
+          "width": 1280,
+          "height": 984
         }
       }
     },
@@ -141,6 +191,10 @@
         "ipad": {
           "width": 1280,
           "height": 978
+        },
+        "mac": {
+          "width": 1280,
+          "height": 984
         }
       }
     },
@@ -154,6 +208,10 @@
         "ipad": {
           "width": 1280,
           "height": 978
+        },
+        "mac": {
+          "width": 1280,
+          "height": 984
         }
       }
     }

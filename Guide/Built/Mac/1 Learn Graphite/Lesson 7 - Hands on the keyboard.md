@@ -1,5 +1,7 @@
 # Lesson 7: Hands on the keyboard
 
+<iframe title="Hands on the keyboard" src="https://graphite-note.github.io/GuideVideos/hands-on-the-keyboard/mac.html" width="1280" style="aspect-ratio: 1280 / 984; border-radius: 12px"></iframe>
+
 You do not need these. But learn one a day, and in a week you will hardly touch the mouse.
 
 | Press | And |

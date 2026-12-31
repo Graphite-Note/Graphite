@@ -81,5 +81,36 @@
    {"tap": {"label": "Live Preview"}, "say": "And back to writing"},
    {"wait": 1.6}
   ]
+ },
+ "mac": {
+  "opens": "Weekend plans.md",
+  "notes": {"Weekend plans.md": "# Weekend plans\n\nThings to do\nVisit the market early.\nBring:\n"},
+  "steps": [
+   {"wait": 1},
+   {"doubleTap": {"text": "early"}, "say": "Double-click a word to select it"},
+   {"wait": 0.8},
+   {"key": "command+b", "say": "Press ⌘B to make it bold"},
+   {"wait": 1.3},
+   {"doubleTap": {"text": "market"}, "say": "Another word"},
+   {"wait": 0.8},
+   {"key": "command+i", "say": "⌘I makes it lean"},
+   {"wait": 1.3},
+   {"tap": {"text": "Things to do", "edge": "leading"}, "say": "Now a big heading"},
+   {"wait": 0.6},
+   {"type": "## ", "say": "Type two # and a space"},
+   {"wait": 1.2},
+   {"tap": {"text": "Bring:", "edge": "end"}, "say": "And a checklist"},
+   {"key": "return"},
+   {"type": "- [ ] Swim things", "say": "Type - [ ] and what to bring"},
+   {"key": "return", "say": "Return gives you the next box"},
+   {"type": "Apples"},
+   {"wait": 1},
+   {"tap": {"label": "Reading"}, "say": "See it finished"},
+   {"wait": 1.6},
+   {"tap": {"label": "Source"}, "say": "See how it's made: just a few signs"},
+   {"wait": 1.6},
+   {"tap": {"label": "Live Preview"}, "say": "And back to writing"},
+   {"wait": 1.6}
+  ]
  }
 }

@@ -42,5 +42,29 @@
    {"tap": {"labelStart": "Lemon cake"}, "say": "There it is"},
    {"wait": 2.4}
   ]
+ },
+ "mac": {
+  "opens": "Start here.md",
+  "steps": [
+   {"wait": 1, "say": "Where was that recipe?"},
+   {"key": "command+o", "say": "Press ⌘O"},
+   {"wait": 1},
+   {"type": "tomato", "say": "Type a bit of the note's name"},
+   {"wait": 1.4},
+   {"key": "return", "say": "Press Return, and you're there"},
+   {"wait": 2},
+   {"tap": {"label": "Search"}, "say": "Don't know the name? Search"},
+   {"wait": 0.8},
+   {"type": "lemon", "say": "Type any word that's in it"},
+   {"wait": 2},
+   {"tap": {"reads": "Lemon cake", "within": [0, 0.1, 0.27, 0.4]}, "say": "There it is"},
+   {"wait": 2},
+   {"key": "command+shift+p", "say": "Forgot a button? Press ⇧⌘P"},
+   {"wait": 1},
+   {"type": "table", "say": "And type what you want to do"},
+   {"wait": 2.2},
+   {"key": "escape"},
+   {"wait": 1.2}
+  ]
  }
 }
