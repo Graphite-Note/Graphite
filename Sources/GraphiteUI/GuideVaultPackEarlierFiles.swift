@@ -24,12 +24,14 @@ extension GuideVaultPack {
             (1061, "3ff6afda63f68678128816a1eea74a467aa484c5018433fbec46e28148497ab9"),
             (1100, "63adb47bfd8af9feeb3434e390ef884fe2e2ab437da2013750fc14f3dbfadf03"),
             (1214, "36786b4efc455c07fffb3d5dbd0d50e8a772c5fb519857df1272dbc98d6fa263"),
+            (1042, "1b00e4eeb92539ecd111be3a9bc8e6e5a5c5411784a14efdc2108574c4c4b7b8"),
             (3411, "7dc42956566ce4d140fb18823e0533a52be035e71b86dd06fca84b0a99978f54"),
             (3174, "1101381b04e6cfae1dae4699976cc6a6b0dfdf106e337cbeb778f19b710462ab")]),
         GuideVaultEarlierFile(name: "1 Learn Graphite/Lesson 10 - Tags and properties.md", versions: [
             (1291, "724b37807e3c3edd8cec176d9f094febf6fc6773691b081c00f2b549f509016a"),
             (1343, "8114d3403798a6daaa60360dc5bfd3e0cb0ec51de4f06b709b77899278fa9ed5"),
             (1283, "b9c8bb32dce4719890f1526d6c41da571f907a685454ab5d98d75ff339034509"),
+            (1090, "79649f87ef3a4e0dc1a5683cb82cfdad1b48922fc90bf962630e53ce05764591"),
             (1100, "cfc149ed0e7800afd42b738c46f39b43626ac1c7b93898864df7e39808013d14"),
             (1097, "d76aa7586f642ce898a487303edfb64adc5210d9c206b7c49e5a37ae13bd4ab9"),
             (1149, "7fc70066b1ccb964de613261311b3b8dce6fbf0882799126a2e90ae7bc4ab024"),
@@ -43,17 +45,20 @@ extension GuideVaultPack {
             (1177, "c7fa66215800bfb6a6b88fa7209e08d1a78b7fa2e04bd148a96d39875083ba93"),
             (1190, "99500751cb450f049a49ca2790edf4c98bf096bd9c1364be79f5e50765e9a2bb"),
             (1190, "cb0c599d6bb3fe0a8bdedfb192f4b15a1fa584a459bb93f77b53902cd0815b47"),
+            (1203, "426f9fef61fa15530507cb89343ad93df4473560454be44d29b1bbbe66ab28db"),
             (2726, "4171d890b5d93935f5cff3a32b8e0cd97bb7e307706044aaf86468f6f75bb9bc"),
             (2754, "0f69b74818ae337785dfed4816537d2066a0f0b04e565f67665da449f0ff96b4")]),
         GuideVaultEarlierFile(name: "1 Learn Graphite/Lesson 2 - Your first note.md", versions: [
             (982, "edad742c96a459fba58f5119bba8e122ed7541f36790d4aa3007a66f30ffc32a"),
             (980, "6781a466ae2301d67ae2170acf1ee85366f727f5337c3fc47f816c731e540548"),
             (663, "17fd69e740737f1b7f5970a134f6d8ff15ec8cafed1c9119db89bb8d890acc96"),
+            (628, "f2dd60181df71c08c858010fb57fa17730745cbc5c41748824568ed747fc63b1"),
             (592, "16184263a482e862fda50f1c99c4ccc0e3a7bb86c944c70873afb26efc5ead43"),
             (752, "7dfdee9d89b07563de738028efe6c272df8bdedf6c43bde71931fed269d9ba04"),
             (1893, "fe6a6094a68e891fb62a6600dd5daa066903cf5f3978ac89cfc2cc47f572031a"),
             (1923, "b673a993fc69e6535a9075f8077e3f0f8c1ee53fbc5b2d18c6bc631635a81a31")]),
         GuideVaultEarlierFile(name: "1 Learn Graphite/Lesson 3 - Making text look good.md", versions: [
+            (1323, "730e6663df8bb16c609d3dc7b3f0c60aa90d1b47d07b09d7bd7d6f3a2af046d7"),
             (1547, "76b4a73a60b0817d3cb717d4fffd6731e1a136953ed90f83061e4850d5c95f72"),
             (1685, "6edc2f1a0ea634e492bbd74c082f9df82d4b9082b4ee27b5b52e2ef760ae8936"),
             (1341, "c367bf6804014adcd27fe134f55b26dd8c96ed40de77b822394b0fe437e27610"),
@@ -63,12 +68,14 @@ extension GuideVaultPack {
             (3073, "9f80e4d9dc05e9a11d2b5d00cf4097f24a8258c9df18ebf0e7c3f2a6c39df5a7")]),
         GuideVaultEarlierFile(name: "1 Learn Graphite/Lesson 4 - Folders and files.md", versions: [
             (1015, "829ee8b3ea7ae52d7ef3ddd8a2b27d59af7cd14ec24df11fb33353033a121d53"),
+            (867, "6202ff997891209bd6ad0e0212b035fb05f16ec22b538d4998947c8f3237f1a9"),
             (943, "e4ea4110361e618b97e6e8ed659bb7052f32d75b3e4d322392cf6272437bdbcd"),
             (866, "39529c754309936724cebba826be8da8892d95396475dc7964400e461db3598d"),
             (913, "2a581f6e2a28006d29f855c9c025da1695406fb4d473343f0878553e0114ecd2"),
             (2016, "8aae3bad3740b07c4aa47b6eb8e174c17b25fa4f4edb600b85781210317ccbb8"),
             (2025, "5fdbee2b13567de8459bfeadaed8babaccc372bfac60a0ebd457487710b87cc6")]),
         GuideVaultEarlierFile(name: "1 Learn Graphite/Lesson 5 - Linking notes.md", versions: [
+            (948, "137f000bde825d681514057ab77fb2f3b8527fd257400e9ce249f170dd05a5c8"),
             (1126, "d3c29a58492f1920687de6a92e62e6b4e85f32430671667d09b179e567cc48cf"),
             (994, "b57eea417d40a08ff60fe697842be42e128f0611ed74fcf835423e756be1ae9d"),
             (1120, "dc6977208163f3d88885ca5c646026a5bf70bfc8b657c964c396b4b922b6fe12"),
@@ -77,11 +84,15 @@ extension GuideVaultPack {
             (2404, "f96cde3eedde7f44f68eac2309114048c466f6aa35e46d065992a0e23d9e68b8")]),
         GuideVaultEarlierFile(name: "1 Learn Graphite/Lesson 6 - Drawing with a finger.md", versions: [
             (821, "4b1aaaf8f74ad2e03aeb3284d8801ccdb0f977da2e3a898a595deda1510c335a")]),
+        GuideVaultEarlierFile(name: "1 Learn Graphite/Lesson 6 - Marking up a PDF.md", versions: [
+            (841, "940185a82e9c7949893c65dff82bae87836d1698aec376bcd3d8a3d386c2c820")]),
         GuideVaultEarlierFile(name: "1 Learn Graphite/Lesson 6 - Writing by hand.md", versions: [
             (1223, "6ac8c1f1139567a7c8e644dcfdc8bed60f90d7dcfb2a2756e0284275b02798f7"),
             (1274, "b4e2da86af111d4c94068f67157bd2c834516c7ff68b2b09a631aaed85e5fc5e"),
             (2769, "0661f079274c3c1f45c7f367eb076f974117e1580d0dc4d73d8e8addf87bc793"),
             (2797, "2c652fa3f3221084a1249ad71455b8a55ebad1d62ea00ef7732c8d4f3dda4fc3")]),
+        GuideVaultEarlierFile(name: "1 Learn Graphite/Lesson 7 - Hands on the keyboard.md", versions: [
+            (849, "751a734f75c2eb8a3052728fd3ad6b4269a361da198ee15122720c2dd9dc4ad3")]),
         GuideVaultEarlierFile(name: "1 Learn Graphite/Lesson 7 - Notebooks and PDFs.md", versions: [
             (1081, "3c084087e05899df56ab8d6c0d914711a034f62637bbb053d7231bdd0aa9da61"),
             (1113, "bc2a562d5cc424de467f55c33be25e7da40f7c5ca64ab104cf7e3495996f6368"),
@@ -92,6 +103,7 @@ extension GuideVaultPack {
             (700, "3bc1425605bed7bdd3ee53148077687dae4dbd9f74d6467028402dc6de37c431")]),
         GuideVaultEarlierFile(name: "1 Learn Graphite/Lesson 8 - Photos and pictures.md", versions: [
             (838, "1e218573b7ba755b57d8271081065af9d54d1c111f13f1162a52878db4bf53ed"),
+            (536, "515498cf4c59bb2e5a5d580a745fb360585a42e1f1bb6242e01a89ed185b272f"),
             (673, "1d158f307a9aaa58fafda290e4a5a917444abbc7f8244dc01eebaf8b27abc137"),
             (667, "e7256a00c90127d9648e7ae97c3657296e90369e3f60b3c8d3af780f1d5234d3"),
             (2032, "bbeb2e77274a92db9b33fbb82ceb68e582eb7d65e60e5e1cc4d14d2a8ddff0cf"),
@@ -100,6 +112,7 @@ extension GuideVaultPack {
             (1039, "1f38144ee2b5fa3181e33f1a1a568c445277f51e60cf410ea0600f2ee9d0d935"),
             (1045, "b93442d3d1978187e7fe68231a2fecc5be64404e9d970126cda61bdff4905eb1"),
             (851, "56a5557bb4cf6cfd9dfc72cedd6a700fab6ed3d1ed794d0154d88a5174d9cda3"),
+            (703, "311bbffebfce2655db70dcff5f14c98e52da9198e5d9e5cba27c6cbc6c2f7227"),
             (760, "db946450cd7be92962b6dee52517957158f538c97676070873984174c366df31"),
             (2443, "b400d4936cb4a3d034940a1c39d46f69a38989a430a67858bbfa1286f0e0a4b1"),
             (2419, "694ad0c0b78e4770c89799022d900c9ae1b46c5a761af4daafb733254305dbcc")]),
@@ -768,7 +781,8 @@ extension GuideVaultPack {
             (1183, "d98fb545a6088eb88ebbb47b52e4c3d6bfbb469c336c0acfcf5483ee3b6606e8"),
             (1311, "b65152a3887af9df536d06db84f2d2b4ccf998e1d4f6bd58c96bd045997dc325"),
             (1262, "abc76d3ccf883757d95b88fd5156e83854ef17c2198d9e198be3341e5f4dcc5f"),
-            (1429, "bcc7e42b8712fc1b3a5871234e1064d2b1fe40135690179eb2b9713041d8444e")]),
+            (1429, "bcc7e42b8712fc1b3a5871234e1064d2b1fe40135690179eb2b9713041d8444e"),
+            (1482, "e88ea6dbee6b018a7505e96e8986462443452a89c085f44bc3ffc119af6beabb")]),
         GuideVaultEarlierFile(name: "Templates/Receipt.md", versions: [
             (174, "d325a8120ba5e24ecdfe80259c160f5d55f1f8d17c102dddfb15db6274e8eff6")]),
     ]
