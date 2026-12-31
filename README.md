@@ -168,7 +168,7 @@ Some of what got faster since 21 December 2026:
 | Jump to a heading far off in the reading view, longest stop, iPhone and iPad | 0.35 and 0.31 s | 0.10 and 0.12 s |
 | From Reading back to writing in a note of 1,500 sections, longest stop, iPhone and iPad | 0.38 to 0.63 and 0.49 to 0.50 s | 0.04 to 0.06 and 0.07 to 0.08 s |
 | Scrolling up past 36 photos in a note, frames in which the text or a photo jumps, iPad | 135 to 148 of 734 | none |
-| Rubbing over the same words with the pixel eraser, longest stroke, iPhone and iPad | 0.30 and 0.48 s | 0.04 and 0.05 s |
+| A pause while writing in a drawing with 4,000 strokes, the stop for the copy kept in case of a crash, iPhone and iPad | 1.1 and 1.0 s | 0.01 s |
 | Saving a note while 5,000 notes from iCloud are read, longest wait, iPhone and iPad | 14 to 18 s | 0.3 to 0.5 s |
 | A note full of formulas on the Mac, a frame while scrolling and while resizing | 36 and 66 ms | 6 and 24 ms |
 | Opening a PDF on the Mac | 257 ms | 112 ms |
