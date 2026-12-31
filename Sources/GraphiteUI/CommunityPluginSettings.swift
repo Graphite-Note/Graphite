@@ -5,8 +5,8 @@
  * Description: Settings > Community Plugins: turning plugins on for the vault, installing, browsing and removing them.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.17
- * Date: 30/12/2026
+ * Version: 0.18
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -48,7 +48,7 @@ struct CommunityPluginsSettingsPage: View {
             Section {
                 Toggle("Turn On Community Plugins", isOn: Binding(get: { host.isTurnedOnForVault }, set: setTurnedOn))
             } footer: {
-                Text("Community plugins are made by other people, not by Graphite. A plugin runs code that can read and change every file in this vault and reach the internet. Turn on only plugins you trust. They are the same plugins Obsidian uses, and they keep their settings in the vault's .obsidian folder.")
+                Text("Community plugins are made by other people. Graphite does not check them, and they have no age rating. A plugin runs code that can read and change every file in this vault and reach the internet. Turn on only plugins you trust. They are the same plugins Obsidian uses, and they keep their settings in the vault's .obsidian folder.")
                     .formFooterAlignment()
             }
             if host.isTurnedOnForVault {
@@ -179,11 +179,12 @@ private struct InstalledCommunityPluginRow: View {
             ForEach(host.runtimeProblems[plugin.id] ?? [], id: \.self) { problem in
                 Text(problem).font(.caption).foregroundStyle(GraphiteChrome.warningText)
             }
-            HStack {
+            HStack(spacing: 16) {
                 if host.pluginsWithSettings.contains(plugin.id) {
                     Button("Options", systemImage: "gearshape", action: showOptions)
                 }
                 Spacer()
+                CommunityPluginReportLink(manifest: plugin.manifest)
                 Button("Remove", systemImage: "trash", role: .destructive, action: remove)
             }
             .buttonStyle(.borderless)
@@ -360,6 +361,10 @@ struct CommunityPluginBrowser: View {
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    Text("Obsidian's community plugins are made by other people. Graphite does not check them, and they have no age rating.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
                 if !matchingGraphiteEntries.isEmpty {
                     Section("Graphite") {
                         ForEach(matchingGraphiteEntries) { entry in row(for: entry) }
@@ -391,6 +396,7 @@ struct CommunityPluginBrowser: View {
                 }
                 Spacer()
                 installButton(for: entry)
+                CommunityPluginAboutMenu(entry: entry)
             }
             Text(entry.description).font(.callout).foregroundStyle(.secondary)
             if let outcome = outcomes[entry.id] { Text(outcome).font(.caption) }
@@ -441,7 +447,7 @@ struct CommunityPluginBrowser: View {
 /// What Settings says when a plugin starts to run or changes.
 @MainActor enum CommunityPluginTurningOn {
     static func question(naming pluginNames: [String]) -> String {
-        "These plugins, made by other people, will run now, and can read and change every file in this vault and reach the internet: "
+        "These plugins are made by other people and have no age rating. They will run now, and can read and change every file in this vault and reach the internet: "
             + pluginNames.joined(separator: ", ") + "."
     }
 

@@ -4,6 +4,15 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2026-12-31.
 
+## A privacy policy, and reports of community plugins: 2026-12-31
+
+[App-Review-todo.md](App-Review-todo.md).
+
+- **Built:** `PRIVACY.md`, linked from Settings › General › About. Each installed plugin has Report, and each plugin of the browser a menu with View on GitHub and Report Plugin, which open a form on GitHub filled in with the plugin's name, identifier and installed version. Settings, the browser and the question before plugins run say that Graphite does not check plugins and that they have no age rating.
+- **Automated:** `CommunityPluginReportTests` (8), run with 91 tests of Settings, plugins and the welcome tour on the Mac, and `SettingsOpeningHostedTests` (4) on an iPhone simulator with iOS 26.5. The full package suite was not run.
+- **Seen in the simulator:** the link in About on an iPhone, and the plugins' page and the browser on an iPhone and an iPad, with iOS 26.5.
+- **Not established:** the policy's page and the filled-in form on GitHub, which exist only once they are on `main`, and the pages on a Mac. A report needs a GitHub account.
+
 ## One history of Undo for a note on the iPad and the iPhone: 2026-12-31
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) section 54, HUNT-1874 ([#562](https://github.com/Graphite-Note/Graphite/issues/562)).

@@ -182,6 +182,10 @@ Notes with big tables, splits, canvases, formulas, bases, the graph, the map's f
 
 Graphite is in beta on TestFlight as **Graphite Note**, for iPad, iPhone and Mac. It is under active development: what has been built and how it was checked is recorded in [Implementation coverage](Docs/Coverage.md), and incomplete work is listed there too.
 
+## Privacy
+
+Graphite collects no data. [PRIVACY.md](PRIVACY.md) lists what each permission is for and when the app connects to the internet.
+
 ## Building
 
 Requirements: Xcode 27 and the iOS 27 and macOS 27 SDKs. The app runs on iOS, iPadOS and macOS 26 or later ([what 26 shows instead of what only 27 has](Docs/OS-26-support-todo.md)).
