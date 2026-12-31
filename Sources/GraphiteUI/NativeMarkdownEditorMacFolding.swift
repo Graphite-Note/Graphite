@@ -6,8 +6,8 @@
  *              clicks, and block handles.
  *
  * Authors: Bahey Shalash
- * Version: 0.7
- * Date: 30/12/2026
+ * Version: 0.8
+ * Date: 31/12/2026
  */
 
 #if os(macOS)
@@ -145,6 +145,10 @@ extension NativeMarkdownEditor.Coordinator {
 
     /// Makes an edit of a command or a typing helper as one change Undo takes back, the selection with it.
     func perform(_ edit: MarkdownTextEdit, in textView: NSTextView) {
+        keepingCursorBesidePictures(in: textView) { makeCommandEdit(edit, in: textView) }
+    }
+
+    private func makeCommandEdit(_ edit: MarkdownTextEdit, in textView: NSTextView) {
         guard let textStorage = textView.textStorage, NSMaxRange(edit.range) <= textStorage.length else { return }
         isMakingCommandEdit = true
         defer { isMakingCommandEdit = false }
@@ -249,6 +253,8 @@ extension NativeMarkdownEditor.Coordinator {
         guard concealedEntries(in: textView).contains(where: { entry in
             entry.block.kind != .frontmatter && NSLocationInRange(range.location, entry.range)
         }) else { return }
+        leavePictureGap()
+        showSourceOfPictures(at: range.location, in: textView)
         styling.revealsMarkupAtSelection = true
         if textView.selectedRange() != range { textView.setSelectedRange(range) }
         styling.restyleRevealedMarkup(in: textView)

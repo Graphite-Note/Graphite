@@ -5,7 +5,7 @@
  * Description: The styling of a note as it is edited, shared by the iPad's and the Mac's editors.
  *
  * Authors: felixchvl, Bahey Shalash
- * Version: 0.27
+ * Version: 0.28
  * Date: 31/12/2026
  */
 
@@ -42,6 +42,9 @@ protocol MarkdownStyledTextView: AnyObject, Sendable {
 }
 
 #if canImport(UIKit)
+/// The system's text view the note's editor is made of.
+typealias NoteTextView = UITextView
+
 extension UITextView: MarkdownStyledTextView {
     var styledTextStorage: NSTextStorage { textStorage }
     var styledSelection: NSRange {
@@ -67,6 +70,8 @@ extension UITextView: MarkdownStyledTextView {
     }
 }
 #else
+typealias NoteTextView = NSTextView
+
 extension NSTextView: MarkdownStyledTextView {
     /// A TextKit 2 text view always has its content storage's text storage; an empty one
     /// stands in otherwise, which styling leaves alone.

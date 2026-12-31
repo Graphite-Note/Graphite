@@ -5,8 +5,8 @@
  * Description: The Mac's note text view: paste and drop, focus, the readable column and link cards.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.16
- * Date: 30/12/2026
+ * Version: 0.17
+ * Date: 31/12/2026
  */
 
 #if os(macOS)
@@ -345,14 +345,15 @@ final class MarkdownMacTextView: NSTextView {
             rightMouseDown(with: event)
             return
         }
+        if let place = placeBesidePictures(clickedBy: event) { return placeCursor(at: place, clickedBy: event) }
         let characterIndex = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
         guard takesClickOnTarget(event) else {
-            super.mouseDown(with: event)
+            placeCursorByClick(with: event)
             return
         }
         // A press on a link or a box acts on release; one that moves away starts a selection.
         guard outcomeOfPress(event) == .released else {
-            super.mouseDown(with: event)
+            placeCursorByClick(with: event)
             return
         }
         if toggleTaskOnClick?(characterIndex) == true { return }
@@ -373,6 +374,7 @@ final class MarkdownMacTextView: NSTextView {
 
     override func scrollRangeToVisible(_ range: NSRange) {
         if enclosingScrollView?.isFindBarVisible == true, window?.firstResponder !== self { revealFoundText?(range) }
+        if scrollToCursorBesidePictures(at: range) { return }
         super.scrollRangeToVisible(range)
     }
 
@@ -446,7 +448,7 @@ final class MarkdownMacTextView: NSTextView {
             NSLocationInRange(characterIndex, piece.rangeValue) || isOnLastCharacter(of: piece.rangeValue, clickedPoint, insertionIndex: characterIndex)
         }
         guard !isOnSelection else { return }
-        setSelectedRange(NSRange(location: characterIndex, length: 0))
+        whileClicking(at: clickedPoint) { setSelectedRange(NSRange(location: characterIndex, length: 0)) }
     }
 
     /// Whether a click is on the right half of the last character of `selection`, whose nearest place to insert at is just
@@ -480,20 +482,11 @@ final class MarkdownMacTextView: NSTextView {
 
     override func paste(_ sender: Any?) {
         let pasteboard = pastingPasteboard
+        if pasteboard.types?.isEmpty == false { makeRoomBetweenPictures() }
         if canInsertAttachments, insertAttachments(from: pasteboard, at: selectedRange()) { return }
         // Text plugins may take over (Link or Card makes a card of an address); the text is
         // pasted as usual when none does.
-        // A web address pasted over selected text links the text to it, as in Obsidian.
-        if let pastedText = pasteboard.string(forType: .string), let keyCommandOwner, keyCommandOwner.linkSelectedPieces(to: pastedText, in: self) { return }
-        if selectedRanges.count == 1, selectedRange().length > 0, let pastedText = pasteboard.string(forType: .string),
-           let edit = MarkdownEditing.linkingSelection(to: pastedText, in: string as NSString, selection: selectedRange()) {
-            if shouldChangeText(in: edit.range, replacementString: edit.replacement) {
-                replaceCharacters(in: edit.range, with: edit.replacement)
-                didChangeText()
-                setSelectedRange(edit.selectionAfter)
-            }
-            return
-        }
+        if let pastedText = pasteboard.string(forType: .string), linkSelectedText(to: pastedText) { return }
         if let offerPasteToPlugins, let text = pasteboard.string(forType: .string) {
             let html = pasteboard.string(forType: .html)
             let htmlData = convertsPastedHTML(from: pasteboard) ? pasteboard.data(forType: .html) : nil

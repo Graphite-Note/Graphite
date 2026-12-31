@@ -5,8 +5,8 @@
  * Description: The Mac's note editor: the NSViewRepresentable and its coordinator.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.28
- * Date: 30/12/2026
+ * Version: 0.29
+ * Date: 31/12/2026
  */
 
 #if os(macOS)
@@ -165,6 +165,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         // Turning the Properties view on or off, or a plugin starting to draw code blocks,
         // changes which blocks are rendered, as the configuration can.
         let previousBlockPolicy = coordinator.renderedBlockPolicy
+        let wasLivePreview = coordinator.isLivePreview
         coordinator.environment = environment
         let hasNewConfiguration = coordinator.configuration != configuration
         let hasNewBlockPolicy = coordinator.renderedBlockPolicy != previousBlockPolicy
@@ -175,6 +176,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         if hasNewConfiguration || hasNewBlockPolicy {
             coordinator.restyleEverything(in: textView, forcesBlockScan: coordinator.renderedBlockPolicy != previousBlockPolicy)
             coordinator.keepSelectionOutOfConcealedProperties(in: textView)
+            if !wasLivePreview { coordinator.standBesidePicturesAfterSourceMode(in: textView) }
             if let shownBeforeRestyle, coordinator.pendingJump == nil { coordinator.pendingJump = .keepingShownText(shownBeforeRestyle, .lines) }
         }
         coordinator.hideMarkupLeftShown(in: textView)
@@ -301,6 +303,12 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         var continuedListMarker = ContinuedListMarkerTracking()
         /// The math snippet being filled in (`MathSnippetEditorMac.swift`).
         let mathSnippetTyping = MathSnippetTyping()
+        /// Whether the note has the keyboard; markup is revealed only then, see `followKeyboardFocus`.
+        private(set) var isEditing = false {
+            didSet { revealMarkupWhileEditing() }
+        }
+        /// The gap beside the photos of a line the cursor stands in (`NativeMarkdownEditorPictureGridCaret.swift`).
+        let pictureGridCaret = PictureGridCaret()
 
         init(session: MarkdownSession, configuration: EditorConfiguration) {
             self.session = session
@@ -458,10 +466,12 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                 self.session.blockViews.releaseTableCellCommands()
                 self.actions.beginEditing?()
                 self.followKeyboardFocus(true, in: textView)
+                self.pictureGridCaret.drawnCursor.followKeyboard()
             }
             textView.didResignFirstResponder = { [weak self, weak textView] in
                 guard let self, let textView else { return }
                 self.followKeyboardFocus(false, in: textView)
+                self.pictureGridCaret.drawnCursor.isHidden = true
                 self.closeCompletion()
             }
             connectClicksFindAndFolds(of: textView)
@@ -590,8 +600,17 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             // An edit moves the text again, so the blocks get a fresh set of placement passes.
             placementRetries.reset()
             blockHandles.hide()
+            // What Graphite changes itself moves the cursor once it is done (`keepingCursorBesidePictures`).
+            // Nor is an Undo or a Redo done here yet (`takeInHistoryStepBesidePictures`).
+            let isMadeByPerson = !isChangingTextItself && !isChangingHistory(of: textView)
+            let reachesPictures = isMadeByPerson && holdGapOfPicturesReached(byEditIn: textView)
             settleTextChange(in: textView)
             publish(textView)
+            if reachesPictures, let held = pictureGridCaret.held {
+                standBetweenPictures(in: held.gap, at: held.location, of: textView)
+            } else if isMadeByPerson {
+                followTextChangeBetweenPictures(in: textView)
+            }
             if textView.window?.isKeyWindow == true { actions.textDidChange?() }
             updateCompletion(in: textView, followsTyping: true)
         }
@@ -602,8 +621,10 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             // Left for the reading view, which is not there yet, the editor is still the page on screen: a table whose
             // source shows would be drawn again as a table, and move the text, for the last frames of it.
             hidesMarkupOnceLeft = !hasKeyboardFocus && session.viewArrival.isEditorLeaving
-            guard !hidesMarkupOnceLeft, styling.revealsMarkupAtSelection != hasKeyboardFocus else { return }
-            styling.revealsMarkupAtSelection = hasKeyboardFocus
+            guard !hidesMarkupOnceLeft, isEditing != hasKeyboardFocus else { return }
+            isEditing = hasKeyboardFocus
+            pictureGridCaret.sourceLine = nil
+            if hasKeyboardFocus { standBesidePicturesIfReached(in: textView) } else { leavePictureGap() }
             if styling.restyleRevealedMarkup(in: textView) { keepHeldShownText(in: textView) }
         }
 
@@ -616,6 +637,11 @@ struct NativeMarkdownEditor: NSViewRepresentable {
 
         func textViewDidChangeSelection(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
+            followChangedSelection(in: textView)
+        }
+
+        func followChangedSelection(in textView: NSTextView) {
+            followSelectionBetweenPictures(in: textView)
             session.selection = textView.selectedRange()
             lastSelectionLocation = textView.selectedRange().location
             concealPropertiesSourceIfLeft(in: textView)
@@ -642,13 +668,15 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                 guard let self, let textView, !textView.hasMarkedText(), let textStorage = textView.textStorage,
                       let edit = self.styling.codeFormattingEdit(afterSelectionChangeIn: textView, editingEnded: editingEnded),
                       NSMaxRange(edit.range) <= textStorage.length else { return }
-                textView.breakUndoCoalescing()
-                self.isApplyingOwnEdit = true
-                defer { self.isApplyingOwnEdit = false }
-                guard textView.shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
-                textStorage.replaceCharacters(in: edit.range, with: edit.replacement)
-                textView.didChangeText()
-                if NSMaxRange(edit.selectionAfter) <= textStorage.length { textView.setSelectedRange(edit.selectionAfter) }
+                self.keepingCursorBesidePictures(in: textView) {
+                    textView.breakUndoCoalescing()
+                    self.isApplyingOwnEdit = true
+                    defer { self.isApplyingOwnEdit = false }
+                    guard textView.shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
+                    textStorage.replaceCharacters(in: edit.range, with: edit.replacement)
+                    textView.didChangeText()
+                    if NSMaxRange(edit.selectionAfter) <= textStorage.length { textView.setSelectedRange(edit.selectionAfter) }
+                }
             }
         }
 
@@ -686,11 +714,13 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                 recordEditAboutToBeMade(replacing: affectedCharRange, in: textView)
                 return true
             }
+            let isReplacingFoundText = (textView as? MarkdownMacTextView)?.isReplacingFoundText == true
+            if !isReplacingFoundText, !isMakingCommandEdit,
+               let answer = answerToChangeBetweenPictures(replacing: affectedCharRange, with: replacementString, in: textView) { return answer }
             let propertiesEntry = concealedPropertiesEntry(in: textView)
             if let propertiesEntry,
                NativeMarkdownEditor.cutsIntoRenderedProperties(affectedCharRange, propertiesEnd: NSMaxRange(propertiesEntry.range)) { return false }
             // Characters only, not an attribute change; and the note's own typing, not the find bar's replace.
-            let isReplacingFoundText = (textView as? MarkdownMacTextView)?.isReplacingFoundText == true
             if let replacementString, !isMakingCommandEdit, !isReplacingFoundText, actions.mathSnippets != nil,
                typeMathSnippet(replacing: affectedCharRange, with: replacementString, in: textView) { return false }
             if !isMakingCommandEdit, !isReplacingFoundText, let replacementString, !textView.hasMarkedText(), textView.window?.firstResponder === textView,
@@ -760,6 +790,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         /// block goes where its request points now, past the note's changes since.
         func apply(_ insertion: EditorInsertion, to textView: NSTextView) {
             appliedInsertionIdentifier = insertion.id
+            leavePictureGap()
             isApplyingOwnEdit = true
             defer { isApplyingOwnEdit = false }
             let source = currentSource(of: textView)
@@ -782,6 +813,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             if let pendingRequest {
                 pendingInsertionRequests.placeRemainingItems(of: pendingRequest, after: NSMaxRange(insertedRange), at: textState.history.revision)
             }
+            standBelowInsertedPictures(in: textView)
             restyleEverything(in: textView)
             publish(textView)
             session.markInsertionApplied(insertion)
@@ -821,6 +853,10 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         /// Puts a new text in place by replacing only what differs, as an undoable edit:
         /// setting the whole text would leave the undo history pointing at older text.
         func replaceText(with newText: String, in textView: NSTextView) {
+            keepingCursorBesidePictures(in: textView) { replaceDifference(to: newText, in: textView) }
+        }
+
+        private func replaceDifference(to newText: String, in textView: NSTextView) {
             guard let textStorage = textView.textStorage else { return }
             let oldSource = NSString(string: textStorage.string)
             let newSource = newText as NSString
@@ -923,9 +959,15 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                   let writingPlace = place(currentSource(of: textView), entry.range) else { return }
             textView.window?.makeFirstResponder(textView)
             switch writingPlace {
-            // The Mac draws no grid of photos, whose gaps the iPhone's cursor stands in.
-            case .caret(let location), .gap(_, let location): textView.setSelectedRange(NSRange(location: location, length: 0))
-            case .newLine(let edit): perform(edit, in: textView)
+            case .caret(let location):
+                leavePictureGap()
+                showSourceOfPictures(at: location, in: textView)
+                textView.setSelectedRange(NSRange(location: location, length: 0))
+                followChangedSelection(in: textView)
+            case .gap(let gap, let location): standBetweenPictures(in: gap, at: location, of: textView, keepsCursorInSight: false)
+            case .newLine(let edit):
+                leavePictureGap()
+                makeRoom(edit, in: textView)
             }
         }
 
@@ -946,6 +988,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         func placeBlockViews(in textView: NSTextView) {
             guard let environment, rendersBlocks, let textContainer = textView.textContainer, let textLayoutManager = textView.textLayoutManager,
                   textView.renderedBlockColumnWidth > 0 else {
+                if !rendersBlocks { leavePictureGap() }
                 renderedBlocks.removeAllViews()
                 return
             }
@@ -971,6 +1014,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             if let displayScale = textView.window?.backingScaleFactor { styling.preparePictures(in: textView, displayScale: displayScale) }
             // A height measured at a new width, or by another editor, is reserved in the text first.
             styling.restyleLater(placement.entriesToRestyle, in: textView)
+            showPictureGridCaret(in: textView)
             // A block still without its view, or a view that moved, is placed again, as on the iPad.
             let isSettled = placementRetries.follow(placement) { [weak self, weak textView] in
                 guard let self, let textView else { return }
@@ -1105,45 +1149,11 @@ struct NativeMarkdownEditor: NSViewRepresentable {
             textView.scrollRangeToVisible(textView.selectedRange())
         }
 
-        // MARK: Drawn replacements and tasks
+        // MARK: Drawn replacements
 
         nonisolated func textLayoutManager(_ textLayoutManager: NSTextLayoutManager, textLayoutFragmentFor location: NSTextLocation,
                                            in textElement: NSTextElement) -> NSTextLayoutFragment {
             ConcealedReplacementLayoutFragment(textElement: textElement, countedIn: paragraphsBelowTheScreen)
-        }
-
-        /// Checks or unchecks the drawn task box at a clicked character, through the text view
-        /// so it can be undone. On the selection's lines the box shows as `[ ]`, and a click
-        /// there places the cursor.
-        func toggleTask(atCharacter characterIndex: Int, in textView: NSTextView) -> Bool {
-            guard let checkboxRange = taskCheckbox(atCharacter: characterIndex, in: textView), let textStorage = textView.textStorage else { return false }
-            let source = currentSource(of: textView)
-            let stateRange = NSRange(location: checkboxRange.location + 1, length: 1)
-            guard NSMaxRange(stateRange) <= source.length else { return false }
-            let newState = source.substring(with: stateRange) == " " ? "x" : " "
-            let edit = MarkdownTextEdit(range: stateRange, replacement: newState, selectionAfter: textView.selectedRange()).addingNextOccurrences(in: source)
-            isMakingCommandEdit = true
-            defer { isMakingCommandEdit = false }
-            // The cursor stays where the person writes, also in an Undo of the tick.
-            MacEditorUndoSelection.recording(in: textView, undoManager: noteUndoManager, editedRange: edit.range) {
-                guard textView.shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return false }
-                textStorage.replaceCharacters(in: edit.range, with: edit.replacement)
-                textView.didChangeText()
-                if NSMaxRange(edit.selectionAfter) <= textStorage.length { textView.setSelectedRange(edit.selectionAfter) }
-                return true
-            }
-            return true
-        }
-
-        /// The drawn task box at a character. On the selection's lines the box shows as `[ ]`,
-        /// and a click there places the cursor.
-        func taskCheckbox(atCharacter characterIndex: Int, in textView: NSTextView) -> NSRange? {
-            guard configuration.mode == .livePreview, !textState.cachesDescribeOldText, !textView.hasMarkedText() else { return nil }
-            let source = currentSource(of: textView)
-            guard characterIndex <= source.length else { return nil }
-            let lineRange = source.lineRange(for: NSRange(location: characterIndex, length: 0))
-            if let revealedMarkup, revealedMarkup.showsLineMarker(at: lineRange.location) { return nil }
-            return LivePreviewTapTargets.taskCheckboxRange(at: characterIndex, in: source)
         }
 
         // MARK: Suggestions
@@ -1247,6 +1257,7 @@ struct NativeMarkdownEditor: NSViewRepresentable {
         /// editor does not run from the keyboard.
         func runKeyCommand(_ command: EditorCommand, in textView: NSTextView) -> Bool {
             if actions.mathSnippets != nil, pressMathSnippetKey(of: command, in: textView) { return true }
+            if runBetweenPictures(command, in: textView) { return true }
             switch command {
             case .find, .findAndReplace:
                 let finderAction: NSTextFinder.Action = if case .find = command { .showFindInterface } else { .showReplaceInterface }
