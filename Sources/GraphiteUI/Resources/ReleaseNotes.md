@@ -2,6 +2,11 @@
 
 ## 1.0.3
 
+### 2026-12-31 07:20
+
+- Changed: Exporting a long note to PDF is quicker.
+- Changed [Mac]: A note opened in a new window or on the other side shows sooner, without an empty page first.
+
 ### 2026-12-31 05:30
 
 - Changed: Another vault fades in, and a property's tags and items move into place when one is added or removed.
