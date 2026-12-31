@@ -6,8 +6,8 @@
  *              view, and moves, resizes by its corners and deletes a placed signature, each one step of the history.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 24/12/2026
+ * Version: 0.4
+ * Date: 31/12/2026
  */
 
 #if os(macOS)
@@ -222,9 +222,10 @@ final class MacPDFSignatureTool: NSObject {
         guard let pdfView, let ink = pageInk(on: page) else { return nil }
         let reach = Self.reachPoints / max(pdfView.scaleFactor, 0.01)
         guard let index = PDFPointerInk.indicesOfStrokes(in: ink.drawing, touching: point, reach: reach).first else { return nil }
-        let creationDate = ink.drawing.strokes[index].path.creationDate
-        let strokes = PDFSignatureInk.indicesOfStrokes(createdAt: creationDate, in: ink.drawing).map { strokeIndex in ink.drawing.strokes[strokeIndex] }
-        return ImportedInkRecognition.areImported(strokes) ? nil : creationDate
+        let strokes = ink.drawing.strokes // Read once: PencilKit makes the whole list again at each read.
+        let creationDate = strokes[index].path.creationDate
+        let placement = PDFSignatureInk.indicesOfStrokes(createdAt: creationDate, in: ink.drawing).map { strokeIndex in strokes[strokeIndex] }
+        return ImportedInkRecognition.areImported(placement) ? nil : creationDate
     }
 
     /// The page's ink, or nil when its record cannot be read: then no placement is on it to select.
