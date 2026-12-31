@@ -2,6 +2,10 @@
 
 ## 1.0.3
 
+### 2026-12-31 09:20
+
+- Fixed [iPad]: A note open on both sides of a split has one Undo: it takes back the last change, whichever side made it.
+
 ### 2026-12-31 08:30
 
 - Fixed [Mac]: When Graphite starts, the text of the note that was open no longer moves down as its pictures are found.
