@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2026-12-31 13:25
+
+- Changed: Renaming a property in the whole vault, and moving or renaming a note that many others link to, is much quicker.
+- Changed: Share shows its choices at once, also while a PDF with new ink is still being saved.
+- Changed: Importing several files at once is quicker.
+
 ### 2026-12-31 11:15
 
 - Changed [iPad, iPhone]: Scanning a document of several pages is done sooner.
