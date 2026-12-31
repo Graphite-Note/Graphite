@@ -6,8 +6,8 @@
  *              simulator's screen is recorded from outside, and rehearses steps given one at a time.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 31/12/2026
  */
 
 #if os(iOS)
@@ -111,24 +111,6 @@ final class GuideVideosHostedTests: XCTestCase {
         try await waitUntil("the recording of \(topic) has \(phase == "begin" ? "started" : "stopped")", timeoutSeconds: 60) {
             FileManager.default.fileExists(atPath: marks.path + ".\(phase)-\(topic)")
         }
-    }
-}
-
-/// A text file the test adds lines to for the script outside.
-@MainActor
-private struct GuideVideoLog {
-    let path: String
-
-    init(path: String) {
-        self.path = path
-        if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
-    }
-
-    func append(_ text: String) throws {
-        let handle = try FileHandle(forWritingTo: URL(fileURLWithPath: path))
-        defer { try? handle.close() } // The text is written; a file that will not close loses nothing.
-        try handle.seekToEnd()
-        try handle.write(contentsOf: Data(text.utf8))
     }
 }
 #endif

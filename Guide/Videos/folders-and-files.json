@@ -59,5 +59,33 @@
    {"tap": {"label": "Undo"}, "say": "Changed your mind? Tap Undo"},
    {"wait": 2.4, "say": "Nothing is ever lost by tidying"}
   ]
+ },
+ "mac": {
+  "opens": "My first note.md",
+  "notes": {"My first note.md": "# My first note\n\nShopping for Sunday: flour, eggs and blueberries\n"},
+  "steps": [
+   {"wait": 1.2, "say": "Let's tidy up"},
+   {"key": "command+shift+n", "say": "Press ⇧⌘N for a new folder"},
+   {"wait": 1.2},
+   {"type": "My notes", "say": "Give it a name"},
+   {"wait": 0.5},
+   {"key": "return"},
+   {"wait": 1.2},
+   {"tap": {"label": "My first note"}, "say": "Click the note you want to move"},
+   {"wait": 1},
+   {"key": "command+shift+p", "say": "Right-click it for Move to…, or press ⇧⌘P"},
+   {"wait": 0.9},
+   {"type": "move file"},
+   {"wait": 1},
+   {"key": "return"},
+   {"wait": 1.4},
+   {"type": "my no", "say": "Find its new folder"},
+   {"wait": 0.8},
+   {"tap": {"reads": "My notes", "within": [0.3, 0.2, 0.75, 0.95]}, "say": "Click it"},
+   {"wait": 2},
+   {"key": "command+z", "say": "Changed your mind? Press ⌘Z"},
+   {"wait": 2.4},
+   {"wait": 1.2, "say": "Nothing is ever lost by tidying"}
+  ]
  }
 }

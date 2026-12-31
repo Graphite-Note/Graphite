@@ -44,5 +44,26 @@
    {"tap": {"label": "Live Preview"}},
    {"wait": 1.8, "say": "Tap a picture to see it large"}
   ]
+ },
+ "mac": {
+  "opens": "Breakfast.md",
+  "notes": {"Breakfast.md": "# Breakfast\n\nSunday, for two:\n\nWith blueberries on top.\n"},
+  "preparation": [
+   {"copy": "Attachments/Pancakes.png"}
+  ],
+  "steps": [
+   {"wait": 1},
+   {"tap": {"text": "for two:", "edge": "end"}, "say": "Click where the picture should go"},
+   {"key": "return"},
+   {"wait": 0.6},
+   {"key": "command+v", "say": "Drag a picture in, or paste one with ⌘V"},
+   {"wait": 2.2},
+   {"drag": [{"point": [0.9085, 0.794]}, {"point": [0.7, 0.6]}], "seconds": 1, "say": "Too big? Drag its corner"},
+   {"wait": 1.4},
+   {"tap": {"label": "Source"}, "say": "The number is its width"},
+   {"wait": 2},
+   {"tap": {"label": "Live Preview"}},
+   {"wait": 2, "say": "Smaller picture, same file"}
+  ]
  }
 }

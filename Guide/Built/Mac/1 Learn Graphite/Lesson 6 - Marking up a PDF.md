@@ -1,5 +1,7 @@
 # Lesson 6: Marking up a PDF
 
+<iframe title="Marking up a PDF" src="https://graphite-note.github.io/GuideVideos/marking-up-a-pdf/mac.html" width="1280" style="aspect-ratio: 1280 / 984; border-radius: 12px"></iframe>
+
 Open this one: [[Week 1 slides.pdf]]. Now choose View › **Show Markup Toolbar**, and a row of tools appears above the page.
 
 ![[Mac - The markup buttons.jpg|560]]

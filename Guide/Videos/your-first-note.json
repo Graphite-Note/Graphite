@@ -47,5 +47,27 @@
    {"tap": {"label": "My first note"}, "say": "Come back: it's all still there"},
    {"wait": 2.2}
   ]
+ },
+ "mac": {
+  "opens": "Start here.md",
+  "steps": [
+   {"wait": 1.2, "say": "Let's make a note"},
+   {"key": "command+n", "say": "Press ⌘N, or click New Note in the toolbar"},
+   {"wait": 1.4},
+   {"type": "My first note", "say": "Give it a name"},
+   {"wait": 0.5},
+   {"key": "return", "say": "Press Return"},
+   {"wait": 1},
+   {"tap": {"point": [0.62, 0.4]}, "say": "Click the page"},
+   {"wait": 0.8},
+   {"type": "Shopping for Sunday:", "say": "And write whatever you like"},
+   {"key": "return"},
+   {"type": "flour, eggs and blueberries"},
+   {"wait": 1.4},
+   {"tap": {"label": "Start here"}, "say": "No Save button. Go and read something else"},
+   {"wait": 1.8},
+   {"tap": {"label": "My first note"}, "say": "Come back: it's all still there"},
+   {"wait": 2.2}
+  ]
  }
 }

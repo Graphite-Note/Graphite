@@ -33,5 +33,33 @@
    {"tap": {"label": "Create"}, "say": "Tap Create"},
    {"wait": 3, "say": "All yours. Write something!"}
   ]
+ },
+ "mac": {
+  "opens": "Start here.md",
+  "steps": [
+   {"wait": 1.4, "say": "A vault is one folder for all your notes"},
+   {"key": "command+shift+p", "say": "Click the vault's name, below, or press ⇧⌘P"},
+   {"wait": 1},
+   {"type": "another vault"},
+   {"wait": 1},
+   {"key": "return"},
+   {"wait": 1.8},
+   {"tap": {"reads": "Create New Vault", "within": [0.3, 0.2, 0.75, 0.75]}, "say": "Create New Vault"},
+   {"wait": 1.4},
+   {"type": "Notes", "say": "Give it a name"},
+   {"wait": 1},
+   {"tap": {"reads": "Create", "occurrence": -1}, "say": "Click Create"},
+   {"wait": 3, "say": "All yours. Write something!"},
+   {"key": "command+shift+p", "say": "To come back to the guide, the same way"},
+   {"wait": 0.8},
+   {"type": "another vault"},
+   {"wait": 0.6},
+   {"key": "return"},
+   {"wait": 1.4},
+   {"tap": {"reads": "Graphite Guide", "within": [0.3, 0.2, 0.75, 0.75]}, "say": "Pick it in the list"},
+   {"wait": 0.6},
+   {"scroll": {"point": [0.14, 0.4]}, "points": -2000, "seconds": 0.5, "say": "And you're back"},
+   {"wait": 1.4}
+  ]
  }
 }

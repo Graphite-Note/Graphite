@@ -298,10 +298,10 @@ def write_page(site, clip):
 
 # Checks -----------------------------------------------------------------------------------------------------------------
 
-STEP_ACTIONS = {"tap", "doubleTap", "hold", "drag", "type", "key", "wait", "waitFor", "draw", "open", "cursorAfter"}
+STEP_ACTIONS = {"tap", "doubleTap", "hold", "drag", "scroll", "copy", "type", "key", "wait", "waitFor", "draw", "open", "cursorAfter"}
 # A line that is read at a glance while the picture moves.
 MAXIMUM_WORDS_LENGTH = 60
-STEP_DETAILS = {"seconds", "restSeconds", "say", "closer"}
+STEP_DETAILS = {"seconds", "restSeconds", "points", "say", "closer"}
 
 
 def scene_problems(root=REPOSITORY_ROOT):

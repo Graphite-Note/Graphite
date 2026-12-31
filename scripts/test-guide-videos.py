@@ -229,6 +229,31 @@ class GuideVideosTests(unittest.TestCase):
         self.assertAlmostEqual(self.dark_share(1.9) / whole, 2.25, delta=0.2)
         self.assertAlmostEqual(self.dark_share(videos.read_manifest(self.site)[0]["seconds"] - 0.3) / whole, 1, delta=0.05)
 
+    def test_the_macs_pointer_is_drawn_where_the_recorder_noted_it(self):
+        record(self.recording, box_x=40)
+        scene = videos.scenes()["your-first-note"]
+        scene["mac"] = {"steps": [{"wait": 1, "say": "Let's make a note"}, {"tap": {"label": "New Note"}}, {"wait": 1}]}
+        self.write("Guide/Videos/your-first-note.json", json.dumps(scene))
+        times = os.path.join(self.folder.name, "times.json")
+        with open(times, "w", encoding="utf-8") as handle:
+            json.dump({"width": 1210, "height": 834, "steps": [{"step": 0, "seconds": 0}, {"step": 1, "seconds": 1}, {"step": 2, "seconds": 3}],
+                       "touches": [{"step": 1, "seconds": 2, "x": 900, "y": 600}],
+                       # A rest is noted once: the pointer stays at the first place until the second's own time.
+                       "pointer": [{"step": 0, "seconds": 0, "x": 1000, "y": 300}, {"step": 1, "seconds": 1.95, "x": 900, "y": 600}]}, handle)
+        videos.make_clip(self.site, "your-first-note", "mac", self.recording, "a" * 40, times=times)
+        self.assertEqual(videos.clip_problems(self.site), [])
+
+        def darkest(second, x, y):
+            across = 1280 / 1210
+            data = videos.run(["ffmpeg", "-loglevel", "error", "-ss", str(second), "-i", videos.clip_file(self.site, "your-first-note", "mac", "mp4"),
+                               "-frames:v", "1", "-vf", f"crop=30:30:{int(x * across)}:{int(y * across)},format=gray", "-f", "rawvideo", "-"])
+            return min(data)
+        # The clip leaves out the recording's first 0.35 seconds.
+        self.assertLess(darkest(1.2, 1000, 300), 60)
+        self.assertGreater(darkest(1.2, 900, 600), 150)
+        self.assertLess(darkest(3, 900, 600), 60)
+        self.assertGreater(darkest(3, 1000, 300), 150)
+
     def test_words_longer_than_a_line_are_refused(self):
         scene = videos.scenes()["your-first-note"]
         scene["ipad"]["steps"] = [{"tap": {"label": "New"}, "say": "word " * 13}, {"wait": 1, "say": ""}]
