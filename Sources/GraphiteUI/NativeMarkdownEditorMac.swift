@@ -1011,7 +1011,9 @@ struct NativeMarkdownEditor: NSViewRepresentable {
                 return
             }
             renderedBlocks.detachViews(except: placement.keysInUse, entries: textState.blockEntries)
-            if let displayScale = textView.window?.backingScaleFactor { styling.preparePictures(in: textView, displayScale: displayScale) }
+            if let displayScale = textView.window?.backingScaleFactor {
+                styling.preparePictures(in: textView, at: .init(displayScale: displayScale, device: .mac))
+            }
             // A height measured at a new width, or by another editor, is reserved in the text first.
             styling.restyleLater(placement.entriesToRestyle, in: textView)
             showPictureGridCaret(in: textView)

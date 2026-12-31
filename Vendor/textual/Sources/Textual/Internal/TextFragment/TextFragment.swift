@@ -30,6 +30,8 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
   // Graphite patch: a table cell gives its own width, which its attachments fit instead of
   // the width of the whole text container.
   @Environment(\.attachmentContainerWidth) private var attachmentContainerWidth
+  // Graphite patch 71: the width the attachments are sized for until the container's is known.
+  @Environment(\.expectedTextWidth) private var expectedTextWidth
   // Graphite patch 67: the cell of a big table the text is in, which its layout then tells.
   @Environment(\.placeInBigTable) private var placeInBigTable
   // Graphite patch: the text is built in the update that first shows the fragment, kept in a
@@ -46,9 +48,8 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
   var body: some View {
     let textBuilder = builderHolder.builder(
       for: content,
-      attachmentProposal: attachmentContainerWidth.map { width in
-        ProposedViewSize(width: width, height: nil)
-      } ?? .unspecified,
+      attachmentProposal: ProposedViewSize(
+        width: attachmentContainerWidth ?? builderHolder.containerWidth ?? expectedTextWidth?.width, height: nil),
       environment: textEnvironment
     )
     let attachments = content.attachments()
@@ -73,6 +74,9 @@ extension TextFragment {
   @MainActor final class TextBuilderHolder {
     private(set) var builder: TextBuilder?
     private var builtContent: Content?
+    /// Graphite patch 71: the container's width as last told. New content, as a picture that takes its placeholder's
+    /// place, was sized without it: a photo was as wide as it is decoded, until the next layout.
+    var containerWidth: CGFloat?
 
     func builder(
       for content: Content,
@@ -103,6 +107,7 @@ struct TextFragmentAttachmentSizing<FragmentContent: AttributedStringProtocol>: 
       content
         .onGeometryChange(for: CGSize?.self, of: \.textContainerSize) { size in
           guard let size, attachmentContainerWidth == nil else { return }
+          builderHolder.containerWidth = size.width
           builderHolder.builder?.sizeChanged(size, environment: textEnvironment)
         }
         .onChange(of: attachmentContainerWidth) { _, newWidth in

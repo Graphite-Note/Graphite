@@ -6,7 +6,7 @@
  *              as the note opens, and the pictures the note scrolls to decoded, and the next one's view made, before they come on screen.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
+ * Version: 0.3
  * Date: 31/12/2026
  */
 
@@ -150,14 +150,23 @@ final class LivePreviewPictureLookahead {
 
     private struct Request: Hashable {
         let location: URL
+        let kind: ReadingThumbnailKind
         let pixelWidth: Int?
+    }
+
+    /// Where the pictures are shown, which decides how many pixels they are decoded with.
+    struct Place: Equatable {
+        let displayScale: CGFloat
+        /// How wide a block's view is, which the squares of the phone's grids share; nil where there are none.
+        var blockWidth: CGFloat? = nil
+        let device: SettingsDevice
     }
 
     /// What the pictures next to come were last looked for by: a scroll within one paragraph or photo changes none of it.
     private struct Search: Equatable {
         let blocks: [LivePreviewBlockKey]
         let columnWidth: CGFloat?
-        let displayScale: CGFloat
+        let place: Place
     }
 
     private var decodes: [Request: Task<Void, Never>] = [:]
@@ -184,17 +193,20 @@ final class LivePreviewPictureLookahead {
     /// those of the very next block are decoded, `makeView` is called with it, outside this pass: made as it came on screen,
     /// the view took 10 ms of the frame that lays out and draws the text coming in too.
     func viewportMoved(to viewport: NSRange, in entries: [LivePreviewBlockEntry], shapes: LivePreviewPictureShapes,
-                       environment: LivePreviewEnvironment, displayScale: CGFloat, makeView: (@MainActor (LivePreviewBlockKey) -> Void)? = nil) {
+                       environment: LivePreviewEnvironment, place: Place, makeView: (@MainActor (LivePreviewBlockKey) -> Void)? = nil) {
         guard viewport.location != viewportStart else { return }
         let hasScrolled = viewportStart != nil
         let movesUp = viewportStart.map { previousStart in viewport.location < previousStart } ?? false
         viewportStart = viewport.location
         let blocks = Self.blocksAhead(of: viewport, movingUp: movesUp, in: entries)
-        let search = Search(blocks: blocks.map(\.key), columnWidth: environment.embeddedImageColumnWidth, displayScale: displayScale)
+        let search = Search(blocks: blocks.map(\.key), columnWidth: environment.embeddedImageColumnWidth, place: place)
         guard search != lastSearch else { return }
         let picturesByBlock = blocks.map { entry in
-            LivePreviewPictureShapes.pictureEmbeds(of: entry.block).map { embed in
-                shapes.picture(of: embed).map { picture in (picture, request(for: picture, environment: environment, displayScale: displayScale)) }
+            let tilePixelWidth = Self.tilePixelWidth(of: entry.block, in: place)
+            return LivePreviewPictureShapes.pictureEmbeds(of: entry.block).map { embed in
+                shapes.picture(of: embed).map { picture in
+                    (picture, request(for: picture, environment: environment, displayScale: place.displayScale, tilePixelWidth: tilePixelWidth))
+                }
             }
         }
         let known = picturesByBlock.joined().compactMap { picture in picture }
@@ -214,18 +226,36 @@ final class LivePreviewPictureLookahead {
         Task { [weak self] in self?.makeNextViewOnceDecoded() }
     }
 
-    private func request(for picture: LivePreviewPictureShapes.Picture, environment: LivePreviewEnvironment, displayScale: CGFloat) -> Request {
-        Request(location: picture.location, pixelWidth: EmbeddedImageDisplayWidth.pixelWidth(
+    /// The pixels of a square of the grid the phone draws the block as; nil for a block drawn otherwise.
+    private static func tilePixelWidth(of block: LivePreviewBlock, in place: Place) -> Int? {
+        guard case .imageLine(let pieces) = block.kind, let blockWidth = place.blockWidth,
+              let pictures = LivePreviewImageLineView.gridPictures(in: pieces, on: place.device) else { return nil }
+        return PictureGridLayout.tilePixelWidth(count: pictures.count, width: blockWidth, displayScale: place.displayScale)
+    }
+
+    private func request(for picture: LivePreviewPictureShapes.Picture, environment: LivePreviewEnvironment, displayScale: CGFloat,
+                         tilePixelWidth: Int?) -> Request {
+        if let tilePixelWidth { return Request(location: picture.location, kind: .tile, pixelWidth: tilePixelWidth) }
+        return Request(location: picture.location, kind: .block, pixelWidth: EmbeddedImageDisplayWidth.pixelWidth(
             columnWidth: environment.embeddedImageColumnWidth, displaySize: environment.shownDisplaySize(of: picture.embed), displayScale: displayScale))
     }
 
     /// Decodes the picture unless it is decoded, or being decoded, for that width.
     private func decode(_ picture: LivePreviewPictureShapes.Picture, for request: Request, environment: LivePreviewEnvironment) {
+        if request.kind == .tile {
+            // A tile starts with the picture its embed was found to be.
+            PictureGridFindings.remember(PictureGridPicture(path: picture.path, location: picture.location, version: environment.fileVersion(of: picture.path)),
+                                         for: LivePreviewImageLineView.gridSource(for: picture.embed, in: environment))
+        }
         guard decodes[request] == nil,
-              ReadingImageCache.shared.lastThumbnail(for: picture.location, kind: .block, displayPixelWidth: request.pixelWidth) == nil else { return }
+              ReadingImageCache.shared.lastThumbnail(for: picture.location, kind: request.kind, displayPixelWidth: request.pixelWidth) == nil else { return }
         decodes[request] = Task { [weak self, root = environment.root, note = environment.notePath] in
-            _ = await LivePreviewEmbedImageLocations.lookUpPicture(for: picture.embed, path: picture.path, location: picture.location, in: root,
-                                                                   from: note, displayPixelWidth: request.pixelWidth)
+            if request.kind == .tile {
+                _ = try? await ReadingImageCache.shared.thumbnail(for: picture.location, kind: .tile, displayPixelWidth: request.pixelWidth) // Its tile tells.
+            } else {
+                _ = await LivePreviewEmbedImageLocations.lookUpPicture(for: picture.embed, path: picture.path, location: picture.location, in: root,
+                                                                       from: note, displayPixelWidth: request.pixelWidth)
+            }
             guard !Task.isCancelled else { return }
             self?.decodes[request] = nil
             self?.makeNextViewOnceDecoded()

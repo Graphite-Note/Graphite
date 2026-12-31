@@ -7,7 +7,7 @@
  *              item's bullet or number before them.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
+ * Version: 0.10
  * Date: 31/12/2026
  */
 
@@ -35,9 +35,8 @@ struct LivePreviewImageLineView: View {
     @State private var draggedWidths: [Int: CGFloat] = [:]
 
     var body: some View {
-        if SettingsDevice.current == .phone, let pictures = PictureRows.pictures(in: pieces) {
-            // Several photos on one line are a grid on the phone; a tap on a tile zooms into it.
-            PictureGridView(pictures: pictures.map { embed in gridSource(for: embed) })
+        if let pictures = Self.gridPictures(in: pieces) {
+            PictureGridView(pictures: pictures.map { embed in Self.gridSource(for: embed, in: environment) })
         } else if case .listMarker(let marker)? = pieces.first {
             let startsWithText = self.startsWithText(pieces.dropFirst())
             HStack(alignment: .imageLineFirstRowBottom, spacing: 0) {
@@ -59,8 +58,13 @@ struct LivePreviewImageLineView: View {
         if case .text? = pieces.first { true } else { false }
     }
 
+    /// Several photos on one line are a grid on the phone; a tap on a tile zooms into it. Nil for any other line and device.
+    static func gridPictures(in pieces: [ImageLinePiece], on device: SettingsDevice = .current) -> [EmbedReference]? {
+        device == .phone ? PictureRows.pictures(in: pieces) : nil
+    }
+
     /// A grid tile that looks its embed up in the vault, as the line's embeds do.
-    private func gridSource(for embed: EmbedReference) -> PictureGridTileSource {
+    static func gridSource(for embed: EmbedReference, in environment: LivePreviewEnvironment) -> PictureGridTileSource {
         let note = "\(environment.root.path)-\(environment.notePath?.rawValue ?? "")"
         return .embed(embed, key: "\(note)-\(embed.target)-\(environment.fileVersion(ofEmbedTarget: embed.target))",
                       indexVersion: environment.indexVersion) { [environment] in

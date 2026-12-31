@@ -72,6 +72,10 @@ How to read the figures:
 | Scrolling up through them in Live Preview, frames shown over 25 ms after the one before, load 64 to 221 ([Later](Editor-scrolling-todo.md#later)) | 25 and 28 of 752 | 0 and 0 of 752 |
 | The same, longest main-thread work in one frame | 20 and 25 ms | 12 and 11 ms |
 | The same late frames on an iPhone simulator, one run each | 25 of 528 | 3 of 528 |
+| Scrolling down through lines of two photos in Live Preview, frames with a photo's room still empty, iPhone simulator, one run each ([Later](Editor-scrolling-todo.md#later)) | 54 of 202 | 0 of 202 |
+| The same, peak memory | 199 MB | 83 MB |
+| Scrolling up through lines of two photos in the reading view, jumps of what is on screen, iPad simulator, one run each | 10, up to 1,592 points | none |
+| Scrolling down through the same lines, photos that came after their line was on screen, two runs each | 16 and 12 of 36 | 0 and 2 of 36 |
 | A letter typed in a long note with the same note in Reading beside it, main thread, iPad ([section 22](Snappiness-iPhone-and-iPad-todo.md)) | 22.9 ms | 12.8 ms |
 | Late frames of 480 there | 64 to 70 | 1 to 8 |
 | A letter typed in a long note beside the Links panel, main thread, iPad | 16.2 ms | 14.2 ms |

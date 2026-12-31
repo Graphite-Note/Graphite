@@ -6,7 +6,7 @@
  *              Photos app shows them, each opening the picture when tapped, in the reading view and in Live Preview.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
+ * Version: 0.12
  * Date: 31/12/2026
  */
 
@@ -157,6 +157,16 @@ struct PictureGridLayout: Layout {
         }
     }
 
+    /// Enough pixels for a tile's shorter side whatever its picture's shape.
+    nonisolated static func tilePixelWidth(side: CGFloat, displayScale: CGFloat) -> Int {
+        Int((max(side, 1) * max(displayScale, 1) * 2).rounded(.up))
+    }
+
+    /// The same for the tiles of `count` pictures in a column `width` wide, before they are laid out.
+    nonisolated static func tilePixelWidth(count: Int, width: CGFloat, displayScale: CGFloat) -> Int {
+        tilePixelWidth(side: frames(count: count, width: width).first?.width ?? width, displayScale: displayScale)
+    }
+
     nonisolated static func height(count: Int, width: CGFloat) -> CGFloat {
         frames(count: count, width: width).last.map(\.maxY) ?? 0
     }
@@ -199,8 +209,7 @@ private struct PictureGridTile: View {
         _thumbnail = State(initialValue: picture.flatMap { picture in ReadingImageCache.shared.latestThumbnail(for: picture.location, kind: .tile) })
     }
 
-    /// Enough pixels for the square's shorter side whatever the picture's shape.
-    private var displayPixelWidth: Int { Int((max(side, 1) * max(displayScale, 1) * 2).rounded(.up)) }
+    private var displayPixelWidth: Int { PictureGridLayout.tilePixelWidth(side: side, displayScale: displayScale) }
 
     var body: some View {
         Button(action: open) {

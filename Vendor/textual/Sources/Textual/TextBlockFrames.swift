@@ -96,10 +96,14 @@ extension StructuredText {
     func body(content: Content) -> some View {
       if let receiver, let identity = intent?.identity, let startLine = block.blockStartLine {
         content
-          .onGeometryChange(for: CGRect.self) { geometry in
-            geometry.frame(in: .named(receiver.coordinateSpaceName))
-          } action: { frame in
-            receiver(startLine, identity, .frame(frame, drawsLinesOfText: drawsLinesOfText))
+          // Graphite patch 72: read behind the block, not on it. `onGeometryChange` hides the container values of the view it
+          // is on, so the block stack knew the block's spacing only in a second pass (patch 36).
+          .background {
+            Color.clear.onGeometryChange(for: CGRect.self) { geometry in
+              geometry.frame(in: .named(receiver.coordinateSpaceName))
+            } action: { frame in
+              receiver(startLine, identity, .frame(frame, drawsLinesOfText: drawsLinesOfText))
+            }
           }
           // A view of no size standing on the block's first baseline.
           .background(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline)) {

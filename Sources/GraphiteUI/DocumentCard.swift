@@ -6,8 +6,8 @@
  *              archive): a card with the file's kind, name and size and an Open button, the Markdown left as written.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 30/12/2026
+ * Version: 0.4
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -99,6 +99,7 @@ struct PhoneEmbedBlock: View {
     var body: some View {
         if case .pictureRow(_, let pictures) = block {
             PictureGridView(pictures: pictures.map { picture in .resolved(picture) })
+                .modifier(ReadingPicturesAheadOfBlock(blockIdentifier: block.id))
         } else if case .documentCard(_, let path, let location) = block {
             DocumentCard(path: path, location: location) { navigate(WikiLinkResolver.markdownTarget(for: path), false) }
         }
