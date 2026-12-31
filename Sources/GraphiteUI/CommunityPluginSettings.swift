@@ -5,7 +5,7 @@
  * Description: Settings > Community Plugins: turning plugins on for the vault, installing, browsing and removing them.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.18
+ * Version: 0.19
  * Date: 31/12/2026
  */
 
@@ -447,7 +447,8 @@ struct CommunityPluginBrowser: View {
 /// What Settings says when a plugin starts to run or changes.
 @MainActor enum CommunityPluginTurningOn {
     static func question(naming pluginNames: [String]) -> String {
-        "These plugins are made by other people and have no age rating. They will run now, and can read and change every file in this vault and reach the internet: "
+        "These plugins are made by other people and have no age rating. "
+            + "They will run now, and can read and change every file in this vault and reach the internet: "
             + pluginNames.joined(separator: ", ") + "."
     }
 
