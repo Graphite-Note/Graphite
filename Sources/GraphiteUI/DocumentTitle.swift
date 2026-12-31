@@ -52,8 +52,9 @@ struct DocumentTitle: ViewModifier {
     }
 
     /// The bar names nothing while the note names itself, until that title has scrolled away; the system fades the name in.
+    /// Not with the bars on the side: the name would be a new row over the note, which moves the text under the reader.
     private var compactBarTitle: String {
-        if let titleInBar, let note = noteNamedInItsText, note == openFile, titleInBar.scrolledAwayNote == note { return note.stem }
+        if sideBarsEdge == nil, let titleInBar, let note = noteNamedInItsText, note == openFile, titleInBar.scrolledAwayNote == note { return note.stem }
         return Self.compactTitle(title, openFile: openFile, noteNamedInItsText: noteNamedInItsText, isPhone: SettingsDevice.current == .phone)
     }
     #endif
