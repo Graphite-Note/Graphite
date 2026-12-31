@@ -6,7 +6,7 @@
  *              bottom bar, palettes, sheets and full-screen viewers, and the links the window handles.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.114
+ * Version: 0.115
  * Date: 31/12/2026
  */
 
@@ -590,16 +590,16 @@ struct GraphiteRootView: View {
             workspace.documentsToolbarNewNoteButton(showsNewNote: !isLibraryHomeShown && !focusMode.isActive, creation: $creation)
             ToolbarItemGroup(placement: .navigation) {
                 if focusMode.isActive {
-                    Button("Exit Focus", systemImage: "arrow.down.right.and.arrow.up.left") { toggleFocusMode() }
+                    Button("Exit Focus", toolbarSymbol: "arrow.down.right.and.arrow.up.left") { toggleFocusMode() }
                         .accessibilityIdentifier("workspaceFocusMode")
                         .help("Restore sidebars and tabs")
                         .tint(.primary)
                 } else {
                     Group {
-                        Button("Back", systemImage: "chevron.backward") { Task { await workspace.goBack() } }
+                        Button("Back", toolbarSymbol: "chevron.backward") { Task { await workspace.goBack() } }
                             .help("Back", command: .goBack)
                             .disabled(!workspace.history.canGoBack)
-                        Button("Forward", systemImage: "chevron.forward") { Task { await workspace.goForward() } }
+                        Button("Forward", toolbarSymbol: "chevron.forward") { Task { await workspace.goForward() } }
                             .help("Forward", command: .goForward)
                             .disabled(!workspace.history.canGoForward)
                     }

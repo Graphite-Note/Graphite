@@ -7,8 +7,8 @@
  *              and the pane's part that adds the row and serves the menu bar.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 16/11/2026
+ * Version: 0.7
+ * Date: 31/12/2026
  */
 
 #if os(macOS)
@@ -25,10 +25,10 @@ struct PDFMarkupToolbarButton: View {
     let isProtected: Bool
 
     var body: some View {
-        Button(toolbar.isRowShown ? "Hide Markup Toolbar" : "Show Markup Toolbar", systemImage: "pencil.tip.crop.circle") {
+        Button(toolbar.isRowShown ? "Hide Markup Toolbar" : "Show Markup Toolbar",
+               toolbarSymbol: toolbar.isRowShown ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle") {
             toolbar.toggleRow()
         }
-        .symbolVariant(toolbar.isRowShown ? .fill : .none)
         .disabled(isProtected)
         .help(isProtected ? "This PDF is protected or signed, so it can't be marked up." : toolbar.isRowShown ? "Hide Markup Toolbar" : "Show Markup Toolbar")
     }
