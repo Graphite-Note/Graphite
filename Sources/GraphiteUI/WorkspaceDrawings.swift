@@ -32,7 +32,7 @@ extension WorkspaceModel {
         do {
             let location = try path.url(in: root)
             let drawing = try await DrawingFileService(writer: store.writer).openForEditing(location)
-            drawingBeingEdited.sourceFrame = DrawingZoom.frameOnScreen(ofPictureAt: path)
+            drawingBeingEdited.takeSource(DrawingZoom.placeOnScreen(ofPictureAt: path))
             drawingBeingEdited.request = DrawingEditorRequest(
                 target: .existingDrawing(path: path, location: location, revision: drawing.revision),
                 title: path.name, initialStrokeData: drawing.payload.strokes, canvasWidth: drawing.payload.width,

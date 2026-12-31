@@ -26,6 +26,16 @@ final class FileListPagePictures {
         picturesByDepth[depth] = picture
         return picture
     }
+
+    func removeAll() { picturesByDepth = [:] }
+
+    /// Lets go of what is no longer behind the page in front, and of the depths a jump passed over, whose pictures show
+    /// pages from an earlier visit.
+    func drop(after previousDepth: Int, movingTo depth: Int) {
+        for keptDepth in Array(picturesByDepth.keys) where keptDepth >= depth || (depth > previousDepth && keptDepth > previousDepth) {
+            picturesByDepth[keptDepth] = nil
+        }
+    }
 }
 
 /// Placed (invisibly) behind a phone's list, over the files too: takes a picture of the page as a deeper one is chosen,
@@ -50,6 +60,8 @@ struct FileListPagePictureTaker: UIViewRepresentable {
         /// SwiftUI has not drawn the change yet, so what is on screen is the page being left.
         func update(depth: Int, pictures: FileListPagePictures) {
             defer { shownDepth = depth }
+            // Going back keeps the picture the swipe is still showing: it is held by the slide itself.
+            if let shownDepth, depth != shownDepth { pictures.drop(after: shownDepth, movingTo: depth) }
             guard let shownDepth, depth > shownDepth, let screen = enclosingListScreen(), screen.view.window != nil,
                   let picture = screen.view.snapshotView(afterScreenUpdates: false) else { return }
             pictures.picture(atDepth: shownDepth).keep(picture, takenIn: screen.view.traitCollection)
@@ -115,6 +127,8 @@ final class FileListPageBackSwipeView: UIView, UIGestureRecognizerDelegate {
         edgePan.edges = .left
         edgePan.delegate = self
         edgePan.addTarget(self, action: #selector(edgePanned(_:)))
+        NotificationCenter.default.addObserver(self, selector: #selector(dropPictures), name: UIApplication.didReceiveMemoryWarningNotification,
+                                               object: nil)
     }
 
     @available(*, unavailable)
@@ -132,6 +146,8 @@ final class FileListPageBackSwipeView: UIView, UIGestureRecognizerDelegate {
         slide?.remove()
         slide = nil
     }
+
+    @objc private func dropPictures() { pictures?.removeAll() }
 
     // MARK: The swipe
 

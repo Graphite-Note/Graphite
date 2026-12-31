@@ -102,7 +102,9 @@ enum KeyboardPanelMotion {
     }
 
     static func lower(_ panel: UIView, completion: @escaping () -> Void) {
-        UIView.animate(GraphiteMotion.spring(for: .control), changes: { place(panel, isShown: false) }, completion: completion)
+        let arrive = SpringArrival.once(completion)
+        SpringArrival.whenSettled(.control, arrive)
+        UIView.animate(GraphiteMotion.spring(for: .control), changes: { place(panel, isShown: false) }, completion: arrive)
     }
 
     static func settle(_ panel: UIView) {

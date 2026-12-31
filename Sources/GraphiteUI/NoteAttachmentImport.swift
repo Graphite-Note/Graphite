@@ -27,7 +27,7 @@ struct NoteAttachmentImport: ViewModifier {
     /// Copies a picked file into the attachment folder and embeds it at the cursor; true once copied.
     let importFile: @MainActor (URL) async -> Bool
     /// Saves a scan as a PDF attachment, embedded at the cursor.
-    let saveScan: @MainActor (ScannedDocumentPDF, Date) async -> Void
+    let saveScan: @MainActor (ScannedDocumentPDF, Date) async -> Bool
     let reportError: @MainActor (any Error) -> Void
     let reportMessage: @MainActor (String) -> Void
     /// Saves several pictures as attachments of the note, embedded on one line at the cursor (the phone's grid,

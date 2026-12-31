@@ -44,7 +44,7 @@ struct VaultTagsList: View {
                 }
             }
             if !overview.hasLoadedTags {
-                ProgressView().frame(maxWidth: .infinity)
+                ProgressView().frame(maxWidth: .infinity).appearsAfterDelay()
             } else if overview.tagCounts.isEmpty && workspace.indexScan.isIndexUsable {
                 Text("No tags in this vault yet. Write #tag in a note, or add it to the note's tags property.")
                     .foregroundStyle(GraphiteChrome.explanatoryText).wrappingInList()

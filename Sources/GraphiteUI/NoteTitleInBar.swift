@@ -36,6 +36,13 @@ final class NoteTitleInBar {
         readingTitleBottoms[note] = bottom
     }
 
+    /// The reading view's note was renamed or moved: its title is where it was.
+    func renameReading(from earlierNote: VaultPath, to note: VaultPath) {
+        guard readingTitleBottoms[note] == nil, let titleBottom = readingTitleBottoms.removeValue(forKey: earlierNote) else { return }
+        readingTitleBottoms[note] = titleBottom
+        if scrolledAwayNote == earlierNote { scrolledAwayNote = note }
+    }
+
     /// The reading view of `note` has scrolled to `visibleTop`; nothing is known before its title is laid out.
     func followReading(note: VaultPath, visibleTop: CGFloat) {
         guard let titleBottom = readingTitleBottoms[note] else { return }

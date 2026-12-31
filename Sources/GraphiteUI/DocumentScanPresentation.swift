@@ -7,7 +7,7 @@ import GraphiteApple
 struct DocumentScanPresentation: ViewModifier {
     @Binding var isPresented: Bool
     let processing: DocumentScanProcessing
-    let save: @MainActor (ScannedDocumentPDF, Date) async -> Void
+    let save: @MainActor (ScannedDocumentPDF, Date) async -> Bool
     let report: @MainActor (String) -> Void
 
     func body(content: Content) -> some View {
@@ -40,7 +40,7 @@ struct DocumentScanPresentation: ViewModifier {
 /// the cursor, with a cover over the note while the PDF is made.
 struct NoteDocumentScanPresentation: ViewModifier {
     @Binding var isPresented: Bool
-    let save: @MainActor (ScannedDocumentPDF, Date) async -> Void
+    let save: @MainActor (ScannedDocumentPDF, Date) async -> Bool
     let report: @MainActor (String) -> Void
     @State private var processing = DocumentScanProcessing(wordRecognizer: .onDevice)
 

@@ -50,7 +50,9 @@ struct PropertyItems: View {
     }
 
     var body: some View {
-        ForEach(Array(items.enumerated()), id: \.offset) { itemIndex, item in
+        ForEach(Self.identified(items)) { shown in
+            let itemIndex = shown.index
+            let item = shown.item
             // Each item's × shows whenever the note can be changed, on the Mac too: shown only under the pointer, its
             // room stayed empty, so a chip's words sat left of its middle (2026-12-14). A read-only chip has no room for it.
             if style == .plain, Self.linkTarget(in: item) != nil || PropertyTextLinks.containsLink(item) {
@@ -74,7 +76,25 @@ struct PropertyItems: View {
                 .background(style == .tags ? AnyShapeStyle(.tint.opacity(Self.tagFillOpacity)) : AnyShapeStyle(Color.secondary.opacity(0.16)),
                             in: Capsule())
                 .contextMenu { if style == .tags { tagMenu(for: itemIndex, item: item) } }
+                .transition(GraphiteMotion.isReduced ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
             }
+        }
+    }
+
+    struct IdentifiedItem: Identifiable {
+        struct ID: Hashable { let item: String; let occurrence: Int }
+        let id: ID
+        let index: Int
+        let item: String
+    }
+
+    /// Each item by its words and which of the items with the same words it is: a list may hold the same words twice.
+    static func identified(_ items: [String]) -> [IdentifiedItem] {
+        var occurrences: [String: Int] = [:]
+        return items.enumerated().map { index, item in
+            let occurrence = occurrences[item, default: 0]
+            occurrences[item] = occurrence + 1
+            return IdentifiedItem(id: IdentifiedItem.ID(item: item, occurrence: occurrence), index: index, item: item)
         }
     }
 

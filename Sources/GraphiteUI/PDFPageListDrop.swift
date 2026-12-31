@@ -329,8 +329,9 @@ struct PDFPageListDropDelegate: DropDelegate {
     func dropEntered(info: DropInfo) {
         #if os(macOS)
         targeting.carriesPage = NSPasteboard(name: dragPasteboard).types?.contains(.graphitePDFPage) == true
-        if let page = PDFPageListDropReader.draggedPage(on: NSPasteboard(name: dragPasteboard)), page.sessionIdentifier == session.identifier {
-            targeting.draggedPageIndex = page.pageIndex
+        // Another PDF's page dims no row here.
+        if let page = PDFPageListDropReader.draggedPage(on: NSPasteboard(name: dragPasteboard)) {
+            targeting.draggedPageIndex = page.sessionIdentifier == session.identifier ? page.pageIndex : nil
         }
         #else
         targeting.carriesPage = PDFPageListDropReader.carriesPage(info.itemProviders(for: PDFPageListDropReader.acceptedTypes))

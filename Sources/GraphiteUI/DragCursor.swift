@@ -21,6 +21,8 @@ enum DragCursor: Equatable {
     case upDownResize
     /// A corner dragged both ways, at the bottom right of what it resizes.
     case bottomTrailingResize
+    /// The same at the bottom left.
+    case bottomLeadingResize
     /// Something that is moved by dragging it, before the drag.
     case openHand
     /// Something being moved.
@@ -58,6 +60,7 @@ extension DragCursor {
         case .leftRightResize: .columnResize
         case .upDownResize: .rowResize
         case .bottomTrailingResize: .frameResize(position: .bottomTrailing)
+        case .bottomLeadingResize: .frameResize(position: .bottomLeading)
         case .openHand: .grabIdle
         case .closedHand: .grabActive
         case .link: .link
@@ -84,6 +87,7 @@ extension DragCursor {
         case .leftRightResize: .columnResize
         case .upDownResize: .rowResize
         case .bottomTrailingResize: .frameResize(position: .bottomRight, directions: .all)
+        case .bottomLeadingResize: .frameResize(position: .bottomLeft, directions: .all)
         case .openHand: .openHand
         case .closedHand: .closedHand
         case .link: .pointingHand

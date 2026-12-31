@@ -137,9 +137,10 @@ extension GraphCanvas {
 
     /// A finger or a scroll takes hold of a view on its way. One caught past a zoom limit goes to it.
     func stopCamera(in size: CGSize) {
+        let anchor = camera?.anchor
         camera = nil
         guard pinch == nil, isPastZoomLimits else { return }
-        viewport.zoom(to: viewport.scale, keepingInPlace: CGPoint(x: size.width / 2, y: size.height / 2), in: size)
+        viewport.zoom(to: viewport.scale, keepingInPlace: anchor ?? CGPoint(x: size.width / 2, y: size.height / 2), in: size)
     }
 
     private var isPastZoomLimits: Bool {

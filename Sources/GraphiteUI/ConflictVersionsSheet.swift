@@ -28,6 +28,8 @@ final class ConflictVersionsModel {
     var problem: String?
     /// Versions kept as files of their own since the sheet opened.
     private(set) var keptCopies: [VaultPath] = []
+    /// How many decisions were carried out, each felt once.
+    private(set) var decisionCount = 0
 
     var versions: [FileConflictVersion] { listing?.versions ?? [] }
     /// Only a listing that was read can say that no other version is left.
@@ -61,7 +63,10 @@ final class ConflictVersionsModel {
     }
 
     func keepAsSeparateFile(_ version: FileConflictVersion) async {
-        await decide { [self] in keptCopies.append(try await workspace.keepAsSeparateFile(version, of: path)) }
+        await decide { [self] in
+            let copy = try await workspace.keepAsSeparateFile(version, of: path)
+            withAnimation(GraphiteMotion.animation(for: .surface)) { keptCopies.append(copy) }
+        }
     }
 
     private func decide(_ decision: () async throws -> Void) async {
@@ -71,9 +76,12 @@ final class ConflictVersionsModel {
         do {
             try await decision()
             problem = nil
+            decisionCount += 1
         } catch { problem = error.localizedDescription }
         // What is left, and the current file as it is now.
-        if let refreshedListing = try? await workspace.conflictVersionListing(of: path) { listing = refreshedListing }
+        if let refreshedListing = try? await workspace.conflictVersionListing(of: path) {
+            withAnimation(GraphiteMotion.animation(for: .surface)) { listing = refreshedListing }
+        }
     }
 }
 
@@ -129,6 +137,7 @@ struct ConflictVersionsSheet: View {
         }
         .sheetMinimumSize(width: 520, height: 560)
         .task { await model.load() }
+        .sensoryFeedback(HapticMoment.commit.sensoryFeedback, trigger: model.decisionCount)
         .disabled(model.isWorking)
     }
 

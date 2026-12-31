@@ -252,8 +252,11 @@ extension WorkspaceModel {
     /// The caller gives up the field's focus right after asking.
     func showSidebarPanel(_ panel: SidebarPanel, onceKeyboardLeaves hasKeyboard: Bool) {
         guard hasKeyboard else { return showSidebarPanel(panel) }
+        let panelAtChoice = sidePanels.sidebarPanel, fileAtChoice = selection
         Task {
             do { try await clock.sleep(for: PhoneSearchOpening.keyboardLeaveDuration) } catch { return }
+            // A file opened or another list chosen meanwhile stands.
+            guard sidePanels.sidebarPanel == panelAtChoice, selection == fileAtChoice else { return }
             showSidebarPanel(panel)
         }
     }

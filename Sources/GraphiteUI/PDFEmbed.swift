@@ -78,7 +78,7 @@ struct PDFEmbed: View {
             if let drawnPicture {
                 Self.shapes.remember(drawnPicture, of: area, inFileAt: location)
             }
-            withAnimation(isFirstDrawing ? GraphiteMotion.spring(for: .control) : nil) { picture = drawnPicture }
+            withAnimation(isFirstDrawing && !GraphiteMotion.isReduced ? GraphiteMotion.spring(for: .control) : nil) { picture = drawnPicture }
             isPictureUnavailable = drawnPicture == nil
         }
     }

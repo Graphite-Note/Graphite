@@ -249,7 +249,7 @@ struct NewItemActions {
     let importFiles: ([URL], VaultPath?) -> Void
     /// Saves a finished document scan as a new PDF notebook in the folder, and opens it. Nil
     /// where the device cannot scan documents, which leaves Scan Documents out of the menu.
-    let saveScannedNotebook: (@MainActor (ScannedDocumentPDF, Date, VaultPath?) async -> Void)?
+    let saveScannedNotebook: (@MainActor (ScannedDocumentPDF, Date, VaultPath?) async -> Bool)?
     /// Tells the person why a scan could not be used.
     let reportProblem: @MainActor (String) -> Void
     /// Saves a picture (its data, when it was taken) as a file in the folder and opens it.
@@ -339,7 +339,7 @@ struct NewItemButton<Label: View>: View {
         let directory = actions.directory
         let saveScannedNotebook = actions.saveScannedNotebook
         return DocumentScanPresentation(isPresented: $showsScanner, processing: scanProcessing,
-                                        save: { scan, scannedAt in await saveScannedNotebook?(scan, scannedAt, directory) },
+                                        save: { scan, scannedAt in await saveScannedNotebook?(scan, scannedAt, directory) ?? false },
                                         report: actions.reportProblem)
     }
 
