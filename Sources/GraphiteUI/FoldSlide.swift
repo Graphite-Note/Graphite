@@ -65,6 +65,10 @@ struct FoldSlidePlan: Equatable {
         // The page had to scroll, as at the end of a note: the folded line and what is above it move too.
         let headerMoved = abs(headerBefore - headerAfter) > 0.5
         if headerMoved {
+            // A page that comes up from below leaves room above it, where the page as it was goes out at the top.
+            if headerBefore > headerAfter {
+                slices.append(Slice(picture: .beforeTheFold, top: 0, bottom: headerBefore, startOffset: 0, endOffset: headerAfter - headerBefore))
+            }
             slices.append(Slice(picture: .afterTheFold, top: 0, bottom: headerAfter, startOffset: headerBefore - headerAfter, endOffset: 0))
         }
         top = headerMoved ? 0 : headerAfter
@@ -89,7 +93,9 @@ final class FoldSlide {
         let height = textView.bounds.height
         guard !GraphiteMotion.isReduced, textView.window != nil, let container = textView.superview,
               let headerBefore = Self.lineFrame(at: headerLocation, in: textView)?.maxY, headerBefore > 0, headerBefore < height,
-              let pictureBefore = textView.snapshotView(afterScreenUpdates: false) else { return change() }
+              let pictureBefore = textView.snapshotView(afterScreenUpdates: false),
+              // A view shows in one place, and a page that comes up from below needs the page as it was in two.
+              let secondPictureBefore = textView.snapshotView(afterScreenUpdates: false) else { return change() }
         let followingBefore = Self.lineFrame(at: followingLocation, in: textView)?.minY ?? height
         // The page as it was stays over the note while the note takes its new shape under it.
         let cover = UIView(frame: textView.frame)
@@ -108,8 +114,9 @@ final class FoldSlide {
                                  followingTopBefore: followingBefore, followingTopAfter: followingAfter)
         // Every picture is taken while the old page still covers the note: taking one after a layout shows the screen as it
         // is at that moment, which with the old page already gone was an empty one for a frame.
+        var picturesBefore = [pictureBefore, secondPictureBefore]
         let pictures = plan.slices.map { slice in
-            slice.picture == .beforeTheFold ? pictureBefore : textView.snapshotView(afterScreenUpdates: true)
+            slice.picture == .beforeTheFold ? picturesBefore.popLast() : textView.snapshotView(afterScreenUpdates: true)
         }
         pictureBefore.removeFromSuperview()
         let moves = Self.add(plan, to: cover, pictures: pictures, of: textView, pageColor: pageColor)
