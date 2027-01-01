@@ -6,8 +6,8 @@
  *              there while text is added above it, and a link to a heading of the note goes there.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 30/12/2026
+ * Version: 0.13
+ * Date: 01/01/2027
  */
 
 #if os(macOS)
@@ -546,17 +546,50 @@ final class ReadingViewStartingPlaceTests: XCTestCase {
         let (window, _, position) = try await showReadingPane(of: note)
         let linkPlace = try await clickLink(at: 0, in: window, position)
         try await waitUntilAtTheTop(headingLocation, in: window, position)
-        // By hand, as the jump gives way to nothing else: scrolled by the test, the view went back to the heading (HUNT-1848).
-        let scrollView = try readingScrollView(in: window)
-        let wheelTurn = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 400, wheel2: 0, wheel3: 0).flatMap(NSEvent.init))
-        try await waitUntil("the note is back at its top") {
-            window.contentView?.layoutSubtreeIfNeeded()
-            if position.shownVerticalOffset < 1 { return true }
-            scrollView.scrollWheel(with: wheelTurn)
-            return false
-        }
+        // By the keyboard, as the jump gives way to no scroll the test makes in the view itself (HUNT-1848).
+        try await press(#selector(NSResponder.scrollToBeginningOfDocument(_:)), in: window)
+        XCTAssertLessThan(position.shownVerticalOffset, 1, "The note is back at its top.")
         try click(linkPlace, in: window)
         try await waitUntilAtTheTop(headingLocation, in: window, position)
+    }
+
+    /// Has the clicked text answer a key, and gives a jump still under way the time to pull the view back.
+    private func press(_ command: Selector, in window: NSWindow) async throws {
+        try XCTUnwrap(window.firstResponder).doCommand(by: command)
+        try await layOut(window, for: .milliseconds(800))
+    }
+
+    private func layOut(_ window: NSWindow, for duration: Duration) async throws {
+        let start = ContinuousClock.now
+        try await waitUntil("the time is over") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return start.duration(to: .now) >= duration
+        }
+    }
+
+    /// SwiftUI scrolls to where it was asked to once more after the next scroll made in code, as the keys' is: Home after a link
+    /// to a heading did nothing, whether the jump still ran or was over (HUNT-1848).
+    func testTheKeysThatScrollWorkAtAnyTimeAfterALinkToAHeading() async throws {
+        let note = "[[#Last part]]\n\n" + Self.paragraphs + "## Last part\n\nThe end.\n\n" + Self.paragraphs
+        let headingLocation = (note as NSString).range(of: "## Last part").location
+        for (moment, delay) in [("as the heading comes to the top", 0), ("while the jump makes sure of it", 200), ("long after", 1_500)] {
+            for command in [#selector(NSResponder.scrollToBeginningOfDocument(_:)), #selector(NSResponder.moveUp(_:)), #selector(NSResponder.scrollToEndOfDocument(_:))] {
+                let (window, _, position) = try await showReadingPane(of: note)
+                try await clickLink(at: 0, in: window, position)
+                try await waitUntilAtTheTop(headingLocation, in: window, position)
+                try await layOut(window, for: .milliseconds(delay))
+                let offset = position.shownVerticalOffset
+                try await press(command, in: window)
+                let name = "\(NSStringFromSelector(command)) \(moment)"
+                switch command {
+                case #selector(NSResponder.scrollToBeginningOfDocument(_:)): XCTAssertLessThan(position.shownVerticalOffset, 1, name)
+                case #selector(NSResponder.moveUp(_:)): XCTAssertEqual(position.shownVerticalOffset, offset - 40, accuracy: 25, name)
+                default:
+                    let scrollView = try readingScrollView(in: window)
+                    XCTAssertEqual(position.shownVerticalOffset, (scrollView.documentView?.frame.height ?? 0) - scrollView.contentView.bounds.height, accuracy: 1, name)
+                }
+            }
+        }
     }
 
     /// The Outline's jump unfolded the section, a link's in the reading view did nothing.
