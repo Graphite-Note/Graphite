@@ -1377,6 +1377,8 @@ Left as it is: one object under 2,000 strokes still takes all of them off the pa
 
 ## Measured without a gain, not kept
 
+- 2027-01-01, the work left when the iPhone's list is back after Home, 45 to 75 ms to close the note (medians of 7 to 11 turns, iOS 27.2 and 26.5, load 5): left as it is, but for when it runs ([bug hunt, section 82](Bug-hunt-todo.md)). The page of the empty tab, which a phone never shows, left out of it gains 0 to 13 ms, no more than the turns differ by. The rest is spread over SwiftUI's updates of the column, the bar (about 4 ms) and the list's rows (about 5 ms). A note kept open leaves 45 to 73 ms of the system's own after the slide.
+- 2027-01-01, the whole app against the one of 2026-12-29 (starts, opening, scrolling, the library, in turns on an iPhone and an iPad, iOS 27.2, load 3 to 5): nothing became slower, except a switch from Source to Live Preview on the iPhone, 95 and 93 ms of the main thread against 78 and 77.
 - 2027-01-01, found by reading the code and then timed on four simulators (load 219 to 770), left as they are:
   - The previews of 30 tabs in the tab overview, made one after another: the first after 3 to 6 ms, all after 60 to 99.
   - The choices of the base picker with 100 bases in the vault: 0.2 to 0.3 s, away from the main thread.

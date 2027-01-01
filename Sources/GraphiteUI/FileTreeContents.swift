@@ -6,7 +6,7 @@
  *              a folder's listing arriving does not rebuild the whole tree.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
+ * Version: 1.0
  * Date: 01/01/2027
  */
 
@@ -133,6 +133,8 @@ struct FlattenedFileTree {
     let rowNaming = FileTreeRowNaming()
     /// Counts the times a phone's list came to rest in front, the slide from the note over, with its bars over it.
     private(set) var listArrivalCount = 0
+    /// Whether a finger is on a phone's list or its throw still runs (`FileListReturnFromNote`).
+    private(set) var isListScrolledByFinger = false
     @ObservationIgnored private var tree = FlattenedFileTree()
     /// The iPad's and the iPhone's list's sections, kept from one drawing of the list to the next (`FileTreeRowBlockCutter`).
     @ObservationIgnored var rowBlocks = FileTreeRowBlockCutter()
@@ -164,6 +166,15 @@ struct FlattenedFileTree {
     var listedEntries: [VaultEntry] { tree.rootEntries + tree.childrenByFolder.values.joined() }
 
     func listCameToRestInFront() { listArrivalCount += 1 }
+
+    func listScrolledByFinger(_ isScrolled: Bool) {
+        if isListScrolledByFinger != isScrolled { isListScrolledByFinger = isScrolled }
+    }
+
+    /// Waits for the list to lie still: a change that holds up the next frames is not seen then.
+    func listLiesStill() async {
+        for await isScrolled in Observations({ @MainActor in self.isListScrolledByFinger }) where !isScrolled { return }
+    }
 
     func isShown(_ path: VaultPath) -> Bool { shownRows.contains { row in row.entry.path == path } }
 

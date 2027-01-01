@@ -7,8 +7,8 @@
  *              folder.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 26/12/2026
+ * Version: 0.5
+ * Date: 01/01/2027
  */
 
 import SwiftUI
@@ -36,12 +36,13 @@ extension WorkspaceModel {
 /// A phone's file list coming back from a note. Back to it by the system's ways (a search, a tag, Reveal), it shows the
 /// open note's row (`revealOpenNote`). After the phone's Home (`WorkspaceModel.showVaultRootForPhoneHome`, which also
 /// chose the files and cleared the search and any plugin's view) it shows the vault's root instead: the library at
-/// the root folder at once, or the list's first row at the top once the note it left has closed, which happens when the
-/// stack's way back to the list has ended (`CompactFileListReveal`). Scrolled sooner, while the list was still behind
-/// the note, the list had no bars over it yet and its first rows came out under them (seen in the simulator,
-/// 2026-12-04).
+/// the root folder at once, or the list's first row at the top: at once, while the note still covers the list, and again once
+/// the note it left has closed, which happens when the stack's way back to the list has ended (`CompactFileListReveal`).
+/// Until then the list has no bars over it, and its first rows lie under them (seen in the simulator, 2026-12-04). A finger
+/// that scrolls the list before that has it from then on: the list was taken back to its top from under it (HUNT-2162).
 struct FileListReturnFromNote: ViewModifier {
     let state: FileListReturnState
+    let contents: FileTreeContents
     let isListInFront: Bool
     /// The library while it takes the list's place, nil otherwise.
     let libraryShown: LibraryModel?
@@ -56,9 +57,10 @@ struct FileListReturnFromNote: ViewModifier {
     /// The last request for the bookmarks shown.
     @State private var shownBookmarksRequest: Int
 
-    init(state: FileListReturnState, isListInFront: Bool, scrollProxy: ScrollViewProxy, libraryShown: LibraryModel?,
-         fileToReveal: Binding<FileToReveal?>, revealOpenNote: @escaping () -> Void) {
+    init(state: FileListReturnState, contents: FileTreeContents, isListInFront: Bool, scrollProxy: ScrollViewProxy,
+         libraryShown: LibraryModel?, fileToReveal: Binding<FileToReveal?>, revealOpenNote: @escaping () -> Void) {
         self.state = state
+        self.contents = contents
         self.isListInFront = isListInFront
         self.libraryShown = libraryShown
         self.scrollProxy = scrollProxy
@@ -76,7 +78,7 @@ struct FileListReturnFromNote: ViewModifier {
         content
             .onChange(of: state.homeRequest) {
                 fileToReveal = nil
-                guard let libraryShown else { return }
+                guard let libraryShown else { return scrollToFirstRow() }
                 shownHomeRequest = state.homeRequest
                 Task { await libraryShown.show(.root, fromItsTop: true) }
             }
@@ -86,7 +88,12 @@ struct FileListReturnFromNote: ViewModifier {
                 } else {
                     // A note shown again before the one left closed: that Home is over.
                     shownHomeRequest = state.homeRequest
+                    contents.listScrolledByFinger(false)
                 }
+            }
+            .onScrollPhaseChange { _, phase in
+                contents.listScrolledByFinger([.tracking, .interacting, .decelerating].contains(phase))
+                if phase == .interacting, isListInFront { shownHomeRequest = state.homeRequest }
             }
             .onChange(of: state.selection) { _, selection in
                 guard waitsToShowRoot, isListInFront, selection == nil else { return }

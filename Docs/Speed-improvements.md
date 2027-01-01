@@ -165,6 +165,7 @@ How to read the figures:
 | The same, iOS 26.5 | 257 and 182 ms | 39 and 35 ms |
 | Undoing that, iOS 27.2 | 225 and 330 ms | 54 and 52 ms |
 | Recoloring 20 shapes on a PDF page, iOS 27.2 | 221 and 304 ms | 25 and 24 ms |
+| The longest stop while a finger throws the file list half a second after Home, iPhone, iOS 26.5 and 27.2, load 97 before and 57 to 62 now ([bug hunt, section 82](Bug-hunt-todo.md)) | 50 to 113 ms | 31 to 33 ms |
 
 The start is counted from the app's own first step. The loading of the system's libraries comes before it, and in a simulator that says nothing about a device.
 

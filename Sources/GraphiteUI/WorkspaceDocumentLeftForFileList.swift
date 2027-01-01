@@ -6,8 +6,8 @@
  *              closes, as leaving a note in Notes does, with an empty tab in its place that keeps the tab's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 24/12/2026
+ * Version: 0.6
+ * Date: 01/01/2027
  */
 
 import Foundation
@@ -44,10 +44,14 @@ extension WorkspaceModel {
     }
 
     /// The slide from the note to the list has ended: the file Home left closes, and a file being shown in the list is
-    /// scrolled to once more, now that the bars are over the list (`FileListReveal`).
+    /// scrolled to once more, now that the bars are over the list (`FileListReveal`). Closing takes the window 45 to 75 ms of
+    /// the main thread in one go, so a list a finger is already scrolling lies still first (HUNT-2162).
     func phoneFileListCameToRestInFront() {
         fileTreeContents.listCameToRestInFront()
-        Task { await closeDocumentLeftForFileList() }
+        Task {
+            await fileTreeContents.listLiesStill()
+            await closeDocumentLeftForFileList()
+        }
     }
 
     /// Closes the file Home left for the file list, once the list is in front (or before another file opens): its
