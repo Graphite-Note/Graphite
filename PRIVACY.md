@@ -1,6 +1,6 @@
 # Graphite privacy policy
 
-Last updated: 31 December 2026. It covers Graphite for iPad, iPhone and Mac, listed as Graphite Note on the App Store and made by Bahey Shalash.
+Last updated: 1 January 2027. It covers Graphite for iPad, iPhone and Mac, listed as Graphite Note on the App Store and made by Bahey Shalash.
 
 ## In short
 
@@ -25,7 +25,7 @@ You can refuse each of these, or withdraw it later in the system's settings. Not
 | Photos | Saving pictures from Graphite to your photo library. |
 | Calendars and reminders | Showing events beside daily notes, making notes from them, and copying dated notes or tasks you choose to Calendar or Reminders. If those sync, their provider receives the copies. |
 | Location | Centering a map on where you are. Graphite does not store it. |
-| Local network | Pages and pictures your notes show from servers on your own network, community plugins that connect to such servers, and a PostgreSQL server you set up, in versions with PostgreSQL Mirror. |
+| Local network | Pages and pictures your notes show from servers on your own network, and community plugins that connect to such servers. |
 
 Transcripts of recordings are made on your device. Apple may provide the speech model for your language as a download.
 
@@ -40,7 +40,6 @@ As with any web request, the service contacted sees your IP address and what was
 | Maps and place search | Apple, or the map server a base names | The area shown and the words searched for |
 | Add-ons, the guide and its videos, themes, and the list of community plugins | GitHub | The request for the files |
 | Import from Notion or Airtable | The service you import from | The access token you enter and requests for your content. The token is kept in the system's keychain. |
-| PostgreSQL Mirror, in versions that have it, off until you set it up | The server you name | The content of the vault you mirror. The password is kept in the system's keychain. |
 | Community plugins, off until you turn them on | Whatever the plugin contacts | Whatever the plugin sends. See below. |
 
 ## Community plugins

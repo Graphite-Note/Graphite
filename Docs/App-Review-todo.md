@@ -26,7 +26,7 @@ Issue: [#668](https://github.com/Graphite-Note/Graphite/issues/668)
 - [x] `PRIVACY.md`, written from the app's code: what stays on the device, each permission, each feature that uses the internet and what it sends. Settings › General › About links to it. Done 2026-12-31: `ProjectAddresses.privacyPolicy` and the link, tested in `CommunityPluginReportTests`, seen on an iPhone simulator. The address opens once the file is on `main`.
 - [ ] The policy's address and the App Privacy answers in App Store Connect.
 - ~~A private address for questions about privacy.~~ Dropped 2026-12-31: GitHub is enough.
-- [ ] The lines about PostgreSQL Mirror taken out once no supported version has the mirror ([#265](https://github.com/Graphite-Note/Graphite/issues/265)).
+- [x] The lines about PostgreSQL Mirror taken out of `PRIVACY.md`. Done 2027-01-01: the app has had no mirror since TestFlight version 76, and the first App Store version comes without it.
 
 ## 2. Community plugins
 
@@ -36,4 +36,4 @@ Issue: [#669](https://github.com/Graphite-Note/Graphite/issues/669)
 - [x] Settings, the browser and the question before plugins run say that Graphite does not check plugins and that they have no age rating. Done 2026-12-31: seen in Settings and the browser on an iPhone and an iPad simulator. The question is covered by a test only.
 - [ ] A list of refused plugins, read from this repository like `Plugins/graphite-plugins.json`, so that a reported plugin can be taken out of the browser without a new version of the app.
 - [ ] The age rating in App Store Connect answered with plugins and web pages in notes in mind, and whether 4.7.5 also needs an age check before plugins are turned on.
-- [ ] Notes for App Review: what community plugins are, that they are off until turned on, and how to try one.
+- [x] Notes for App Review: what community plugins are, that they are off until turned on, and how to try one. Done 2027-01-01: in the App Review notes of iOS 1.0.3 and macOS 1.0.3 in App Store Connect.
