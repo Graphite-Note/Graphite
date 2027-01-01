@@ -6573,3 +6573,13 @@ Come across while the clips of the Guide were recorded in a test copy of the Mac
 - [x] **HUNT-2161** (medium, bug, proven) After a command run from the command palette, such as Open another vault, a Mac window that changed vaults kept the toolbar buttons of the vault it left beside the new ones. `StartsAfreshWithVault.swift`, `GraphiteRootView.swift`.
   Cause: the documents are made anew for each vault, and that new identity was on the root view of the window's column, which the toolbar belongs to. Why it takes a palette command before the old buttons stay is not known: the palette closed with Escape, or a change of vaults without it, leaves none.
   Done 2026-12-31: the column stays the same view, and only what is in it is replaced. Test: `MacVaultSwitchToolbarInAppHostedTests`, which runs inside the Mac app when asked for (`TEST_RUNNER_GRAPHITE_MAC_VAULT_SWITCH=1`): without the change every one of four changes of vault failed it, with it all four passed. The Return that runs the command has to come through the application's own events, as a pressed key does; given to the window directly, it left no buttons, in the app or in a package test, so no test of the regular suite covers this. Seen in the running app with its windows kept transparent; not looked at on the screen. iPhone and iPad keep the code they had.
+
+## 81. Attached files lost from a PDF whose pages link to each other (2027-01-01)
+
+Issue: [#677](https://github.com/Graphite-Note/Graphite/issues/677)
+
+Found by two tests while the pages of an import were moved off the main thread (`Docs/Snappiness-iPhone-and-iPad-todo.md` section 51).
+
+- [x] **HUNT-1199** (high, data loss, proven) Put into another PDF by Import Pages, a drop on the page list or Undo of deleted pages, a PDF of which 20 pages or more hold links lost the files attached to its pages once the PDF was saved, as well as the opacity and subject of comments and which comment an answer belongs to. On iOS 26 its annotations also lost Graphite's own entries, such as their names. `PDFPageInsertion.swift`, `PDFLinkTargets.swift`.
+  Cause: from 20 pages with links on, the pages are copied from a PDF written without the links. That PDF was gone again before the copies' annotations were noted, and a copy knows the file it is from only while its document is there. On iOS 26 PDFKit draws every page anew as it writes that PDF, and nothing was noted before that.
+  Done 2027-01-01: the PDF stays until the annotations are noted, and what PDFKit leaves out is noted before the PDF without links is written. Test: `PDFCarriedAnnotationEntriesTests.testAnAttachedFileComesAlongWithManyPagesThatHoldLinks`.

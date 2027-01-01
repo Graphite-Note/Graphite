@@ -7,8 +7,8 @@
  *              an earlier import, a file is replaced only while it is what the import read.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -35,7 +35,7 @@ struct NoteAppImportDestination: ImportDestination {
         await pause.waitWhilePaused()
         let vaultPath = try Self.vaultPath(of: path)
         do {
-            _ = try await store.save(Self.withoutSignatures(Data(contents), of: path), at: vaultPath, expecting: .absent)
+            _ = try await store.save(Self.withoutSignatures(Data(contents), of: path), at: vaultPath, expecting: .absent, flushesDriveCache: false)
         } catch GraphiteError.conflict {
             throw ImportDestinationError.fileAlreadyExists(path)
         }
@@ -170,7 +170,9 @@ actor NoteAppImportStagedFile: ImportFileWriting {
         try handle.close()
         let stagedFile = stagedFile
         do {
-            try writer.replace(destination, expecting: .absent) { staging in try FileManager.default.moveItem(at: stagedFile, to: staging) }
+            try writer.replace(destination, expecting: .absent, flushesDriveCache: false) { staging in
+                try FileManager.default.moveItem(at: stagedFile, to: staging)
+            }
         } catch GraphiteError.conflict {
             throw NoteAppImportFileFailure.appearedWhileImported(fileName: destination.lastPathComponent)
         }
@@ -236,16 +238,20 @@ final class NoteAppImportPause: Sendable {
 }
 
 /// The files an import has written, handed to the vault in batches so the file list and the index take them in while the
-/// import goes on, without a refresh for every file.
+/// import goes on, without a refresh for every file. New files are written without emptying the drive's cache, which is
+/// done once for a batch, before it is handed over; a power cut before that can take files the import would bring again.
 actor NoteAppImportWrittenFiles {
     /// How many written files make a batch.
     static let batchFileCount = 50
+    private let root: URL
     private let deliver: @MainActor @Sendable ([GraphiteCore.VaultPath]) async -> Void
     private var pending: [GraphiteCore.VaultPath] = []
     /// How many files the import has written.
     private(set) var fileCount = 0
 
-    init(deliver: @escaping @MainActor @Sendable ([GraphiteCore.VaultPath]) async -> Void) {
+    /// - Parameter root: The folder of the vault the files are written in.
+    init(root: URL, deliver: @escaping @MainActor @Sendable ([GraphiteCore.VaultPath]) async -> Void) {
+        self.root = root
         self.deliver = deliver
     }
 
@@ -260,6 +266,8 @@ actor NoteAppImportWrittenFiles {
         guard !pending.isEmpty else { return }
         let batch = pending
         pending = []
+        let locations = batch.compactMap { path in try? path.url(in: root) } // Written there: each is in the vault.
+        await Task.detached { AtomicFileWriter.flushToPermanentStorage(foldersOf: locations) }.value
         await deliver(batch)
     }
 }

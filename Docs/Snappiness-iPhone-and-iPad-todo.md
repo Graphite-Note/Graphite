@@ -1215,8 +1215,104 @@ With section 48, a property renamed in 1,000 notes takes 3.1 to 5.2 s instead of
 
 Checked for section 50: the 477 package tests of sections 47 to 49 ran with it, and the hosted tests compile. Not checked: a physical iPhone or iPad, and a vault in iCloud Drive or with another file provider.
 
+## 51. PDF pages put into a PDF were made ready on the main thread
+
+Issue: [#672](https://github.com/Graphite-Note/Graphite/issues/672)
+
+An import, a PDF dropped on the page list, Redo of either, and Undo of deleted pages read where every link of the new pages leads and wrote a copy without the links, while the app stood still. Two PDFs dropped together were also put together there.
+
+- [x] The pages are made ready away from the main thread, which only puts them into the document that is shown.
+  Done 2027-01-01: `PDFPagesToInsert` (`PDFPageInsertion.swift`), `PDFSession.importPages` and `insertDroppedPDFs`, `PDFPageListDropReader.combined`. Undo and Redo keep the pages as they were made ready, also in the files the history writes for large ones. The bytes saved are made in the same way as before. Tests: `PDFLinksOfNewAndMovedPagesTests.testAPDFWithLinksOnManyPagesIsInsertedWithoutCopyingWhatTheyLeadTo` (made ready ahead, kept and read back), `PDFPageListDropTests.testTheLinksOfManyInsertedPagesLeadToThemAfterUndoRedoAndAnUndoneDeletion`. On the way HUNT-1199 was found and fixed: attached files of such a PDF were lost.
+
+The longest the main thread was held at once, medians of three (release build, simulators; before 2026-12-31 at load 103 to 130, now 2027-01-01 at load 179 to 489):
+
+| What | iPhone 27.2, before | Now | iPad 27.2, before | Now | iPhone 26.5, before | Now | iPad 26.5, before | Now |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 100 pages with links imported | 46 ms | 16 ms | 56 ms | 19 ms | 233 ms | 33 ms | 136 ms | 32 ms |
+| 400 pages with links imported | 226 ms | 95 ms | 237 ms | 83 ms | 967 ms | 152 ms | 599 ms | 142 ms |
+| Two PDFs of 100 pages with links dropped | 416 ms | 47 ms | 511 ms | 58 ms | 1.0 s | 62 ms | 605 ms | 69 ms |
+| Two PDFs of 400 pages with links dropped | 2.1 s | 286 ms | 2.1 s | 258 ms | 4.4 s | 341 ms | 2.5 s | 308 ms |
+| Two PDFs of 400 pages without links dropped | 840 ms | 100 ms | 970 ms | 123 ms | 1.0 s | 139 ms | 730 ms | 131 ms |
+
+Until the pages show takes about as long as before (400 pages with links: 0.20 to 0.23 s on iOS 27.2, 1.0 s on iOS 26.5), except on the iPad with iOS 26.5, where it was 0.6 s in the quieter run before. 400 pages without links, imported, hold the main thread for about 60 ms as before: that is PDFKit taking the pages in.
+
+## 52. Several notes deleted, put back or copied did the same work once for each
+
+Issue: [#673](https://github.com/Graphite-Note/Graphite/issues/673)
+
+After each note the file lists of all windows were told of it, and for copies and deletions for good the drive's cache was emptied.
+
+- [x] The lists are told of 16 notes at a time, and the drive's cache is emptied once.
+  Done 2026-12-31: `WorkspaceModel.delete(_:)` and its undo (`ItemsToList` in `WorkspaceFileBatch.swift`), `showInListings(_:)` and `VaultListings.refreshFolders(above:)` for several paths, `VaultStore.duplicate(_:flushesDriveCache:)`. Before several notes are deleted for good, their last texts are copied for File Recovery together. Tests: `WorkspaceFileBatchTests.testTheListsFollowManyDeletionsAndTheirUndoInGroups`, `FilesAndSavedDataTests.testSeveralNotesDeletedForGoodEachHaveACopyOfTheirLastText`.
+
+The lists told after each note and in groups, in turn on one build, two medians of three each (2027-01-01, release build, simulators, load 93 to 259), in a folder with 3,000 other notes, into the vault's trash:
+
+| What | iPhone 27.2, each | Groups | iPad 27.2, each | Groups | iPhone 26.5, each | Groups | iPad 26.5, each | Groups |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 20 notes deleted | 0.24 and 0.24 s | 0.22 and 0.20 s | 0.71 and 0.43 s | 0.36 and 0.25 s | 0.33 and 0.38 s | 0.25 and 0.24 s | 0.27 and 0.28 s | 0.24 and 0.27 s |
+| 100 notes deleted | 1.1 and 1.8 s | 1.2 and 1.4 s | 1.5 and 1.6 s | 1.2 and 1.3 s | 2.8 and 2.2 s | 1.3 and 1.2 s | 1.7 and 1.8 s | 1.1 and 1.1 s |
+| Undo of 20 | 81 and 86 ms | 61 and 64 ms | 226 and 286 ms | 66 and 77 ms | 264 and 130 ms | 90 and 82 ms | 145 and 111 ms | 67 and 99 ms |
+| Undo of 100 | 0.34 and 0.63 s | 0.33 and 0.43 s | 0.72 and 0.51 s | 0.31 and 0.37 s | 1.3 and 1.0 s | 0.38 and 0.43 s | 0.69 and 0.57 s | 0.38 and 0.46 s |
+
+On the iPhone with iOS 27.2 the difference is within the noise. The drive's cache emptied once instead of for each note, in turn on one build (2026-12-31, load 164 to 767):
+
+| What | iPhone 27.2, before | Now | iPad 27.2, before | Now | iPhone 26.5, before | Now | iPad 26.5, before | Now |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Make a Copy of 20 notes | 266 ms | 175 ms | 245 ms | 174 ms | 236 ms | 168 ms | 253 ms | 195 ms |
+| Make a Copy of 60 notes | 766 ms | 493 ms | 779 ms | 489 ms | 743 ms | 526 ms | 761 ms | 519 ms |
+| 20 notes deleted for good | 322 ms | 243 ms | 309 ms | 280 ms | 295 ms | 258 ms | 372 ms | 263 ms |
+
+## 53. Duplicating many cards of a canvas counted all its names for each copy
+
+Issue: [#674](https://github.com/Graphite-Note/Graphite/issues/674)
+
+- [x] The names in use are read once for all copies.
+  Done 2026-12-31: `CanvasIdentifierMaker` in `CanvasFileEditing.swift`. The copies, their names' form and their connections are as before. Tests: `CanvasEditingTests`.
+
+On the main thread, medians of three (release build, simulators; before 2026-12-31 at load 103 to 130, now 2027-01-01 at load 93 to 259):
+
+| Cards, with a connection from each to the next | iPhone 27.2, before | Now | iPad 27.2, before | Now | iPhone 26.5, before | Now | iPad 26.5, before | Now |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 300 | 27 ms | 4 ms | 29 ms | 4 ms | 31 ms | 4 ms | 23 ms | 4 ms |
+| 1,000 | 230 ms | 14 ms | 284 ms | 14 ms | 291 ms | 14 ms | 226 ms | 14 ms |
+
+## 54. Change Template and scattered page deletions read the whole PDF for each page
+
+Issue: [#675](https://github.com/Graphite-Note/Graphite/issues/675)
+
+Each page whose paper changes, and each run of pages deleted, is taken out of the document as a PDF of its own. For every one of them the annotations of all pages were read, every stroke of a notebook.
+
+- [x] Only the annotations of the pages taken out are read, and the file's own objects once for all of them.
+  Done 2026-12-31: `PDFPageManager.export` in `PDFPageExport.swift`, `PDFKeptFile.objects(of:)`. Tests: those of `PDFCarriedAnnotationEntriesTests`, `PDFKeptFileTests`, `ApplePdfFixTests` and `PDFLinksOfNewAndMovedPagesTests` that compare what a page taken out holds.
+
+Until the change is done, pages with 60 strokes each, in turn on one build, two runs each (2027-01-01, release build, simulators, load 93 to 259):
+
+| What | iPhone 27.2, before | Now | iPad 27.2, before | Now | iPhone 26.5, before | Now | iPad 26.5, before | Now |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Template of 20 pages changed | 3.4 and 4.0 s | 2.0 and 2.7 s | 3.4 and 3.8 s | 2.0 and 2.7 s | 4.6 and 5.0 s | 2.9 and 2.4 s | 4.9 and 5.3 s | 3.0 and 2.5 s |
+| Template of 40 pages changed | 10.6 and 11.2 s | 5.4 and 4.8 s | 10.2 and 10.7 s | 5.4 and 4.6 s | 15.5 and 17.0 s | 6.5 and 5.0 s | 16.5 and 17.2 s | 6.0 and 5.2 s |
+| Every other of 40 pages deleted | 4.8 and 5.7 s | 2.0 and 2.8 s | 4.8 and 5.7 s | 1.9 and 2.9 s | 8.7 and 9.0 s | 2.6 and 3.7 s | 8.9 and 9.4 s | 2.8 and 3.8 s |
+
+This is away from the main thread, which is held for 0.15 to 0.23 s as 40 changed pages take their place, as before.
+
+## 55. Notes from another app and a ZIP's folders emptied the drive's cache one by one
+
+Issue: [#676](https://github.com/Graphite-Note/Graphite/issues/676)
+
+- [x] New notes and attachments of an import share one emptying of the drive's cache for each 50, and the folders of a ZIP one at the end.
+  Done 2027-01-01: `NoteAppImportWrittenFiles`, `NoteAppImportDestination.writeNewFile`, `VaultStore.save(_:at:expecting:flushesDriveCache:)`, `WorkspaceArchiveImport.swift`. It comes before the files are told of as written. A file that an import replaces is still saved with an emptying of its own. Invariant D-02 names these cases. Tests: `NoteAppImportRunTests`, `NotionImportDestinationTests` and `ArchiveImportByFileTypeTests` as before; that the cache is emptied once is not observed by a test.
+
+300 notes of a line each, medians of three each way in turn on one build (2027-01-01, release build, simulators, load 179 to 489): iPhone 27.2 2.7 to 1.2 s, iPad 27.2 2.6 to 1.3 s, iPhone 26.5 2.7 to 1.4 s, iPad 26.5 2.6 to 1.4 s. A ZIP's folders were not timed by themselves.
+
+Checked for sections 51 to 55 (2027-01-01): the package tests of the classes concerned on the Mac, 779 of them, of which one failed and led to HUNT-1199, and after its fix 551 about PDFs and imports, all passed. On four simulators (iPhone and iPad, iOS 26.5 and 27.2) 83 hosted PDF tests passed, but on iOS 26.5 one fails that concerns a limit known since HUNT-2009: the answer to a changed comment loses its link to it. Not checked: a physical iPhone or iPad, a vault in iCloud Drive, and an import from a real Notion or other account.
+
 ## Measured without a gain, not kept
 
+- 2026-12-31, timed on four simulators (load 103 to 767), left as they are:
+  - Rotating all 300 pages of a PDF: 1 ms. Duplicating 10 pages: 2 to 8 ms, 60 pages 14 to 48, all 300 pages 67 to 223.
+  - A canvas of 1,000 cards: undoing a duplication of all of them 3 to 4 ms, the color of one card 2 ms.
+  - Restoring a version of a note of 460 KB: 11 to 13 ms, the first time 38 to 49.
+  - Returning to the app with 12 open notes of 40 KB, each checked for changes: 25 to 32 ms, in steps.
 - 2026-12-31, on the main thread, four simulators (load 33 to 64), left as they are:
   - A base's calendar works out its entries again when the month or the day under a dragged entry changes: 3 to 5 ms with 1,000 rows, 18 to 24 with 5,000.
   - A PDF's outline is read when its pages list or More menu first asks for the bookmarks: 4 to 6 ms with 200 entries, 57 to 85 with 1,000 and 77 to 112 with 2,000, in a document of 1,000 pages. Once for a document; after a bookmark is added it takes 1 ms.

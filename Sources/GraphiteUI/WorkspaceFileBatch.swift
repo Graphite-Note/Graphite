@@ -7,8 +7,8 @@
  *              them. Deleting several asks once, where deleting one would ask.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 29/12/2026
+ * Version: 0.10
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -74,8 +74,48 @@ extension WorkspaceModel {
     /// offers one Undo that puts all of them back.
     func delete(_ paths: [VaultPath]) async {
         await fileUndo.offerOneUndo { [self] in
-            await reportingEveryProblem(ofEach: paths) { path in await delete(path) }
+            let vaultOfItems = store
+            await copyChosenNotesBeforeDeleting(paths)
+            guard store === vaultOfItems else { return [] } // Another vault was opened meanwhile, where the paths are other items'.
+            var deletedItems = ItemsToList()
+            await reportingEveryProblem(ofEach: paths) { path in
+                guard await deleteBeforeListing(path) else { return }
+                await showInListings(deletedItems.add(path))
+            }
+            if store === vaultOfItems { await showInListings(deletedItems.takeAll()) }
             return []
+        }
+    }
+
+    /// Items made or deleted one after another that the file lists are still to be told of. Told after each, the lists took
+    /// about as long as the deletions on an iPhone; told once at the end, nothing would show of a hundred until all are done.
+    struct ItemsToList {
+        private static let groupSize = 16
+        private var paths: [VaultPath] = []
+
+        /// Adds an item.
+        /// - Returns: The items to show in the lists now: none until there is a group of them.
+        mutating func add(_ path: VaultPath) -> [VaultPath] {
+            paths.append(path)
+            return paths.count < Self.groupSize ? [] : takeAll()
+        }
+
+        mutating func takeAll() -> [VaultPath] {
+            defer { paths = [] }
+            return paths
+        }
+    }
+
+    /// File recovery's copies of the chosen notes, together: one after another, each waited for the drive on its own. The
+    /// deletion of each note then finds its text copied already, or copies what changed meanwhile.
+    private func copyChosenNotesBeforeDeleting(_ paths: [VaultPath]) async {
+        let store = store
+        let notes = paths.filter { path in DocumentKind(path: path) == .markdown && !isDirectory(path) }
+        guard notes.count > 1 else { return }
+        try? await saveEditsInEveryWindow(of: notes) // What cannot be saved is told by the deletion of that note, which then stays.
+        for start in stride(from: 0, to: notes.count, by: Self.maximumNotesCopiedBeforeDeletion) {
+            guard store === self.store else { return } // Another vault was opened meanwhile.
+            _ = await snapshotBeforeDeleting(Array(notes[start..<min(start + Self.maximumNotesCopiedBeforeDeletion, notes.count)])) // None is left out.
         }
     }
 

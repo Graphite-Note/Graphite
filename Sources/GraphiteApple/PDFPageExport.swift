@@ -6,8 +6,8 @@
  *              and of a change of paper.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 30/12/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 import Foundation
 import PDFKit
@@ -20,7 +20,7 @@ extension PDFPageManager {
     public static func export(pages: [Int], from document: PDFDocument) throws -> Data {
         let selectedPages = try pagesToExport(pages, from: document)
         guard let documentData = writtenData(of: document) else { throw couldNotPrepareExport }
-        return try export(selectedPages, fromFile: documentData, pageCount: document.pageCount)
+        return try export(selectedPages, fromFile: documentData, objects: PDFKeptFile.objects(of: documentData), pageCount: document.pageCount)
     }
 
     /// One PDF for each run of pages, as `export(pages:from:)` writes them. The document is written once for all of them:
@@ -29,9 +29,10 @@ extension PDFPageManager {
         let selectedRuns = try pageRuns.map { pageRun in try pagesToExport(pageRun, from: document) }
         guard !selectedRuns.isEmpty else { return [] }
         guard let documentData = writtenData(of: document) else { throw couldNotPrepareExport }
+        let objects = PDFKeptFile.objects(of: documentData)
         return try selectedRuns.map { selectedPages in
             // A run's document is let go before the next is read, so a long notebook is not in memory once a page.
-            try autoreleasepool { try export(selectedPages, fromFile: documentData, pageCount: document.pageCount) }
+            try autoreleasepool { try export(selectedPages, fromFile: documentData, objects: objects, pageCount: document.pageCount) }
         }
     }
 
@@ -47,14 +48,18 @@ extension PDFPageManager {
     }
 
     /// The selected pages of a file `writtenData(of:)` wrote. Taking pages out changes the document read, so each run reads its own.
-    private static func export(_ selectedPages: Set<Int>, fromFile documentData: Data, pageCount: Int) throws -> Data {
+    /// Only the annotations of the selected pages are read: on a written notebook, reading them was nine tenths of the time a
+    /// page took, and those of the pages taken out say nothing about the ones that stay.
+    private static func export(_ selectedPages: Set<Int>, fromFile documentData: Data, objects: PDFFileObjects?, pageCount: Int) throws -> Data {
         guard let exported = PDFDocument(data: documentData), exported.pageCount == pageCount else { throw couldNotPrepareExport }
         prepareForWriting(exported)
-        let keptFile = PDFKeptFile.remember(exported, editedPageIndices: 0..<exported.pageCount, fileData: documentData)
-        rememberAnnotationsOfFile(in: exported)
+        let keptFile = PDFKeptFile.remember(exported, editedPageIndices: selectedPages, objects: objects)
+        let pages = selectedPages.sorted().compactMap(exported.page(at:))
+        PDFAnnotationInFile.remember(on: pages)
         // Outline entries and links to pages that are not exported are removed rather than
         // written as destinations to the first page.
-        let destinations = ResolvedDestinations(in: exported, includesOutline: true, includesLinks: true)
+        var destinations = ResolvedDestinations(in: exported, includesOutline: true, includesLinks: false)
+        destinations.readLinks(on: pages)
         for pageIndex in (0..<exported.pageCount).reversed() where !selectedPages.contains(pageIndex) {
             exported.removePage(at: pageIndex)
         }

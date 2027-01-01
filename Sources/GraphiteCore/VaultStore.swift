@@ -6,7 +6,7 @@
  *              files are in VaultStoreObsidianSettings.swift.
  *
  * Authors: Bahey Shalash
- * Version: 0.26
+ * Version: 0.27
  * Date: 31/12/2026
  */
 
@@ -146,8 +146,11 @@ public actor VaultStore {
         }
     }
 
-    public func save(_ data: Data, at path: VaultPath, expecting: WriteExpectation) throws -> FileRevision {
-        do { return try writer.write(data, to: path.url(in: root), expecting: expecting) } catch { throw saveFailure(error, at: path, expecting: expecting) }
+    /// - Parameter flushesDriveCache: False when the caller flushes the drive's cache itself once after several files.
+    public func save(_ data: Data, at path: VaultPath, expecting: WriteExpectation, flushesDriveCache: Bool = true) throws -> FileRevision {
+        do {
+            return try writer.write(data, to: path.url(in: root), expecting: expecting, flushesDriveCache: flushesDriveCache)
+        } catch { throw saveFailure(error, at: path, expecting: expecting) }
     }
 
     /// Saves several files (`AtomicFileWriter.writeTogether`). Each is still replaced whole or not at all; the results,
@@ -424,7 +427,9 @@ public actor VaultStore {
     }
 
     /// Copies a file or folder beside itself as "Name 1", like Obsidian's "Make a copy".
-    public func duplicate(_ path: VaultPath) async throws -> VaultPath {
+    /// - Parameter flushesDriveCache: False when the caller flushes the drive's cache itself once after several files. A folder's
+    ///   copy flushes it either way.
+    public func duplicate(_ path: VaultPath, flushesDriveCache: Bool = true) async throws -> VaultPath {
         let sourceLocation = try path.url(in: root)
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: sourceLocation.path, isDirectory: &isDirectory) else { throw GraphiteError.unavailable("“\(path.name)” is no longer in the vault.") }
@@ -439,7 +444,7 @@ public actor VaultStore {
                 // Beside the vault first, so that a copy that fails part way leaves no half a folder.
                 try writer.copyFolder(from: sourceLocation, to: copyLocation)
             } else {
-                try writer.copy(from: sourceLocation, to: copyLocation, expecting: .absent)
+                try writer.copy(from: sourceLocation, to: copyLocation, expecting: .absent, flushesDriveCache: flushesDriveCache)
             }
         }.value
         return copyPath

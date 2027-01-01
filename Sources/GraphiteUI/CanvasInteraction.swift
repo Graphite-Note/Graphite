@@ -340,16 +340,11 @@ extension CanvasSession {
     func duplicateSelection() {
         guard isWriting, !selectedNodeIdentifiers.isEmpty else { return }
         endEditing()
-        var takenIdentifiers: Set<String> = []
-        func newIdentifier() -> String {
-            let identifier = file.newIdentifier(avoiding: takenIdentifiers)
-            takenIdentifiers.insert(identifier)
-            return identifier
-        }
+        var identifiers = CanvasIdentifierMaker(for: file)
         var newNamesBySourceName: [String: String] = [:]
         var nodeCopies: [CanvasNodeCopy] = []
         for node in selectedNodes {
-            let copyIdentifier = newIdentifier()
+            let copyIdentifier = identifiers.newIdentifier()
             if newNamesBySourceName[node.identifierInFile] == nil { newNamesBySourceName[node.identifierInFile] = copyIdentifier }
             nodeCopies.append(CanvasNodeCopy(sourceIdentifier: node.id, newIdentifier: copyIdentifier,
                                              origin: CGPoint(x: node.frame.minX + NewCardSize.duplicateOffset, y: node.frame.minY + NewCardSize.duplicateOffset)))
@@ -361,7 +356,7 @@ extension CanvasSession {
             guard let fromSource = file.node(named: edge.fromNode), let toSource = file.node(named: edge.toNode),
                   selectedNodeIDs.contains(fromSource.id), selectedNodeIDs.contains(toSource.id),
                   let fromNode = newNamesBySourceName[edge.fromNode], let toNode = newNamesBySourceName[edge.toNode] else { return nil }
-            return CanvasEdgeCopy(sourceIdentifier: edge.id, newIdentifier: newIdentifier(), fromNode: fromNode, toNode: toNode)
+            return CanvasEdgeCopy(sourceIdentifier: edge.id, newIdentifier: identifiers.newIdentifier(), fromNode: fromNode, toNode: toNode)
         }
         if perform([.duplicate(nodes: nodeCopies, edges: edgeCopies)], named: nodeCopies.count == 1 ? "Duplicate Card" : "Duplicate Cards") {
             selectedNodeIdentifiers = Set(nodeCopies.map(\.newIdentifier))

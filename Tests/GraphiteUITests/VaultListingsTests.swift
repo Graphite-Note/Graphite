@@ -140,7 +140,7 @@ final class VaultListingsTests: XCTestCase {
         await listings.listRoot()
         try FileManager.default.createDirectory(at: root.appendingPathComponent("Made/Deep"), withIntermediateDirectories: true)
         try Data().write(to: root.appendingPathComponent("Made/Deep/Note.md"))
-        await listings.refreshFolders(above: try VaultPath("Made/Deep/Note.md"))
+        await listings.refreshFolders(above: [try VaultPath("Made/Deep/Note.md")])
         XCTAssertEqual(names(in: listings), ["Made", "Top.md"])
         XCTAssertEqual(listings.folderVersions, [.root: 1, try VaultPath("Made"): 1, try VaultPath("Made/Deep"): 1])
         XCTAssertEqual(listings.everyFolderVersion, 0, "No other folder lists itself.")
@@ -190,7 +190,7 @@ final class VaultListingsTests: XCTestCase {
     func testNothingOfAVaultLeftStays() async throws {
         let (listings, _, _) = try make(files: ["Folder/A.md": ""])
         await listings.listRoot()
-        await listings.refreshFolders(above: try VaultPath("Folder/A.md"))
+        await listings.refreshFolders(above: [try VaultPath("Folder/A.md")])
         listings.listingsAfterSaves.recordSave(of: try VaultPath("Folder/A.md"))
         listings.forgetVault()
         XCTAssertTrue(listings.rootEntries.isEmpty)

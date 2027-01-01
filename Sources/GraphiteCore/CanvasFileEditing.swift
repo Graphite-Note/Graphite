@@ -26,6 +26,26 @@ public enum CanvasChange: Sendable {
     case moveToBack(nodeIdentifiers: Set<String>)
 }
 
+/// Makes `id`s for new cards and connections, each different from every `id` in the file and from those made before it.
+public struct CanvasIdentifierMaker: Sendable {
+    private var takenIdentifiers: Set<String>
+
+    public init(for file: CanvasFile) { takenIdentifiers = file.identifiersInFile }
+
+    /// An `id` as Obsidian makes them: 16 hexadecimal digits.
+    public mutating func newIdentifier() -> String {
+        var generator = SystemRandomNumberGenerator()
+        return newIdentifier(using: &generator)
+    }
+
+    mutating func newIdentifier(using generator: inout some RandomNumberGenerator) -> String {
+        while true {
+            let candidate = String(format: "%016llx", UInt64.random(in: .min ... .max, using: &generator))
+            if takenIdentifiers.insert(candidate).inserted { return candidate }
+        }
+    }
+}
+
 public struct CanvasNodeCopy: Sendable {
     public let sourceIdentifier: String
     public let newIdentifier: String
@@ -111,19 +131,10 @@ extension CanvasFile {
         do { return (try CanvasFile(validatedBytes: result.bytes), result.inverse) } catch { throw CanvasFileError.editNotApplied }
     }
 
-    /// An `id` as Obsidian makes them: 16 hexadecimal digits, different from every `id` in
-    /// the file and in `taken`.
-    public func newIdentifier(avoiding taken: Set<String> = []) -> String {
-        var generator = SystemRandomNumberGenerator()
-        return newIdentifier(avoiding: taken, using: &generator)
-    }
-
-    func newIdentifier(avoiding taken: Set<String>, using generator: inout some RandomNumberGenerator) -> String {
-        let identifiersInFile = identifiersInFile
-        while true {
-            let candidate = String(format: "%016llx", UInt64.random(in: .min ... .max, using: &generator))
-            if !identifiersInFile.contains(candidate), !taken.contains(candidate) { return candidate }
-        }
+    /// An `id` for one new card or connection. For several, `CanvasIdentifierMaker` reads the file's own once.
+    public func newIdentifier() -> String {
+        var identifiers = CanvasIdentifierMaker(for: self)
+        return identifiers.newIdentifier()
     }
 
     // MARK: Splices

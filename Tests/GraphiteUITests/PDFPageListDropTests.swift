@@ -7,8 +7,8 @@
  *              protected PDF refuses.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 28/12/2026
+ * Version: 0.4
+ * Date: 31/12/2026
  */
 
 import XCTest
@@ -241,7 +241,7 @@ final class PDFPageListDropTests: XCTestCase {
 
     func testADroppedPDFsPagesGoWhereItWasLetGoAsOneUndoStep() async throws {
         let session = try await openSession(pageWidths: [100, 101, 102])
-        try session.insertDroppedPDFs([try Self.pdfData(pageWidths: [200, 201])], at: 1)
+        try await session.insertDroppedPDFs([try Self.pdfData(pageWidths: [200, 201])], at: 1)
         XCTAssertEqual(pageWidths(of: session), [100, 200, 201, 101, 102])
         XCTAssertEqual(session.pageCount, 5)
         XCTAssertEqual(session.currentPageIndex, 1, "the first inserted page is shown")
@@ -253,17 +253,53 @@ final class PDFPageListDropTests: XCTestCase {
         XCTAssertEqual(pageWidths(of: session), [100, 200, 201, 101, 102])
     }
 
+    /// The links are taken out of the bytes when many pages hold some, and Undo and Redo keep the pages without them.
+    func testTheLinksOfManyInsertedPagesLeadToThemAfterUndoRedoAndAnUndoneDeletion() async throws {
+        let pageCount = 24, widths = (0..<pageCount).map { pageIndex in CGFloat(300 + pageIndex) }
+        let book = try XCTUnwrap(PDFDocument(data: try Self.pdfData(pageWidths: Array(widths.dropLast()))))
+        // PDFKit writes new links right only when it writes the list of pages anew, as after a page was put in.
+        book.insert(try XCTUnwrap(PDFDocument(data: try Self.pdfData(pageWidths: [widths[pageCount - 1]]))?.page(at: 0)?.copy() as? PDFPage), at: pageCount - 1)
+        for pageIndex in 0..<pageCount {
+            let link = PDFAnnotation(bounds: CGRect(x: 10, y: 10, width: 50, height: 20), forType: .link, withProperties: nil)
+            link.destination = PDFDestination(page: try XCTUnwrap(book.page(at: (pageIndex + 5) % pageCount)), at: CGPoint(x: 0, y: 100))
+            book.page(at: pageIndex)?.addAnnotation(link)
+        }
+        let session = try await openSession(pageWidths: [100, 101])
+        func widthsOfPagesLedTo() -> [CGFloat?] {
+            (1...pageCount).map { pageIndex in
+                session.document.page(at: pageIndex)?.annotations.first.flatMap { link in link.destination ?? (link.action as? PDFActionGoTo)?.destination }?
+                    .page?.bounds(for: .mediaBox).width
+            }
+        }
+        let expectedWidths = (0..<pageCount).map { pageIndex in Optional(widths[(pageIndex + 5) % pageCount]) }
+
+        try await session.insertDroppedPDFs([try XCTUnwrap(book.dataRepresentation())], at: 1)
+        XCTAssertEqual(pageWidths(of: session), [100] + widths + [101])
+        XCTAssertEqual(widthsOfPagesLedTo(), expectedWidths, "inserted")
+        session.undoManager.undo()
+        XCTAssertEqual(pageWidths(of: session), [100, 101])
+        session.undoManager.redo()
+        XCTAssertEqual(pageWidths(of: session), [100] + widths + [101])
+        XCTAssertEqual(widthsOfPagesLedTo(), expectedWidths, "inserted again")
+        try await session.deletePages(at: Array(1...pageCount))
+        XCTAssertEqual(pageWidths(of: session), [100, 101])
+        session.undoManager.undo()
+        XCTAssertEqual(pageWidths(of: session), [100] + widths + [101])
+        XCTAssertEqual(widthsOfPagesLedTo(), expectedWidths, "deleted and put back")
+        XCTAssertNil(session.errorMessage)
+    }
+
     func testPDFsGoBeforeTheFirstPageAndAfterTheLast() async throws {
         let session = try await openSession(pageWidths: [100, 101])
-        try session.insertDroppedPDFs([try Self.pdfData(pageWidths: [200])], at: 0)
+        try await session.insertDroppedPDFs([try Self.pdfData(pageWidths: [200])], at: 0)
         XCTAssertEqual(pageWidths(of: session), [200, 100, 101])
-        try session.insertDroppedPDFs([try Self.pdfData(pageWidths: [300])], at: session.pageCount)
+        try await session.insertDroppedPDFs([try Self.pdfData(pageWidths: [300])], at: session.pageCount)
         XCTAssertEqual(pageWidths(of: session), [200, 100, 101, 300])
     }
 
     func testSeveralDroppedPDFsAreOneStepInTheDropsOrder() async throws {
         let session = try await openSession(pageWidths: [100, 101])
-        try session.insertDroppedPDFs([try Self.pdfData(pageWidths: [200, 201]), try Self.pdfData(pageWidths: [300])], at: 1)
+        try await session.insertDroppedPDFs([try Self.pdfData(pageWidths: [200, 201]), try Self.pdfData(pageWidths: [300])], at: 1)
         XCTAssertEqual(pageWidths(of: session), [100, 200, 201, 300, 101])
         XCTAssertEqual(session.undoManager.undoActionName, "Insert PDFs")
         session.undoManager.undo()
@@ -274,8 +310,8 @@ final class PDFPageListDropTests: XCTestCase {
     func testAPasswordProtectedOrUnreadableDroppedPDFInsertsNothing() async throws {
         let session = try await openSession(pageWidths: [100, 101])
         let lockedInfo = [kCGPDFContextOwnerPassword: "owner", kCGPDFContextUserPassword: "user"] as CFDictionary
-        XCTAssertThrowsError(try session.insertDroppedPDFs([try Self.pdfData(pageWidths: [200], auxiliaryInfo: lockedInfo)], at: 1))
-        XCTAssertThrowsError(try session.insertDroppedPDFs([Data("not a PDF".utf8)], at: 1))
+        await assertInsertsNothing([try Self.pdfData(pageWidths: [200], auxiliaryInfo: lockedInfo)], at: 1, in: session)
+        await assertInsertsNothing([Data("not a PDF".utf8)], at: 1, in: session)
         XCTAssertEqual(pageWidths(of: session), [100, 101])
         XCTAssertFalse(session.undoManager.canUndo)
     }
@@ -283,7 +319,14 @@ final class PDFPageListDropTests: XCTestCase {
     func testAProtectedPDFTakesNoPages() async throws {
         let session = try await openSession(pageWidths: [100, 101], auxiliaryInfo: [kCGPDFContextOwnerPassword: "owner", kCGPDFContextUserPassword: ""] as CFDictionary)
         XCTAssertTrue(session.isProtected)
-        XCTAssertThrowsError(try session.insertDroppedPDFs([try Self.pdfData(pageWidths: [200])], at: 1))
+        await assertInsertsNothing([try Self.pdfData(pageWidths: [200])], at: 1, in: session)
         XCTAssertEqual(session.document.pageCount, 2)
+    }
+
+    private func assertInsertsNothing(_ droppedPDFs: [Data], at insertionIndex: Int, in session: PDFSession, line: UInt = #line) async {
+        do {
+            try await session.insertDroppedPDFs(droppedPDFs, at: insertionIndex)
+            XCTFail("The pages were inserted.", line: line)
+        } catch {} // Refused, as it should be.
     }
 }

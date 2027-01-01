@@ -6,8 +6,8 @@
  *              system whose PDFKit draws every page anew writes only what changed (iOS 26).
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 27/12/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -74,18 +74,19 @@ final class PDFKeptFile {
 
     /// Notes the document's pages, before any edit, and the annotations of those about to be edited. Nil where PDFKit keeps
     /// the file itself, and for a file that cannot be read object by object.
-    /// - Parameter fileData: The file, for a document that was not opened from a location.
+    /// - Parameter knownObjects: The file's objects (`objects(of:)`), for a document that was not opened from a location.
     @discardableResult
-    static func remember(_ document: PDFDocument, editedPageIndices: some Sequence<Int>, fileData: Data? = nil, isNeeded: Bool = isNeeded) -> PDFKeptFile? {
+    static func remember(_ document: PDFDocument, editedPageIndices: some Sequence<Int>, objects knownObjects: PDFFileObjects? = nil,
+                         isNeeded: Bool = isNeeded) -> PDFKeptFile? {
         let keptFile: PDFKeptFile
         if let known = document.keptFile {
             keptFile = known
         } else {
             guard isNeeded, !document.isEncrypted else { return nil }
-            let readData = fileData ?? document.documentURL.flatMap { location in
+            let readData = knownObjects != nil ? nil : document.documentURL.flatMap { location in
                 try? Data(contentsOf: location, options: .alwaysMapped) // Unread, the file is not kept and PDFKit's own is used.
             }
-            guard let objects = readData.flatMap(PDFFileObjects.init(bytes:)), objects.isWhole,
+            guard let objects = knownObjects ?? readData.flatMap(PDFFileObjects.init(bytes:)), objects.isWhole,
                   objects.pageNumbers()?.count == document.pageCount else { return nil }
             keptFile = PDFKeptFile(objects: objects, document: document)
             document.keptFile = keptFile
@@ -93,6 +94,9 @@ final class PDFKeptFile {
         for pageIndex in Set(editedPageIndices) { keptFile.rememberAnnotations(of: document.page(at: pageIndex)) }
         return keptFile
     }
+
+    /// The objects of a file, for several documents read from it one after another; nil where PDFKit keeps the file itself.
+    static func objects(of fileData: Data) -> PDFFileObjects? { isNeeded ? PDFFileObjects(bytes: fileData) : nil }
 
     private func rememberAnnotations(of page: PDFPage?) {
         guard let page, let pageIndex = indicesByPage[ObjectIdentifier(page)], readPages[pageIndex] == nil else { return }

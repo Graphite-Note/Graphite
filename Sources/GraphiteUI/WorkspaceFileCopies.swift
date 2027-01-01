@@ -5,10 +5,11 @@
  * Description: File explorer actions: Make a Copy of one item, which opens, and of several, which do not.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 29/12/2026
+ * Version: 0.7
+ * Date: 31/12/2026
  */
 
+import Foundation
 import GraphiteCore
 
 extension WorkspaceModel {
@@ -44,10 +45,12 @@ extension WorkspaceModel {
         var copiedFiles: [VaultPath] = []
         var failedNames: [String] = [], failureReason: String?
         let folders = Set(paths.filter(isDirectory)), index = index
+        var locationsOfCopies: [URL] = []
         for path in paths {
             do {
                 let filesInFolder = folders.contains(path) ? (try await index?.paths(inside: path) ?? []) : []
-                let copy = try await workUnderWay.copies.including { try await store.duplicate(path) }
+                let copy = try await workUnderWay.copies.including { try await store.duplicate(path, flushesDriveCache: false) }
+                locationsOfCopies.append(try copy.url(in: store.root))
                 // A copied file's path is always valid.
                 let copiedInside = filesInFolder.compactMap { file in try? file.replacingPrefix(path, with: copy) } // Not valid: not indexed here.
                 copiedFiles += filesInFolder.isEmpty ? [copy] : copiedInside
@@ -55,6 +58,10 @@ extension WorkspaceModel {
                 failedNames.append("“\(path.name)”")
                 failureReason = failureReason ?? WriteFailure.reason(of: error)
             }
+        }
+        // Once for all of them, before anything shows them: after each file it was most of a small one's time.
+        await workUnderWay.copies.including {
+            await Task.detached { [locationsOfCopies] in AtomicFileWriter.flushToPermanentStorage(foldersOf: locationsOfCopies) }.value
         }
         if store === self.store {
             refreshIndexAfterFileChanges(copiedFiles)

@@ -5,8 +5,8 @@
  * Description: What a window's file lists show of the open vault's folders, and which folders have to be listed again.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 29/12/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -143,15 +143,15 @@ final class VaultListings {
         listingsAfterSaves.forgetAll()
     }
 
-    /// An item was made or deleted at `path`: the listings of the folders above it, which may be new as well, follow.
-    func refreshFolders(above path: VaultPath) async {
-        var foldersAbove: Set<VaultPath> = []
-        var folder = path.parent
-        while !folder.rawValue.isEmpty {
-            foldersAbove.insert(folder)
-            folder = folder.parent
+    /// Items were made or deleted at `paths`: the listings of the folders above them, which may be new as well, follow.
+    func refreshFolders(above paths: [VaultPath]) async {
+        guard !paths.isEmpty else { return }
+        var foldersAbove: Set<VaultPath> = [.root]
+        for path in paths {
+            var folder = path.parent
+            while !folder.rawValue.isEmpty, foldersAbove.insert(folder).inserted { folder = folder.parent }
         }
-        await refresh(changedItems: [path], foldersToListAgain: foldersAbove.union([.root]))
+        await refresh(changedItems: paths, foldersToListAgain: foldersAbove)
     }
 
     /// Brings the listings up to date with changes to these items and leaves everything else alone: each top-level item they

@@ -7,8 +7,8 @@
  *              reply answers, links to other files, and keys of their own. So it is when an object under them is changed.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 30/12/2026
+ * Version: 0.12
+ * Date: 01/01/2027
  */
 
 import XCTest
@@ -68,6 +68,32 @@ final class PDFCarriedAnnotationEntriesTests: XCTestCase {
         for edit in [PDFEdit.insert(data: exported, at: 1), .replacePages(data: [1: exported])] {
             let saved = try savedFile(from: AnnotatedPDF.file(annotations: []), edits: [edit])
             XCTAssertEqual(try attachedFiles(in: saved, pageNumber: 2), ["notes.txt": Self.attachedFile])
+        }
+    }
+
+    /// From 20 pages with links on, the pages are copied from a PDF written without the links, which was gone again before
+    /// its annotations were noted (HUNT-1199).
+    func testAnAttachedFileComesAlongWithManyPagesThatHoldLinks() throws {
+        let pageCount = PDFLinkTargets.minimumPageCountToTakeLinksOut + 1, firstPageNumber = 6
+        let pageReferences = (0..<pageCount).map { pageIndex in "\(firstPageNumber + pageIndex) 0 R" }
+        var objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [\(pageReferences.joined(separator: " "))] /Count \(pageCount) >>",
+                       Self.attachedStream, "<< /Type /Annot \(Self.attachment.replacingOccurrences(of: AnnotatedPDF.object(0), with: "3 0 R")) >>",
+                       "<< /Type /Annot \(Self.highlight) /GraphiteAnnotationName (own name) >>"]
+        for pageIndex in 0..<pageCount {
+            let link = "<< /Type /Annot /Subtype /Link /Rect [10 10 90 30] /Border [0 0 0] /Dest [\(pageReferences[(pageIndex + 1) % pageCount]) /XYZ 0 700 0] >>"
+            objects.append("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [\(link)\(pageIndex == 0 ? " 4 0 R 5 0 R" : "")] >>")
+        }
+        let book = ApplePdfFixTests.handWrittenPDF(objects: objects)
+
+        let saved = try savedFile(from: AnnotatedPDF.file(annotations: []), edits: [.insert(data: book, at: 1)])
+
+        XCTAssertEqual(PDFDocument(data: saved)?.pageCount, pageCount + 2)
+        XCTAssertEqual(try attachedFiles(in: saved, pageNumber: 2), ["notes.txt": Self.attachedFile])
+        try Reading.withAnnotationDictionaries(in: saved, pageNumber: 2) { dictionaries in
+            let comment = try XCTUnwrap(dictionaries.first { dictionary in Reading.name("Subtype", in: dictionary) == "Highlight" })
+            XCTAssertEqual(Reading.number("CA", in: comment), 0.5)
+            XCTAssertEqual(Reading.string("Subj", in: comment), "Important")
+            XCTAssertEqual(Reading.string("GraphiteAnnotationName", in: comment), "own name")
         }
     }
 

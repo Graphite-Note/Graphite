@@ -6,8 +6,8 @@
  *              the vault's map, deleting at once or asking first by `FileDeletionPolicy`, and the link a file's menu copies.
  *
  * Authors: Bahey Shalash
- * Version: 0.17
- * Date: 30/12/2026
+ * Version: 0.18
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -92,16 +92,25 @@ extension WorkspaceModel {
         defer { undo.isUndoing = false }
         let storeOfAction = store
         let earlierMessages = messages
-        let actionsToTryAgain = await workUnderWay.changesAskedFor.including { await reverse(action) } // Quitting waits for all of a batch.
+        let actionsToTryAgain = await workUnderWay.changesAskedFor.including { await reverseAndList(action) } // Quitting waits for all of a batch.
         if messages == earlierMessages { commitFeedback.play() }
         // Another vault may have opened meanwhile, where these actions mean nothing.
         if store === storeOfAction { undo.keepForAnotherTry(actionsToTryAgain) }
     }
 
+    private func reverseAndList(_ action: FileUndoAction) async -> [FileUndoAction] {
+        let storeOfAction = store
+        var itemsPutBack = ItemsToList()
+        let actionsToTryAgain = await reverse(action, listing: &itemsPutBack)
+        if store === storeOfAction { await showInListings(itemsPutBack.takeAll()) }
+        return actionsToTryAgain
+    }
+
     /// Takes one action back; a batch's actions, the last first.
+    /// - Parameter itemsPutBack: The items back from the trash that the file lists are still to be told of.
     /// - Returns: The actions not taken back that can be tried again, oldest first: another item has the old name, or the
     ///   move back, out of the trash too, was refused or still asks about links.
-    private func reverse(_ action: FileUndoAction) async -> [FileUndoAction] {
+    private func reverse(_ action: FileUndoAction, listing itemsPutBack: inout ItemsToList) async -> [FileUndoAction] {
         switch action {
         case .deletion(let path, let removedFiles, let trashedLocation):
             guard let store else { return [] }
@@ -110,7 +119,7 @@ extension WorkspaceModel {
                 refreshIndex(for: removedFiles)
                 await tellOpenTabsOfReturn(of: [path] + removedFiles)
                 await bringBackFolderStyles(inside: path)
-                await showInListings(path)
+                await showInListings(itemsPutBack.add(path))
             } catch GraphiteError.conflict {
                 errorMessage = "“\(path.name)” could not be put back, because “\(path.rawValue)” exists again. Rename or move that one, then undo again."
                 return [action]
@@ -129,7 +138,9 @@ extension WorkspaceModel {
             if outcome != .moved, isInVault(destination) { return [action] }
         case .batch(let actions):
             var actionsToTryAgain: [FileUndoAction] = []
-            for member in actions.reversed() { actionsToTryAgain.insert(contentsOf: await reverse(member), at: 0) }
+            for member in actions.reversed() {
+                actionsToTryAgain.insert(contentsOf: await reverse(member, listing: &itemsPutBack), at: 0)
+            }
             return actionsToTryAgain
         case .placeChange(let path, let previousPlace, let place):
             await setPlace(previousPlace, movedFrom: place, ofNoteAt: path)

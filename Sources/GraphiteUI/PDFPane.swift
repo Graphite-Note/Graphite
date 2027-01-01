@@ -6,8 +6,8 @@
  *              the toolbar with its More commands in the system's overflow menu.
  *
  * Authors: Bahey Shalash, Félix Chevalier
- * Version: 0.55
- * Date: 30/12/2026
+ * Version: 0.56
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -713,7 +713,9 @@ final class PDFPageCommands {
     /// Inserts the pages of PDFs dropped onto the page list (`PDFPageListDropDelegate`).
     func insertDroppedPDFs(_ droppedPDFs: [Data], at insertionIndex: Int) {
         changingPageStructure { [session] in
-            perform(session) { try session.insertDroppedPDFs(droppedPDFs, at: insertionIndex) }
+            Task {
+                do { try await session.insertDroppedPDFs(droppedPDFs, at: insertionIndex) } catch { session.errorMessage.report(error) }
+            }
         }
     }
 

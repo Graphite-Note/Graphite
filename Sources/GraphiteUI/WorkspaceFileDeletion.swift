@@ -5,8 +5,8 @@
  * Description: Deletes a file or folder, and takes it out of every window that shows it.
  *
  * Authors: Bahey Shalash
- * Version: 0.11
- * Date: 30/12/2026
+ * Version: 0.12
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -15,7 +15,13 @@ import GraphiteCore
 extension WorkspaceModel {
     /// Deletes an item as the vault's settings say, and offers to take that back where it can be.
     func delete(_ path: VaultPath) async {
-        guard let store else { return }
+        if await deleteBeforeListing(path) { await showInListings(path) }
+    }
+
+    /// Deletes an item, which the file lists show until they are told (`showInListings`), as after several of them.
+    /// - Returns: Whether the item is gone from the vault still open.
+    func deleteBeforeListing(_ path: VaultPath) async -> Bool {
+        guard let store else { return false }
         // Read now: a vault opened before the file goes has a setting of its own, which can be to delete for good.
         let deletionMethod = vaultSettings.deletionMethod
         do {
@@ -24,7 +30,7 @@ extension WorkspaceModel {
             // deletion succeeds (`closeTabsOfDeletedItem`); a save attempted after that finds the
             // file gone and fails rather than bringing it back.
             try await saveEditsInEveryWindow(of: [path])
-            guard self.store === store else { return } // Another vault was opened meanwhile, where the path is another item's.
+            guard self.store === store else { return false } // Another vault was opened meanwhile, where the path is another item's.
             let removedFiles = isDirectory(path) ? (try await index?.paths(inside: path) ?? []) : [path]
             // Copies first, with any unsaved edits: the vault's settings may delete permanently.
             let notesWithoutCopy = await snapshotBeforeDeleting(removedFiles)
@@ -32,14 +38,17 @@ extension WorkspaceModel {
             let (outcome, trashedLocation) = try await store.deleteKeepingRestorePoint(path, method: deletionMethod)
             changesInTurn.itemDeleted(path)
             closeTabsInOtherWindows(ofItemDeletedAt: path, in: store)
-            guard self.store === store else { return } // As above: the other vault's note of this name keeps its tab and its draft.
+            guard self.store === store else { return false } // As above: the other vault's note of this name keeps its tab and its draft.
             fileTreeNaming?.itemLeftItsFolder(path)
             offerUndoOfDeletion(of: path, removedFiles: removedFiles, outcome: outcome, trashedLocation: trashedLocation)
             await takeDeletedItemOutOfWindow(path, removedFiles: removedFiles)
-            guard self.store === store else { return }
-            await showInListings(path)
+            guard self.store === store else { return false }
             tellAboutDeletion(of: path, outcome: outcome, method: deletionMethod, notesWithoutCopy: notesWithoutCopy)
-        } catch { errorMessage.report(error) }
+            return true
+        } catch {
+            errorMessage.report(error)
+            return false
+        }
     }
 
     private func closeTabsInOtherWindows(ofItemDeletedAt path: VaultPath, in store: VaultStore) {

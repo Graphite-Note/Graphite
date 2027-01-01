@@ -146,6 +146,18 @@ How to read the figures:
 | The same, iOS 26.5, load 105 and 174 | 0.85 and 1.3 s | 0.36 and 0.48 s |
 | Renaming a property in 1,000 notes, iPhone and iPad, iOS 27.2, load 97 and 114 (sections 48 and 50) | 14.9 and 15.7 s | 3.7 and 5.2 s |
 | The same, iOS 26.5, load 105 and 174 | 11.9 and 12.5 s | 3.1 and 4.1 s |
+| Two PDFs of 400 pages with links dropped on a PDF's page list, the longest the app stood still, iPhone and iPad, iOS 27.2, load 103 to 130 before and 179 to 489 now ([section 51](Snappiness-iPhone-and-iPad-todo.md)) | 2.1 and 2.1 s | 286 and 258 ms |
+| The same, iOS 26.5 | 4.4 and 2.5 s | 341 and 308 ms |
+| 100 notes deleted in a folder of 3,000, iPhone and iPad, iOS 27.2, load 211 and 234 ([section 52](Snappiness-iPhone-and-iPad-todo.md)) | 1.5 and 1.5 s | 1.3 and 1.2 s |
+| The same, iOS 26.5, load 214 and 93 | 2.5 and 1.7 s | 1.2 and 1.1 s |
+| Make a Copy of 60 notes, iPhone and iPad, iOS 27.2, load 164 to 767 ([section 52](Snappiness-iPhone-and-iPad-todo.md)) | 766 and 779 ms | 493 and 489 ms |
+| The same, iOS 26.5 | 743 and 761 ms | 526 and 519 ms |
+| Duplicating the 1,000 cards of a canvas, iPhone and iPad, iOS 27.2, load 103 to 130 before and 211 to 234 now ([section 53](Snappiness-iPhone-and-iPad-todo.md)) | 230 and 284 ms | 14 and 14 ms |
+| The same, iOS 26.5, load 103 to 130 before and 93 to 214 now | 291 and 226 ms | 14 and 14 ms |
+| The template of 40 written pages changed, iPhone and iPad, iOS 27.2, load 211 and 234 ([section 54](Snappiness-iPhone-and-iPad-todo.md)) | 10.9 and 10.5 s | 5.1 and 5.0 s |
+| The same, iOS 26.5, load 214 and 93 | 16.2 and 16.9 s | 5.8 and 5.6 s |
+| 300 notes brought in from another app, iPhone and iPad, iOS 27.2, load 179 and 379 ([section 55](Snappiness-iPhone-and-iPad-todo.md)) | 2.7 and 2.6 s | 1.2 and 1.3 s |
+| The same, iOS 26.5, load 489 and 283 | 2.7 and 2.6 s | 1.4 and 1.4 s |
 
 The start is counted from the app's own first step. The loading of the system's libraries comes before it, and in a simulator that says nothing about a device.
 

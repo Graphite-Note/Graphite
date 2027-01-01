@@ -7,8 +7,8 @@
  *              Select bar's wording and the preview of a file row.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 29/12/2026
+ * Version: 0.9
+ * Date: 31/12/2026
  */
 
 import XCTest
@@ -286,6 +286,27 @@ final class WorkspaceFileBatchTests: XCTestCase {
         XCTAssertTrue(exists("B.md", in: vault))
         XCTAssertNil(workspace.fileUndo.offer)
         XCTAssertNil(workspace.fileUndo.lastAction)
+    }
+
+    /// Told after each item, the lists took about as long as the deletions.
+    func testTheListsFollowManyDeletionsAndTheirUndoInGroups() async throws {
+        let chosenNames = (10..<30).map { number in "Chosen \(number).md" }
+        let (workspace, vault) = try await makeWorkspace(files: Dictionary(uniqueKeysWithValues: (chosenNames + ["Kept.md"]).map { name in (name, name) }))
+        await workspace.listings.listAgain()
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.name), chosenNames + ["Kept.md"])
+
+        await workspace.delete(try chosenNames.map(VaultPath.init))
+        XCTAssertNil(workspace.errorMessage)
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.name), ["Kept.md"])
+        XCTAssertEqual(workspace.listings.folderVersions[.root], 2, "Once for 16 items and once for the last 4.")
+
+        // One name is taken meanwhile: that item stays in the trash, and the others are listed.
+        try Data("new".utf8).write(to: vault.appendingPathComponent(chosenNames[3]))
+        await workspace.undoLastFileAction()
+        XCTAssertNotNil(workspace.errorMessage)
+        XCTAssertEqual(workspace.listings.folderVersions[.root], 4)
+        XCTAssertEqual(workspace.listings.rootEntries.map(\.path.name), chosenNames.filter { name in name != chosenNames[3] } + ["Kept.md"])
+        XCTAssertNotNil(workspace.fileUndo.offer, "The one left can be tried again.")
     }
 
     /// The items left went on being deleted by their paths, in the vault opened meanwhile.

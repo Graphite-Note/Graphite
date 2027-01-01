@@ -6,7 +6,7 @@
  *              temporary vault folders: renames and moves, windows on two vaults, versions, recovery.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
+ * Version: 0.10
  * Date: 31/12/2026
  */
 
@@ -674,6 +674,39 @@ final class FilesAndSavedDataTests: XCTestCase {
 
         XCTAssertEqual(try fileRecovery.snapshots(for: openNote).map { copy in try fileRecovery.text(of: copy) }, ["saved and typed", "saved"])
         XCTAssertEqual(try fileRecovery.recoverableNotes().count, names.count)
+    }
+
+    /// The chosen notes are copied together before the first goes. Another app changes one of them before its turn.
+    func testSeveralNotesDeletedForGoodEachHaveACopyOfTheirLastText() async throws {
+        let (workspace, vault) = try await makeWorkspace(files: ["A.md": "a", "B.md": "b", "C.md": "c", "Folder/Inside.md": "inside", "Picture.png": "image"])
+        workspace.preferences.setEnabled(.fileRecovery, true)
+        workspace.vaultSettings.deletionMethod = .permanent
+        let fileRecovery = try XCTUnwrap(workspace.fileRecovery)
+        await workspace.open(try VaultPath("B.md"))
+        try XCTUnwrap(workspace.markdownSession).text = "b and typed"
+        let changedNote = vault.appendingPathComponent("C.md")
+        let otherWindow = OpenWindow(name: { "Other" }, isRecording: { false }, saveOpenDocuments: {},
+                                     keepUnsavedDocuments: { _ in true }, presentProblem: { _ in }, hasVaultOpen: { _ in false },
+                                     openVaultIdentifier: { nil }, hasFileInTab: { _ in false }, follow: { _ in }, corePluginDidSwitch: { _, _ in },
+                                     saveEdits: { _ in
+                                         let isCopied = try fileRecovery.snapshots(for: try VaultPath("C.md")).isEmpty == false
+                                         if isCopied, FileManager.default.fileExists(atPath: changedNote.path) { try Data("c, changed".utf8).write(to: changedNote) }
+                                     })
+        workspace.processServices.openWindows.add(otherWindow)
+
+        await workspace.delete(try ["A.md", "B.md", "C.md", "Folder", "Picture.png"].map(VaultPath.init))
+
+        withExtendedLifetime(otherWindow) {}
+        await workspace.latestRecoveryWork?.value
+        XCTAssertNil(workspace.errorMessage)
+        for name in ["A.md", "B.md", "C.md", "Folder", "Picture.png"] {
+            XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent(name).path), name)
+        }
+        let expectedCopies = ["A.md": ["a"], "B.md": ["b and typed", "b"], "C.md": ["c, changed", "c"], "Folder/Inside.md": ["inside"]]
+        XCTAssertEqual(Set(try fileRecovery.recoverableNotes().map(\.path.rawValue)), Set(expectedCopies.keys))
+        for (name, copies) in expectedCopies {
+            XCTAssertEqual(try fileRecovery.snapshots(for: try VaultPath(name)).map { copy in try fileRecovery.text(of: copy) }, copies, name)
+        }
     }
 
     func testTheNotesLeftWithoutACopyAreCounted() async throws {
