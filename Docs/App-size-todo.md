@@ -2,11 +2,11 @@
 
 Created: 2026-10-24. Issue: [#105](https://github.com/Graphite-Note/Graphite/issues/105).
 
-Status, 2026-11-27: section 1 is done (its parts named by module, the link map, on 2026-11-27; its other items accepted or moved to section 3, #216); section 2 waits only for a check on a TestFlight install; section 3 is later. Before: main is over its size budget on both platforms, so `scripts/archive-for-testflight.sh` stops before the next upload. Section 1 is not started; section 2 (the welcome tour's pictures with the app) is built and tested in the simulator and the Mac package, and waits for its check on a TestFlight install.
+Status, 2027-01-01: every section is done, and the app is within its budget: version 77 was uploaded without `--allow-size-growth`. Before, 2026-10-24: main was over its size budget on both platforms, so `scripts/archive-for-testflight.sh` stopped before the next upload.
 
 ## Request
 
-Decided 2026-10-21: Graphite stays a small, light core; extras are downloads, and a feature costs nothing while it is off. `scripts/app-size-budget.json` holds the sizes of builds 20261022.0042 (iOS) and 20261022.0051 (Mac), and the archive script refuses an upload that grew past them.
+Decided 2026-10-21: Graphite stays a small, light core; extras are downloads, and a feature costs nothing while it is off. `scripts/app-size-budget.json` holds the sizes of builds 20261231.2343 (iOS) and 20261231.2352 (Mac), version 76 (until 2026-12-31 those of builds 20261022.0042 and 20261022.0051), and the archive script refuses an upload that grew past them.
 
 ## Measured
 
@@ -98,7 +98,8 @@ Decided 2026-11-19: "that plugin should not ship with the app, but that is a lat
   | Starting with the last vault, median of four | 235,859 | 240,671 |
 
   The four starts lie between 221,594 and 266,529 for speed and between 237,882 and 261,737 for size. Not measured: an iPhone or an iPad.
-- [ ] The budget recorded again (`scripts/app-size-budget.py --record`) for what still ships, and the next TestFlight upload passes without `--allow-size-growth`.
+- [x] The budget recorded again (`scripts/app-size-budget.py --record`) for what still ships, and the next TestFlight upload passes without `--allow-size-growth`.
+  Done 2027-01-01: recorded from version 76's archives (5f2b0d9a). iOS: app 89.7 MB, program 54.9, asset catalog 29.5, initial install tags 2.4. Mac: app 57.2 MB, program 52.3, asset catalog 2.1. Both archives of version 77 (8d8afc69, builds 20270101.0247 and 20270101.0256) are within it and were uploaded without `--allow-size-growth`. Every upload is checked against the budget before it is sent.
 
 ## Decisions
 
