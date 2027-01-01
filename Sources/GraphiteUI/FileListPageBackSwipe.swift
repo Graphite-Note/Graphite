@@ -7,8 +7,8 @@
  *              and going back does what the bar's back button does.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 30/12/2026
+ * Version: 0.3
+ * Date: 01/01/2027
  */
 
 #if canImport(UIKit)
@@ -69,7 +69,7 @@ struct FileListPagePictureTaker: UIViewRepresentable {
     }
 }
 
-private extension UIView {
+extension UIView {
     /// The controller of the list's screen in its navigation stack, or the nearest one where there is no stack.
     func enclosingListScreen() -> UIViewController? {
         var responder: UIResponder? = self

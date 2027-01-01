@@ -6601,3 +6601,13 @@ Found while the work that follows a tap on Home was timed on two simulators (iPh
 - [x] **HUNT-2163** (medium, bug, proven) A file list that had been scrolled down slid in at its old place after Home, and jumped to its top once the slide was over. A list at its top could slide in with its first 48 points under the bars and jump as well. `FileListReturnFromNote.swift`.
   Cause: the same scroll to the top, only after the slide.
   Done 2027-01-01: the list goes to its top as Home is tapped, while the note still covers it, and once more after the slide, which moves nothing any more in the runs seen. Test: `PhoneListScrolledAfterHomeHostedTests.testAListScrolledDownSlidesInAtItsTop`, which fails without the change. Not tried: the swipe from the left edge with a list scrolled down, where a picture of the list is under the finger.
+
+## 83. iPhone Duo: the search field stays after a list was chosen from it (2027-01-01)
+
+Issue: [#678](https://github.com/Graphite-Note/Graphite/issues/678)
+
+Come across in the tests of versions 77 and 78, where `FileListPhoneAccessibilityHostedTests.testAListChosenInTheSearchEndsTheSearchAndHasItsBar` failed now and then on the iPhone Duo simulator only.
+
+- [x] **HUNT-2164** (medium, bug, proven) On iPhone Duo's closed display, the search field could stay on the screen with its × after Tags or Properties was chosen from the search, over the files as well, with Settings gone from the bar. Mostly in the first search after the app started. `Sources/GraphiteUI/FileListPhoneSearch.swift`, `Sources/GraphiteUI/PhoneSearchLeftField.swift`.
+  Cause: the system ends the search by itself while its field is still coming up (HUNT-1196), and leaves the field in the bar though no search is on. Another search put it right. Its ×, pressed by the test, did nothing in 7 of 7 tries; a finger was not tried.
+  Done 2027-01-01: 1.5 seconds after a search ended and the bar last changed, a field without a search is put away, by beginning and ending a search at once. Done 0.7 seconds after the search, while the bar was still changing, it made things worse (8 of 12 failed); a field that comes back is put away up to three times. So the field can still be seen for some two seconds. In a debug build the test failed in 3 of 10, 1 of 20, 3 of 36, 4 of 22 and 8 of 14 runs before, and in none of 24 after, in 3 of which a field was left and put away. In a release build it never failed, in 72 runs without the change. Tests: that one, and in `FileListReviewTests` `testAFieldLeftOnTheScreenAfterAListWasChosenIsPutAwayOnceTheBarRests`, `testAFieldThatComesBackEachTimeIsLetBeInTheEnd` and `testTheFieldOfASearchThatBeginsAgainIsNotPutAwayNorWhereNoButtonsStandBesideTheList`. Not tried on a real iPhone Duo.
