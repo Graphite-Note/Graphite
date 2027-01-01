@@ -596,6 +596,41 @@ The wait was read by handing the main thread an empty piece of work every 4 ms f
 
 Tried in a window of its own with ten buttons and dropped, in million instructions, three runs each at a load average of 337 to 455: the buttons in two parts, one turn of the main thread after the other, take 956 to 1,094 instead of 697, as AppKit lays the whole bar out for each part; in three, 983 to 1,605. With the symbols looked up beforehand on another thread the bar took as long as without.
 
+## 20. The library's tiles come at once and scroll without a late frame
+
+Issue: [#671](https://github.com/Graphite-Note/Graphite/issues/671)
+
+- [x] The library's grid on the Mac is an AppKit scroll view that gives its tiles to other files as the folder scrolls. Done 2027-01-01: `MacLibraryGrid`, `MacLibraryGridView`, `MacLibraryTile` with its caption and artwork, menus, and dragging and dropping; the pages of notes are drawn off the main thread (`LibraryNotePageDrawing`). `MacLibraryGridTests`, `LibraryTileClickMacTests`. The iPhone and the iPad keep their collection view.
+
+SwiftUI's lazy grid made every tile it scrolled to, with its menu, its gestures, its drop target and its picture, and let go of it again: a late frame in about half of the frames of a large folder. Each picture that came laid its tile out once more, and the page of a note was drawn on the main thread.
+
+Measured 2027-01-01 on d9046581's code, Release, one build with a switch, a generated vault, a window of 1,440 by 860 points, both grids in turns, load average 47 to 66. Five openings of each folder with each grid, medians with the lowest and the highest:
+
+| | Before | After | Lower in |
+| --- | --- | --- | --- |
+| A folder of 900 files until its tiles are there | 134 ms (122 to 139) | 34 ms (28 to 39) | 5 of 5 |
+| The same until every picture on screen is there | 626 ms (600 to 697) | 121 ms (101 to 133) | 5 of 5 |
+| The same, the longest stop of the main thread | 123 ms (110 to 129) | 24 ms (19 to 27) | 5 of 5 |
+| A folder of 14 files until its tiles are there | 70 ms (52 to 72) | 20 ms (17 to 22) | 5 of 5 |
+| The same until every picture is there | 159 ms (116 to 213) | 48 ms (40 to 51) | 5 of 5 |
+| The same, the longest stop of the main thread | 48 ms (27 to 65) | 13 ms (11 to 16) | 5 of 5 |
+
+Scrolling 7,200 points of the 900 files down and up again, 60 points a frame, two rounds of each grid, every run given (down, up, down, up):
+
+| | Before | After |
+| --- | --- | --- |
+| The longest frame | 58, 99, 50 and 69 ms | 12, 9, 12 and 9 ms |
+| Frames over 16 ms, of 120 | 79, 50, 58 and 47 | none |
+| The median frame | 21, 6, 16 and 4 ms | 4, 6, 5 and 4 ms |
+| Processor instructions, both ways | 42,541 and 42,574 million | 23,006 and 23,022 million |
+| Opening and leaving the folder three times | 18,262 and 18,824 million | 4,470 and 4,390 million |
+
+Two earlier runs, load average 13 to 22 and 21 to 95, had the same order of gain. Memory did not rise: with 5,000 notes scrolled to the end and back twice, three runs each, it was 131 MB before and 121 after once the folder was open, at most 148 to 153 and 134 to 140, and 122 to 134 and 120 to 140 at rest afterwards.
+
+Both grids were given the same 43 steps of clicks, keys, menus, renaming and dropped files, with the same outcome, and the same pictures in light and dark, while choosing, from right to left, with larger text, in a narrow window and in one resized while scrolled down. What differs: a plain click highlights as the button goes down, as in the Finder; with Full Keyboard Access the grid is one stop the arrows move in, where each tile was one; rows are 2 points lower at a larger text size; a name cut off may show a letter more. Not checked: VoiceOver speaking, Full Keyboard Access in use, and a tile really dropped on the sidebar.
+
+Two faults found before it was handed over: a tile's reading of the library while SwiftUI updated the grid made one change update it without end, so the tiles read as the scroll view is laid out; and SwiftUI offers Escape to the view with the grid's keys alone, not to a field in an AppKit tile, so the name field takes the command instead.
+
 ## Known and not repaired
 
 - **A start's window comes as early as that of a plain SwiftUI app.** 2026-12-31 at 09:22, the code of version 70 (16260734), Release, a small generated vault with a note in front, nine starts each, the first of each row of four left out, load average 12 to 23, medians with the range from the start of the process: main at 43 ms (34 to 50), the end of launching at 364 (320 to 629), the first frame at 420 (374 to 703), the text at 588 (524 to 923). A plain SwiftUI app with a split view, a list, a text view and seven toolbar buttons had its first frame at 539 ms (364 to 621), one with a line of text at 286 (218 to 445), and an AppKit app with a table, a text view and a toolbar at 303 (238 to 394). Five sampled starts each at a load of 11 to 13: Graphite 407 ms (395 to 447), the plain SwiftUI window 435 (374 to 466). Until the first frame Graphite's own functions take about 15 ms, about 60 ms are waits for the window server, and the rest is SwiftUI's and AppKit's work on the window, its toolbar and the menu bar. Before main Graphite needs 140 million instructions more than the plain app; the frameworks it links explain 24 million, the rest is probably the 7,343 names and 158,000 pointers the loader fixes (not proven).
@@ -606,6 +641,7 @@ Tried in a window of its own with ten buttons and dropped, in million instructio
 - **The change of the Mac's view switches in c17a44dc made them neither slower nor faster.** 2026-12-25, 12 runs before and after it in turns: instructions within 0.3 %. The few milliseconds between the two followed the build folder, not the code.
 - **Back from a canvas, a PDF or a base, a note comes later than from another note.** 2026-12-28, main 924001e6, medians of 20: 1,268 to 1,387 million instructions against 770. The toolbar takes the other document's buttons out and makes the note's own anew, about 20 ms of each switch. Keeping one More button for all of them would save about 5 ms by the profile, and was not built.
 - **The library's view switch did not stall when its test failed.** 2026-12-28, 180 switches of 924001e6 at a load average of 10 to 43: the slowest took 1.06 s, 0.65 s of it processor time. In the failed run on the iPhone simulator the test had read 4,955 ms until the main thread was quiet, while the view was shown after 102 ms and no step held the main thread longer than 101 ms. The time until quiet also counts what other programs take from the Mac, so the 3,000 ms limits now judge how long the main thread was held (`Measurement.heldMainThread`, in `ViewSwitchingMacTests` and `ViewSwitchingHostedTests`).
+- **From a start's window to its text there is no single large cost of Graphite's left.** 2026-12-31, five sampled starts of version 70's code, small vault, load average 11 to 13: 158 to 184 ms, nearly all of it work of the main thread. SwiftUI makes the views of the vault and the note (about 47 ms) and lays them out (45, of it 17 for the note's text view), lays them out again with the views that were added (40) and draws (10); macOS prepares the text input for the note's language in about 5 ms. A quarter of the samples are Swift making the views' types for the first time, spread over hundreds of them. Holding the file tree back, asking for the types earlier and reading the formulas' font earlier were tried (below) and brought no clear gain.
 
 ## Measured and dropped
 

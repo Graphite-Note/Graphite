@@ -5,8 +5,8 @@
  * Description: The library of one window: the folder shown as a grid, its listing, the filter, the
  *
  * Authors: Bahey Shalash
- * Version: 0.15
- * Date: 30/12/2026
+ * Version: 0.16
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -72,12 +72,10 @@ final class LibraryModel {
     /// Previews of the tiles on screen; a tile's entry goes when it scrolls away.
     let visiblePreviews = LibraryTileValues<LibraryTilePreview>()
 
-    #if os(iOS)
-    /// The pages of the notes on screen, each drawn with its preview; the grid's cells show these pictures.
+    /// The pages of the notes on screen, each drawn with its preview; the grid's tiles show these pictures.
     let visibleNotePages = LibraryTileValues<CGImage>()
     /// How the grid shown wants its notes' pages; nil until a grid shows.
     @ObservationIgnored private var notePageAppearance: LibraryNotePageAppearance?
-    #endif
 
     /// Where the vault's folders were scrolled to; replaced with the vault.
     @ObservationIgnored private(set) var scrollPlaces = LibraryScrollPlaces()
@@ -437,24 +435,17 @@ final class LibraryModel {
         }
     }
 
-    /// A preview with the note's page drawn, off the main actor, as the grid on the iPad and the iPhone shows it.
+    /// A preview with the note's page drawn, off the main actor, as the grid shows it.
     private func drawnPreview(_ preview: LibraryTilePreview) async -> LibraryDrawnPreview {
-        #if os(iOS)
         guard let notePageAppearance else { return LibraryDrawnPreview(preview: preview) }
         return LibraryDrawnPreview(preview: preview, notePage: await LibraryNotePagePicture.page(of: preview, appearance: notePageAppearance))
-        #else
-        return LibraryDrawnPreview(preview: preview)
-        #endif
     }
 
     private func showPreview(_ drawnPreview: LibraryDrawnPreview?, of path: VaultPath) {
-        #if os(iOS)
         if visibleNotePages.paths.contains(path) || drawnPreview?.notePage != nil { visibleNotePages[path] = drawnPreview?.notePage }
-        #endif
         visiblePreviews[path] = drawnPreview?.preview
     }
 
-    #if os(iOS)
     /// Draws notes' pages for the grid shown: another text size or accent color draws those on screen again, their former
     /// pages shown until then.
     func drawNotePages(for appearance: LibraryNotePageAppearance) {
@@ -465,7 +456,6 @@ final class LibraryModel {
         previewCache = Self.makePreviewCache()
         for entry in items where visibleTileCounts[entry.path] != nil { requestPreview(of: entry) }
     }
-    #endif
 
     private func finishPreview(_ preview: LibraryDrawnPreview, of path: VaultPath, key: LibraryPreviewCache.Key, wasCancelled: Bool) {
         guard !wasCancelled else { return }
@@ -496,9 +486,7 @@ final class LibraryModel {
         waitingPreviews = []
         requestedPreviewKeys = [:]
         visiblePreviews.removeAll()
-        #if os(iOS)
         visibleNotePages.removeAll()
-        #endif
         visibleTileCounts = [:]
     }
 

@@ -6,8 +6,8 @@
  *              shows them, with whole columns on either side of a display's fold.
  *
  * Authors: Bahey Shalash
- * Version: 0.27
- * Date: 30/12/2026
+ * Version: 0.28
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -34,9 +34,12 @@ struct LibraryView: View {
     #if os(iOS)
     /// The grid's columns on either side of a display's fold, nil when no fold runs down it.
     @State var columnsBesideFold: [FoldedGridColumn]?
+    #else
+    /// Drops on the grid.
+    @State var gridDropping = MacLibraryGridDropping()
+    #endif
     /// The folder whose popover is open, over its tile.
     @State var customizedFolder: LibraryCustomizedFolder?
-    #endif
     /// The tile renamed in place, and a count each click on a tile raises so the grid takes the keyboard (the Mac's).
     @State var naming = LibraryTileNaming()
     @State var gridClickCount = 0
@@ -307,12 +310,14 @@ struct LibraryEmptySpaceMenu: ViewModifier {
 
     func body(content: Content) -> some View {
         #if os(macOS)
-        content.contextMenu {
-            FolderCreationMenuItems(directory: folder, isPluginEnabled: isPluginEnabled, requestCreation: actions.requestCreation, newFolder: actions.newFolder)
-        }
+        content.contextMenu { items }
         #else
         content
         #endif
+    }
+
+    var items: FolderCreationMenuItems {
+        FolderCreationMenuItems(directory: folder, isPluginEnabled: isPluginEnabled, requestCreation: actions.requestCreation, newFolder: actions.newFolder)
     }
 }
 

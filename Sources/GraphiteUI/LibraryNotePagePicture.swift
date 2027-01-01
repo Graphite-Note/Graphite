@@ -2,17 +2,15 @@
  * File: LibraryNotePagePicture.swift
  * ----------------------------------
  * Layer: UI
- * Description: A note's tile as a picture for the library's grid on the iPad and the iPhone: the page `LibraryNotePage`
- *              lays out, drawn off the main thread, so a row of notes that scrolls on screen lays no text out there.
+ * Description: A note's tile as a picture for the library's grid: the page `LibraryNotePage` lays out, drawn off the main
+ *              thread, so a row of notes that scrolls on screen lays no text out there.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 
-#if os(iOS)
 import SwiftUI
-import UIKit
 import GraphiteCore
 import GraphiteApple
 
@@ -33,8 +31,7 @@ struct LibraryNotePageAppearance: Equatable, Sendable {
 struct LibraryNotePagePicture {
     private let context: CGContext
     private let picture: CGImage?
-    private let accentColor: UIColor
-    private let traits: UITraitCollection
+    private let accentColor: PlatformColor
     /// The side blocks without a letter start from.
     private let isPageRightToLeft: Bool
     /// Whether the block being drawn starts at the right.
@@ -43,7 +40,6 @@ struct LibraryNotePagePicture {
     private var nextTop = LibraryNotePage.pageMarginPoints
 
     private static let pageSize = CGSize(width: LibraryNotePage.pageWidthPoints, height: LibraryNotePage.pageWidthPoints / LibraryNotePage.portraitAspectRatio)
-    private static let textDrawingOptions: NSStringDrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
     private static let contentWidth = LibraryNotePage.pageWidthPoints - 2 * LibraryNotePage.pageMarginPoints
 
     /// The page off the main thread; nil for a preview that is not a note's.
@@ -55,26 +51,19 @@ struct LibraryNotePagePicture {
 
     static func draw(_ summary: NotePreviewSummary, picture: CGImage?, appearance: LibraryNotePageAppearance) -> CGImage? {
         let scale = CGFloat(appearance.pixelHeight) / pageSize.height
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        format.preferredRange = .standard
         let pixelSize = CGSize(width: (pageSize.width * scale).rounded(), height: CGFloat(appearance.pixelHeight))
-        return UIGraphicsImageRenderer(size: pixelSize, format: format).image { rendererContext in
-            UIColor.white.setFill()
-            rendererContext.fill(CGRect(origin: .zero, size: pixelSize))
-            rendererContext.cgContext.scaleBy(x: scale, y: scale)
-            var page = LibraryNotePagePicture(context: rendererContext.cgContext, picture: picture, accentColor: UIColor(Color(appearance.accentColor)),
-                                              traits: UITraitCollection(userInterfaceStyle: .light), isRightToLeft: appearance.isRightToLeft)
+        return LibraryNotePageDrawing.image(pixelSize: pixelSize) { context in
+            context.scaleBy(x: scale, y: scale)
+            var page = LibraryNotePagePicture(context: context, picture: picture, accentColor: PlatformColor(Color(appearance.accentColor)),
+                                              isRightToLeft: appearance.isRightToLeft)
             page.draw(summary.blocks)
-        }.cgImage
+        }
     }
 
-    private init(context: CGContext, picture: CGImage?, accentColor: UIColor, traits: UITraitCollection, isRightToLeft: Bool) {
+    private init(context: CGContext, picture: CGImage?, accentColor: PlatformColor, isRightToLeft: Bool) {
         self.context = context
         self.picture = picture
         self.accentColor = accentColor
-        self.traits = traits
         isPageRightToLeft = isRightToLeft
         self.isRightToLeft = isRightToLeft
     }
@@ -141,12 +130,12 @@ struct LibraryNotePagePicture {
     private func drawCallout(type: String, title: AttributedString) -> CGFloat {
         // The icon and colors the note itself draws the callout with.
         let appearance = CalloutAppearance(type: type.lowercased())
-        let titleColor = UIColor(appearance.titleColor).resolvedColor(with: traits)
+        let titleColor = LibraryNotePageDrawing.lightColor(appearance.titleColor)
         let style = TextStyle(weight: .semibold, color: titleColor)
         let titleLeading: CGFloat = 10 + 24
         let titleHeight = size(of: title, in: style, width: Self.contentWidth - titleLeading - 10).height
         fill(CGRect(x: 0, y: nextTop, width: Self.contentWidth, height: titleHeight + 14), cornerRadius: 6,
-             with: UIColor(appearance.color).resolvedColor(with: traits).withAlphaComponent(CalloutAppearance.tintOpacity))
+             with: LibraryNotePageDrawing.lightColor(appearance.color).withAlphaComponent(CalloutAppearance.tintOpacity))
         _ = drawSymbol(appearance.systemImage, pointSize: 11, color: titleColor, leading: 10, baseline: nextTop + 7 + style.font.ascender)
         return draw(title, in: style, leading: titleLeading, top: nextTop + 7, trailing: 10) + 14
     }
@@ -155,7 +144,7 @@ struct LibraryNotePagePicture {
         let style = TextStyle(pointSize: 10, isMonospaced: true)
         let text = AttributedString(code)
         let textHeight = size(of: text, in: style, width: Self.contentWidth - 16).height
-        fill(CGRect(x: 0, y: nextTop, width: Self.contentWidth, height: textHeight + 16), cornerRadius: 5, with: UIColor(white: 0.95, alpha: 1))
+        fill(CGRect(x: 0, y: nextTop, width: Self.contentWidth, height: textHeight + 16), cornerRadius: 5, with: PlatformColor(white: 0.95, alpha: 1))
         return draw(text, in: style, leading: 8, top: nextTop + 8, trailing: 8) + 16
     }
 
@@ -169,9 +158,9 @@ struct LibraryNotePagePicture {
         let scale = min(Self.contentWidth / CGFloat(picture.width), LibraryNotePage.maximumPictureHeightPoints / CGFloat(picture.height))
         let frame = pageRect(CGRect(x: 0, y: nextTop, width: CGFloat(picture.width) * scale, height: CGFloat(picture.height) * scale))
         context.saveGState()
-        UIBezierPath(roundedRect: frame, cornerRadius: 4).addClip()
+        LibraryNotePageDrawing.roundedPath(frame, cornerRadius: 4).addClip()
         context.interpolationQuality = .high
-        UIImage(cgImage: picture).draw(in: frame)
+        LibraryNotePageDrawing.draw(picture, in: frame, of: context)
         context.restoreGState()
         return frame.height
     }
@@ -179,8 +168,8 @@ struct LibraryNotePagePicture {
     // MARK: Drawing
 
     /// Black faded as SwiftUI fades a secondary and a quaternary style on black text.
-    private static let secondaryColor = UIColor.black.withAlphaComponent(0.5)
-    private static let quaternaryColor = UIColor.black.withAlphaComponent(0.2)
+    private static let secondaryColor = PlatformColor.black.withAlphaComponent(0.5)
+    private static let quaternaryColor = PlatformColor.black.withAlphaComponent(0.2)
 
     /// A place on the page from one inside its margins, counted from the leading one.
     private func pageRect(_ rect: CGRect) -> CGRect {
@@ -188,17 +177,15 @@ struct LibraryNotePagePicture {
         return rect.offsetBy(dx: LibraryNotePage.pageMarginPoints + leftEdge - rect.minX, dy: 0)
     }
 
-    private func fill(_ rect: CGRect, cornerRadius: CGFloat = 0, with color: UIColor) {
+    private func fill(_ rect: CGRect, cornerRadius: CGFloat = 0, with color: PlatformColor) {
         color.setFill()
-        UIBezierPath(roundedRect: pageRect(rect), cornerRadius: cornerRadius).fill()
+        LibraryNotePageDrawing.roundedPath(pageRect(rect), cornerRadius: cornerRadius).fill()
     }
 
     /// Draws a symbol standing on `baseline`; its width.
-    private func drawSymbol(_ systemName: String, pointSize: CGFloat, color: UIColor, leading: CGFloat, baseline: CGFloat) -> CGFloat {
-        guard let symbol = UIImage(systemName: systemName, withConfiguration: UIImage.SymbolConfiguration(pointSize: pointSize))?
-            .withTintColor(color, renderingMode: .alwaysOriginal) else { return 0 }
-        let top = baseline - symbol.size.height + (symbol.baselineOffsetFromBottom ?? 0)
-        symbol.draw(at: pageRect(CGRect(origin: CGPoint(x: leading, y: top), size: symbol.size)).origin)
+    private func drawSymbol(_ systemName: String, pointSize: CGFloat, color: PlatformColor, leading: CGFloat, baseline: CGFloat) -> CGFloat {
+        guard let symbol = LibraryNotePageDrawing.Symbol(systemName, pointSize: pointSize, color: color) else { return 0 }
+        symbol.draw(in: pageRect(CGRect(origin: CGPoint(x: leading, y: baseline - symbol.heightAboveBaseline), size: symbol.size)))
         return symbol.size.width
     }
 
@@ -212,7 +199,7 @@ struct LibraryNotePagePicture {
         string.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: string.length))
         let height = Self.height(of: string, width: width).height
         let textRect = pageRect(CGRect(x: leading, y: top, width: width, height: height))
-        string.draw(with: textRect, options: Self.textDrawingOptions, context: nil)
+        string.draw(with: textRect, options: LibraryNotePageDrawing.textOptions, context: nil)
         return height
     }
 
@@ -221,27 +208,26 @@ struct LibraryNotePagePicture {
     }
 
     private static func height(of string: NSAttributedString, width: CGFloat) -> CGSize {
-        let bounds = string.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: Self.textDrawingOptions, context: nil)
+        let bounds = string.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: LibraryNotePageDrawing.textOptions,
+                                         context: nil)
         return CGSize(width: bounds.width.rounded(.up), height: bounds.height.rounded(.up))
     }
 
     /// The look of a block's text, before its words' own bold, italic, code and strikethrough.
     private struct TextStyle {
         var pointSize: CGFloat = LibraryNotePage.textPointSize
-        var weight: UIFont.Weight = .regular
-        var color: UIColor = .black
+        var weight: PlatformFont.Weight = .regular
+        var color: PlatformColor = .black
         var isStruckThrough = false
         var isMonospaced = false
 
-        var font: UIFont { font(for: []) }
+        var font: PlatformFont { font(for: []) }
 
-        private func font(for intent: InlinePresentationIntent) -> UIFont {
-            let shownWeight: UIFont.Weight = intent.contains(.stronglyEmphasized) && weight < .bold ? .bold : weight
-            let font: UIFont = isMonospaced || intent.contains(.code) ? .monospacedSystemFont(ofSize: pointSize, weight: shownWeight)
+        private func font(for intent: InlinePresentationIntent) -> PlatformFont {
+            let shownWeight: PlatformFont.Weight = intent.contains(.stronglyEmphasized) && weight < .bold ? .bold : weight
+            let font: PlatformFont = isMonospaced || intent.contains(.code) ? .monospacedSystemFont(ofSize: pointSize, weight: shownWeight)
                 : .systemFont(ofSize: pointSize, weight: shownWeight)
-            guard intent.contains(.emphasized), let italic = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.traitItalic))
-            else { return font }
-            return UIFont(descriptor: italic, size: pointSize)
+            return intent.contains(.emphasized) ? LibraryNotePageDrawing.italic(font) : font
         }
 
         func attributedString(_ text: AttributedString) -> NSMutableAttributedString {
@@ -256,4 +242,3 @@ struct LibraryNotePagePicture {
         }
     }
 }
-#endif

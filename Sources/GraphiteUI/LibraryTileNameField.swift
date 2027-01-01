@@ -6,8 +6,8 @@
  *              Rename… and the tile's Rename… put its name in a field under the picture, with the file tree's rules.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -99,10 +99,10 @@ struct LibraryTileNameField: View {
                     .literalTextEntry()
                     .focused($isFocused)
                     .onSubmit { end(.returnKey) }
-                    .onFieldKeyPress(.escape) {
-                        end(.escapeKey)
-                        return .handled
-                    }
+                    #if os(macOS)
+                    // The command Escape becomes: the key itself SwiftUI offers to the grid's keyboard alone, whose tiles are AppKit views.
+                    .onExitCommand { end(.escapeKey) }
+                    #endif
                     .accessibilityLabel("Name")
                 // A file keeps its extension, drawn muted after the field as the file tree's row draws it.
                 if let suffix = renaming.draft.keptExtensionSuffix {

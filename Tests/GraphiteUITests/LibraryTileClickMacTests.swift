@@ -2,14 +2,13 @@
  * File: LibraryTileClickMacTests.swift
  * ------------------------------------
  * Layer: Tests
- * Description: A library tile on the Mac answers the mouse as the Finder's icons do: a click highlights it without opening
- *              it, a double-click opens it, and VoiceOver's press opens it too. ⌘A and Escape are the grid's while it has
- *              the keyboard, and a text field's while one is typed in. The menu of one of several chosen
- *              tiles is for all of them.
+ * Description: The library's tiles on the Mac in the library itself: VoiceOver's press opens a file, ⌘A and Escape are the
+ *              grid's while it has the keyboard, and a text field's while one is typed in. The menu of one of several
+ *              chosen tiles is for all of them.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 25/12/2026
+ * Version: 0.4
+ * Date: 31/12/2026
  */
 #if os(macOS)
 import AppKit
@@ -31,70 +30,33 @@ final class LibraryTileClickMacTests: XCTestCase {
         testBed.tearDown()
     }
 
-    /// One tile in a window, counting what it asks for.
-    private final class Asked {
-        var opens = 0
-        var choices: [LibrarySelection.Gesture] = []
-    }
-
-    private func showTile(_ asked: Asked) async throws -> NSHostingView<AnyView> {
-        let (workspace, _) = try await testBed.openedWorkspace(files: ["Lecture.md": "Text."])
-        let entry = VaultEntry(path: try VaultPath("Lecture.md"), isDirectory: false, size: 5, modified: .now)
-        let entries = LibraryEntryPresentation(displayName: { path in path.stem }, isBookmarked: { _ in false },
-                                               menu: { entry in VaultEntryMenu(entry: entry, workspace: workspace, requestCreation: { _, _ in }) },
-                                               accessibilityActions: { _ in [] }, fileLocation: { _ in nil })
-        let tile = LibraryTile(entry: entry, library: LibraryModel(), entries: entries, sortOrder: .alphabetical, selection: .notSelecting,
-                               open: { asked.opens += 1 }, choose: { gesture in asked.choices.append(gesture) },
-                               dropActions: LibraryDropActions(receive: { _, _ in false }), findPictures: { _ in [] })
-        let size = CGSize(width: 200, height: 260)
-        let hosting = NSHostingView(rootView: AnyView(tile.frame(width: size.width, height: size.height)))
-        let window = SilentKeyWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = hosting
-        window.showInvisibly()
-        windows.append(window)
-        hosting.layoutSubtreeIfNeeded()
-        return hosting
-    }
-
-    /// A click at the middle of the view, sent through its window as AppKit delivers one; `clickCount` 2 is a double-click's
-    /// second click.
-    private func click(_ view: NSView, clickCount: Int) throws {
-        let window = try XCTUnwrap(view.window)
-        let location = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                                         windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clickCount, pressure: 1))
-            window.sendEvent(event)
-        }
-    }
-
-    func testAClickHighlightsTheTileAndADoubleClickOpensIt() async throws {
-        let asked = Asked()
-        let hosting = try await showTile(asked)
-        try click(hosting, clickCount: 1)
-        try await waitUntil("the click reaches the tile") { !asked.choices.isEmpty }
-        XCTAssertEqual(asked.choices, [.replace], "A click highlights the tile alone, as in the Finder.")
-        XCTAssertEqual(asked.opens, 0, "A click does not open the file.")
-
-        try click(hosting, clickCount: 2)
-        try await waitUntil("the double-click opens the file") { asked.opens == 1 }
-        XCTAssertEqual(asked.opens, 1)
-    }
-
-    /// A tile has no double-click for VoiceOver, so its press opens the file.
+    /// A tile has no double-click for VoiceOver, so its press opens the file. The clicks are `MacLibraryGridTests`'.
     func testVoiceOversPressOpensTheTilesFile() async throws {
         HostedAccessibility.turnOn(for: self)
-        let asked = Asked()
-        let hosting = try await showTile(asked)
+        let (workspace, _) = try await testBed.openedWorkspace(files: ["Lecture.md": "Text.", "Summary.md": "Text."])
+        var opened: [VaultPath] = []
+        let view = showLibrary(of: workspace) { path in opened.append(path) }
         var tile: HostedAccessibilityElement?
         try await waitUntil("VoiceOver finds the tile") {
-            tile = HostedAccessibility.elements(in: hosting).first { element in element.isButton && element.label.contains("Lecture") }
+            tile = HostedAccessibility.elements(in: view).first { element in element.isButton && element.label.contains("Lecture") }
             return tile != nil
         }
         try XCTUnwrap(tile).press()
-        XCTAssertEqual(asked.opens, 1)
-        XCTAssertEqual(asked.choices, [])
+        XCTAssertEqual(opened, [try VaultPath("Lecture.md")])
+    }
+
+    /// The library in a window of its own.
+    private func showLibrary(of workspace: WorkspaceModel, openFile: @escaping (VaultPath) -> Void = { _ in }) -> NSHostingView<some View> {
+        let window = SilentKeyWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 500), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let view = NSHostingView(rootView: LibraryView(library: LibraryModel(), vault: workspace.libraryVault,
+                                                       actions: workspace.libraryActions(openFile: openFile, requestCreation: { _, _ in }),
+                                                       entries: workspace.libraryEntryPresentation { _, _ in }))
+        view.sizingOptions = []
+        window.contentView = view
+        window.showInvisibly()
+        windows.append(window)
+        return view
     }
 
     /// The grid's keyboard and the choosing row beside a text field, as the library sits beside the sidebar's search.
@@ -199,6 +161,31 @@ final class LibraryTileClickMacTests: XCTestCase {
         try await waitUntil("Escape clears the highlight") { choice.selection.chosenCount == 0 }
     }
 
+    /// The field lies in an AppKit tile inside the view that has the grid's keys: SwiftUI gave Escape to that one alone.
+    func testEscapeInATilesNameLeavesItAndGivesTheGridTheKeysBack() async throws {
+        let (workspace, vault) = try await testBed.openedWorkspace(files: ["Lecture.md": "Text.", "Summary.md": "Text."])
+        let view = showLibrary(of: workspace), window = try XCTUnwrap(view.window)
+        try await waitUntil("the tiles are there and the grid takes the keyboard") {
+            view.firstView(of: MacLibraryGridView.self)?.tiles.count == 2 && hasGridKeyboard(window)
+        }
+        for typed in ["Lecture", "Summary", "Another name"] {
+            try press(arrowRight, keyCode: 124, modifiers: [.numericPad, .function], in: window)
+            try await waitUntil("a tile is renamed") {
+                if !(window.firstResponder is NSTextView) { try self.press("\r", keyCode: 36, in: window) }
+                return (window.firstResponder as? NSTextView)?.string.isEmpty == false
+            }
+            let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+            editor.selectAll(nil)
+            editor.insertText(typed, replacementRange: editor.selectedRange())
+            try press("\u{1B}", keyCode: 53, in: window)
+            try await waitUntil("Escape after “\(typed)” leaves the name") { hasGridKeyboard(window) && textField(in: view) == nil }
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: vault.path).filter { name in name.hasSuffix(".md") }.sorted(),
+                       ["Lecture.md", "Summary.md"])
+    }
+
+    private var arrowRight: String { String(UnicodeScalar(UInt32(NSRightArrowFunctionKey)).map(Character.init) ?? " ") }
+
     /// The titles of the menu a right-click opens at a point measured from the view's top left corner.
     private func menuTitles(at point: CGPoint, in view: NSView) throws -> [String] {
         let window = try XCTUnwrap(view.window)
@@ -219,16 +206,7 @@ final class LibraryTileClickMacTests: XCTestCase {
     /// With every tile highlighted, a tile's menu had deleted or copied the one clicked alone.
     func testTheMenuOfOneOfSeveralChosenTilesIsForAllOfThem() async throws {
         let (workspace, _) = try await testBed.openedWorkspace(files: ["Lecture.md": "Text.", "Summary.md": "Text."])
-        let library = LibraryModel()
-        let window = SilentKeyWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 500), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        let view = NSHostingView(rootView: LibraryView(library: library, vault: workspace.libraryVault,
-                                                       actions: workspace.libraryActions(openFile: { _ in }, requestCreation: { _, _ in }),
-                                                       entries: workspace.libraryEntryPresentation { _, _ in }))
-        view.sizingOptions = []
-        window.contentView = view
-        window.showInvisibly()
-        windows.append(window)
+        let view = showLibrary(of: workspace), window = try XCTUnwrap(view.window)
         let firstTile = CGPoint(x: 90, y: 100)
         try await waitUntil("the first tile has its own menu") { try self.menuTitles(at: firstTile, in: view).contains("Rename…") }
         XCTAssertEqual(try menuTitles(at: CGPoint(x: 600, y: 450), in: view), ["New Note", "New Notebook", "New Base", "New Canvas", "New Folder"],

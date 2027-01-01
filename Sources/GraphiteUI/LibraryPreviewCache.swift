@@ -5,8 +5,8 @@
  * Description: The previews of library tiles shown a while ago, kept by file and version for scrolling back.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -14,7 +14,7 @@ import CoreGraphics
 import GraphiteCore
 import GraphiteApple
 
-/// A tile's preview as it is shown and kept: on the iPad and the iPhone with the note's page as a picture.
+/// A tile's preview as it is shown and kept: a note's with its page as a picture.
 struct LibraryDrawnPreview {
     let preview: LibraryTilePreview
     var notePage: CGImage?

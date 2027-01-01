@@ -6,8 +6,8 @@
  *              delete. A phone's file menu is short enough to show without scrolling and copies a link, not a path.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.10
- * Date: 29/12/2026
+ * Version: 0.11
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -209,13 +209,21 @@ struct FolderCreationMenuItems: View {
 }
 
 /// An entry of a file's or folder's menu in a SwiftUI menu.
-private struct VaultEntryMenuButton: View {
+struct VaultEntryMenuButton: View {
     let item: VaultEntryMenuItem
 
     var body: some View {
+        if let unavailableReason = item.unavailableReason {
+            button.help(unavailableReason).accessibilityHint(unavailableReason)
+        } else {
+            button
+        }
+    }
+
+    @ViewBuilder private var button: some View {
         // Share… keeps the symbol image the Mac's toolbar menus need (`MenuItemLabel`), as the note's own menu has it.
         if item.id == .share {
-            Button(item.title, menuSymbol: item.systemImage, action: item.perform)
+            Button(item.title, menuSymbol: item.systemImage, action: item.perform).disabled(!item.isEnabled)
         } else {
             Button(item.title, systemImage: item.systemImage, role: item.isDestructive ? .destructive : nil, action: item.perform).disabled(!item.isEnabled)
         }

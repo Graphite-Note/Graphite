@@ -5,8 +5,8 @@
  * Description: The pictures of library tiles: a folder drawn in its look, and a file's preview or the symbol of its kind.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -74,23 +74,6 @@ struct LibraryFolderArtwork: View {
         case nil:
             EmptyView()
         }
-    }
-}
-
-/// A folder tile's picture: Finder's own folder art on the Mac, with the folder's look;
-/// Graphite's drawing meanwhile, and always on iOS, which gives no folder art.
-struct LibraryFolderTileArtwork: View {
-    let folder: VaultPath
-    let looks: LibraryFolderLooks
-    let symbolPointSize: CGFloat
-
-    var body: some View {
-        let look = looks.shownLook(of: folder)
-        let image: FolderTileImage? = switch look {
-        case .plain: looks.plainFolderIcon.map(FolderTileImage.appleArt)
-        case .drawnByFinder, .drawnByGraphite: looks.tileImages[folder]
-        }
-        FolderArtView(style: look.style, image: image, symbolPointSize: symbolPointSize)
     }
 }
 

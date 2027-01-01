@@ -200,6 +200,10 @@ The start is counted from the app's own first step. The loading of the system's 
 | Starting with a small and a large vault, memory once the start has settled ([section 13](Snappiness-Mac-todo.md)) | 83 and 86 MB | 80 and 82 MB |
 | Starting with a note in front until everything rests, the main thread's processor time | 803 ms | 757 ms |
 | Asking whether 1,000 files outside iCloud are on the disk, as a first scan does, load about 130 ([section 26](Snappiness-iPhone-and-iPad-todo.md)) | 52 to 69 ms | 4 to 6 ms |
+| The library: a folder of 900 files until its tiles are there, and until every picture on screen is ([section 20](Snappiness-Mac-todo.md)) | 134 and 626 ms | 34 and 121 ms |
+| The same for a folder of 14 files | 70 and 159 ms | 20 and 48 ms |
+| Scrolling the folder of 900 files, the longest frame | 50 to 99 ms | 9 to 12 ms |
+| The same, frames over 16 ms, of 120 | 47 to 79 | none |
 
 ## Every device: the index, search and typing
 

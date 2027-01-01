@@ -5,8 +5,8 @@
  * Description: A note's tile in the library, drawn as a page of its reading view.
  *
  * Authors: Bahey Shalash, felixchvl
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -28,15 +28,15 @@ struct LibraryNotePage: View {
     /// The width the note is laid out at before scaling, in points: about a phone's reading
     /// width, so lines wrap as they would on a page.
     /// These sizes are shared with `LibraryNotePagePicture`, which draws the same page off the main thread for the
-    /// library's grid on the iPad and the iPhone.
+    /// library's grid.
     nonisolated static let pageWidthPoints: CGFloat = 300
     nonisolated static let portraitAspectRatio: CGFloat = 0.77
     nonisolated static let pageMarginPoints: CGFloat = 20
-    static let blockSpacingPoints: CGFloat = 7
+    nonisolated static let blockSpacingPoints: CGFloat = 7
     nonisolated static let textPointSize: CGFloat = 12
-    static let listIndentPoints: CGFloat = 16
-    static let listMarkerSpacingPoints: CGFloat = 6
-    static let maximumPictureHeightPoints: CGFloat = 140
+    nonisolated static let listIndentPoints: CGFloat = 16
+    nonisolated static let listMarkerSpacingPoints: CGFloat = 6
+    nonisolated static let maximumPictureHeightPoints: CGFloat = 140
 
     var body: some View {
         Color.white
@@ -141,7 +141,7 @@ struct LibraryNotePage: View {
         .padding(.leading, CGFloat(depth) * Self.listIndentPoints)
     }
 
-    static func headingPointSize(level: Int) -> CGFloat {
+    nonisolated static func headingPointSize(level: Int) -> CGFloat {
         switch level {
         case 1: 22
         case 2: 18
