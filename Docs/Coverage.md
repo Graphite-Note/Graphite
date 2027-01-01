@@ -2,7 +2,16 @@
 
 What Graphite does today, how each part is verified, and what is still missing. `OBJECTIVE.md` describes the complete product; this file tracks progress toward it. Update it with every change that adds, removes, or re-verifies behavior.
 
-Last updated: 2026-12-31.
+Last updated: 2027-01-01.
+
+## The keys that scroll the reading view after a link to a heading: 2027-01-01
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 50, HUNT-1848 ([#558](https://github.com/Graphite-Note/Graphite/issues/558)).
+
+- **Built:** on the Mac, Home, End and the arrow keys scroll after a link to a heading was followed.
+- **Automated:** `ReadingViewStartingPlaceTests.testTheKeysThatScrollWorkAtAnyTimeAfterALinkToAHeading`, with the reading view's tests on the Mac.
+- **Still open:** text added above the text read in the same run of paragraphs moves it (HUNT-1842), the height of a long note after End (HUNT-1843): the first repair of each cost too much with big tables. A scroll near a very big table in Live Preview (HUNT-1840).
+- **Not established:** the keys tried by hand in the running app.
 
 ## A scroll goes on when text arrives from the other side of a split: 2026-12-31
 

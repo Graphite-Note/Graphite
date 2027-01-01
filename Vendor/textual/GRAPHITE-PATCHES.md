@@ -250,7 +250,9 @@ Tests: `ReadingSelectAllTests`.
 
 `Sources/Textual/Internal/TextInteraction/AppKit/AppKitKeyboardScrolling.swift` (new), `NSTextInteractionView.swift`, `AppKitTextGroupSelection.swift`: on the Mac, the up and down arrows, Space, Page Up, Page Down, Home, End and their Command forms scroll the nearest scroll view around the text that has the keyboard, or around the group of patch 49. SwiftUI's scroll view answers none of AppKit's scrolling commands, so after a click in a text these keys only sounded an alert. A lazy stack takes a text away once it is scrolled out of sight, and the keyboard was left with nobody: the group's view takes it then, unless something else has it. The keys that extend a selection are as they were.
 
-Tests: `ReadingSelectAllTests.testTheKeysThatScrollDoSoFromATextAndFromTheWholeNote`.
+SwiftUI sets the offset it was last asked for once more, over the first scroll that code makes in the scroll view after it: Home did nothing after a link to a heading. A key lays the window out and scrolls again when its scroll was undone so. It also tells of a live scroll, so that SwiftUI's scroll phase becomes `interacting` as for a wheel, and a host's jump that still makes sure of its heading gives way.
+
+Tests: `ReadingSelectAllTests.testTheKeysThatScrollDoSoFromATextAndFromTheWholeNote`, `ReadingViewStartingPlaceTests.testTheKeysThatScrollWorkAtAnyTimeAfterALinkToAHeading`.
 
 ## 51. The text of a code block
 

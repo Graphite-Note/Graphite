@@ -62,9 +62,24 @@
       case .toTop: target.origin.y = -scrollView.contentInsets.top
       case .toBottom: target.origin.y = documentView.frame.height
       }
-      clipView.scroll(to: clipView.constrainBoundsRect(target).origin)
-      scrollView.reflectScrolledClipView(clipView)
+      let start = clipView.bounds.origin
+      let destination = clipView.constrainBoundsRect(target).origin
+      guard destination != start else { return true }
+      // Told as a scroll by hand, which a scroll the host still makes gives way to.
+      NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scrollView)
+      Self.scroll(scrollView, to: destination)
+      // SwiftUI sets the offset it was last asked for once more over the first scroll made after it: after a link to a
+      // heading, Home did nothing. It does so while it lays out, and only once.
+      scrollView.window?.contentView?.layoutSubtreeIfNeeded()
+      if abs(clipView.bounds.minY - start.y) < 1, abs(destination.y - start.y) >= 1 { Self.scroll(scrollView, to: destination) }
+      NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scrollView)
+      NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scrollView)
       return true
+    }
+
+    @MainActor private static func scroll(_ scrollView: NSScrollView, to origin: CGPoint) {
+      scrollView.contentView.scroll(to: origin)
+      scrollView.reflectScrolledClipView(scrollView.contentView)
     }
   }
 #endif
