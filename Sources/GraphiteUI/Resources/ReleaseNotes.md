@@ -2,6 +2,14 @@
 
 ## 1.0.3
 
+### 2027-01-01 03:30
+
+- Fixed: Files attached to a PDF stay when its pages go into another PDF.
+- Changed [Mac]: The library shows a folder's files and their pictures much sooner, and scrolls smoothly in folders with hundreds of files.
+- Changed: Pages put into a PDF, many notes deleted, restored or copied, large canvases and notes from other apps are handled sooner.
+- Fixed [iPad, iPhone]: Deleting, renaming, re-sorting and opening folders in the sidebar no longer print file names over each other.
+- Fixed [Mac]: Home, End and the arrow keys work again after you follow a link to a heading.
+
 ### 2027-01-01 00:20
 
 - Fixed: The name and buttons over a picture can be read when the picture is white.
