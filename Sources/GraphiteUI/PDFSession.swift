@@ -5,8 +5,8 @@
  * Description: An open PDF: its pages, edits, saving and conflicts.
  *
  * Authors: Bahey Shalash
- * Version: 0.46
- * Date: 30/12/2026
+ * Version: 0.47
+ * Date: 01/01/2027
  */
 
 import Foundation
@@ -327,13 +327,8 @@ final class PDFSession {
     @ObservationIgnored private var pendingInkRecordWriters: [ObjectIdentifier: () -> Void] = [:]
     @ObservationIgnored private var backgroundInkRecordWriters: [ObjectIdentifier: () async -> Void] = [:]
     @ObservationIgnored private var unrecordedInkRecorders: [ObjectIdentifier: () -> Void] = [:]
-    /// Told when a page's text boxes change, keyed by the view drawing them
-    /// (`registerTextBoxChangeObserver`).
-    @ObservationIgnored private var textBoxChangeObservers: [ObjectIdentifier: () -> Void] = [:]
-    /// Told after an edit adds, changes, removes or reorders a page's pictures, text boxes or
-    /// shapes (`PDFEdit.changesPageObjects`), keyed by the view that draws or arranges them
-    /// (`registerPageObjectsChangeObserver`).
-    @ObservationIgnored private var pageObjectsChangeObservers: [ObjectIdentifier: () -> Void] = [:]
+    /// The views told when a page's pictures, text boxes or shapes change.
+    @ObservationIgnored let objectChanges = PDFPageObjectChanges()
     /// Another device's version of the PDF while it waits for ink in hand (`PDFSessionArrivedVersion.swift`).
     @ObservationIgnored let versionWaitingForInk = PDFVersionWaitingForInk()
     #if canImport(UIKit)
@@ -516,6 +511,11 @@ final class PDFSession {
         structureEntriesLostByPageChanges = loaded.structureEntriesLostByPageChanges
         undoAvailability.follow(undoManager)
         undoManager.beforeHistoryStep = { [weak self] in self?.recordUnrecordedInk() }
+        // A step may put many objects back, one edit each.
+        undoManager.duringHistoryStep = { [weak self] step in
+            guard let self else { return step() }
+            changeObjectsTogether(step)
+        }
         viewerInUse.shownSession = self
         viewers.add(viewerInUse)
     }
@@ -556,7 +556,7 @@ final class PDFSession {
         // Assigned only when they change: every view showing the page count or the current
         // page would otherwise be redrawn after each stroke.
         if pageCount != document.pageCount { pageCount = document.pageCount }
-        if edit.changesPageObjects { for changed in pageObjectsChangeObservers.values { changed() } }
+        if edit.changesPageObjects { objectChanges.objectsDidChange() }
         if case .updateInk(let update) = edit, !update.addedStrokes.isEmpty { recordedWriting.follower?.inkWasWritten(location) }
         #if canImport(UIKit)
         if let changedPage, edit.changesInk { inkSides.tellOtherViews(of: changedPage) }
@@ -611,32 +611,10 @@ final class PDFSession {
         writePendingInkRecords()
     }
 
-    /// Registers a view that draws the PDF's text boxes, told after each change of one.
-    func registerTextBoxChangeObserver(for owner: AnyObject, _ changed: @escaping () -> Void) {
-        textBoxChangeObservers[ObjectIdentifier(owner)] = changed
-    }
-
-    func unregisterTextBoxChangeObserver(for owner: AnyObject) {
-        textBoxChangeObservers[ObjectIdentifier(owner)] = nil
-    }
-
-    /// Registers a view that draws a page's objects over the ink or arranges them, told after each edit of them.
-    func registerPageObjectsChangeObserver(for owner: AnyObject, _ changed: @escaping () -> Void) {
-        pageObjectsChangeObservers[ObjectIdentifier(owner)] = changed
-    }
-
-    func unregisterPageObjectsChangeObserver(for owner: AnyObject) {
-        pageObjectsChangeObservers[ObjectIdentifier(owner)] = nil
-    }
-
     /// Strips of tape were uncovered or covered (`PDFSessionTape.swift`): the views draw them again, and the PDF has no change.
     func tapeCoveringDidChange() {
         tapeCoveringVersion += 1
-        for changed in pageObjectsChangeObservers.values { changed() }
-    }
-
-    func textBoxesDidChange() {
-        for changed in textBoxChangeObservers.values { changed() }
+        objectChanges.objectsDidChange()
     }
 
     private func record(_ edit: PDFEdit) {
@@ -924,7 +902,7 @@ final class PDFSession {
         pageListVersion += 1
         changeVersion += 1
         if !keepsUnsavedEdits { savedVersion = changeVersion }
-        for changed in pageObjectsChangeObservers.values { changed() }
+        objectChanges.objectsDidChange()
     }
 
     /// The pages the edits not saved yet change; nil when one of them changes more than a page's annotations: the pages,

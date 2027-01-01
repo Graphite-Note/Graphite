@@ -7,8 +7,8 @@
  *              saved file keeps the order.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 25/12/2026
+ * Version: 0.4
+ * Date: 01/01/2027
  */
 import XCTest
 import PDFKit
@@ -68,6 +68,71 @@ final class PDFStackingOrderSessionTests: XCTestCase {
                              borderColor: PDFTextColor(red: 1, green: 0, blue: 0), lineWidth: 2)
         try await step(in: session) { try session.addShape(shape, on: page) }
         return (page, pictureName, box, shape)
+    }
+
+    func testTheViewsAreToldOnceOfObjectsChangedTogetherAndOfTheirUndoAndRedo() async throws {
+        let (session, _) = try await openSession()
+        let (page, pictureName, box, shape) = try await pageWithThreeObjects(in: session)
+        // What each page shows is read as the views are told, after the last change.
+        var toldOfObjects: [[String]] = [], toldOfBoxes: [[String]] = []
+        let view = NSObject()
+        session.registerPageObjectsChangeObserver(for: view) { toldOfObjects.append(self.names(on: page)) }
+        session.registerTextBoxChangeObserver(for: view) { toldOfBoxes.append(self.names(on: page)) }
+
+        try await step(in: session) {
+            try session.changeObjectsTogether {
+                try session.changeTextBox(from: box, to: nil, on: session.historyPage(for: page), actionName: "Delete Selection")
+                try session.changeObjectsTogether { try session.removePicture(PDFPictureSelection(pictureName: pictureName, page: session.historyPage(for: page))) }
+                try session.changeShape(XCTUnwrap(session.shapeAnnotation(named: shape.name, on: page)), on: page, to: nil, actionName: "Delete Selection")
+            }
+        }
+        XCTAssertEqual(toldOfObjects, [[]])
+        XCTAssertEqual(toldOfBoxes, [[]])
+        session.undoManager.undo()
+        XCTAssertEqual(toldOfObjects, [[], [pictureName, box.name, shape.name]])
+        XCTAssertEqual(toldOfBoxes, [[], [pictureName, box.name, shape.name]])
+        session.undoManager.redo()
+        XCTAssertEqual(toldOfObjects.last, [])
+        XCTAssertEqual(toldOfObjects.count, 3)
+
+        try await step(in: session) { try session.addShape(shape, on: page) }
+        XCTAssertEqual(toldOfObjects.count, 4, "A change by itself is told at once.")
+        XCTAssertThrowsError(try session.changeObjectsTogether { throw CancellationError() })
+        try await step(in: session) { try session.changeShape(XCTUnwrap(session.shapeAnnotation(named: shape.name, on: page)), on: page, to: nil, actionName: "Delete") }
+        XCTAssertEqual(toldOfObjects.count, 5, "After changes that failed, the views are told again.")
+        session.unregisterPageObjectsChangeObserver(for: view)
+        session.unregisterTextBoxChangeObserver(for: view)
+    }
+
+    /// Objects under the writing, moved with the lasso as one step: they stay under it, in the PDF shown and in the saved one.
+    func testObjectsMovedTogetherKeepTheirPlacesAndSoDoTheirUndoAndRedo() async throws {
+        let (session, location) = try await openSession()
+        let (page, pictureName, box, shape) = try await pageWithThreeObjects(in: session)
+        let over = PDFShape(name: "shape-2", kind: .rectangle, start: CGPoint(x: 150, y: 290), end: CGPoint(x: 250, y: 330), borderColor: PDFTextColor(red: 0, green: 0, blue: 1),
+                            lineWidth: 2)
+        try await step(in: session) { try session.addShape(over, on: page) }
+        let formerOrder = [pictureName, box.name, shape.name, over.name]
+        func move() throws {
+            try session.changeObjectsTogether {
+                let annotation = try XCTUnwrap(session.shapeAnnotation(named: shape.name, on: page))
+                var movedShape = try XCTUnwrap(PDFShape(annotation: annotation)), movedBox = box
+                movedShape.start.x += 20
+                movedShape.end.x += 20
+                movedBox.origin.x += 20
+                try session.changeShape(annotation, on: page, to: movedShape, actionName: "Move Selection")
+                try session.changeTextBox(from: box, to: movedBox, on: session.historyPage(for: page), actionName: "Move Selection")
+            }
+        }
+        try await step(in: session) { try move() }
+        XCTAssertEqual(names(on: page), formerOrder)
+        XCTAssertEqual(session.textBoxes(on: page).map(\.origin.x), [box.origin.x + 20])
+        session.undoManager.undo()
+        XCTAssertEqual(names(on: page), formerOrder)
+        XCTAssertEqual(session.textBoxes(on: page).map(\.origin.x), [box.origin.x])
+        session.undoManager.redo()
+        XCTAssertEqual(names(on: page), formerOrder)
+        try await session.save()
+        XCTAssertEqual(names(on: try XCTUnwrap(PDFDocument(url: location)?.page(at: 0))), formerOrder, "The saved file")
     }
 
     func testEachArrangementIsOneStepThatUndoTakesBack() async throws {

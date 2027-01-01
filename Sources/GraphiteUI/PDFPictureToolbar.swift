@@ -8,8 +8,8 @@
  *              are the selected image's VoiceOver actions.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 22/12/2026
+ * Version: 0.5
+ * Date: 01/01/2027
  */
 
 #if canImport(UIKit)
@@ -127,7 +127,7 @@ final class PDFPictureToolbar {
     /// The section the selected picture links to, when the workspace can open it.
     private func selectedSectionLink(_ selection: PDFPictureSelection) -> SectionLink? {
         guard openSection != nil, let page = selection.page.page,
-              let address = session.pictures(on: page).first(where: { picture in picture.name == selection.pictureName })?.sectionLinkAddress,
+              let address = session.placement(of: selection, on: page)?.sectionLinkAddress,
               let url = URL(string: address) else { return nil }
         return SectionLink(openingURL: url)
     }
@@ -140,7 +140,7 @@ final class PDFPictureToolbar {
     /// The crop starts as the whole picture, with Cancel Crop and Crop on the bar.
     private func beginCropping(_ selection: PDFPictureSelection) {
         guard let page = selection.page.page,
-              let picture = session.pictures(on: page).first(where: { picture in picture.name == selection.pictureName }) else { return }
+              let picture = session.placement(of: selection, on: page) else { return }
         session.pictureCrop = picture.bounds
         presentAfterChange()
     }

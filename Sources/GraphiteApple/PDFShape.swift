@@ -7,8 +7,8 @@
  *              moved or reshaped by a handle.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 24/12/2026
+ * Version: 0.7
+ * Date: 01/01/2027
  */
 import Foundation
 import CoreGraphics
@@ -438,7 +438,9 @@ public struct PDFShape: Sendable, Equatable {
     /// Whether an annotation is a shape Graphite reads: a `/Square`, `/Circle` or `/Line`, or a `/Polygon` or `/PolyLine`
     /// it can write again as it is (`PDFShapeVertices`).
     public static func isShape(_ annotation: PDFAnnotation) -> Bool {
-        guard let kind = PDFShapeKind.allCases.first(where: { kind in kind.annotationTypeName == annotation.type }) else { return false }
+        // Read once, not for each kind: every stroke of a page is asked.
+        guard let annotationType = annotation.type,
+              let kind = PDFShapeKind.allCases.first(where: { kind in kind.annotationTypeName == annotationType }) else { return false }
         return !kind.hasVertices || PDFShapeVertices.points(of: annotation) != nil
     }
 

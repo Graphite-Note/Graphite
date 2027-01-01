@@ -5,8 +5,8 @@
  * Description: Settings > Keyboard Shortcuts: the commands with their shortcuts, to record, remove or reset them.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 23/12/2026
+ * Version: 0.7
+ * Date: 01/01/2027
  */
 
 import SwiftUI
@@ -101,7 +101,9 @@ struct KeyboardShortcutsSettingsPage: View {
     }
 
     private var resetAllSection: some View {
-        Section {
+        // Read once: each reading compares all the plugins' commands with those it was made for.
+        let table = table
+        return Section {
             Button("Reset All", role: .destructive) { isConfirmingResetAll = true }
                 .disabled(!canEdit || !table.commands.contains { command in table.isChanged(command.identifier) })
                 .confirmationDialog("Give every command its default shortcuts?", isPresented: $isConfirmingResetAll, titleVisibility: .visible) {

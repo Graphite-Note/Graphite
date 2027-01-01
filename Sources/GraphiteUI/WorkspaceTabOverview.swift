@@ -8,7 +8,10 @@ extension WorkspaceModel {
     func closeAllUnpinnedTabs() async {
         let closingTabs = layout.allTabs.filter { tab in !tab.isPinned }.map(\.id)
         guard !closingTabs.isEmpty, await saveBeforeClosing(closingTabs) else { return }
-        for tabID in closingTabs { layout.closeTab(tabID) }
+        // One change of the tabs, which is saved and shown once, however many are closed.
+        var remainingLayout = layout
+        for tabID in closingTabs { remainingLayout.closeTab(tabID) }
+        layout = remainingLayout
         removeTabDocuments(closingTabs)
     }
 

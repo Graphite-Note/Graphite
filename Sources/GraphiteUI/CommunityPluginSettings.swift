@@ -5,8 +5,8 @@
  * Description: Settings > Community Plugins: turning plugins on for the vault, installing, browsing and removing them.
  *
  * Authors: Félix Chevalier, Bahey Shalash
- * Version: 0.19
- * Date: 31/12/2026
+ * Version: 0.20
+ * Date: 01/01/2027
  */
 
 import SwiftUI
@@ -339,6 +339,8 @@ struct CommunityPluginBrowser: View {
     @State private var graphiteEntries: [CommunityPluginDirectoryEntry] = []
     @State private var entries: [CommunityPluginDirectoryEntry] = []
     @State private var query = ""
+    /// What the lists show for `query`.
+    @State private var matches = CommunityPluginMatches()
     @State private var loadingProblem: String?
     @State private var isLoading = true
     @State private var installingIdentifier: String?
@@ -348,16 +350,6 @@ struct CommunityPluginBrowser: View {
 
     private var host: CommunityPluginHost { workspace.communityPlugins }
 
-    private var matchingGraphiteEntries: [CommunityPluginDirectoryEntry] {
-        CommunityPluginDirectoryEntry.search(graphiteEntries, for: query)
-    }
-
-    /// Obsidian's entries, without the plugins Graphite's own list already shows.
-    private var matchingEntries: [CommunityPluginDirectoryEntry] {
-        let graphiteIdentifiers = Set(graphiteEntries.map(\.id))
-        return Array(CommunityPluginDirectoryEntry.search(entries, for: query).lazy.filter { entry in !graphiteIdentifiers.contains(entry.id) }.prefix(300))
-    }
-
     var body: some View {
         NavigationStack {
             List {
@@ -365,14 +357,14 @@ struct CommunityPluginBrowser: View {
                     Text("Obsidian's community plugins are made by other people. Graphite does not check them, and they have no age rating.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
-                if !matchingGraphiteEntries.isEmpty {
+                if !matches.graphiteEntries.isEmpty {
                     Section("Graphite") {
-                        ForEach(matchingGraphiteEntries) { entry in row(for: entry) }
+                        ForEach(matches.graphiteEntries) { entry in row(for: entry) }
                     }
                 }
                 Section {
                     if let loadingProblem { Text(loadingProblem).foregroundStyle(.secondary) }
-                    ForEach(matchingEntries) { entry in row(for: entry) }
+                    ForEach(matches.entries) { entry in row(for: entry) }
                     // Where the directory's rows will arrive, so no row already shown moves when it goes.
                     if isLoading { ProgressView().frame(maxWidth: .infinity) }
                 } header: {
@@ -383,6 +375,7 @@ struct CommunityPluginBrowser: View {
             .navigationTitle("Community Plugins")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task { await loadDirectory() }
+            .task(id: query) { await showMatches() }
         }
         .sheetMinimumSize(width: 480, height: 520)
     }
@@ -415,14 +408,24 @@ struct CommunityPluginBrowser: View {
         isLoading = true
         defer { isLoading = false }
         let installer = CommunityPluginInstaller(store: store)
-        // Graphite's list is small and shown first; Obsidian's is loaded whatever becomes of it.
+        // Both are asked for at once. Graphite's list is small and shown first; Obsidian's is loaded whatever becomes of it.
+        async let directory = installer.directory()
         graphiteEntries = await installer.graphitePlugins()
+        await showMatches()
         do {
-            entries = try await installer.directory()
+            entries = try await directory
+            await showMatches()
             loadingProblem = nil
         } catch {
             loadingProblem = "Obsidian's plugin directory could not be loaded. " + error.localizedDescription
         }
+    }
+
+    /// Lists what matches the search, unless something else was typed or another list arrived meanwhile, which is searched in turn.
+    private func showMatches() async {
+        let searchedQuery = query, searchedCounts = [graphiteEntries.count, entries.count]
+        let found = await CommunityPluginMatches.search(graphiteEntries: graphiteEntries, entries: entries, for: searchedQuery)
+        if searchedQuery == query, searchedCounts == [graphiteEntries.count, entries.count] { matches = found }
     }
 
     private func install(_ entry: CommunityPluginDirectoryEntry) async {

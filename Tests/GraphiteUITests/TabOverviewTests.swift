@@ -174,7 +174,9 @@ final class TabOverviewTests: XCTestCase {
 
         bed.workspace.togglePin(bed.tabs[0])
         XCTAssertEqual(TabOverview.closeAllTabsTitle(in: bed.workspace.layout), "Close 2 Unpinned Tabs")
+        let changesBefore = bed.workspace.savedLayoutChangeCount
         await bed.workspace.closeAllUnpinnedTabs()
+        XCTAssertEqual(bed.workspace.savedLayoutChangeCount, changesBefore + 1, "The tabs are saved and shown once, not once for each tab closed.")
         XCTAssertNotNil(bed.workspace.layout.tab(withID: bed.tabs[0]))
         XCTAssertNil(bed.workspace.layout.tab(withID: bed.tabs[1]))
         XCTAssertNil(bed.workspace.layout.tab(withID: bed.tabs[2]))

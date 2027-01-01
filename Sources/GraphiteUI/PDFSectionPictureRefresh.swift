@@ -6,8 +6,8 @@
  *              view, or a note changes while it is in view, a section whose text changed is drawn again.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 01/01/2027
  */
 
 import SwiftUI
@@ -29,7 +29,7 @@ extension PDFSession {
         var refreshedCount = 0
         for pageIndex in pageIndices where !Task.isCancelled {
             guard let page = document.page(at: pageIndex) else { continue }
-            for picture in pictures(on: page) {
+            for picture in picturePlacements(on: page) {
                 guard let address = picture.sectionLinkAddress, let url = URL(string: address), let link = SectionLink(openingURL: url),
                       let digest = await actions.currentDigest(link), digest != picture.sectionTextDigest,
                       let prepared = try? await actions.prepare(link), // A section that cannot be drawn keeps its picture.
@@ -38,7 +38,7 @@ extension PDFSession {
                       case let size = pagePicture.pixelSize, size.width > 0 else { continue }
                 // The page may have changed while the section was drawn.
                 guard page.document === document, let currentIndex = Optional(document.index(for: page)), currentIndex != NSNotFound,
-                      let current = pictures(on: page).first(where: { candidate in candidate.name == picture.name }) else { continue }
+                      let current = PDFPageManager.picture(named: picture.name, on: page) else { continue }
                 var refreshed = current
                 refreshed.imageData = pagePicture.imageData
                 refreshed.sectionTextDigest = prepared.textDigest

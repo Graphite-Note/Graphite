@@ -5,8 +5,8 @@
  * Description: A page named by steps of the undo history.
  *
  * Authors: Bahey Shalash
- * Version: 0.9
- * Date: 31/12/2026
+ * Version: 0.10
+ * Date: 01/01/2027
  */
 import Foundation
 import OSLog
@@ -32,15 +32,19 @@ import PencilKit
 /// this step does not know" (HUNT-005, seen on 2026-11-04).
 final class PDFUndoManager: UndoManager {
     var beforeHistoryStep: (() -> Void)?
+    /// Runs the step it is given, with what has to begin before it and end after it.
+    var duringHistoryStep: ((_ step: () -> Void) -> Void)?
 
     override func undo() {
         beforeHistoryStep?()
-        super.undo()
+        guard let duringHistoryStep else { return super.undo() }
+        duringHistoryStep { super.undo() }
     }
 
     override func redo() {
         beforeHistoryStep?()
-        super.redo()
+        guard let duringHistoryStep else { return super.redo() }
+        duringHistoryStep { super.redo() }
     }
 }
 

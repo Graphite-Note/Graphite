@@ -137,6 +137,7 @@
 				GraphiteAppleTests/PDFPaperChangeTests.swift,
 				GraphiteAppleTests/PDFPencilInkTests.swift,
 				GraphiteAppleTests/PDFPictureTests.swift,
+				GraphiteAppleTests/PDFReplacementsTogetherTests.swift,
 				GraphiteAppleTests/PDFSectionLinkTests.swift,
 				GraphiteAppleTests/PDFStrokeFingerprintTests.swift,
 				GraphiteAppleTests/PDFTapeTests.swift,

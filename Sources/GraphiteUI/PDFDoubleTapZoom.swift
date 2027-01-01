@@ -6,8 +6,8 @@
  *              width.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 26/12/2026
+ * Version: 0.2
+ * Date: 01/01/2027
  */
 
 #if canImport(UIKit)
@@ -25,10 +25,11 @@ enum PDFDoubleTapAction: Equatable {
 
     /// - Parameters:
     ///   - drawsDots: Whether the taps are ink: the Pencil's while writing, and a finger's that draws.
-    ///   - isTaken: Whether what is tapped answers taps itself, as a picture, a mark or, while reading, a word.
-    static func of(drawsDots: Bool, isTaken: Bool, locksZoom: Bool, hasWritingZoom: Bool) -> PDFDoubleTapAction {
+    ///   - isTaken: Whether what is tapped answers taps itself, as a picture, a mark or, while reading, a word. Asked only when
+    ///     the taps are not ink, as it reads the page's objects.
+    static func of(drawsDots: Bool, isTaken: @autoclosure () -> Bool, locksZoom: Bool, hasWritingZoom: Bool) -> PDFDoubleTapAction {
         if drawsDots { return .keepZoom }
-        if isTaken { return locksZoom ? .keepZoom : .leaveToPDFKit }
+        if isTaken() { return locksZoom ? .keepZoom : .leaveToPDFKit }
         if hasWritingZoom { return .goBetweenZooms }
         return locksZoom ? .keepZoom : .leaveToPDFKit
     }

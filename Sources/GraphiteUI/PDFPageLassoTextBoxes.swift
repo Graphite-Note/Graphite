@@ -5,8 +5,8 @@
  * Description: Text boxes as the lasso takes them on an iPad PDF page, and the objects over the ink in a picture of an area.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 01/01/2027
  */
 #if canImport(UIKit)
 import UIKit
@@ -25,6 +25,11 @@ extension PDFPageCanvasView {
     func pageTextBoxes() -> [PDFTextBox] {
         guard let page, let session = annotationCoordinator?.session else { return [] }
         return session.textBoxes(on: page).filter { box in !box.name.isEmpty }
+    }
+
+    /// The page's boxes by what the lasso calls them, read once for several; the lowest of two of one name.
+    func textBoxesByIdentifier() -> [String: PDFTextBox] {
+        Dictionary(pageTextBoxes().map { box in (Self.textBoxIdentifierPrefix + box.name, box) }, uniquingKeysWith: { lowest, _ in lowest })
     }
 
     func textBox(identifiedAs identifier: String) -> PDFTextBox? {
