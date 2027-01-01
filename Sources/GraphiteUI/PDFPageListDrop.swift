@@ -8,8 +8,8 @@
  *              rows parting around the place and the dragged row dimmed.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 30/12/2026
+ * Version: 0.7
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -265,7 +265,7 @@ enum PDFPageListDropReader {
     }
 
     /// The pages of several PDFs as one PDF, in order, so a drop of them is one undo step.
-    static func combined(_ droppedPDFs: [Data]) throws -> Data {
+    nonisolated static func combined(_ droppedPDFs: [Data]) throws -> Data {
         let documents = try droppedPDFs.map { pdfData in
             guard let document = PDFDocument(data: pdfData) else { throw PDFPageListDropError.notAPDF }
             guard !document.isLocked else { throw PDFPageListDropError.passwordProtected }
@@ -276,7 +276,7 @@ enum PDFPageListDropReader {
         PDFPageManager.rememberAnnotationsOfFile(in: combined)
         for pdfData in droppedPDFs.dropFirst() {
             do {
-                try PDFPageManager.insertPages(from: pdfData, at: combined.pageCount, into: combined, isForWrittenDocument: true)
+                try PDFPageManager.insertPages(PDFPagesToInsert(data: pdfData), at: combined.pageCount, into: combined, isForWrittenDocument: true)
             } catch {
                 throw PDFPageListDropError.pageNotCopied
             }
@@ -290,12 +290,14 @@ enum PDFPageListDropReader {
 
 extension PDFSession {
     /// Inserts the pages of the PDFs dropped onto the page list, in the drop's order, at `insertionIndex`, as one undo
-    /// step, and shows the first of them.
-    func insertDroppedPDFs(_ droppedPDFs: [Data], at insertionIndex: Int) throws {
+    /// step, and shows the first of them. The pages are put together off the main actor.
+    func insertDroppedPDFs(_ droppedPDFs: [Data], at insertionIndex: Int) async throws {
         guard !droppedPDFs.isEmpty else { return }
-        let pagesData = try PDFPageListDropReader.combined(droppedPDFs)
+        let pages = try await Task.detached(priority: .userInitiated) {
+            try PDFPagesToInsert(data: PDFPageListDropReader.combined(droppedPDFs)).prepared()
+        }.value
         let clampedIndex = min(max(0, insertionIndex), pageCount)
-        try insertPages(pagesData, at: clampedIndex, actionName: droppedPDFs.count == 1 ? "Insert PDF" : "Insert PDFs")
+        try insertPages(pages, at: clampedIndex, actionName: droppedPDFs.count == 1 ? "Insert PDF" : "Insert PDFs")
         go(to: clampedIndex)
     }
 }

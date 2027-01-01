@@ -6,17 +6,17 @@
  *              without them, from which pages are copied without the pages their links lead to.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 01/01/2027
  */
 import CoreGraphics
 import Foundation
 import PDFKit
 
 /// Where the links on a PDF's pages lead, by the pages' indices in that PDF.
-struct PDFLinkTargets {
+struct PDFLinkTargets: Sendable {
     /// Where one link leads.
-    struct Target {
+    struct Target: Sendable {
         /// Nil for a link to a page its PDF does not hold, as one left by another program that took the page out.
         let pageIndex: Int?
         private let point: CGPoint
@@ -63,6 +63,8 @@ struct PDFLinkTargets {
     func dataWithoutLinks(from data: Data) -> Data? {
         guard targetsByPageIndex.count >= Self.minimumPageCountToTakeLinksOut, let document = PDFDocument(data: data), !document.isLocked else { return nil }
         PDFPageManager.prepareForWriting(document)
+        // Where PDFKit draws every page anew at a write, what it leaves out is noted first (attached files, Graphite's own entries).
+        guard (try? PDFPageManager.replay([], on: document)) != nil else { return nil } // The pages are then copied with their links.
         for (pageIndex, targets) in targetsByPageIndex {
             guard let page = document.page(at: pageIndex) else { return nil }
             let links = PDFPageManager.links(on: page)

@@ -107,9 +107,11 @@ extension WorkspaceModel {
 
     /// Copies each source into `directory` of `vault` under a free name, a text file as a note, without refreshing the
     /// index or the file list, which the caller does once for all its copies.
+    /// - Parameter flushesDriveCache: False when the caller flushes the drive's cache itself once after several folders.
     /// - Returns: With the names of those not copied, why the disk or the folder took nothing, when that is the reason.
     func copyIntoVault(_ sources: [URL], into directory: VaultPath,
-                       of vault: ImportDestinationVault) async -> (importedPaths: [VaultPath], failedNames: [String], failureReason: String?) {
+                       of vault: ImportDestinationVault,
+                       flushesDriveCache: Bool = true) async -> (importedPaths: [VaultPath], failedNames: [String], failureReason: String?) {
         let store = vault.store
         let root = vault.folderAccess.root
         var importedPaths: [VaultPath] = []
@@ -121,12 +123,7 @@ extension WorkspaceModel {
             do {
                 try await store.createDirectory(directory)
                 let isFolder = try source.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
-                // A folder's name has no extension: "Week 1.2" came in a second time as "Week 1 1.2". A document that is a
-                // folder on the disk has one.
-                let keepsWholeName = isFolder && !ClosedPackage.isAt(source)
-                let stem = keepsWholeName ? source.lastPathComponent : source.deletingPathExtension().lastPathComponent
-                let fileExtension = keepsWholeName ? "" : ImportedFileName.fileExtension(forSourceExtension: source.pathExtension)
-                let path = try await store.uniquePath(directory: directory, stem: stem, extension: fileExtension)
+                let path = try await freePath(for: source, isFolder: isFolder, in: directory, of: store)
                 let destination = try path.url(in: root)
                 // A folder that holds this vault would be copied into itself.
                 let destinationPath = Self.comparablePath(of: root) + "/" + path.rawValue
@@ -147,8 +144,19 @@ extension WorkspaceModel {
             }
         }
         // Once for all of them, before anything says they are in the vault: after each file it was most of a small one's time.
-        await Task.detached { [copiedFiles] in AtomicFileWriter.flushToPermanentStorage(foldersOf: copiedFiles) }.value
+        if flushesDriveCache {
+            await Task.detached { [copiedFiles] in AtomicFileWriter.flushToPermanentStorage(foldersOf: copiedFiles) }.value
+        }
         return (importedPaths, failedNames, failureReason)
+    }
+
+    private func freePath(for source: URL, isFolder: Bool, in directory: VaultPath, of store: VaultStore) async throws -> VaultPath {
+        // A folder's name has no extension: "Week 1.2" came in a second time as "Week 1 1.2". A document that is a
+        // folder on the disk has one.
+        let keepsWholeName = isFolder && !ClosedPackage.isAt(source)
+        let stem = keepsWholeName ? source.lastPathComponent : source.deletingPathExtension().lastPathComponent
+        let fileExtension = keepsWholeName ? "" : ImportedFileName.fileExtension(forSourceExtension: source.pathExtension)
+        return try await store.uniquePath(directory: directory, stem: stem, extension: fileExtension)
     }
 }
 

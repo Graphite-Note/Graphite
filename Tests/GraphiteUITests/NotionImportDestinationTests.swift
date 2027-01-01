@@ -5,8 +5,8 @@
  * Description: What the open vault answers the Importer about the folders it holds.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 23/12/2026
+ * Version: 0.3
+ * Date: 01/01/2027
  */
 
 import XCTest
@@ -22,7 +22,7 @@ final class NotionImportDestinationTests: XCTestCase {
         let vault = try TemporaryVault.make(prefix: "NotionImportDestination", files: ["Course/Week 1.md": "Notes"], for: self).root
         try FileManager.default.createSymbolicLink(at: vault.appendingPathComponent("Course/Again"), withDestinationURL: vault)
         let destination = NoteAppImportDestination(store: VaultStore(root: vault), pause: NoteAppImportPause(),
-                                                  filesWritten: NoteAppImportWrittenFiles { _ in })
+                                                  filesWritten: NoteAppImportWrittenFiles(root: vault) { _ in })
 
         let namesInTheVault = try await destination.names(inFolderAt: .vaultFolder)
         let course = try XCTUnwrap(ImporterCore.VaultPath(components: ["Course"]))
@@ -39,7 +39,7 @@ final class NotionImportDestinationTests: XCTestCase {
     func testARefusedWriteIsWordedAndTheImportersOwnErrorsStay() async throws {
         let vault = try TemporaryVault.make(prefix: "NotionImportDestination", files: ["Taken.md": "Notes"], for: self).root
         let destination = NoteAppImportWordedDestination(destination: NoteAppImportDestination(
-            store: VaultStore(root: vault), pause: NoteAppImportPause(), filesWritten: NoteAppImportWrittenFiles { _ in }))
+            store: VaultStore(root: vault), pause: NoteAppImportPause(), filesWritten: NoteAppImportWrittenFiles(root: vault) { _ in }))
         let insideAFile = try XCTUnwrap(ImporterCore.VaultPath(components: ["Taken.md", "Folder"]))
         let taken = try XCTUnwrap(ImporterCore.VaultPath(components: ["Taken.md"]))
 

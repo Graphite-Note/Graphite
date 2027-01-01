@@ -6,8 +6,8 @@
  *              back, a page is duplicated or moved, in the shown document and in the saved file, and on an imported notebook's pages.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 23/12/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 import CoreGraphics
 import PDFKit
@@ -153,6 +153,15 @@ final class PDFLinksOfNewAndMovedPagesTests: XCTestCase {
         try check([.insert(data: book, at: 5)], on: lecture, lead: lectureLinks + bookLinks, "inserted")
         try check([.insert(data: book, at: 0), .move(from: 0, to: pageCount + 4)], on: lecture, lead: bookLinks.dropFirst(2) + lectureLinks + bookLinks.prefix(2),
                   "inserted, and its first page moved to the end")
+        // Made ready ahead, as an import and Undo have them; put back from where they are kept, their links are not read again.
+        let preparedPages = try PDFPagesToInsert(data: book).prepared()
+        XCTAssertEqual(links(of: try XCTUnwrap(PDFDocument(data: preparedPages.data))), pageLinks.map { link in "\(601 + link.from)>0" })
+        try check([.insert(pages: preparedPages, at: 5)], on: lecture, lead: lectureLinks + bookLinks, "prepared")
+        let keptPages = preparedPages.with(data: Data()).with(data: preparedPages.data)
+        try check([.insert(pages: keptPages, at: 5)], on: lecture, lead: lectureLinks + bookLinks, "prepared, kept and read back")
+        XCTAssertEqual(try keptPages.prepared().data, preparedPages.data, "Nothing is written again.")
+        try check([.insert(pages: PDFPagesToInsert(data: handout).prepared(), at: 5)], on: lecture, lead: lectureLinks + handoutLinks, "few links, prepared")
+        XCTAssertThrowsError(try PDFPagesToInsert(data: Data("not a PDF".utf8)).prepared())
     }
 
     private struct PaperFile: ImportSourceFiles {

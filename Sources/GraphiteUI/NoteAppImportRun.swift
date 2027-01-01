@@ -7,8 +7,8 @@
  *              the vault or over an earlier import.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.5
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -86,7 +86,7 @@ struct NoteAppImportRun: Sendable {
         let temporaryFolder = FileManager.default.temporaryDirectory.appendingPathComponent("NoteAppImport-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: temporaryFolder) } // Inflated nested zips only, never the person's files.
         progress.yield(NoteAppImportProgress())
-        let writtenFiles = NoteAppImportWrittenFiles(deliver: filesDidChange)
+        let writtenFiles = NoteAppImportWrittenFiles(root: store.root, deliver: filesDidChange)
         do {
             let temporaryStorage = NoteAppImportTemporaryStorage(storage: try FolderTemporaryStorage(folder: temporaryFolder))
             let (tree, format) = try await NoteAppExportFiles(temporaryStorage: temporaryStorage).read(sources, chosenApp: chosenApp)
@@ -187,7 +187,7 @@ struct NoteAppImportRun: Sendable {
         var summary = NoteAppImportSummary()
         summary.updatedEarlierImport = earlierImport != nil
         progress.yield(NoteAppImportProgress())
-        let writtenFiles = NoteAppImportWrittenFiles(deliver: filesDidChange)
+        let writtenFiles = NoteAppImportWrittenFiles(root: store.root, deliver: filesDidChange)
         do {
             let folder: GraphiteCore.VaultPath
             if let earlierImport {
@@ -224,7 +224,7 @@ struct NoteAppImportRun: Sendable {
                      progress: AsyncStream<NoteAppImportProgress>.Continuation) async -> NoteAppImportSummary {
         var summary = NoteAppImportSummary()
         progress.yield(NoteAppImportProgress(app: .airtable))
-        let writtenFiles = NoteAppImportWrittenFiles(deliver: filesDidChange)
+        let writtenFiles = NoteAppImportWrittenFiles(root: store.root, deliver: filesDidChange)
         do {
             let folder = try await store.uniquePath(directory: directory, stem: ImportableNoteApp.airtable.name, extension: "")
             summary.folder = folder

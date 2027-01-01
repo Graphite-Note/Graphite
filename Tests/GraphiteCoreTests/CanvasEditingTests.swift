@@ -162,9 +162,9 @@ final class CanvasEditingTests: XCTestCase {
 
     func testNewIdentifiersAreSixteenHexadecimalDigitsAndUnused() throws {
         let file = try CanvasFixtures.file(CanvasFixtures.obsidianBoard)
-        var seen: Set<String> = []
+        var seen: Set<String> = [], identifiers = CanvasIdentifierMaker(for: file)
         for _ in 0..<200 {
-            let identifier = file.newIdentifier(avoiding: seen)
+            let identifier = identifiers.newIdentifier()
             XCTAssertEqual(identifier.count, 16)
             XCTAssertTrue(identifier.allSatisfy { character in character.isHexDigit && !character.isUppercase }, identifier)
             XCTAssertNil(file.node(named: identifier))
@@ -174,8 +174,9 @@ final class CanvasEditingTests: XCTestCase {
             var values: [UInt64]
             mutating func next() -> UInt64 { values.count > 1 ? values.removeFirst() : values[0] }
         }
-        var generator = RepeatingGenerator(values: [0xa1b2c3d4e5f60718, 0xe1e1e1e1e1e1e1e1, 0x5, 0x2a])
-        XCTAssertEqual(file.newIdentifier(avoiding: ["0000000000000005"], using: &generator), "000000000000002a",
+        var generator = RepeatingGenerator(values: [0xa1b2c3d4e5f60718, 0xe1e1e1e1e1e1e1e1, 0x5, 0x5, 0x2a])
+        XCTAssertEqual(identifiers.newIdentifier(using: &generator), "0000000000000005")
+        XCTAssertEqual(identifiers.newIdentifier(using: &generator), "000000000000002a",
                        "Identifiers of cards and connections already in the file, and those just handed out, are passed over.")
     }
 

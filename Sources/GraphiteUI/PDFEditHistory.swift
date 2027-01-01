@@ -5,8 +5,8 @@
  * Description: A page named by steps of the undo history.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 24/12/2026
+ * Version: 0.9
+ * Date: 31/12/2026
  */
 import Foundation
 import OSLog
@@ -56,17 +56,23 @@ final class PDFHistoryPage {
 /// them. Up to a megabyte stays in memory; more waits in a private temporary file, named
 /// like the session's baseline copies, so a file left by an ended process is removed at
 /// the next launch.
-final class PDFHistoryPageContent {
+final class PDFHistoryPageContent: Sendable {
     private static let maximumBytesInMemory = 1_048_576
 
-    private enum Storage {
+    private enum Storage: Sendable {
         case memory(Data)
         case temporaryFile(PDFBaselineSnapshot)
     }
 
     private let storage: Storage
+    /// The pages without their bytes, which are in `storage`, with where their links lead when that was read already.
+    private let pagesWithoutBytes: PDFPagesToInsert
 
-    init(data: Data) throws {
+    convenience init(data: Data) throws { try self.init(pages: PDFPagesToInsert(data: data)) }
+
+    init(pages: PDFPagesToInsert) throws {
+        let data = pages.data
+        pagesWithoutBytes = pages.with(data: Data())
         if data.count <= Self.maximumBytesInMemory {
             storage = .memory(data)
         } else {
@@ -82,6 +88,8 @@ final class PDFHistoryPageContent {
         case .temporaryFile(let temporaryCopy): try Data(contentsOf: temporaryCopy.location)
         }
     }
+
+    func readPages() throws -> PDFPagesToInsert { pagesWithoutBytes.with(data: try read()) }
 
     /// The private file holding the pages, when they are too large to stay in memory.
     var temporaryFileLocation: URL? {
@@ -222,14 +230,19 @@ extension PDFSession {
         }
     }
 
-    /// Inserts the pages of a PDF, such as new paper or imported pages.
+    /// Inserts the page of a PDF, such as new paper.
     func insertPages(_ pagesData: Data, at insertionIndex: Int, actionName: String) throws {
+        try insertPages(PDFPagesToInsert(data: pagesData), at: insertionIndex, actionName: actionName)
+    }
+
+    /// Inserts pages, prepared off the main actor when they can be many (`PDFPagesToInsert.prepared()`).
+    func insertPages(_ pages: PDFPagesToInsert, at insertionIndex: Int, actionName: String) throws {
         let pageCountBefore = document.pageCount
-        try apply(.insert(data: pagesData, at: insertionIndex))
+        try apply(.insert(pages: pages, at: insertionIndex))
         let insertedPages = try (insertionIndex..<(insertionIndex + document.pageCount - pageCountBefore)).map { pageIndex in
             try historyPage(atIndex: pageIndex)
         }
-        let content = try PDFHistoryPageContent(data: pagesData)
+        let content = try PDFHistoryPageContent(pages: pages)
         let removedEntries = PDFEntriesOfRemovedPages()
         registerStep(named: actionName) { session in
             removedEntries.destinations = try session.removePages(insertedPages)
@@ -252,15 +265,15 @@ extension PDFSession {
         let replacedPages = try sortedIndices.map { pageIndex in try historyPage(atIndex: pageIndex) }
         let versionBeforeCopy = changeVersion
         let pagesData = try await export(pageRuns: sortedIndices.map { pageIndex in [pageIndex] })
-        let results = try await Task.detached(priority: .userInitiated) {
-            try pagesData.map { pageData in try makeChangedPage(pageData) }
+        let (results, replacedContents, changedContents) = try await Task.detached(priority: .userInitiated) {
+            let results = try pagesData.map { pageData in try makeChangedPage(pageData) }
+            return (results, try pagesData.map(PDFHistoryPageContent.init(data:)),
+                    try results.map { result in try PDFHistoryPageContent(data: result.pageData) })
         }.value
         guard changeVersion == versionBeforeCopy,
               try replacedPages.map({ replacedPage in try currentIndex(of: replacedPage) }) == sortedIndices else {
             throw PDFPaperChangeError.pageChangedMeanwhile
         }
-        let replacedContents = try pagesData.map { pageData in try PDFHistoryPageContent(data: pageData) }
-        let changedContents = try results.map { result in try PDFHistoryPageContent(data: result.pageData) }
         try apply(.replacePages(data: Dictionary(uniqueKeysWithValues: zip(sortedIndices, results.map(\.pageData)))))
         let changedPages = try sortedIndices.map { pageIndex in try historyPage(atIndex: pageIndex) }
         if let firstIndex = sortedIndices.first { go(to: firstIndex) }
@@ -318,12 +331,15 @@ extension PDFSession {
             let currentIndices = try deletedPages.map { deletedPage in try currentIndex(of: deletedPage) }
             let runs = Self.consecutiveRuns(of: currentIndices)
             let (runData, destinations) = try await copyForUndo(pageRuns: runs)
+            let contents = try await Task.detached(priority: .userInitiated) {
+                try runData.map { data in try PDFHistoryPageContent(pages: PDFPagesToInsert(data: data).prepared()) }
+            }.value
             guard changeVersion == versionBeforeCopy else { continue }
             var pagesByIndex: [Int: PDFHistoryPage] = [:]
             for (pageIndex, deletedPage) in zip(currentIndices, deletedPages) { pagesByIndex[pageIndex] = deletedPage }
-            let copiedRuns = try zip(runs, runData).map { run, data in
+            let copiedRuns = zip(runs, contents).map { run, content in
                 PDFRemovedPageRun(startIndex: run[0], pages: run.compactMap { pageIndex in pagesByIndex[pageIndex] },
-                                  content: try PDFHistoryPageContent(data: data))
+                                  content: content)
             }
             undoCopy = (copiedRuns, destinations)
             break
@@ -362,7 +378,7 @@ extension PDFSession {
     /// counts the pages before it once those are back.
     private func putBack(_ runs: [PDFRemovedPageRun]) throws {
         for run in runs.sorted(by: { leftRun, rightRun in leftRun.startIndex < rightRun.startIndex }) {
-            try apply(.insert(data: run.content.read(), at: run.startIndex))
+            try apply(.insert(pages: run.content.readPages(), at: run.startIndex))
             for (offset, restoredPage) in run.pages.enumerated() { rebind(restoredPage, to: try page(atIndex: run.startIndex + offset)) }
         }
         if let firstIndex = runs.map(\.startIndex).min() { go(to: firstIndex) }

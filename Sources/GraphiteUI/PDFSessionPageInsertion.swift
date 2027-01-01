@@ -5,8 +5,8 @@
  * Description: Puts new pages into an open PDF: paper like the page in view, or the pages of another PDF.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 24/12/2026
+ * Version: 0.2
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -29,16 +29,16 @@ extension PDFSession {
         go(to: clampedIndex)
     }
 
-    /// The file is read in the background. Copying its pages into the displayed document
+    /// The file is read, and its pages made ready, in the background. Copying its pages into the displayed document
     /// stays on the main actor, which owns that `PDFDocument`.
     func importPages(from sourceLocation: URL, at insertionIndex: Int) async throws {
-        let snapshot = try await Task.detached {
+        let pages = try await Task.detached {
             let hasAccess = sourceLocation.startAccessingSecurityScopedResource()
             defer { if hasAccess { sourceLocation.stopAccessingSecurityScopedResource() } }
-            return try AtomicFileWriter().read(sourceLocation, maximumBytes: Self.maximumImportedPDFBytes)
+            return try PDFPagesToInsert(data: AtomicFileWriter().read(sourceLocation, maximumBytes: Self.maximumImportedPDFBytes).data).prepared()
         }.value
         let clampedIndex = min(max(0, insertionIndex), pageCount)
-        try insertPages(snapshot.data, at: clampedIndex, actionName: "Import Pages")
+        try insertPages(pages, at: clampedIndex, actionName: "Import Pages")
         go(to: clampedIndex)
     }
 }

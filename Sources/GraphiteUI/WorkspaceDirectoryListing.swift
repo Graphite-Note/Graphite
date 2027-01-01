@@ -6,8 +6,8 @@
  *              telling the other windows' file lists (`VaultListings`) of an item made or deleted.
  *
  * Authors: Bahey Shalash
- * Version: 0.19
- * Date: 30/12/2026
+ * Version: 0.20
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -21,17 +21,24 @@ extension WorkspaceModel {
 
     /// A file or folder Graphite just made or deleted at `path`: the listings of the folders above it, which may be new as
     /// well, follow, in every window. Another window otherwise hears of it only from the disk, whose reports can be missed.
-    func showInListings(_ path: VaultPath) async {
-        if let root = folderAccess?.root, let location = try? path.url(in: root) { // Else it was found in no folder.
-            for window in processServices.openWindows.all where window !== openWindow { window.showInListings(location) }
+    func showInListings(_ path: VaultPath) async { await showInListings([path]) }
+
+    /// As above, for items made or deleted together: every list follows once.
+    func showInListings(_ paths: [VaultPath]) async {
+        if let root = folderAccess?.root {
+            let otherWindows = processServices.openWindows.all.filter { window in window !== openWindow }
+            for path in otherWindows.isEmpty ? [] : paths {
+                guard let location = try? path.url(in: root) else { continue } // It was found in no folder.
+                for window in otherWindows { window.showInListings(location) }
+            }
         }
-        await listings.refreshFolders(above: path)
+        await listings.refreshFolders(above: paths)
     }
 
     /// Another window made or deleted the item. That window does not wait for this one's lists.
     func showItemOfAnotherWindowInListings(at location: URL) {
         guard let path = vaultPath(for: location) else { return } // It is of another vault.
-        Task { await listings.refreshFolders(above: path) }
+        Task { await listings.refreshFolders(above: [path]) }
     }
 
     /// Refreshes what other apps' reported changes touch.

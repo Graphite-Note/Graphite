@@ -7,8 +7,8 @@
  *              its folders kept.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 29/12/2026
+ * Version: 0.5
+ * Date: 31/12/2026
  */
 
 import Foundation
@@ -103,10 +103,13 @@ extension WorkspaceModel {
                 failedNames += copiedFiles.map(\.location.lastPathComponent)
                 continue
             }
-            let copied = await copyIntoVault(copiedFiles.map(\.location), into: folder, of: vault)
+            let copied = await copyIntoVault(copiedFiles.map(\.location), into: folder, of: vault, flushesDriveCache: false)
             importedPaths += copied.importedPaths
             failedNames += copied.failedNames
         }
+        // Once for all folders, before anything says the files are in the vault.
+        let locationsOfCopies = importedPaths.compactMap { path in try? path.url(in: vault.store.root) } // Copied there: each is in the vault.
+        await Task.detached { AtomicFileWriter.flushToPermanentStorage(foldersOf: locationsOfCopies) }.value
         if store === vault.store {
             refreshIndex(for: importedPaths)
             await listings.listAgain()

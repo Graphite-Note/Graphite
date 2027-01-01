@@ -5,8 +5,8 @@
  * Description: The edits of a PDF (`PDFEdit`) and how each is applied to a document.
  *
  * Authors: Bahey Shalash
- * Version: 0.37
- * Date: 30/12/2026
+ * Version: 0.38
+ * Date: 31/12/2026
  */
 import Foundation
 import PDFKit
@@ -21,7 +21,7 @@ import AppKit
 /// document and replays the list on the file's snapshot when saving, so an edit must
 /// produce the same result on both.
 public enum PDFEdit: Sendable {
-    case insert(data: Data, at: Int)
+    case insert(pages: PDFPagesToInsert, at: Int)
     case duplicate(page: Int)
     case delete(pages: [Int])
     case move(from: Int, to: Int)
@@ -229,9 +229,9 @@ public enum PDFPageManager {
         func page(at index: Int) throws -> PDFPage { try existingPage(at: index, in: document) }
         defer { synchronizeSectionLinks(after: edit, in: document) }
         switch edit {
-        case .insert(let data, let insertionIndex):
+        case .insert(let pages, let insertionIndex):
             guard insertionIndex >= 0, insertionIndex <= document.pageCount else { throw unreadablePages }
-            try insertPages(from: data, at: insertionIndex, into: document, isForWrittenDocument: drawsInkOutlines)
+            try insertPages(pages, at: insertionIndex, into: document, isForWrittenDocument: drawsInkOutlines)
         case .duplicate(let pageIndex):
             try duplicate(try page(at: pageIndex), at: pageIndex, in: document)
         case .delete(let indices):
