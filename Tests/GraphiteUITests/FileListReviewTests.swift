@@ -7,8 +7,8 @@
  *              the lists chosen while that field comes up.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 29/12/2026
+ * Version: 0.9
+ * Date: 01/01/2027
  */
 
 import XCTest
@@ -247,6 +247,87 @@ final class FileListReviewTests: XCTestCase {
             for _ in 0..<5 { await Task.yield() }
             XCTAssertEqual(clock.pendingSleepCount, 0)
             XCTAssertFalse(isReopened)
+        }
+    }
+
+    /// The system ended the search and left its field on the screen, with the chosen list under it (HUNT-2162).
+    func testAFieldLeftOnTheScreenAfterAListWasChosenIsPutAwayOnceTheBarRests() async throws {
+        let clock = ManualClock(startingAt: .seconds(10))
+        let opening = PhoneSearchOpening()
+        opening.hasButtonsBesideList = true
+        var checkCount = 0
+        // The first time the field comes back.
+        opening.putAwayLeftField = {
+            checkCount += 1
+            return checkCount < 3
+        }
+        var isChosen = false
+        opening.searchingChanged(to: true, clock: clock) { XCTFail("A list was chosen.") }
+        opening.choose(clock: clock) { isChosen = true }
+        try await clock.awaitPendingSleepers()
+        clock.advance(by: .milliseconds(1300))
+        opening.searchingChanged(to: false, clock: clock) {}
+        try await waitUntil("the choice and the check wait") {
+            Set(clock.pendingSleepDurations) == [PhoneSearchOpening.longestAbsence, PhoneSearchOpening.restBeforeFieldCheck]
+        }
+        clock.advance(by: PhoneSearchOpening.longestAbsence)
+        try await waitUntil("the choice is made") { isChosen }
+
+        // The list shows, and the bar changes with it: the check waits afresh.
+        clock.advance(by: .seconds(1))
+        opening.letSearchEnd()
+        try await waitUntil("the check waits afresh") { clock.pendingSleepDurations == [PhoneSearchOpening.restBeforeFieldCheck] }
+        clock.advance(by: .seconds(1))
+        for _ in 0..<5 { await Task.yield() }
+        XCTAssertEqual(checkCount, 0, "The bar has just changed.")
+        for count in 1...3 {
+            clock.advance(by: PhoneSearchOpening.restBeforeFieldCheck)
+            try await waitUntil("check \(count)") { checkCount == count }
+            if count < 3 { try await clock.awaitPendingSleepers() }
+        }
+        for _ in 0..<5 { await Task.yield() }
+        XCTAssertEqual(clock.pendingSleepCount, 0, "No field is left, so nothing is checked any more.")
+    }
+
+    func testAFieldThatComesBackEachTimeIsLetBeInTheEnd() async throws {
+        let clock = ManualClock(startingAt: .seconds(10))
+        let opening = PhoneSearchOpening()
+        opening.hasButtonsBesideList = true
+        var checkCount = 0
+        opening.putAwayLeftField = {
+            checkCount += 1
+            return true
+        }
+        opening.searchingChanged(to: true, clock: clock) {}
+        opening.letSearchEnd()
+        opening.searchingChanged(to: false, clock: clock) {}
+        for count in 1...PhoneSearchOpening.fieldCheckCount {
+            try await clock.awaitPendingSleepers()
+            clock.advance(by: PhoneSearchOpening.restBeforeFieldCheck)
+            try await waitUntil("check \(count)") { checkCount == count }
+        }
+        for _ in 0..<5 { await Task.yield() }
+        XCTAssertEqual(clock.pendingSleepCount, 0)
+    }
+
+    func testTheFieldOfASearchThatBeginsAgainIsNotPutAwayNorWhereNoButtonsStandBesideTheList() async throws {
+        for hasButtonsBesideList in [true, false] {
+            let clock = ManualClock(startingAt: .seconds(10))
+            let opening = PhoneSearchOpening()
+            opening.hasButtonsBesideList = hasButtonsBesideList
+            opening.putAwayLeftField = {
+                XCTFail("No field was left.")
+                return true
+            }
+            opening.searchingChanged(to: true, clock: clock) {}
+            opening.letSearchEnd()
+            opening.searchingChanged(to: false, clock: clock) {}
+            for _ in 0..<5 { await Task.yield() }
+            XCTAssertEqual(clock.pendingSleepCount, hasButtonsBesideList ? 1 : 0)
+            clock.advance(by: .milliseconds(1))
+            opening.searchingChanged(to: true, clock: clock) {}
+            clock.advance(by: PhoneSearchOpening.restBeforeFieldCheck)
+            for _ in 0..<5 { await Task.yield() }
         }
     }
 

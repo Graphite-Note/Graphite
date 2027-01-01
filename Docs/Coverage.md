@@ -4,6 +4,14 @@ What Graphite does today, how each part is verified, and what is still missing. 
 
 Last updated: 2027-01-01.
 
+## iPhone Duo: a search field left on the screen is put away: 2027-01-01
+
+[Bug-hunt-todo.md](Bug-hunt-todo.md) section 82, HUNT-2162 ([#678](https://github.com/Graphite-Note/Graphite/issues/678)).
+
+- **Built:** on the closed display, a search field the system leaves in the bar after its search ended is put away once the bar has been still for 1.5 seconds.
+- **Automated:** `FileListReviewTests` (when it is checked, and how often), and `FileListPhoneAccessibilityHostedTests.testAListChosenInTheSearchEndsTheSearchAndHasItsBar`, 24 of 24 times on the iPhone Duo simulator.
+- **Not established:** a real iPhone Duo; what the × of such a field does under a finger.
+
 ## The keys that scroll the reading view after a link to a heading: 2027-01-01
 
 [Bug-hunt-todo.md](Bug-hunt-todo.md) section 50, HUNT-1848 ([#558](https://github.com/Graphite-Note/Graphite/issues/558)).

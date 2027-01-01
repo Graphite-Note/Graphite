@@ -4,11 +4,12 @@
  * Layer: UI
  * Description: The phone's file list has one search field, at its bottom: as the words are typed it lists the files and
  *              folders whose names match ("Names"), then the notes whose text does ("In Notes"). The name filter that
- *              stood above the list reads the field's words. On iPhone Duo a list chosen before the field is up waits for it.
+ *              stood above the list reads the field's words. On iPhone Duo a list chosen before the field is up waits for it,
+ *              and a field the system leaves on the screen after the search is put away.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 30/12/2026
+ * Version: 0.7
+ * Date: 01/01/2027
  */
 
 import SwiftUI
@@ -165,6 +166,8 @@ struct PhoneSearchClearing: ViewModifier {
 ///
 /// The system may also take the small field out of the bar before the one that is coming up has the keyboard, which ends the
 /// search: nearly always when it is asked for as the list appears, now and then later. Such a search is opened again, once.
+/// Where it is not, as a list was chosen from it, the system sometimes left the search field on the screen with its ×, in the
+/// place of Settings and with no search behind it (HUNT-2162). That field is put away.
 @MainActor
 final class PhoneSearchOpening {
     /// A search that neither returned nor ended counts as up after this: twice as long as the field took at the most. At 1.2
@@ -176,6 +179,11 @@ final class PhoneSearchOpening {
     static let longestAbsence = Duration.milliseconds(100)
     /// The field is let be for this long after the search's return. 20 milliseconds were enough in the simulator.
     static let restAfterReturn = Duration.milliseconds(50)
+    /// A field still on the screen this long after the search ended and the bar last changed was left there. Put away while the
+    /// bar was changing, it came back.
+    static let restBeforeFieldCheck = Duration.milliseconds(1500)
+    /// How often a field that comes back is put away.
+    static let fieldCheckCount = 3
     /// A search that ended by itself is opened again this long after, once the system has put its field away.
     static let restBeforeReopening = Duration.milliseconds(700)
 
@@ -190,10 +198,15 @@ final class PhoneSearchOpening {
     private var reopensSearch = false
     private var isReopening = false
     private var reopening: Task<Void, Never>?
+    /// Puts away a field the system left on the screen after its search ended, and says whether there was one.
+    var putAwayLeftField: (() -> Bool)?
+    private var fieldCheck: Task<Void, Never>?
+    private var checkClock: (any ApplicationClock)?
 
     /// The search began or ended, as SwiftUI's `isSearching` tells. `reopen` begins it again when the system ended it.
     func searchingChanged(to isSearching: Bool, clock: any ApplicationClock, reopen: @escaping () -> Void) {
         reopening?.cancel()
+        letFieldCheckEnd()
         if isSearching {
             let hasReturned = leftTime.map { leftTime in clock.now - leftTime <= Self.longestAbsence } ?? false
             upTime = clock.now + (hasReturned ? Self.restAfterReturn : Self.longestOpening)
@@ -215,12 +228,33 @@ final class PhoneSearchOpening {
                 reopen()
             }
         }
+        if !isSearching, hasButtonsBesideList { checkForLeftField(clock: clock) }
+    }
+
+    private func checkForLeftField(clock: any ApplicationClock) {
+        fieldCheck?.cancel()
+        guard let putAwayLeftField else { return }
+        checkClock = clock
+        fieldCheck = Task {
+            for _ in 1...Self.fieldCheckCount {
+                do { try await clock.sleep(for: Self.restBeforeFieldCheck) } catch { return }
+                guard putAwayLeftField() else { break }
+            }
+            letFieldCheckEnd()
+        }
+    }
+
+    private func letFieldCheckEnd() {
+        fieldCheck?.cancel()
+        checkClock = nil
     }
 
     /// The search is over, or something else was asked for: it is not opened again.
     func letSearchEnd() {
         reopensSearch = false
         reopening?.cancel()
+        // The bar changes with what was asked for, and a field is put away once the bar rests.
+        if let checkClock { checkForLeftField(clock: checkClock) }
     }
 
     /// Runs `choice` now, or once the field is up. Of several choices made meanwhile the last one counts.

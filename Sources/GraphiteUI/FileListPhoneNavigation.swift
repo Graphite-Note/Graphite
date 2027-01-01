@@ -6,8 +6,8 @@
  *              ••• menu, and the bar of a list opened over the files, which goes back one level at a time.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 30/12/2026
+ * Version: 0.5
+ * Date: 01/01/2027
  */
 
 import SwiftUI
@@ -175,6 +175,7 @@ struct FileListPhonePageFollowing: ViewModifier {
     func body(content: Content) -> some View {
         scrubbingBack(content)
             #if canImport(UIKit)
+            .background { if endsSearches { PhoneSearchLeftField(searchOpening: searchOpening) } }
             .background { if PencilToolbarStyle.isPhone { FileListPagePictureTaker(depth: page?.depth ?? 0, pictures: pagePictures) } }
             .background {
                 if let page { FileListPageBackSwipe(depthBehind: page.depthSwipedBackTo, pictures: pagePictures, goBack: goBack) }
