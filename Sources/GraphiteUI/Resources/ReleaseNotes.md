@@ -2,6 +2,12 @@
 
 ## 1.0.3
 
+### 2027-01-01 12:20
+
+- Fixed [iPhone]: On the closed iPhone Duo, the search field no longer stays on the screen after you choose Tags or Properties from the search.
+- Changed: Moving, recoloring and undoing several pictures, text boxes and shapes on a PDF page no longer makes the page pause.
+- Fixed [iPhone]: You can scroll the file list as soon as you go Home, and it stays where you take it.
+
 ### 2027-01-01 03:30
 
 - Fixed: Files attached to a PDF stay when its pages go into another PDF.
