@@ -6,8 +6,8 @@
  *              stands there again when the list's delegate is set anew, and finds the folder of the row under the drag.
  *
  * Authors: Bahey Shalash
- * Version: 0.2
- * Date: 22/12/2026
+ * Version: 0.3
+ * Date: 01/01/2027
  */
 #if os(iOS)
 import XCTest
@@ -137,6 +137,77 @@ final class FileListFolderDropHostedTests: SettingsHostedTestCase {
         targets[3].setTargeted(true)
         XCTAssertEqual(contents.dropTargetFolder, .root)
         targets[3].setTargeted(false)
+    }
+
+    /// A row that leaves and comes back before the list is done with it is handed what it remembered. However short the
+    /// time between, it must not stay clear.
+    func testARowThatLeavesAndComesBackAtOnceIsShownInTheEnd() async throws {
+        let workspace = device.makeWorkspace()
+        let files = ["Garden/Plan.md": "beds", "Garden/Seeds.md": "peas", "Garden/Soil.md": "loam", "Zoo.md": "animals"]
+        try await workspace.openFolderAsVault(try TemporaryVault.make(prefix: "FileRowReturn", files: files, for: self).root)
+        let garden = try VaultPath("Garden")
+        workspace.expandedFolders = [garden]
+        _ = try host(SidebarAlone(workspace: workspace))
+        let window = try XCTUnwrap(window)
+        let isListed = await workspace.listFoldersInFileTree(above: try VaultPath("Garden/Plan.md"))
+        XCTAssertTrue(isListed)
+        func markers(in view: UIView) -> [FileListFolderDropMarker] {
+            ((view as? FileListFolderDropMarker).map { marker in [marker] } ?? []) + view.subviews.flatMap { subview in markers(in: subview) }
+        }
+        func fullyShownRows() -> Int {
+            markers(in: window).filter { marker in
+                var view: UIView? = marker
+                while let shownView = view, !(shownView is UICollectionView) {
+                    if shownView.isHidden || shownView.alpha < 0.99 { return false }
+                    view = shownView.superview
+                }
+                return marker.window != nil
+            }.count
+        }
+        let clock = LiveApplicationClock()
+        func wait(_ seconds: Double) async throws { try await clock.sleep(for: .seconds(seconds)) }
+        try await waitUntil("the five rows are shown", timeoutSeconds: 20) { fullyShownRows() == 5 }
+
+        let contents = workspace.fileTreeContents
+        let rootEntries = workspace.listings.rootEntries
+        let withoutZoo = rootEntries.filter { entry in entry.path.rawValue != "Zoo.md" }
+        var sawAClearRow = false
+        for gap in [0.01, 0.03, 0.06, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6] {
+            // A folder closed and opened again.
+            workspace.expandedFolders = []
+            try await wait(gap)
+            workspace.expandedFolders = [garden]
+            try await wait(0.02)
+            sawAClearRow = sawAClearRow || fullyShownRows() < 5
+            try await wait(1)
+            XCTAssertEqual(fullyShownRows(), 5, "A folder opened again \(gap) s after closing")
+            // A file deleted and put back.
+            contents.apply(rootEntries: withoutZoo, expandedFolders: [garden])
+            try await wait(gap)
+            contents.apply(rootEntries: rootEntries, expandedFolders: [garden])
+            try await wait(1)
+            XCTAssertEqual(fullyShownRows(), 5, "A file put back \(gap) s after it was deleted")
+            // Back and forth with no rest between.
+            for _ in 0..<3 {
+                workspace.expandedFolders = []
+                try await wait(gap)
+                workspace.expandedFolders = [garden]
+                try await wait(gap)
+            }
+            try await wait(1)
+            XCTAssertEqual(fullyShownRows(), 5, "A folder closed and opened three times, \(gap) s apart")
+        }
+        XCTAssertTrue(sawAClearRow, "The check can tell a clear row from a shown one")
+
+        let zoo = try VaultPath("Zoo.md")
+        contents.apply(rootEntries: withoutZoo, expandedFolders: [garden])
+        try await wait(1)
+        contents.apply(rootEntries: rootEntries, expandedFolders: [garden])
+        try await waitUntil("the file put back waits for its room") { contents.arrivalDelay(of: zoo) != nil }
+        // Listed again with nothing new, as a folder read a second time is.
+        contents.apply(rootEntries: rootEntries, expandedFolders: [garden])
+        try await wait(1)
+        XCTAssertNil(contents.arrivalDelay(of: zoo), "The wait is forgotten once the row has arrived")
     }
 }
 #endif

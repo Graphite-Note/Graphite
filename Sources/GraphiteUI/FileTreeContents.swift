@@ -212,9 +212,15 @@ struct FlattenedFileTree {
 
     private func publishRows(rootChanged: Bool) {
         // A change that comes while rows fade out starts from the list as it is: a folder opened again keeps its rows.
+        guard tree.rows != rows else {
+            // Rows on their way in are left to arrive, so that their waits are still forgotten.
+            guard !leavingRows.isEmpty else { return }
+            leavingRows = []
+            if arrivalDelays.isEmpty { rowsSettling?.cancel() }
+            return
+        }
         rowsSettling?.cancel()
         if !leavingRows.isEmpty { leavingRows = [] }
-        guard tree.rows != rows else { return }
         arrivalDelays = [:]
         guard FileTreeRowMotion.animates(from: rows.count, to: tree.rows.count, rootChanged: rootChanged) else {
             rows = tree.rows
