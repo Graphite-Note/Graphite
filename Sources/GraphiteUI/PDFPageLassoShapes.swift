@@ -6,8 +6,8 @@
  *              resized, recoloured, copied and removed as steps of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 24/12/2026
+ * Version: 0.2
+ * Date: 01/01/2027
  */
 #if canImport(UIKit)
 import UIKit
@@ -21,6 +21,7 @@ import GraphiteApple
 /// another device's version of the PDF waits for the ink, as no ink is changed then either.
 extension PDFPageCanvasView {
     static let shapeIdentifierPrefix = LassoSelectionKinds.shapeIdentifierPrefix
+    typealias LassoShapeEntry = (identifier: String, annotation: PDFAnnotation, shape: PDFShape)
 
     private var sessionTakingShapeChanges: PDFSession? {
         guard let session = annotationCoordinator?.session, !session.isProtected, session.versionWaitingForInk.version == nil else { return nil }
@@ -30,7 +31,7 @@ extension PDFPageCanvasView {
     var takesLassoShapes: Bool { page != nil && sessionTakingShapeChanges != nil }
 
     /// The page's shapes the lasso can take, the lowest first; the first of two of one name.
-    private func lassoShapeEntries() -> [(identifier: String, annotation: PDFAnnotation, shape: PDFShape)] {
+    private func lassoShapeEntries() -> [LassoShapeEntry] {
         guard let page, sessionTakingShapeChanges != nil else { return [] }
         var takenNames: Set<String> = []
         return page.annotations.compactMap { annotation in
@@ -40,7 +41,12 @@ extension PDFPageCanvasView {
         }
     }
 
-    private func lassoShapeEntry(identifiedAs identifier: String) -> (identifier: String, annotation: PDFAnnotation, shape: PDFShape)? {
+    /// The same by what the lasso calls them, read once for several.
+    func lassoShapesByIdentifier() -> [String: LassoShapeEntry] {
+        Dictionary(lassoShapeEntries().map { entry in (entry.identifier, entry) }, uniquingKeysWith: { lowest, _ in lowest })
+    }
+
+    private func lassoShapeEntry(identifiedAs identifier: String) -> LassoShapeEntry? {
         guard identifier.hasPrefix(Self.shapeIdentifierPrefix) else { return nil }
         return lassoShapeEntries().first { entry in entry.identifier == identifier }
     }
@@ -79,15 +85,15 @@ extension PDFPageCanvasView {
         return lassoShapeEntries().last { entry in entry.shape.isTouchedOrFilled(at: pagePoint, reach: pageReach) }?.identifier
     }
 
-    func moveLassoShape(_ identifier: String, to frame: CGRect, coordinates: PageCoordinates) throws {
-        guard let page, let session = sessionTakingShapeChanges, let entry = lassoShapeEntry(identifiedAs: identifier) else { return }
+    func moveLassoShape(_ entry: LassoShapeEntry, to frame: CGRect, coordinates: PageCoordinates) throws {
+        guard let page, let session = sessionTakingShapeChanges else { return }
         let formerFrame = drawingRectangle(fromPage: entry.shape.bounds, coordinates: coordinates)
         let moved = entry.shape.placed(by: InkLasso.transform(from: formerFrame, to: frame), coordinates: coordinates)
         try session.changeShape(entry.annotation, on: page, to: moved, actionName: "Move Selection")
     }
 
-    func deleteLassoShape(_ identifier: String) throws {
-        guard let page, let session = sessionTakingShapeChanges, let entry = lassoShapeEntry(identifiedAs: identifier) else { return }
+    func deleteLassoShape(_ entry: LassoShapeEntry) throws {
+        guard let page, let session = sessionTakingShapeChanges else { return }
         try session.changeShape(entry.annotation, on: page, to: nil, actionName: "Delete Selection")
     }
 
@@ -104,9 +110,11 @@ extension PDFPageCanvasView {
         guard let page, let session = sessionTakingShapeChanges, let coordinates = pageCoordinates else { return [] }
         var identifiers: [String] = []
         do {
-            for shape in shapes.compactMap({ copied in copied.shape(coordinates: coordinates) }) {
-                try session.addShape(shape, on: page)
-                identifiers.append(Self.shapeIdentifierPrefix + shape.name)
+            try session.changeObjectsTogether {
+                for shape in shapes.compactMap({ copied in copied.shape(coordinates: coordinates) }) {
+                    try session.addShape(shape, on: page)
+                    identifiers.append(Self.shapeIdentifierPrefix + shape.name)
+                }
             }
         } catch {
             session.reportFailedChange(error)
@@ -117,9 +125,11 @@ extension PDFPageCanvasView {
     func recolorLassoShapes(_ identifiers: [String], to color: PDFTextColor) {
         guard let page, let session = sessionTakingShapeChanges else { return }
         do {
-            for identifier in identifiers {
-                guard let entry = lassoShapeEntry(identifiedAs: identifier) else { continue }
-                try session.changeShape(entry.annotation, on: page, to: entry.shape.colored(color), actionName: "Change Color")
+            let shapes = lassoShapesByIdentifier()
+            try session.changeObjectsTogether {
+                for entry in identifiers.compactMap({ identifier in shapes[identifier] }) {
+                    try session.changeShape(entry.annotation, on: page, to: entry.shape.colored(color), actionName: "Change Color")
+                }
             }
         } catch {
             session.reportFailedChange(error)

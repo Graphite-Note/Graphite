@@ -7,8 +7,8 @@
  *              place.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 23/12/2026
+ * Version: 0.41
+ * Date: 01/01/2027
  */
 
 import Foundation
@@ -27,10 +27,11 @@ extension PDFPageManager {
     public static let sectionLinkOwnerKey = PDFAnnotationKey(rawValue: "GraphiteSectionLinkOwner")
 
     /// After an edit of a page's objects: whatever moved, turned, replaced or removed a
-    /// section's picture, its `/Link` follows (`PDFPageManager.apply`).
+    /// section's picture, its `/Link` follows (`PDFPageManager.apply`). Pictures replaced together get their links when they
+    /// are put in order (`PDFReplacementsTogether`).
     static func synchronizeSectionLinks(after edit: PDFEdit, in document: PDFDocument) {
         guard edit.changesPageObjects, let pageIndex = edit.changedPageIndex, pageIndex >= 0, pageIndex < document.pageCount,
-              let page = document.page(at: pageIndex) else { return }
+              let page = document.page(at: pageIndex), !edit.replacesObject || document.replacementsTogether == nil else { return }
         synchronizeSectionLinks(on: page)
     }
 

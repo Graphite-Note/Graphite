@@ -7,8 +7,8 @@
  *              strokes and pictures go.
  *
  * Authors: Bahey Shalash
- * Version: 0.51
- * Date: 30/12/2026
+ * Version: 0.52
+ * Date: 01/01/2027
  */
 import Foundation
 import PDFKit
@@ -240,7 +240,7 @@ extension PDFPageManager {
 
     /// Whether the annotation covers what is under it. Links, form fields and the windows of comments do not, and keep
     /// their places.
-    private static func isDrawnOnThePage(_ annotation: PDFAnnotation) -> Bool {
+    static func isDrawnOnThePage(_ annotation: PDFAnnotation) -> Bool {
         if case .fixed = stackingEntry(of: annotation) { return !["Link", "Widget", "Popup"].contains(annotation.type) }
         return true
     }
@@ -262,8 +262,12 @@ extension PDFPageManager {
 
     /// Takes an object off the page, with `removeFormer`, and adds what replaces it, with
     /// `addReplacement`, which adds it on top; the replacement goes where the former was, under
-    /// everything that lay over it, another application's marks among them.
+    /// everything that lay over it, another application's marks among them: at once, or with the objects it is replaced
+    /// together with (`replacingObjectsTogether`).
     static func replaceKeepingItsPlace(_ former: PDFAnnotation, on page: PDFPage, removeFormer: () -> Void, addReplacement: () throws -> Void) rethrows {
+        if let replacementsTogether = page.document?.replacementsTogether {
+            return try replacementsTogether.replace(former, on: page, removeFormer: removeFormer, addReplacement: addReplacement)
+        }
         let annotationsOver = annotationsOver(former, on: page)
         removeFormer()
         try addReplacement()
@@ -273,6 +277,7 @@ extension PDFPageManager {
 
     /// Where an object is on its page, or nil when the annotation is not one.
     public static func place(of object: PDFAnnotation, on page: PDFPage) -> PDFObjectPlace? {
+        page.document?.replacementsTogether?.putInOrder()
         guard let layerPosition = stackingPosition(of: object, on: page) else { return nil }
         let neighbour = annotationsOver(object, on: page).first.map { annotation in neighbourPlace(annotation, over: object, on: page) }
         return PDFObjectPlace(layerPosition: layerPosition, neighbourOver: neighbour)
@@ -281,6 +286,7 @@ extension PDFPageManager {
     /// Where a highlight, underline or strikethrough is on its page. Nil when nothing but Graphite's ink covers any of it:
     /// it looks the same on top then, and nothing has to be taken off the page to put it back.
     public static func place(ofMark mark: PDFAnnotation, on page: PDFPage) -> PDFObjectPlace? {
+        page.document?.replacementsTogether?.putInOrder()
         let annotationsOver = annotationsOver(mark, on: page)
         let isCovered = annotationsOver.contains { annotation in annotation.bounds.intersects(mark.bounds) && stackingEntry(of: annotation) != .ink }
         guard isCovered, let lowestOver = annotationsOver.first else { return nil }

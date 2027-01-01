@@ -6,8 +6,8 @@
  *              view, with its floating toolbar (`PDFPictureToolbar`) and two-finger turn and pinch.
  *
  * Authors: Bahey Shalash
- * Version: 1.4
- * Date: 27/12/2026
+ * Version: 1.5
+ * Date: 01/01/2027
  */
 #if canImport(UIKit)
 import SwiftUI
@@ -180,9 +180,9 @@ final class PDFPictureSelectionController {
     }
 
     /// The selected picture and its page, while both still exist.
-    private var selected: (picture: PDFPicture, page: PDFPage)? {
+    private var selected: (picture: PDFPicturePlacement, page: PDFPage)? {
         guard let selection = session.selectedPicture, let page = selection.page.page, page.document === session.document,
-              let picture = session.pictures(on: page).first(where: { picture in picture.name == selection.pictureName }) else { return nil }
+              let picture = session.placement(of: selection, on: page) else { return nil }
         return (picture, page)
     }
 
@@ -213,11 +213,11 @@ final class PDFPictureSelectionController {
         // The preview is the picture as it is shown: turned by the page's quarter turns less
         // those it was placed at or turned back by with Rotate Right. It keeps until it changes.
         let pageTurns = ((page.rotation / 90) % 4 + 4) % 4
-        let previewKey = PreviewKey(pictureName: picture.name, imageByteCount: picture.imageData.count, quarterTurnsClockwise: pageTurns - picture.quarterTurns)
+        let previewKey = PreviewKey(pictureName: picture.name, storedImageLength: picture.storedImageLength, quarterTurnsClockwise: pageTurns - picture.quarterTurns)
         if previewKey != shownPreviewKey {
             shownPreviewKey = previewKey
-            selection.dragPreview = UIImage(data: picture.imageData).map { image in LassoAreaCapture.turned(image,
-                quarterTurnsClockwise: previewKey.quarterTurnsClockwise) }
+            selection.dragPreview = PDFPageManager.picture(named: picture.name, on: page).flatMap { shown in UIImage(data: shown.imageData) }
+                .map { image in LassoAreaCapture.turned(image, quarterTurnsClockwise: previewKey.quarterTurnsClockwise) }
         }
         updateAccessibilityActions(of: selection)
         // A picture newly selected (by a tap, Add Image or a drop) shows its toolbar.
@@ -276,7 +276,7 @@ final class PDFPictureSelectionController {
 
     private struct PreviewKey: Equatable {
         let pictureName: String
-        let imageByteCount: Int
+        let storedImageLength: Int
         let quarterTurnsClockwise: Int
     }
     private var shownPreviewKey: PreviewKey?

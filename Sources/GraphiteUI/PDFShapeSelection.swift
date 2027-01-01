@@ -8,8 +8,8 @@
  *              strip of tape is one of them: its menu uncovers or covers it and changes its colour.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 24/12/2026
+ * Version: 0.5
+ * Date: 01/01/2027
  */
 
 #if canImport(UIKit)
@@ -339,13 +339,15 @@ final class PDFShapeSelectionController: NSObject, UIGestureRecognizerDelegate, 
     /// Shows the handles of the selected shape where the page shows it, and the shape a drag is making.
     func update() {
         guard let pdfView, pdfView.window != nil else { return }
-        if selection != nil, selectedAnnotation() == nil {
+        // Looked up once: this runs with every step of a scroll, and looks through all the page's annotations.
+        let selected = selectedAnnotation()
+        if selection != nil, selected == nil {
             selection = nil
             drag = nil
             shapeUnderWay = nil
             dismissMenu()
         }
-        guard let selected = selectedAnnotation(), let shape = shapeUnderWay ?? PDFShape(annotation: selected.annotation) else {
+        guard let selected, let shape = shapeUnderWay ?? PDFShape(annotation: selected.annotation) else {
             frameView?.isHidden = true
             return
         }

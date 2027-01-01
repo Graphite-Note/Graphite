@@ -5,8 +5,8 @@
  * Description: The picture of a PDF page that is selected for moving, resizing or removing.
  *
  * Authors: Bahey Shalash
- * Version: 0.15
- * Date: 25/12/2026
+ * Version: 0.16
+ * Date: 01/01/2027
  */
 import Foundation
 import PDFKit
@@ -34,6 +34,16 @@ extension PDFSession {
 
     func pictures(on page: PDFPage) -> [PDFPicture] {
         PDFPageManager.pictures(on: page)
+    }
+
+    /// Where the page's pictures are, without reading the pictures themselves, for what is asked with every scroll step and touch.
+    func picturePlacements(on page: PDFPage) -> [PDFPicturePlacement] {
+        PDFPageManager.picturePlacements(on: page)
+    }
+
+    /// The selected picture's place on its page, while the page still has it.
+    func placement(of selection: PDFPictureSelection, on page: PDFPage) -> PDFPicturePlacement? {
+        picturePlacements(on: page).first { placement in placement.name == selection.pictureName }
     }
 
     /// Places an image on the page in view, in the middle of what is shown of it, upright
@@ -95,7 +105,7 @@ extension PDFSession {
     /// it was.
     /// - Parameter run: Moves made in a row that are one step.
     func movePicture(_ selection: PDFPictureSelection, to newBounds: CGRect, joining run: PDFHistoryStepRun? = nil) throws {
-        guard let page = selection.page.page, let picture = pictures(on: page).first(where: { picture in picture.name == selection.pictureName }) else {
+        guard let page = selection.page.page, let picture = placement(of: selection, on: page) else {
             throw GraphiteError.invalidFile("This image no longer exists.")
         }
         let cropBox = page.bounds(for: .cropBox)
@@ -125,7 +135,7 @@ extension PDFSession {
     /// Removes the picture; undo puts it back exactly, from the bytes its annotation kept, at
     /// its place in the page's stacking order.
     func removePicture(_ selection: PDFPictureSelection) throws {
-        guard let page = selection.page.page, let picture = pictures(on: page).first(where: { picture in picture.name == selection.pictureName }) else {
+        guard let page = selection.page.page, let picture = PDFPageManager.picture(named: selection.pictureName, on: page) else {
             throw GraphiteError.invalidFile("This image no longer exists.")
         }
         let historyPage = selection.page
@@ -224,7 +234,7 @@ extension PDFSession {
     /// Crops a picture its crop was left on, which may be gone: deleted, or undone.
     func keepCrop(_ crop: CGRect, of selection: PDFPictureSelection) {
         guard let page = selection.page.page, page.document === document,
-              pictures(on: page).contains(where: { picture in picture.name == selection.pictureName }) else { return }
+              placement(of: selection, on: page) != nil else { return }
         Task { [weak self] in
             guard let self else { return }
             do { try await cropPicture(selection, to: crop) } catch { errorMessage.report(error) }
@@ -244,7 +254,7 @@ extension PDFSession {
     }
 
     private func pageAndPicture(of selection: PDFPictureSelection) throws -> (PDFPage, PDFPicture) {
-        guard let page = selection.page.page, let picture = pictures(on: page).first(where: { picture in picture.name == selection.pictureName }) else {
+        guard let page = selection.page.page, let picture = PDFPageManager.picture(named: selection.pictureName, on: page) else {
             throw GraphiteError.invalidFile("This image no longer exists.")
         }
         return (page, picture)
@@ -266,8 +276,8 @@ extension PDFSession {
     }
 
     /// The topmost picture at a point of the page, in the page's coordinates.
-    func picture(at pagePoint: CGPoint, on page: PDFPage) -> PDFPicture? {
-        pictures(on: page).last { picture in picture.contains(pagePoint) }
+    func picture(at pagePoint: CGPoint, on page: PDFPage) -> PDFPicturePlacement? {
+        picturePlacements(on: page).last { placement in placement.contains(pagePoint) }
     }
 
     /// A picture `width` wide in the proportions of `pixelSize`, made smaller, in the same

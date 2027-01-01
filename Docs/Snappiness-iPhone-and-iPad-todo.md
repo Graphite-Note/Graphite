@@ -1306,8 +1306,87 @@ Issue: [#676](https://github.com/Graphite-Note/Graphite/issues/676)
 
 Checked for sections 51 to 55 (2027-01-01): the package tests of the classes concerned on the Mac, 779 of them, of which one failed and led to HUNT-1199, and after its fix 551 about PDFs and imports, all passed. On four simulators (iPhone and iPad, iOS 26.5 and 27.2) 83 hosted PDF tests passed, but on iOS 26.5 one fails that concerns a limit known since HUNT-2009: the answer to a changed comment loses its link to it. Not checked: a physical iPhone or iPad, a vault in iCloud Drive, and an import from a real Notion or other account.
 
+## 56. A PDF page with photos decoded each of them with every touch and scroll step
+
+Issue: [#679](https://github.com/Graphite-Note/Graphite/issues/679)
+
+A photo on a page is kept with it as megabytes of text. To know whether a finger or the Pencil came down on a picture, and where the frame of the selected one belongs as the page scrolls, every photo of the page was decoded.
+
+- [x] Only the place, turn and name of each picture are read; a picture is decoded when its pixels are needed.
+  Done 2027-01-01: `PDFPicturePlacement`, `PDFPageManager.picturePlacements(on:)` and `picture(named:on:)`, used by the selection's frame and toolbar, taps, the lasso, the pictures of linked sections and the Mac's Images tool. Tests: `PDFPicturePlacementTests`.
+- [x] A stroke of the Pencil no longer asks what is under it, as its double tap does nothing there.
+  Done 2027-01-01: `PDFDoubleTapAction.of`. Test: `PDFZoomStaysPutHostedTests.testWhatADoubleTapDoes`.
+
+On the main thread, a page with three photos of 3.6 MB each, medians of 20 (release build, simulators, 2027-01-01; before at load 219 to 770, now at load 95 to 144, where decoding all three still takes 6 to 8 ms):
+
+| What | iPhone 27.2, before | Now | iPad 27.2, before | Now | iPhone 26.5, before | Now | iPad 26.5, before | Now |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A scroll step with a picture selected | 8.9 ms | under 0.1 | 8.9 ms | under 0.1 | 8.2 ms | under 0.1 | 8.3 ms | under 0.1 |
+| A touch on the page | 8.7 ms | under 0.1 | 8.4 ms | under 0.1 | 8.4 ms | under 0.1 | 9.5 ms | under 0.1 |
+
+With the toolbar of the picture beside it, a scroll step cost twice that.
+
+## 57. Searching the community plugins held the screen for each letter
+
+Issue: [#680](https://github.com/Graphite-Note/Graphite/issues/680)
+
+- [x] The list is searched away from the main thread, and Graphite's list and Obsidian's are asked for at once instead of one after the other.
+  Done 2027-01-01: `CommunityPluginMatches`, `CommunityPluginBrowser`. Tests: `CommunityPluginMatchesTests`.
+
+3,000 plugins, a word typed (release build, simulators): 18 to 20 ms of the main thread for each letter before (load 219 to 770), 0 to 0.7 ms now (load 95 to 116), with the results 11 to 19 ms after the letter. What asking for both lists at once saves depends on the network and was not timed.
+
+## 58. Close All Tabs and the Keyboard Shortcuts page did one thing many times
+
+Issue: [#681](https://github.com/Graphite-Note/Graphite/issues/681)
+
+- [x] The tabs are closed, saved and shown as one change.
+  Done 2027-01-01: `closeAllUnpinnedTabs`. Test: `TabOverviewTests.testCloseAllTabsNamesTheTabsOfBothSidesItClosesAndNoPinnedOne`. 61 tabs: 22 to 33 ms before (load 219 to 770), 0 to 2 ms now (load 95 to 116), on the four simulators.
+- [x] The page of shortcuts reads its table once to know whether Reset All has something to reset.
+  Done 2027-01-01: `KeyboardShortcutsSettingsPage`. With 60 commands of plugins that was 3.4 to 4.1 ms each time the page was drawn, as for each letter of its search.
+
+## 59. Objects moved together on a PDF page were each a change of their own
+
+Issue: [#682](https://github.com/Graphite-Note/Graphite/issues/682)
+
+Moving, recoloring or deleting several pictures, text boxes and shapes with the lasso, and their Undo and Redo, held the screen for 0.1 to 0.6 s. PDFKit only adds an annotation on top, so an object that changes takes everything over it, strokes too, off the page and back. That was done for each object. After each, every object on the page was also read and drawn again.
+
+- [x] The objects are replaced first and put at their places in one pass, in the PDF shown, in Undo and Redo, and in the background as the file is written.
+  Done 2027-01-01: `PDFReplacementsTogether`, `PDFPageManager.replacingObjectsTogether`, `PDFSession.changeObjectsTogether`. Tests: `PDFReplacementsTogetherTests` (the order of replacing one by one; one pass over 200 strokes; an edit of another kind and a failed one find the page in order; the written file) and `PDFStackingOrderSessionTests.testObjectsMovedTogetherKeepTheirPlacesAndSoDoTheirUndoAndRedo`.
+- [x] The views of the page are told once, after the last change.
+  Done 2027-01-01: `PDFPageObjectChanges`, `PDFUndoManager.duringHistoryStep`. Test: `PDFStackingOrderSessionTests.testTheViewsAreToldOnceOfObjectsChangedTogetherAndOfTheirUndoAndRedo`.
+- [x] An object over the ink that did not change keeps its drawing.
+  Done 2027-01-01: `PDFPageObjectsOverInkView`. Tests: `PDFPageObjectLayersHostedTests`.
+- [x] The lasso and the frame of a selected shape look the objects up once.
+  Done 2027-01-01: `lassoShapesByIdentifier`, `textBoxesByIdentifier`, `PDFShapeSelection.update`.
+
+Main thread, a page with 20 shapes, 40 strips of tape, 20 text boxes and 150 highlights (release build, simulators, 2027-01-01, load 49 to 144 before and 63 to 83 now):
+
+| What | iPhone 27.2, before | Now | iPad 27.2, before | Now | iPhone 26.5, before | Now | iPad 26.5, before | Now |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 20 objects moved, 300 strokes | 180 ms | 32 | 229 ms | 31 | 151 ms | 22 | 133 ms | 26 |
+| 20 objects moved, 2,000 strokes | 250 ms | 64 | 346 ms | 67 | 257 ms | 39 | 182 ms | 35 |
+| That undone | 225 ms | 54 | 330 ms | 52 | 240 ms | 29 | 168 ms | 28 |
+| 40 objects moved, 2,000 strokes | 490 ms | 106 | 628 ms | 109 | 530 ms | 49 | 351 ms | 61 |
+| 20 shapes recolored, 300 strokes | 221 ms | 25 | 304 ms | 24 | 163 ms | 13 | 143 ms | 16 |
+
+Five shapes that lie under 2,000 strokes, recolored one by one (as before) and together (load 59 to 78): 0.8 to 1.1 s and 0.16 to 0.23 s on iOS 27.2, 0.17 to 0.24 s and 0.03 to 0.05 s on iOS 26.5.
+
+M-15 holds: the page's annotations end in the order that replacing the objects one by one gives, in the PDF shown and in the file.
+
+Left as it is: one object under 2,000 strokes still takes all of them off the page and back when it changes, 0.17 to 0.34 s on iOS 27.2 and 0.04 to 0.05 s on iOS 26.5. On iOS 27.2 more than half of that is PDFKit's own: it describes each annotation that is added in the system's log. Hiding the annotations meanwhile, taking them off from the last, and not displaying them saved nothing.
+
 ## Measured without a gain, not kept
 
+- 2027-01-01, the work left when the iPhone's list is back after Home, 45 to 75 ms to close the note (medians of 7 to 11 turns, iOS 27.2 and 26.5, load 5): left as it is, but for when it runs ([bug hunt, section 82](Bug-hunt-todo.md)). The page of the empty tab, which a phone never shows, left out of it gains 0 to 13 ms, no more than the turns differ by. The rest is spread over SwiftUI's updates of the column, the bar (about 4 ms) and the list's rows (about 5 ms). A note kept open leaves 45 to 73 ms of the system's own after the slide.
+- 2027-01-01, the whole app against the one of 2026-12-29 (starts, opening, scrolling, the library, in turns on an iPhone and an iPad, iOS 27.2, load 3 to 5): nothing became slower, except a switch from Source to Live Preview on the iPhone, 95 and 93 ms of the main thread against 78 and 77.
+- 2027-01-01, found by reading the code and then timed on four simulators (load 219 to 770), left as they are:
+  - The previews of 30 tabs in the tab overview, made one after another: the first after 3 to 6 ms, all after 60 to 99.
+  - The choices of the base picker with 100 bases in the vault: 0.2 to 0.3 s, away from the main thread.
+  - The rows of 300 bookmarks asking whether their files are there: 28 to 35 ms for all of them.
+  - A vault of 400 files copied, as the Guide is once: 90 to 107 ms.
+  - The list of templates opened at the cursor: about 0.1 ms of the main thread for each template, once as it opens (section 39's figures): under 1 ms for 5, 9 to 13 ms for 100.
+  - One sample of the eraser over a page with 150 highlights: 0.3 to 0.7 ms.
+  - 40 pages of 60 strokes taking the place of others as their template changes: 0.27 to 0.30 s on the main thread, PDFKit putting pages in and taking them out. In steps, the PDF would show some of its pages twice meanwhile.
 - 2026-12-31, timed on four simulators (load 103 to 767), left as they are:
   - Rotating all 300 pages of a PDF: 1 ms. Duplicating 10 pages: 2 to 8 ms, 60 pages 14 to 48, all 300 pages 67 to 223.
   - A canvas of 1,000 cards: undoing a duplication of all of them 3 to 4 ms, the color of one card 2 ms.

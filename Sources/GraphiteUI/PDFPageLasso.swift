@@ -6,8 +6,8 @@
  *              for a picture of an area), moved, resized and removed as steps of the PDF's history.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 27/12/2026
+ * Version: 0.13
+ * Date: 01/01/2027
  */
 #if canImport(UIKit)
 import UIKit
@@ -44,16 +44,16 @@ extension PDFPageCanvasView: LassoCanvasContent {
         return CGRect(x: bottomLeft.x, y: bottomLeft.y, width: topRight.x - bottomLeft.x, height: topRight.y - bottomLeft.y)
     }
 
-    private func pagePictures() -> [PDFPicture] {
+    private func picturePlacements() -> [PDFPicturePlacement] {
         guard let page, let session else { return [] }
-        return session.pictures(on: page)
+        return session.picturePlacements(on: page)
     }
 
     func lassoPictures() -> [LassoPicture] {
         guard let coordinates = pageCoordinates else { return [] }
         // A picture is turned clockwise as the page is shown, which on the unturned page,
         // whose coordinates count downward like the screen's, is the same angle.
-        let pictures = pagePictures().map { picture in
+        let pictures = picturePlacements().map { picture in
             LassoPicture(identifier: picture.name, frame: drawingRectangle(fromPage: picture.bounds, coordinates: coordinates),
                          rotationRadians: picture.rotationRadians)
         }
@@ -68,7 +68,7 @@ extension PDFPageCanvasView: LassoCanvasContent {
         if identifier.hasPrefix(Self.shapeIdentifierPrefix) {
             return pageCoordinates.flatMap { coordinates in lassoShapeImage(identifier, coordinates: coordinates) }
         }
-        guard let picture = pagePictures().first(where: { picture in picture.name == identifier }),
+        guard let page, let picture = PDFPageManager.picture(named: identifier, on: page),
               let image = UIImage(data: picture.imageData) else { return nil }
         return LassoAreaCapture.turned(image, quarterTurnsClockwise: -picture.quarterTurns)
     }
@@ -76,19 +76,22 @@ extension PDFPageCanvasView: LassoCanvasContent {
     func moveLassoPictures(to frames: [String: CGRect]) {
         guard let page, let session, let coordinates = pageCoordinates else { return }
         let historyPage = session.historyPage(for: page)
+        let boxes = textBoxesByIdentifier(), shapes = lassoShapesByIdentifier()
         do {
-            for (identifier, frame) in frames.sorted(by: { first, second in first.key < second.key }) {
-                if let box = textBox(identifiedAs: identifier) {
-                    let moved = Self.box(box, movedTo: frame, coordinates: coordinates)
-                    try session.changeTextBox(from: box, to: moved, on: historyPage, actionName: "Move Selection")
-                    continue
+            try session.changeObjectsTogether {
+                for (identifier, frame) in frames.sorted(by: { first, second in first.key < second.key }) {
+                    if let box = boxes[identifier] {
+                        let moved = Self.box(box, movedTo: frame, coordinates: coordinates)
+                        try session.changeTextBox(from: box, to: moved, on: historyPage, actionName: "Move Selection")
+                        continue
+                    }
+                    if identifier.hasPrefix(Self.shapeIdentifierPrefix) {
+                        if let shape = shapes[identifier] { try moveLassoShape(shape, to: frame, coordinates: coordinates) }
+                        continue
+                    }
+                    try session.movePicture(PDFPictureSelection(pictureName: identifier, page: historyPage),
+                                            to: pageRectangle(fromDrawing: frame, coordinates: coordinates))
                 }
-                if identifier.hasPrefix(Self.shapeIdentifierPrefix) {
-                    try moveLassoShape(identifier, to: frame, coordinates: coordinates)
-                    continue
-                }
-                try session.movePicture(PDFPictureSelection(pictureName: identifier, page: historyPage),
-                                        to: pageRectangle(fromDrawing: frame, coordinates: coordinates))
             }
             session.undoManager.setActionName("Move Selection")
         } catch {
@@ -99,17 +102,20 @@ extension PDFPageCanvasView: LassoCanvasContent {
     func deleteLassoPictures(_ identifiers: [String]) {
         guard let page, let session else { return }
         let historyPage = session.historyPage(for: page)
+        let boxes = textBoxesByIdentifier(), shapes = lassoShapesByIdentifier()
         do {
-            for identifier in identifiers {
-                if let box = textBox(identifiedAs: identifier) {
-                    try session.changeTextBox(from: box, to: nil, on: historyPage, actionName: "Delete Selection")
-                    continue
+            try session.changeObjectsTogether {
+                for identifier in identifiers {
+                    if let box = boxes[identifier] {
+                        try session.changeTextBox(from: box, to: nil, on: historyPage, actionName: "Delete Selection")
+                        continue
+                    }
+                    if identifier.hasPrefix(Self.shapeIdentifierPrefix) {
+                        if let shape = shapes[identifier] { try deleteLassoShape(shape) }
+                        continue
+                    }
+                    try session.removePicture(PDFPictureSelection(pictureName: identifier, page: historyPage))
                 }
-                if identifier.hasPrefix(Self.shapeIdentifierPrefix) {
-                    try deleteLassoShape(identifier)
-                    continue
-                }
-                try session.removePicture(PDFPictureSelection(pictureName: identifier, page: historyPage))
             }
             session.undoManager.setActionName("Delete Selection")
         } catch {
@@ -124,7 +130,7 @@ extension PDFPageCanvasView: LassoCanvasContent {
     func setLassoPicturesHidden(_ identifiers: Set<String>) {
         guard let page else { return }
         setLassoTextBoxesHidden(identifiers)
-        let hiddenBounds = pagePictures().filter { picture in identifiers.contains(picture.name) }.map(\.annotationBounds)
+        let hiddenBounds = picturePlacements().filter { picture in identifiers.contains(picture.name) }.map(\.annotationBounds)
         for annotation in page.annotations where annotation.type == PDFPicture.annotationTypeName {
             // A picture over the ink stays hidden: the view that draws it there leaves out what the frame carries.
             if overlayView?.objectsOverInkView.draws(annotation) == true { continue }

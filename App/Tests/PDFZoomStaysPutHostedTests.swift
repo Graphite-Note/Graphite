@@ -7,8 +7,8 @@
  *              percentage.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 29/12/2026
+ * Version: 0.4
+ * Date: 01/01/2027
  */
 #if os(iOS)
 import XCTest
@@ -296,6 +296,8 @@ final class PDFZoomStaysPutHostedTests: XCTestCase {
         XCTAssertEqual(action(isTaken: true, hasWritingZoom: true), .leaveToPDFKit)
         XCTAssertEqual(action(isTaken: true, locksZoom: true), .keepZoom)
         XCTAssertEqual(action(drawsDots: true, hasWritingZoom: true), .keepZoom)
+        func asked() -> Bool { XCTFail("Each Pencil stroke begins with this question: the page's objects are not read for it."); return true }
+        XCTAssertEqual(PDFDoubleTapAction.of(drawsDots: true, isTaken: asked(), locksZoom: false, hasWritingZoom: true), .keepZoom)
     }
 }
 #endif

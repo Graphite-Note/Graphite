@@ -5,8 +5,8 @@
  * Description: The edits of a PDF (`PDFEdit`) and how each is applied to a document.
  *
  * Authors: Bahey Shalash
- * Version: 0.38
- * Date: 31/12/2026
+ * Version: 0.39
+ * Date: 01/01/2027
  */
 import Foundation
 import PDFKit
@@ -227,7 +227,7 @@ public enum PDFPageManager {
     public static func apply(_ edit: PDFEdit, to document: PDFDocument, drawsInkOutlines: Bool = false,
                              author: PDFAnnotationAuthor = PDFAnnotationAuthor()) throws {
         func page(at index: Int) throws -> PDFPage { try existingPage(at: index, in: document) }
-        defer { synchronizeSectionLinks(after: edit, in: document) }
+        document.replacementsTogether?.prepare(for: edit); defer { synchronizeSectionLinks(after: edit, in: document) }
         switch edit {
         case .insert(let pages, let insertionIndex):
             guard insertionIndex >= 0, insertionIndex <= document.pageCount else { throw unreadablePages }
@@ -534,6 +534,25 @@ public enum PDFPageManager {
         var linkDestinations = rewritesPageTree ? ResolvedDestinations(in: document, includesOutline: false, includesLinks: true) : nil
         // Nothing has moved yet: this only empties outline entries of pages the file does not hold, which PDFKit writes as ones of the first page.
         if rewritesPageTree { ResolvedDestinations(in: document, includesOutline: true, includesLinks: false).restore(in: document) }
+        try replacingObjectsTogether(in: document) { try apply(edits, toWrittenDocument: document, followingLinksIn: &linkDestinations) }
+        // PDFKit writes a changed outline only together with a rewritten page tree, so an
+        // outline change alone takes the first page out and puts it back.
+        if changesOutline, !rewritesPageTree, let firstPage = document.page(at: 0) {
+            let destinations = ResolvedDestinations(in: document, includesOutline: true, includesLinks: true)
+            document.removePage(at: 0)
+            document.insert(firstPage, at: 0)
+            destinations.restore(in: document)
+            rewritesPageTree = true
+        }
+        linkDestinations?.restore(in: document)
+        keptFile?.noteChanges(on: document, changesPages: rewritesPageTree)
+        keepAnnotationEntries(in: document, onEditedPages: editedPageIndices.sorted(), rewritesPageTree: rewritesPageTree || isDrawnAnew)
+        return rewritesPageTree || PDFKeptFile.isNeeded
+    }
+
+    /// Applies the edits one after another; `linkDestinations` holds where the document's links lead, nil when no page moves.
+    private static func apply(_ edits: [PDFEdit], toWrittenDocument document: PDFDocument,
+                              followingLinksIn linkDestinations: inout ResolvedDestinations?) throws {
         for edit in edits {
             guard edit.givesLinksOtherPages else {
                 let pageCountBefore = document.pageCount
@@ -551,19 +570,6 @@ public enum PDFPageManager {
             try apply(edit, to: document, drawsInkOutlines: true)
             linkDestinations = ResolvedDestinations(in: document, includesOutline: false, includesLinks: true)
         }
-        // PDFKit writes a changed outline only together with a rewritten page tree, so an
-        // outline change alone takes the first page out and puts it back.
-        if changesOutline, !rewritesPageTree, let firstPage = document.page(at: 0) {
-            let destinations = ResolvedDestinations(in: document, includesOutline: true, includesLinks: true)
-            document.removePage(at: 0)
-            document.insert(firstPage, at: 0)
-            destinations.restore(in: document)
-            rewritesPageTree = true
-        }
-        linkDestinations?.restore(in: document)
-        keptFile?.noteChanges(on: document, changesPages: rewritesPageTree)
-        keepAnnotationEntries(in: document, onEditedPages: editedPageIndices.sorted(), rewritesPageTree: rewritesPageTree || isDrawnAnew)
-        return rewritesPageTree || PDFKeptFile.isNeeded
     }
 
     /// Sets again, or marks, what PDFKit would leave out of the annotations it writes anew.

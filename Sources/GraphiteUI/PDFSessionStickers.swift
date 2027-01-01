@@ -6,8 +6,8 @@
  *              sticker as the page shows it.
  *
  * Authors: Bahey Shalash
- * Version: 0.1
- * Date: 22/12/2026
+ * Version: 0.2
+ * Date: 01/01/2027
  */
 
 import Foundation
@@ -31,7 +31,7 @@ extension PDFSession {
     /// by hand is left out: it belongs to the place on the page, and turning a picture's pixels would blur them.
     func stickerDraft(of selection: PDFPictureSelection) -> StickerDraft? {
         guard let page = selection.page.page,
-              let picture = pictures(on: page).first(where: { picture in picture.name == selection.pictureName }) else { return nil }
+              let picture = PDFPageManager.picture(named: selection.pictureName, on: page) else { return nil }
         let pageTurns = page.rotation / 90
         let shownWidth = pageTurns % 2 == 0 ? picture.bounds.width : picture.bounds.height
         let imageData = picture.imageData, quarterTurns = pageTurns - picture.quarterTurns

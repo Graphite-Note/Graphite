@@ -184,8 +184,9 @@ struct VaultSidebar: View {
                                          isListShown: !isWindowCompact || !isDocumentColumnInFront, slidesToFront: isWindowCompact,
                                          fileToReveal: $fileToReveal))
                 // On a phone the list comes back from a note scrolled to the open note, or at the vault's root after Home.
-                .modifier(FileListReturnFromNote(state: fileListReturnState, isListInFront: !isDocumentColumnInFront, scrollProxy: scrollProxy,
-                    libraryShown: showsLibrary ? library : nil, fileToReveal: $fileToReveal, revealOpenNote: revealOpenNoteOnPhone))
+                .modifier(FileListReturnFromNote(state: fileListReturnState, contents: workspace.fileTreeContents,
+                    isListInFront: !isDocumentColumnInFront, scrollProxy: scrollProxy, libraryShown: showsLibrary ? library : nil,
+                    fileToReveal: $fileToReveal, revealOpenNote: revealOpenNoteOnPhone))
         }
         // A list shown in place of a phone's files is a page of its own, titled as one.
         .navigationTitle(phonePage?.title ?? workspace.title)

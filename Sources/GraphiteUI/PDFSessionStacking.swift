@@ -7,8 +7,8 @@
  *              a point.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 25/12/2026
+ * Version: 0.5
+ * Date: 01/01/2027
  */
 
 import Foundation
@@ -209,7 +209,7 @@ extension PDFSession {
     /// The topmost picture, text box or shape at a point of the page, in the page's coordinates.
     func topmostObjectAnnotation(at pagePoint: CGPoint, on page: PDFPage, shapeTolerance: CGFloat) -> PDFAnnotation? {
         PDFPageManager.objectAnnotationsTopmostFirst(on: page).first { annotation in
-            if let picture = PDFPicture(annotation: annotation) { return picture.contains(pagePoint) }
+            if let picture = PDFPicturePlacement(annotation: annotation) { return picture.contains(pagePoint) }
             if let box = PDFTextBox(annotation: annotation) { return box.contains(pagePoint) }
             return PDFShape(annotation: annotation)?.contains(pagePoint, tolerance: shapeTolerance) == true
         }

@@ -158,6 +158,14 @@ How to read the figures:
 | The same, iOS 26.5, load 214 and 93 | 16.2 and 16.9 s | 5.8 and 5.6 s |
 | 300 notes brought in from another app, iPhone and iPad, iOS 27.2, load 179 and 379 ([section 55](Snappiness-iPhone-and-iPad-todo.md)) | 2.7 and 2.6 s | 1.2 and 1.3 s |
 | The same, iOS 26.5, load 489 and 283 | 2.7 and 2.6 s | 1.4 and 1.4 s |
+| A scroll step with a picture selected on a PDF page of three photos of 3.6 MB, main thread, iPhone and iPad, iOS 26.5 and 27.2, load 219 to 770 before and 95 to 144 now ([section 56](Snappiness-iPhone-and-iPad-todo.md)) | 8.2 to 8.9 ms | under 0.1 ms |
+| A letter in the search of 3,000 community plugins, main thread, iPhone and iPad, iOS 26.5 and 27.2, load 219 to 770 before and 95 to 116 now ([section 57](Snappiness-iPhone-and-iPad-todo.md)) | 18 to 20 ms | 0 to 0.7 ms |
+| Closing 61 tabs with Close All Tabs, the same way ([section 58](Snappiness-iPhone-and-iPad-todo.md)) | 22 to 33 ms | 0 to 2 ms |
+| Moving 20 objects together on a PDF page with 2,000 strokes, main thread, iPhone and iPad, iOS 27.2, load 49 to 144 before and 63 to 83 now ([section 59](Snappiness-iPhone-and-iPad-todo.md)) | 250 and 346 ms | 64 and 67 ms |
+| The same, iOS 26.5 | 257 and 182 ms | 39 and 35 ms |
+| Undoing that, iOS 27.2 | 225 and 330 ms | 54 and 52 ms |
+| Recoloring 20 shapes on a PDF page, iOS 27.2 | 221 and 304 ms | 25 and 24 ms |
+| The longest stop while a finger throws the file list half a second after Home, iPhone, iOS 26.5 and 27.2, load 97 before and 57 to 62 now ([bug hunt, section 82](Bug-hunt-todo.md)) | 50 to 113 ms | 31 to 33 ms |
 
 The start is counted from the app's own first step. The loading of the system's libraries comes before it, and in a simulator that says nothing about a device.
 

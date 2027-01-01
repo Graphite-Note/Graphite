@@ -8,8 +8,8 @@
  *              saves a picture as a sticker.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 25/12/2026
+ * Version: 0.5
+ * Date: 01/01/2027
  */
 
 #if os(macOS)
@@ -67,9 +67,9 @@ final class MacPDFPictureTool: NSObject {
     }
 
     /// The selected picture and its page, while both still exist.
-    private var selected: (selection: PDFPictureSelection, page: PDFPage, picture: PDFPicture)? {
+    private var selected: (selection: PDFPictureSelection, page: PDFPage, picture: PDFPicturePlacement)? {
         guard let session, let selection = session.selectedPicture, let page = selection.page.page, page.document === session.document,
-              let picture = session.pictures(on: page).first(where: { picture in picture.name == selection.pictureName }) else { return nil }
+              let picture = session.placement(of: selection, on: page) else { return nil }
         return (selection, page, picture)
     }
 
@@ -229,7 +229,7 @@ final class MacPDFPictureTool: NSObject {
     }
 
     /// The corners of the selected picture's frame as turned, in the PDF view's coordinates.
-    private func viewCorners(of frame: CGRect, picture: PDFPicture, on page: PDFPage) -> [(corner: PictureFrameCorner, point: CGPoint)] {
+    private func viewCorners(of frame: CGRect, picture: PDFPicturePlacement, on page: PDFPage) -> [(corner: PictureFrameCorner, point: CGPoint)] {
         guard let pdfView else { return [] }
         return PictureFrameCorner.allCases.map { corner in
             (corner, pdfView.convert(corner.point(of: frame, turnedBy: -picture.rotationRadians), from: page))

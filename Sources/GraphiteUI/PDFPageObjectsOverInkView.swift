@@ -6,8 +6,8 @@
  *              over the page's Pencil canvas in their order: Graphite's text boxes and pictures, and shapes.
  *
  * Authors: Bahey Shalash
- * Version: 0.6
- * Date: 24/12/2026
+ * Version: 0.7
+ * Date: 01/01/2027
  */
 #if canImport(UIKit)
 import UIKit
@@ -20,6 +20,19 @@ enum PDFOverInkObject: Equatable {
     case textBox(PDFTextBox)
     /// A picture Graphite placed, or a shape, drawn from its annotation; a strip of tape drawn uncovered while it is.
     case annotation(PDFAnnotation, name: String?, bounds: CGRect, isUncoveredTape: Bool)
+
+    /// Which object it is, whatever changes of it.
+    enum Identity: Hashable {
+        case textBox(name: String)
+        case annotation(ObjectIdentifier)
+    }
+
+    var identity: Identity {
+        switch self {
+        case .textBox(let box): .textBox(name: box.name)
+        case .annotation(let annotation, _, _, _): .annotation(ObjectIdentifier(annotation))
+        }
+    }
 
     static func == (leftObject: PDFOverInkObject, rightObject: PDFOverInkObject) -> Bool {
         switch (leftObject, rightObject) {
@@ -61,6 +74,10 @@ final class PDFPageObjectsOverInkView: UIView {
     /// The objects in the page's points, scaled to the view's size in `layoutSubviews`: PDFKit
     /// may make a page's overlay another size than the page.
     private let pageLayer = CALayer()
+    /// What is drawn of each object, also of one hidden for a while, so that a change of one object draws that one alone.
+    private var drawnLayers: [PDFOverInkObject.Identity: (object: PDFOverInkObject, layer: CALayer)] = [:]
+    /// The screen's pixels per point the layers were made for.
+    private var drawnDisplayScale: CGFloat = 0
     /// The screen's pixels per page point the page is seen at (the zoom times the screen's
     /// scale), set by the page's overlay when the zoom settles; 0 until then, when the
     /// screen's own scale is taken. A box with emoji, a picture and a shape are drawn at that resolution.
@@ -69,9 +86,9 @@ final class PDFPageObjectsOverInkView: UIView {
             guard screenPixelsPerPagePoint != oldValue else { return }
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            for sublayer in pageLayer.sublayers ?? [] {
-                (sublayer as? PDFTextBoxPictureLayer)?.draw(atPixelsPerPoint: pictureResolution)
-                (sublayer as? PDFAnnotationOverInkLayer)?.draw(atPixelsPerPoint: pictureResolution)
+            for drawn in drawnLayers.values {
+                (drawn.layer as? PDFTextBoxPictureLayer)?.draw(atPixelsPerPoint: pictureResolution)
+                (drawn.layer as? PDFAnnotationOverInkLayer)?.draw(atPixelsPerPoint: pictureResolution)
             }
             CATransaction.commit()
         }
@@ -110,19 +127,21 @@ final class PDFPageObjectsOverInkView: UIView {
     func show(_ objects: [PDFOverInkObject], cropBox: CGRect, hiding hiddenBoxName: String?) {
         guard objects != shownObjects || cropBox != self.cropBox || hiddenBoxName != self.hiddenBoxName else { return }
         shownObjects = objects
+        // The layers are placed from the page's box.
+        if cropBox != self.cropBox { drawnLayers = [:] }
         self.cropBox = cropBox
         self.hiddenBoxName = hiddenBoxName
         drawnAnnotations = Set(objects.compactMap { object in
             if case .annotation(let annotation, _, _, _) = object { return ObjectIdentifier(annotation) }
             return nil
         })
-        rebuildLayers()
+        updateLayers()
     }
 
     func setCarriedObjectNames(_ names: Set<String>) {
         guard names != carriedObjectNames else { return }
         carriedObjectNames = names
-        rebuildLayers()
+        updateLayers()
     }
 
     /// Whether this view draws the annotation, a picture or a shape over the ink.
@@ -147,24 +166,43 @@ final class PDFPageObjectsOverInkView: UIView {
     /// The objects it shows, the lowest first, for a picture of an area of the page.
     var objects: [PDFOverInkObject] { shownObjects }
 
-    private func rebuildLayers() {
+    /// Shows the objects in their order, drawing those that are new or changed and keeping the others' layers.
+    private func updateLayers() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        pageLayer.sublayers?.forEach { sublayer in sublayer.removeFromSuperlayer() }
-        let pageToView = pageToLayer
+        let formerLayers = drawnDisplayScale == traitCollection.displayScale ? drawnLayers : [:]
+        drawnDisplayScale = traitCollection.displayScale
+        drawnLayers = [:]
+        var shownLayers: [CALayer] = []
         for object in shownObjects {
-            switch object {
-            case .textBox(let box):
-                guard box.name != hiddenBoxName, !carriedObjectNames.contains(box.name) else { continue }
-                pageLayer.addSublayer(Self.boxLayer(for: box, pageToView: pageToView, displayScale: traitCollection.displayScale,
-                                                    pictureResolution: pictureResolution))
-            case .annotation(let annotation, let name, _, _):
-                if let name, carriedObjectNames.contains(name) { continue }
-                pageLayer.addSublayer(PDFAnnotationOverInkLayer(annotation: annotation, pageToView: pageToView, pixelsPerPoint: pictureResolution))
-            }
+            let identity = object.identity
+            // Two boxes of one name have a layer each.
+            let formerLayer = drawnLayers[identity] == nil ? formerLayers[identity].flatMap { former in former.object == object ? former.layer : nil } : nil
+            let isHidden = isHidden(object)
+            guard let layer = formerLayer ?? (isHidden ? nil : makeLayer(for: object)) else { continue }
+            drawnLayers[identity] = (object, layer)
+            if !isHidden { shownLayers.append(layer) }
         }
+        pageLayer.sublayers = shownLayers
         CATransaction.commit()
         setNeedsLayout()
+    }
+
+    /// The box being typed in and what the lasso's frame carries are shown by those instead.
+    private func isHidden(_ object: PDFOverInkObject) -> Bool {
+        switch object {
+        case .textBox(let box): box.name == hiddenBoxName || carriedObjectNames.contains(box.name)
+        case .annotation(_, let name, _, _): name.map(carriedObjectNames.contains) == true
+        }
+    }
+
+    private func makeLayer(for object: PDFOverInkObject) -> CALayer {
+        switch object {
+        case .textBox(let box):
+            Self.boxLayer(for: box, pageToView: pageToLayer, displayScale: traitCollection.displayScale, pictureResolution: pictureResolution)
+        case .annotation(let annotation, _, _, _):
+            PDFAnnotationOverInkLayer(annotation: annotation, pageToView: pageToLayer, pixelsPerPoint: pictureResolution)
+        }
     }
 
     /// Follows all of the page's strips of tape for VoiceOver, also those under the ink, which PDFKit draws.

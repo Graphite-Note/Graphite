@@ -6,8 +6,8 @@
  *              in, or the picture of a note's section that links to it.
  *
  * Authors: Bahey Shalash
- * Version: 0.12
- * Date: 21/11/2026
+ * Version: 0.13
+ * Date: 01/01/2027
  */
 import Foundation
 import CoreGraphics
@@ -71,23 +71,26 @@ public struct PDFPicture: Sendable, Equatable {
     /// turned picture is under `turnedPictureKey`; one turned by a build of 2026-10-11 is
     /// under `pictureKey` with its angle, and is read turned as well.
     public init?(annotation: PDFAnnotation) {
-        guard annotation.type == Self.annotationTypeName,
-              let storedImage = PDFPageManager.storedPictureKeys.lazy.compactMap({ key in annotation.value(forAnnotationKey: key) }).first as? String,
-              storedImage.hasPrefix(Self.storedImagePrefix),
-              storedImage.utf8.count <= Self.storedImagePrefix.utf8.count + (Self.maximumImageBytes + 2) / 3 * 4,
-              let imageData = Data(base64Encoded: String(storedImage.dropFirst(Self.storedImagePrefix.count))), !imageData.isEmpty,
-              let name = annotation.persistentName else { return nil }
-        let storedTurns = (annotation.value(forAnnotationKey: PDFPageManager.pictureTurnsKey) as? NSNumber)?.intValue ?? 0
-        let turn = Self.storedTurn(of: annotation)
-        self.init(name: name, imageData: imageData, bounds: turn?.bounds ?? annotation.bounds, quarterTurns: storedTurns, rotationRadians: turn?.rotationRadians ?? 0,
-                  sectionLinkAddress: PDFPageManager.sectionLinkAddress(of: annotation),
-                  sectionTextDigest: annotation.value(forAnnotationKey: PDFPageManager.sectionTextDigestKey) as? String)
+        guard let placement = PDFPicturePlacement(annotation: annotation), let storedImage = Self.storedImage(in: annotation),
+              let imageData = Data(base64Encoded: storedImage.substring(from: Self.storedImagePrefix.count)), !imageData.isEmpty else { return nil }
+        self.init(name: placement.name, imageData: imageData, bounds: placement.bounds, quarterTurns: placement.quarterTurns,
+                  rotationRadians: placement.rotationRadians, sectionLinkAddress: placement.sectionLinkAddress, sectionTextDigest: placement.sectionTextDigest)
+    }
+
+    /// The text a Graphite stamp annotation keeps its picture as, which begins with `storedImagePrefix`. As the object PDFKit
+    /// holds: its length and its beginning are known without going through megabytes of text, as a Swift string's would not be.
+    static func storedImage(in annotation: PDFAnnotation) -> NSString? {
+        guard annotation.type == annotationTypeName,
+              let storedImage = PDFPageManager.storedPictureKeys.lazy.compactMap({ key in annotation.value(forAnnotationKey: key) }).first as? NSString,
+              storedImage.hasPrefix(storedImagePrefix),
+              storedImage.length <= storedImagePrefix.utf8.count + (maximumImageBytes + 2) / 3 * 4 else { return nil }
+        return storedImage
     }
 
     /// The frame and angle of a picture turned by hand, from its annotation: nil for an
     /// upright one, or when the stored angle or size cannot be used, which shows the
     /// picture upright in the annotation's rectangle.
-    private static func storedTurn(of annotation: PDFAnnotation) -> (bounds: CGRect, rotationRadians: Double)? {
+    static func storedTurn(of annotation: PDFAnnotation) -> (bounds: CGRect, rotationRadians: Double)? {
         guard let rotationRadians = (annotation.value(forAnnotationKey: PDFPageManager.pictureRotationKey) as? NSNumber)?.doubleValue,
               rotationRadians.isFinite, rotationRadians != 0,
               let storedWidth = (annotation.value(forAnnotationKey: PDFPageManager.pictureWidthKey) as? NSNumber)?.doubleValue,
