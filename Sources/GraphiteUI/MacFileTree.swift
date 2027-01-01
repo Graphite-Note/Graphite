@@ -609,15 +609,10 @@ final class FileTreeController: NSObject, NSOutlineViewDataSource, NSOutlineView
     // MARK: Dragging
 
     func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> (any NSPasteboardWriting)? {
-        guard let node = item as? FileTreeNode,
-              let data = try? JSONEncoder().encode(VaultItemTransfer(path: node.path.rawValue, vaultRoot: workspace.folderAccess?.root)) else { return nil }
-        let pasteboardItem = NSPasteboardItem()
-        pasteboardItem.setData(data, forType: Self.vaultItemType)
-        // The file itself for Finder, Mail and other apps; Graphite's own drops read the vault item first.
-        if let root = workspace.folderAccess?.root, let location = try? node.path.url(in: root) { // A path outside the vault gives no file.
-            pasteboardItem.setString(location.absoluteString, forType: .fileURL)
-        }
-        return pasteboardItem
+        guard let node = item as? FileTreeNode else { return nil }
+        let root = workspace.folderAccess?.root
+        let location = root.flatMap { root in try? node.path.url(in: root) } // A path outside the vault gives no file.
+        return VaultItemTransfer(path: node.path.rawValue, fileLocation: location, vaultRoot: root).pasteboardItem()
     }
 
     func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint,

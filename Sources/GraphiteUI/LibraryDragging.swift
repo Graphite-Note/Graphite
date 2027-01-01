@@ -2,17 +2,15 @@
  * File: LibraryDragging.swift
  * ---------------------------
  * Layer: UI
- * Description: What a drag of the library's tiles carries, and on the Mac the grid's drag container, through which a drag
- *              that starts on a chosen tile carries every chosen tile. The iPad's and the iPhone's grid drags its cells
- *              (LibraryGridDragAndDrop.swift).
+ * Description: What a drag of the library's tiles carries. The grids begin the drags themselves
+ *              (LibraryGridDragAndDrop.swift, MacLibraryGridDragAndDrop.swift).
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 30/12/2026
+ * Version: 0.4
+ * Date: 31/12/2026
  */
 
 import GraphiteCore
-import SwiftUI
 
 extension LibraryEntryPresentation {
     /// What a drag of the item at `rawPath` carries.
@@ -23,25 +21,3 @@ extension LibraryEntryPresentation {
         return item
     }
 }
-
-#if os(macOS)
-/// The Mac's grid: a drag that starts on a chosen tile carries every chosen tile.
-struct LibraryGridDragContainer: ViewModifier {
-    let entries: LibraryEntryPresentation
-    let chosenRawPaths: [String]
-    /// Told what a drag starts with, so a dragged folder does not open under itself.
-    let noteDragged: ([String]) -> Void
-
-    func body(content: Content) -> some View {
-        content
-            .dragContainer(for: VaultItemTransfer.self, itemID: \.path) { draggedPaths in
-                noteDragged(draggedPaths)
-                return draggedPaths.map(entries.draggedItem(forRawPath:))
-            }
-            .dragContainerSelection(chosenRawPaths)
-            .onDragSessionUpdated { session in
-                if case .ended = session.phase { noteDragged([]) }
-            }
-    }
-}
-#endif

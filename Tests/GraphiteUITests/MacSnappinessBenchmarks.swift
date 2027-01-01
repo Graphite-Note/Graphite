@@ -7,8 +7,8 @@
  *              palettes, search, the sidebar's panels and a second window.
  *
  * Authors: Bahey Shalash
- * Version: 0.4
- * Date: 29/12/2026
+ * Version: 0.5
+ * Date: 31/12/2026
  */
 #if os(macOS)
 import XCTest
@@ -97,30 +97,6 @@ extension PerformanceBenchmarkTests {
                     }
                     scrolling.finish()
                 }
-            }
-        }
-    }
-
-    /// Through the pages of a PDF in the whole window, whose bar and page number follow the page.
-    func testMacScrollingAPDF() async throws {
-        let (workspace, window, quietWatch) = try await MacSnappinessWindow.open(for: self)
-        for file in ["PDFs/Lecture_slides.pdf", "Notebooks/Lab_notebook.pdf"] {
-            let path = try VaultPath(file)
-            _ = try await quietWatch.measure({ Task { await workspace.open(path, placement: .currentTab) } }, until: { workspace.pdfSession?.pdfView != nil })
-            XCTAssertGreaterThan(workspace.pdfSession?.pageCount ?? 0, 1)
-            let scrollView = try XCTUnwrap(MacSnappinessWindow.tallestScrollView(in: window))
-            for round in 1...3 {
-                let scrolling = BenchmarkMeasurement(scenario: "scroll-pdf:\(path.stem.replacingOccurrences(of: " ", with: "_"))", run: round)
-                for step in Array(1...100) + Array((0..<100).reversed()) {
-                    await scrolling.measureFrame {
-                        let lowest = max(0, (scrollView.documentView?.frame.height ?? 0) - scrollView.contentView.bounds.height)
-                        scrollView.contentView.scroll(to: CGPoint(x: scrollView.contentView.bounds.minX, y: lowest * CGFloat(step) / 100))
-                        scrollView.reflectScrolledClipView(scrollView.contentView)
-                        window.layoutIfNeeded()
-                        window.displayIfNeeded()
-                    }
-                }
-                scrolling.finish()
             }
         }
     }

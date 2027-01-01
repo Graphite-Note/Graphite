@@ -1,3 +1,14 @@
+/**
+ * File: LibrarySelectionHeader.swift
+ * ----------------------------------
+ * Layer: UI
+ * Description: The library's top row while several tiles are chosen, and the menu of what can be done with all of them.
+ *
+ * Authors: Bahey Shalash
+ * Version: 0.1
+ * Date: 31/12/2026
+ */
+
 import SwiftUI
 
 /// What the selection bar offers for the tiles chosen.
@@ -6,6 +17,12 @@ struct LibrarySelectionBarContent {
     let hasChosenAll: Bool
     /// Whether files are chosen, and no folder, which cannot be shared.
     let canShare: Bool
+
+    /// Why the chosen tiles cannot be shared; nil when they can.
+    var shareUnavailableReason: String? {
+        guard !canShare else { return nil }
+        return chosenCount == 0 ? "Choose files to share." : "Folders cannot be shared. Choose files only."
+    }
 }
 
 /// What the selection bar does.
@@ -136,10 +153,19 @@ struct LibrarySelectionMenuItems: View {
     var deletionTitle = "Delete"
 
     var body: some View {
-        LibrarySelectionShareButton(content: content, share: actions.share)
-        Button(VaultEntryAction.copyTitle, systemImage: "plus.square.on.square", action: actions.duplicate).disabled(content.chosenCount == 0)
-        Button("Move to…", systemImage: "folder", action: actions.move).disabled(content.chosenCount == 0)
-        Button(deletionTitle, systemImage: "trash", role: .destructive, action: actions.delete).disabled(content.chosenCount == 0)
+        ForEach(items) { item in VaultEntryMenuButton(item: item) }
+    }
+
+    /// The entries as values, which the Mac's grid makes a menu of AppKit's from.
+    var items: [VaultEntryMenuItem] {
+        let hasChosen = content.chosenCount > 0
+        return [VaultEntryMenuItem(.share, "Share…", systemImage: "square.and.arrow.up", isEnabled: content.canShare,
+                                   unavailableReason: content.shareUnavailableReason, perform: { actions.share() }),
+                VaultEntryMenuItem(.duplicateChosen, VaultEntryAction.copyTitle, systemImage: "plus.square.on.square", isEnabled: hasChosen,
+                                   perform: { actions.duplicate() }),
+                VaultEntryMenuItem(.moveChosen, "Move to…", systemImage: "folder", isEnabled: hasChosen, perform: { actions.move() }),
+                VaultEntryMenuItem(.deleteChosen, deletionTitle, systemImage: "trash", isDestructive: true, isEnabled: hasChosen,
+                                   perform: { actions.delete() })]
     }
 }
 
@@ -148,18 +174,14 @@ private struct LibrarySelectionShareButton: View {
     let content: LibrarySelectionBarContent
     let share: () -> Void
 
-    private var shareUnavailableReason: String {
-        content.chosenCount == 0 ? "Choose files to share." : "Folders cannot be shared. Choose files only."
-    }
-
     var body: some View {
-        if content.canShare {
-            Button("Share…", systemImage: "square.and.arrow.up", action: share)
-        } else {
+        if let shareUnavailableReason = content.shareUnavailableReason {
             Button("Share…", systemImage: "square.and.arrow.up") {}
                 .disabled(true)
                 .help(shareUnavailableReason)
                 .accessibilityHint(shareUnavailableReason)
+        } else {
+            Button("Share…", systemImage: "square.and.arrow.up", action: share)
         }
     }
 }

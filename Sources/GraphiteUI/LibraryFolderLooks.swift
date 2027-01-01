@@ -49,6 +49,8 @@ final class LibraryFolderLooks {
     @ObservationIgnored private var visibleTileCounts: [VaultPath: Int] = [:]
     /// Folder tiles on screen whose picture waits to be drawn, oldest first.
     @ObservationIgnored private var waitingImages: [VaultPath] = []
+    /// The folder whose picture is being drawn now.
+    @ObservationIgnored private var folderBeingDrawn: VaultPath?
     /// Whether the plain folder was asked for; it is drawn once, or left to Graphite's drawing when the system gives none.
     @ObservationIgnored private var isPlainFolderIconRequested = false
     /// Draws the waiting pictures one at a time; nil while none waits.
@@ -269,6 +271,10 @@ final class LibraryFolderLooks {
         tileImages[folder] = nil
     }
 
+    /// Whether the folder's picture is asked for and not drawn yet. Not observed: the tile is told when the picture is there, or
+    /// that there is none.
+    func isReadingPicture(of folder: VaultPath) -> Bool { waitingImages.contains(folder) || folderBeingDrawn == folder }
+
     private func isVisible(_ folder: VaultPath) -> Bool { visibleTileCounts[folder] != nil }
 
     /// What a tile's picture is drawn from: the system's icon wherever Finder and Files draw
@@ -313,7 +319,9 @@ final class LibraryFolderLooks {
         while !waitingImages.isEmpty, !Task.isCancelled {
             let folder = waitingImages.removeFirst()
             guard let source = imageSource(of: folder) else { continue }
+            folderBeingDrawn = folder
             let image = await drawImage(from: source, of: folder, pixels: pixels)
+            folderBeingDrawn = nil
             // A tile that scrolled away, or whose look changed while it was drawn, waits again or needs none.
             if isVisible(folder), !waitingImages.contains(folder) { tileImages[folder] = image }
         }

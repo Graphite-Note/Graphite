@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "comment": "Counts of what the rules forbid; they only go down. Lower them with `python3 scripts/check-rules.py --record`. See Docs/solid/rewrite-foundations.md section 12.2.",
-  "recordedOn": "2026-12-31",
-  "recordedAtRevision": "d9046581 without the PostgreSQL Mirror",
+  "recordedOn": "2027-01-01",
+  "recordedAtRevision": "8d8afc69 plus the library's grid on the Mac",
   "gates": {
     "ambient-time-and-randomness": 45,
     "app-storage-literals": 1,
@@ -34,7 +34,7 @@
     "temporary-directory-in-tests": 67,
     "test-round-names": 29,
     "try-force": 0,
-    "try-uncommented": 411,
+    "try-uncommented": 410,
     "untyped-dictionaries": 132,
     "user-defaults-standard-in-sources": 2,
     "user-defaults-standard-in-tests": 69,

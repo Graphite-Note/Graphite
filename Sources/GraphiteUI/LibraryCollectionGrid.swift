@@ -3,11 +3,11 @@
  * ---------------------------------
  * Layer: UI
  * Description: The library's grid on the iPad and the iPhone, a collection view in SwiftUI's library: what the library
- *              hands it, and its collection view. The Mac's grid stays SwiftUI's own (`LibraryTile`).
+ *              hands it, and its collection view. The Mac's is `MacLibraryGrid`.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 26/12/2026
+ * Version: 0.4
+ * Date: 31/12/2026
  */
 
 #if os(iOS)

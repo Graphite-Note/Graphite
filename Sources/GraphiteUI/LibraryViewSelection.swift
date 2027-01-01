@@ -6,8 +6,8 @@
  *              the bar over the grid while choosing, and the Mac's highlight, which a plain click moves as in the Finder.
  *
  * Authors: Bahey Shalash
- * Version: 0.3
- * Date: 23/12/2026
+ * Version: 0.4
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -47,17 +47,15 @@ extension LibraryView {
         LibrarySelectionHeader(content: selectionBarContent, actions: selectionBarActions, usesMenu: horizontalSizeClass == .compact)
     }
 
+    #if os(macOS)
     /// The menu of `entry`'s tile when it is one of several chosen or highlighted, for all of them, as the file list's; nil
     /// for a tile with a menu of its own.
-    func chosenItemsMenu(of entry: VaultEntry) -> LibrarySelectionMenuItems? {
-        #if os(macOS)
+    func chosenItemsMenu(of entry: VaultEntry) -> [VaultEntryMenuItem]? {
         guard selection.chosenCount > 1, selection.isChosen(entry.path) else { return nil }
         return LibrarySelectionMenuItems(content: selectionBarContent, actions: selectionBarActions,
-                                         deletionTitle: VaultEntryAction.macDeletionTitle(method: vault.deletionMethod))
-        #else
-        return nil
-        #endif
+                                         deletionTitle: VaultEntryAction.macDeletionTitle(method: vault.deletionMethod)).items
     }
+    #endif
 
     private var selectionBarContent: LibrarySelectionBarContent {
         let chosenEntries = library.items.filter { entry in selection.isChosen(entry.path) }

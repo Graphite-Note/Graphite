@@ -2,11 +2,12 @@
  * File: LibraryViewGrid.swift
  * ---------------------------
  * Layer: UI
- * Description: The tiles of the library's folder: a collection view on the iPad and the iPhone, SwiftUI's lazy grid on the Mac.
+ * Description: The tiles of the library's folder: a collection view on the iPad and the iPhone, a scroll view
+ *              of AppKit's on the Mac, both with tiles that are reused.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 30/12/2026
+ * Version: 0.6
+ * Date: 31/12/2026
  */
 
 import SwiftUI
@@ -19,7 +20,6 @@ extension LibraryView {
             // Each folder scrolls from its top, whatever the folder before it was scrolled to.
             .id(library.folder)
             .modifier(LibraryDropRing(isTargeted: isDropTargeted))
-            .modifier(emptySpaceMenu)
     }
 
     #if os(iOS)
@@ -36,10 +36,7 @@ extension LibraryView {
                                         drops: dropActions, setDropTargeted: { isTargeted in
                                             if isDropTargeted != isTargeted { isDropTargeted = isTargeted }
                                         })))
-            .popover(item: $customizedFolder, attachmentAnchor: .rect(.rect(customizedFolder?.tileFrame ?? .zero))) { customized in
-                LibraryFolderCustomization(folder: customized.path, folderName: entries.displayName(customized.path), library: library,
-                                           findPictures: actions.findPictures)
-            }
+            .modifier(LibraryFolderPopover(customizedFolder: $customizedFolder, library: library, entries: entries, findPictures: actions.findPictures))
             // Under the home indicator and, on a phone held sideways, beside the display's cutout, as a scroll view lies.
             .ignoresSafeArea(.container, edges: [.bottom, .horizontal])
             .onGeometryChange(for: [FoldedGridColumn]?.self) { geometry in
@@ -48,38 +45,29 @@ extension LibraryView {
             } action: { columns in columnsBesideFold = columns }
     }
     #else
+    /// A scroll view whose tiles are reused as the folder scrolls (`MacLibraryGridView`).
     private var tiles: some View {
-        ScrollViewReader { scrollProxy in
-            ScrollView {
-                LazyVGrid(columns: gridColumns, spacing: LibraryGridColumns.rowSpacingPoints) {
-                    ForEach(library.items) { entry in tile(for: entry) }
-                }
-                .scrollTargetLayout()
-                .padding(Self.gridPaddingPoints)
-            }
-            .modifier(LibraryGridScrollPlace(folder: library.folder, items: library.items, places: library.scrollPlaces, scrollProxy: scrollProxy))
-            // The arrow keys and type-select bring the tile they reach into view.
-            .onChange(of: selection.focusPath) { _, focusPath in
-                if let focusPath { withAnimation(GraphiteMotion.commandAnimation(for: .control)) { scrollProxy.scrollTo(focusPath) } }
-            }
-        }
-        .modifier(LibraryGridDragContainer(entries: entries, chosenRawPaths: selection.chosenPaths.map(\.rawValue),
-                                           noteDragged: { [library] rawPaths in library.draggedRawPaths = Set(rawPaths) }))
-        .modifier(LibraryDropDestination(folder: library.folder, actions: dropActions, isTargeted: $isDropTargeted))
+        MacLibraryGrid(inputs: MacLibraryGridInputs(
+            library: library, folder: library.folder, entries: entries, items: library.items, sortOrder: vault.sortOrder, selection: selection,
+            minimumTileWidth: tileWidth, textScale: textScale, renaming: renaming,
+            actions: MacLibraryGridActions(open: { entry in open(entry) }, choose: { entry, gesture in choose(entry, with: gesture) },
+                                           customizeFolder: { entry, tileFrame in
+                                               customizedFolder = LibraryCustomizedFolder(path: entry.path, tileFrame: tileFrame)
+                                           },
+                                           chosenItemsMenu: { entry in chosenItemsMenu(of: entry) },
+                                           creationMenu: { emptySpaceMenu.items.items },
+                                           drops: dropActions, setDropTargeted: { isTargeted in
+                                               if isDropTargeted != isTargeted { isDropTargeted = isTargeted }
+                                           })), dropping: gridDropping)
+            .onDrop(of: LibraryDropReader.acceptedTypes, delegate: gridDropping)
+            .modifier(LibraryFolderPopover(customizedFolder: $customizedFolder, library: library, entries: entries, findPictures: actions.findPictures))
+            // Under the window's toolbar, as a scroll view of SwiftUI's lies.
+            .ignoresSafeArea(.container, edges: .vertical)
     }
 
-    /// As many columns as tiles fit.
-    private var gridColumns: [GridItem] {
-        [GridItem(.adaptive(minimum: tileWidth, maximum: tileWidth * LibraryGridColumns.maximumWidthShare), spacing: Self.columnSpacingPoints,
-                  alignment: .top)]
-    }
-
-    private func tile(for entry: VaultEntry) -> some View {
-        LibraryTile(entry: entry, library: library, entries: entries, sortOrder: vault.sortOrder, selection: tileSelection(of: entry), open: { open(entry) },
-                    choose: { gesture in choose(entry, with: gesture) }, dropActions: dropActions, findPictures: actions.findPictures,
-                    renaming: naming.renamingPath == entry.path ? renaming(of: entry) : nil, chosenItemsMenu: chosenItemsMenu(of: entry))
-            .onAppear { library.tileAppeared(entry) }
-            .onDisappear { library.tileDisappeared(entry) }
+    /// The tile renamed in place, if it is listed here.
+    private var renaming: (path: VaultPath, field: LibraryTileRenaming)? {
+        library.items.first { entry in entry.path == naming.renamingPath }.map { entry in (entry.path, renaming(of: entry)) }
     }
 
     /// The field that renames `entry` in its tile; the renamed tile stays highlighted, as in the Finder, so Return or ⌘↓
@@ -93,45 +81,23 @@ extension LibraryView {
     #endif
 }
 
-#if os(iOS)
 /// A folder being customized, and where its tile was when it was asked for.
 struct LibraryCustomizedFolder: Identifiable {
     let path: VaultPath
     let tileFrame: CGRect
     var id: VaultPath { path }
 }
-#endif
 
-#if os(macOS)
-/// Brings a folder's grid back to the row it was left at, and remembers the row at its top as it is scrolled.
-private struct LibraryGridScrollPlace: ViewModifier {
-    /// The folder the library shows. A grid that leaves the window is updated once more, with the next folder's tiles.
-    let folder: VaultPath
-    let items: [VaultEntry]
-    let places: LibraryScrollPlaces
-    let scrollProxy: ScrollViewProxy
-    /// The folder this grid was made for, the only one it answers for.
-    @State private var ownFolder: VaultPath
-
-    init(folder: VaultPath, items: [VaultEntry], places: LibraryScrollPlaces, scrollProxy: ScrollViewProxy) {
-        self.folder = folder
-        self.items = items
-        self.places = places
-        self.scrollProxy = scrollProxy
-        _ownFolder = State(initialValue: folder)
-    }
+/// Finder's folder popover over the tile of the folder being customized.
+private struct LibraryFolderPopover: ViewModifier {
+    @Binding var customizedFolder: LibraryCustomizedFolder?
+    let library: LibraryModel
+    let entries: LibraryEntryPresentation
+    let findPictures: (String) async -> [VaultPath]
 
     func body(content: Content) -> some View {
-        content
-            .onAppear {
-                if let place = places.place(in: ownFolder) { scrollProxy.scrollTo(place.topTile, anchor: .top) }
-            }
-            .onScrollTargetVisibilityChange(idType: VaultPath.self) { shownPaths in
-                guard folder == ownFolder else { return }
-                let shownPaths = Set(shownPaths)
-                guard let topTile = items.first(where: { entry in shownPaths.contains(entry.path) })?.path else { return }
-                places.remember(topTile == items.first?.path ? nil : LibraryScrollPlace(topTile: topTile, distanceBelowTileTop: 0), in: ownFolder)
-            }
+        content.popover(item: $customizedFolder, attachmentAnchor: .rect(.rect(customizedFolder?.tileFrame ?? .zero))) { customized in
+            LibraryFolderCustomization(folder: customized.path, folderName: entries.displayName(customized.path), library: library, findPictures: findPictures)
+        }
     }
 }
-#endif
