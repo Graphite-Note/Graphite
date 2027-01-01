@@ -9,6 +9,7 @@
  * Date: 27/12/2026
  */
 
+import GraphiteCore
 import XCTest
 @testable import GraphiteUI
 
@@ -125,5 +126,47 @@ final class FileTreeRowBlockCutterTests: XCTestCase {
 
     private func blockOfEachRow(_ blocks: [FileTreeRowBlock<Row>]) -> [String: String] {
         Dictionary(uniqueKeysWithValues: blocks.flatMap { block in block.rows.map { row in (row.id, block.id) } })
+    }
+}
+
+/// A folder's rows fade in once there is room for them, and fade out before the rows below move up.
+final class FileTreeRowMotionTests: XCTestCase {
+    private func rows(_ names: [String]) throws -> [FileTreeRow] {
+        try names.map { name in
+            FileTreeRow(entry: VaultEntry(path: try VaultPath(name), isDirectory: false, size: 0, modified: .distantPast), depth: 0)
+        }
+    }
+
+    func testRowsThatArriveWaitLongerTheFartherDownTheyAre() throws {
+        let delays = try FileTreeRowMotion.arrivalDelays(from: rows(["A", "D"]), to: rows(["A", "B", "C", "D"]))
+        let first = try XCTUnwrap(delays[VaultPath("B")])
+        let second = try XCTUnwrap(delays[VaultPath("C")])
+        XCTAssertEqual(delays.count, 2)
+        XCTAssertGreaterThan(second, first)
+        XCTAssertLessThan(second, FileTreeRowMotion.secondsRowsArrive)
+    }
+
+    func testOnlyManyRowsInANewOrderFade() throws {
+        let ascending = try rows(["A", "B", "C", "D", "E"])
+        XCTAssertTrue(try FileTreeRowMotion.isResorted(from: ascending, to: rows(["E", "D", "C", "B", "A"])))
+        // One row moved to the top travels there.
+        XCTAssertFalse(try FileTreeRowMotion.isResorted(from: ascending, to: rows(["E", "A", "B", "C", "D"])))
+        XCTAssertFalse(try FileTreeRowMotion.isResorted(from: ascending, to: rows(["A", "C", "E"])))
+    }
+
+    func testAPathThatComesTwiceWaitsOnce() throws {
+        let delays = try FileTreeRowMotion.arrivalDelays(from: rows(["A"]), to: rows(["A", "B", "B"]))
+        XCTAssertEqual(delays.count, 1)
+    }
+
+    func testRowsTakenAwayFadeBeforeTheOthersMove() throws {
+        let closed = try rows(["A", "D"])
+        let opened = try rows(["A", "B", "C", "D"])
+        XCTAssertEqual(FileTreeRowMotion.leaving(from: opened, to: closed), [try VaultPath("B"), try VaultPath("C")])
+        XCTAssertEqual(FileTreeRowMotion.leaving(from: closed, to: opened), [])
+        // A file renamed without moving: its new name is where the old one was.
+        XCTAssertEqual(try FileTreeRowMotion.leaving(from: closed, to: rows(["A", "E"])), [])
+        // Renamed to another place in the order, the rows between move over the old name's place.
+        XCTAssertEqual(try FileTreeRowMotion.leaving(from: rows(["A", "C", "D"]), to: rows(["C", "D", "E"])), [try VaultPath("A")])
     }
 }

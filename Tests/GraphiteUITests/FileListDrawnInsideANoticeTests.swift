@@ -47,7 +47,7 @@ final class FileListDrawnInsideANoticeTests: XCTestCase {
     }
 
     func testAViewThatFirstReadsTheRowsInsideTheirNoticeIsToldOfTheNewOnes() throws {
-        let contents = FileTreeContents()
+        let contents = FileTreeContents(clock: LiveApplicationClock())
         let folder = try VaultPath("Folder")
         contents.apply(rootEntries: [try entry("Folder", isDirectory: true)], expandedFolders: [folder])
         let view = ViewDrawnInsideANotice { contents.rows.map(\.id) }

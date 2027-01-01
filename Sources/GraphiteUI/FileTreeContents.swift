@@ -6,8 +6,8 @@
  *              a folder's listing arriving does not rebuild the whole tree.
  *
  * Authors: Bahey Shalash
- * Version: 0.8
- * Date: 30/12/2026
+ * Version: 0.9
+ * Date: 01/01/2027
  */
 
 import Foundation
@@ -104,6 +104,10 @@ struct FlattenedFileTree {
     /// own leaving ends the mark. No view follows it: every row of the list would be updated as the drag moves.
     @ObservationIgnored private(set) var dropTargetRow: VaultPath?
 
+    init(clock: any ApplicationClock) {
+        self.clock = clock
+    }
+
     /// Told by a row that a drag came over it, or left it.
     func setDragged(over row: VaultPath, droppingInto folder: VaultPath, isOver: Bool) {
         if isOver {
@@ -118,6 +122,8 @@ struct FlattenedFileTree {
     /// A folder a search result or the filter revealed, marked as the open file is: the list's
     /// selection holds files only.
     var revealedFolder: VaultPath?
+    /// Times the end of a change's motion.
+    @ObservationIgnored private let clock: any ApplicationClock
     /// The Files panel's filter by name, on both platforms.
     let filter = FileTreeFilter()
     /// The names the vault search's words match, listed above the notes whose text does, on every platform. Apart from
@@ -130,6 +136,17 @@ struct FlattenedFileTree {
     @ObservationIgnored private var tree = FlattenedFileTree()
     /// The iPad's and the iPhone's list's sections, kept from one drawing of the list to the next (`FileTreeRowBlockCutter`).
     @ObservationIgnored var rowBlocks = FileTreeRowBlockCutter()
+
+    /// The rows of a closed folder, which fade out where they are before the rows below move up over their places.
+    private(set) var leavingRows: Set<VaultPath> = []
+    /// What ends a change's motion: a closing folder's rows are taken away, or the arrived rows are forgotten.
+    @ObservationIgnored private var rowsSettling: Task<Void, Never>?
+    /// The rows the last change brought into an opened folder, each with how long it waits before it shows.
+    @ObservationIgnored private var arrivalDelays: [VaultPath: TimeInterval] = [:]
+
+    /// How long the row of `path` stays clear before it fades in, when it has just arrived; nil for any other row, as one
+    /// scrolled to later.
+    func arrivalDelay(of path: VaultPath) -> TimeInterval? { arrivalDelays[path] }
 
     /// Rows made so far, which a test counts.
     var rowsBuiltCount: Int { tree.rowsBuiltCount }
@@ -194,12 +211,86 @@ struct FlattenedFileTree {
     }
 
     private func publishRows(rootChanged: Bool) {
-        guard tree.rows != rows else { return }
-        if FileTreeRowMotion.animates(from: rows.count, to: tree.rows.count, rootChanged: rootChanged) {
-            withAnimation(GraphiteMotion.animation(for: .control)) { rows = tree.rows }
-        } else {
-            rows = tree.rows
+        // A change that comes while rows fade out starts from the list as it is: a folder opened again keeps its rows.
+        guard tree.rows != rows else {
+            // Rows on their way in are left to arrive, so that their waits are still forgotten.
+            guard !leavingRows.isEmpty else { return }
+            leavingRows = []
+            if arrivalDelays.isEmpty { rowsSettling?.cancel() }
+            return
         }
+        rowsSettling?.cancel()
+        if !leavingRows.isEmpty { leavingRows = [] }
+        arrivalDelays = [:]
+        guard FileTreeRowMotion.animates(from: rows.count, to: tree.rows.count, rootChanged: rootChanged) else {
+            rows = tree.rows
+            return
+        }
+        #if !os(macOS)
+        if !GraphiteMotion.isReduced, FileTreeRowMotion.isResorted(from: rows, to: tree.rows) { return fadeToNewOrder() }
+        let leaving = FileTreeRowMotion.leaving(from: rows, to: tree.rows)
+        guard leaving.isEmpty || GraphiteMotion.isReduced else { return fadeOut(leaving) }
+        #endif
+        bringRows()
+    }
+
+    /// Moves the rows to their new places, and has those that are new wait for their room.
+    private func bringRows() {
+        #if !os(macOS)
+        arrivalDelays = FileTreeRowMotion.arrivalDelays(from: rows, to: tree.rows)
+        settle(after: FileTreeRowMotion.secondsRowsArrive) { contents in contents.arrivalDelays = [:] }
+        #endif
+        moveRows()
+    }
+
+    private func moveRows() {
+        withAnimation(GraphiteMotion.animation(for: .control)) { rows = tree.rows }
+    }
+
+    /// The list fades a row it takes away as slowly as it moves the others, which then pass over it, so the rows fade first.
+    private func fadeOut(_ leaving: Set<VaultPath>) {
+        withAnimation(.easeOut(duration: FileTreeRowMotion.secondsRowsFadeOut)) { leavingRows = leaving }
+        settle(after: FileTreeRowMotion.secondsRowsFadeOut) { contents in contents.bringRows() }
+    }
+
+    /// Rows that travel past one another to a new order are printed over one another, so the list fades to it instead.
+    private func fadeToNewOrder() {
+        let shown = Set(rows.map(\.entry.path)).union(tree.rows.map(\.entry.path))
+        withAnimation(.easeOut(duration: FileTreeRowMotion.secondsRowsFadeOut)) { leavingRows = shown }
+        settle(after: FileTreeRowMotion.secondsRowsFadeOut) { contents in
+            contents.rows = contents.tree.rows
+            withAnimation(.easeIn(duration: 0.12)) { contents.leavingRows = [] }
+        }
+    }
+
+    private func settle(after seconds: TimeInterval, _ end: @escaping @MainActor (FileTreeContents) -> Void) {
+        rowsSettling = Task { [weak self, clock] in
+            do { try await clock.sleep(for: .seconds(seconds)) } catch { return } // A later change came, which has its own motion.
+            if let self { end(self) }
+        }
+    }
+}
+
+/// A row of an opened folder shows once the rows below have made room, and a row of a closing one is gone before they
+/// come back over its place (`FileTreeRowMotion`).
+struct FileTreeRowFade: ViewModifier {
+    /// How long a row that has just arrived waits before it fades in; nil for any other row.
+    let delay: TimeInterval?
+    let isLeaving: Bool
+    /// True once an arrived row has faded in. The list hands a row that comes back, as one Undo puts back, what it
+    /// remembered before, so the row forgets this as it goes. A row that did not arrive never changes it.
+    @State private var hasFadedIn = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(!isLeaving && (delay == nil || hasFadedIn || GraphiteMotion.isReduced) ? 1 : 0)
+            .onAppear {
+                guard let delay, !hasFadedIn else { return }
+                withAnimation(.easeIn(duration: 0.12).delay(delay)) { hasFadedIn = true }
+            }
+            .onDisappear {
+                if hasFadedIn { hasFadedIn = false }
+            }
     }
 }
 
@@ -210,6 +301,43 @@ enum FileTreeRowMotion {
     static let mostRowsMoved = 500
     /// The longest list whose new root listing, which can move any row, is animated.
     static let longestListAnimatedAtItsRoot = 3_000
+
+    /// How long the rows of a closing folder take to fade out before the rows below move.
+    static let secondsRowsFadeOut: TimeInterval = 0.08
+    /// How long after a change a row that came with it still fades in.
+    static let secondsRowsArrive: TimeInterval = 0.5
+    /// The new rows that are waited for one after another; in a longer run the rows below are soon off the screen.
+    private static let rowsSweptPast = 20
+
+    /// The list draws a new row at once where it will be, while the rows below are still sliding away from it, so each new
+    /// row waits until they have passed it: the first a little, the last longest.
+    static func arrivalDelays(from rows: [FileTreeRow], to newRows: [FileTreeRow]) -> [VaultPath: TimeInterval] {
+        let before = Set(rows.map(\.entry.path))
+        let arriving = newRows.map(\.entry.path).filter { path in !before.contains(path) }
+        let swept = Double(min(arriving.count, rowsSweptPast))
+        let delays = arriving.enumerated().map { position, path in (path, 0.05 + 0.15 * min(Double(position + 1) / swept, 1)) }
+        return Dictionary(delays, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Whether the change puts many of the rows it keeps in another order, as choosing a sort does. One or two rows out of
+    /// place, as a note just saved is in a list sorted by time, still travel there.
+    static func isResorted(from rows: [FileTreeRow], to newRows: [FileTreeRow]) -> Bool {
+        let positions = Dictionary(rows.enumerated().map { position, row in (row.entry.path, position) }, uniquingKeysWith: { first, _ in first })
+        let kept = newRows.compactMap { row in positions[row.entry.path] }
+        return zip(kept, kept.dropFirst()).filter { before, after in before > after }.count > 2
+    }
+
+    /// The rows a change takes away, which fade out before the others move over their places, as when a folder closes or a
+    /// file is renamed to another place in the order. None when each new row is where one of them was, as a file renamed
+    /// without moving: no row moves then.
+    static func leaving(from rows: [FileTreeRow], to newRows: [FileTreeRow]) -> Set<VaultPath> {
+        let before = Set(rows.map(\.entry.path))
+        let after = Set(newRows.map(\.entry.path))
+        let isReplacedInPlace = rows.count == newRows.count && zip(rows, newRows).allSatisfy { old, new in
+            old.entry.path == new.entry.path || (!after.contains(old.entry.path) && !before.contains(new.entry.path))
+        }
+        return isReplacedInPlace ? [] : before.subtracting(after)
+    }
 
     static func animates(from rowCount: Int, to newRowCount: Int, rootChanged: Bool) -> Bool {
         guard abs(newRowCount - rowCount) <= mostRowsMoved else { return false }

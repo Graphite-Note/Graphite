@@ -38,7 +38,7 @@ final class WorkspaceModel {
     var store: VaultStore?
     var index: VaultIndex?
     /// The file list's rows, on the platforms that draw them with SwiftUI; replaced with the vault.
-    @ObservationIgnored var fileTreeContents = FileTreeContents()
+    @ObservationIgnored var fileTreeContents: FileTreeContents
     /// The last update of the tasks linked to reminders (`updateLinkedTasksAndReminders`): each update waits for the one
     /// before it, so none decides from a reading older than another's result.
     @ObservationIgnored var linkedTasksUpdate: Task<Void, Never>?
@@ -471,6 +471,7 @@ final class WorkspaceModel {
     /// - Parameter vaultAtFirst: The vault the window shows in its first frame, if it is read by then.
     init(processServices: ProcessServices, clock: any ApplicationClock, vaultAtFirst: LastVaultReading.InWindow? = nil) {
         self.clock = clock
+        fileTreeContents = FileTreeContents(clock: clock)
         fileUndo = FileUndoModel(clock: clock)
         outsideMoves = OutsideMoves(clock: clock)
         documentsOnTheirWay = DocumentsOnTheirWay(clock: clock)

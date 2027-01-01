@@ -68,7 +68,7 @@ final class WorkspaceReleaseTests: XCTestCase {
     private func workspaceFollowedByAListThatClosed() async throws -> WeakReference<WorkspaceModel> {
         let workspace = try makeWorkspace(files: ["Note.md": "Text.\n"])
         await workspace.listings.listRoot()
-        let contents = FileTreeContents()
+        let contents = FileTreeContents(clock: LiveApplicationClock())
         let following = Task { await contents.follow(rootEntries: { workspace.listings.rootEntries }, expandedFolders: { workspace.expandedFolders }) }
         try await waitUntil("the list shows the file") { !contents.rows.isEmpty }
         following.cancel()

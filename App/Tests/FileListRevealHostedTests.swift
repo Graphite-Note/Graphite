@@ -115,7 +115,7 @@ final class FileListRevealHostedTests: SettingsHostedTestCase {
     /// The order the test above met only now and then: the row is among the list's rows before the list has drawn it, when
     /// a scroll to it is dropped. Here the file is asked for and its folder's rows come in one turn of the main queue.
     func testAFileWhoseRowComesInTheTurnItIsAskedForIsScrolledTo() async throws {
-        let contents = FileTreeContents()
+        let contents = FileTreeContents(clock: LiveApplicationClock())
         let zoology = try VaultPath("Zoology"), birds = try VaultPath("Zoology/Birds")
         let areas = try (100..<160).map { number in try entry("Area \(number)", isDirectory: true) }
         contents.apply(rootEntries: areas + [try entry("Zoology", isDirectory: true)], expandedFolders: [zoology, birds])
@@ -137,7 +137,7 @@ final class FileListRevealHostedTests: SettingsHostedTestCase {
 
     /// The same file asked for twice in one turn, the first time before its row was there: the list scrolls for the second.
     func testAFileAskedForAgainWhileItIsBeingRevealedIsScrolledTo() async throws {
-        let contents = FileTreeContents()
+        let contents = FileTreeContents(clock: LiveApplicationClock())
         let areas = try (100..<160).map { number in try entry("Area \(number)", isDirectory: true) }
         contents.apply(rootEntries: areas + [try entry("Zoology", isDirectory: true)], expandedFolders: [])
         let state = RevealingListState()

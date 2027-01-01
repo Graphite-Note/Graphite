@@ -1100,11 +1100,14 @@ private struct VaultEntryRow: View, Equatable {
     private var isDropTargeted: Bool { contents.dropTargetFolder == entry.path }
 
     var body: some View {
-        if entry.isDirectory {
-            folderRow
-        } else {
-            fileRow
+        Group {
+            if entry.isDirectory {
+                folderRow
+            } else {
+                fileRow
+            }
         }
+        .modifier(FileTreeRowFade(delay: contents.arrivalDelay(of: entry.path), isLeaving: contents.leavingRows.contains(entry.path)))
     }
 
     private var folderRow: some View {
