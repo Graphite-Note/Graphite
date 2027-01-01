@@ -24,7 +24,7 @@ Read in the [App Review Guidelines](https://developer.apple.com/app-store/review
 Issue: [#668](https://github.com/Graphite-Note/Graphite/issues/668)
 
 - [x] `PRIVACY.md`, written from the app's code: what stays on the device, each permission, each feature that uses the internet and what it sends. Settings › General › About links to it. Done 2026-12-31: `ProjectAddresses.privacyPolicy` and the link, tested in `CommunityPluginReportTests`, seen on an iPhone simulator. The address opens once the file is on `main`.
-- [ ] The policy's address and the App Privacy answers in App Store Connect.
+- [x] The policy's address and the App Privacy answers in App Store Connect. Done 2027-01-01: the address of `PRIVACY.md` on `main` is set for the app, and App Privacy is published with Data Not Collected.
 - ~~A private address for questions about privacy.~~ Dropped 2026-12-31: GitHub is enough.
 - [x] The lines about PostgreSQL Mirror taken out of `PRIVACY.md`. Done 2027-01-01: the app has had no mirror since TestFlight version 76, and the first App Store version comes without it.
 

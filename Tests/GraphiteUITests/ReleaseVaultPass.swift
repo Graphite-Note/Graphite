@@ -7,8 +7,8 @@
  *              a screenshot of each page, and what went wrong; the Mac's and the iPad's tests run it.
  *
  * Authors: Bahey Shalash
- * Version: 0.5
- * Date: 29/12/2026
+ * Version: 0.6
+ * Date: 01/01/2027
  */
 
 import Foundation
@@ -251,6 +251,11 @@ final class ReleaseVaultPass {
             if session.viewMode != view.mode {
                 scrollToTop()
                 try await measure(path.rawValue, "switching to \(view.shown.rawValue)") { session.viewMode = view.mode }
+                // The view left stays on screen until the other has its text and pictures (`NoteViewArrival`), 2 s at most,
+                // and SwiftUI changes the two a frame later. A view that never comes is found by `checkPage`.
+                try? await waitUntil("\(path.rawValue) shows its \(view.shown.rawValue)", timeoutSeconds: 5) {
+                    session.viewArrival.viewStillShown == nil && (view.mode == .reading || ReleaseVaultViews.noteTextView(in: rootView) != nil)
+                }
             }
             try await pageThrough(path, in: view.shown, blocks: blocks, text: text)
         }
